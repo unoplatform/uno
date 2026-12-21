@@ -22,8 +22,25 @@ public class Given_UnoSdkAndroidMaterial
 	[DataRow("""<style name="AppTheme" parent="Theme.Material3.DayNight.NoActionBar" />""")]
 	[DataRow("""<style name="Fab" parent="Widget.MaterialComponents.FloatingActionButton" />""")]
 	[DataRow("""<com.google.android.material.button.MaterialButton />""")]
+	[DataRow("""<style name="Tabs" parent="Widget.Design.TabLayout" />""")]
 	public void When_Resources_Use_Material_Then_Material_Is_Referenced(string resource)
 		=> Evaluate(resource).Should().Contain(Material);
+
+	[TestMethod]
+	public void When_An_Axml_Layout_Uses_Material_Then_Material_Is_Referenced()
+		=> Evaluate(AppCompatTheme, layout: ("Main.axml", "<com.google.android.material.button.MaterialButton />")).Should().Contain(Material);
+
+	[TestMethod]
+	public void When_The_Manifest_Names_A_Material_Theme_Then_Material_Is_Referenced()
+		=> Evaluate(AppCompatTheme, manifest: """<manifest><application android:theme="@style/Theme.MaterialComponents.Light" /></manifest>""").Should().Contain(Material);
+
+	[TestMethod]
+	public void When_Resources_Use_The_Platform_Material_Theme_Then_Material_Is_Not_Referenced()
+		=> Evaluate("""<style name="AppTheme" parent="@android:style/Theme.Material.Light" />""").Should().NotContain(Material);
+
+	[TestMethod]
+	public void When_A_Resource_File_Is_Missing_Then_Material_Is_Not_Referenced()
+		=> Evaluate(AppCompatTheme, layout: ("Missing.xml", null)).Should().NotContain(Material);
 
 	[TestMethod]
 	public void When_The_Project_Is_A_Library_Then_Material_Is_Not_Referenced()
@@ -33,13 +50,22 @@ public class Given_UnoSdkAndroidMaterial
 	public void When_Building_An_Android_Head_Then_SwipeRefreshLayout_Is_Not_Referenced()
 		=> Evaluate(AppCompatTheme).Should().NotContain("Xamarin.AndroidX.SwipeRefreshLayout");
 
-	private static string[] Evaluate(string resource, string outputType = "Exe")
+	private static string[] Evaluate(string resource, string outputType = "Exe", (string Name, string? Content)? layout = null, string? manifest = null)
 	{
 		var directory = Directory.CreateTempSubdirectory("uno-sdk-android-material-").FullName;
 		try
 		{
 			File.WriteAllText(Path.Join(directory, "Styles.xml"), $"<resources>{resource}</resources>");
 			File.WriteAllText(Path.Join(directory, "icon.png"), "not xml");
+			if (layout?.Content is { } layoutContent)
+			{
+				File.WriteAllText(Path.Join(directory, layout.Value.Name), layoutContent);
+			}
+
+			if (manifest is not null)
+			{
+				File.WriteAllText(Path.Join(directory, "AndroidManifest.xml"), manifest);
+			}
 
 			var projectPath = Path.Join(directory, "Project.proj");
 			File.WriteAllText(projectPath, $"""
@@ -48,9 +74,10 @@ public class Given_UnoSdkAndroidMaterial
 						<TargetFramework>{BuiltUnoSdk.TargetFramework("netX-android")}</TargetFramework>
 						<OutputType>{outputType}</OutputType>
 						<UnoSingleProject>true</UnoSingleProject>
+						<AndroidManifest>AndroidManifest.xml</AndroidManifest>
 					</PropertyGroup>
 					<ItemGroup>
-						<AndroidResource Include="Styles.xml;icon.png" />
+						<AndroidResource Include="Styles.xml;icon.png;{layout?.Name}" />
 					</ItemGroup>
 					<Import Project="{RepositoryPaths.Get("src", "Uno.Sdk", "targets", "Uno.Common.targets")}" />
 					<!-- Runs the hooks on the real target's name without loading the packaged SDK task assembly. -->
