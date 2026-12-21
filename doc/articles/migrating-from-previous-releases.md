@@ -86,9 +86,28 @@ API and changes a few signatures to match WinUI:
 - `CarouselPanel` and `ItemsStackPanel` no longer declare their own `MeasureOverride` and
   `ArrangeOverride`, and `ListViewBase` no longer overrides `OnDataContextChanged` and
   `OnItemsSourceChanged`. Code that overrides them in a subclass and calls `base` still compiles.
-- `VirtualizingStackPanel` derives from `ModernCollectionBasePanel`, like `CarouselPanel`, and no
-  longer from `OrientedVirtualizingPanel` and `VirtualizingPanel`, whose members were not
-  implemented. Code that casts it to either type needs to use `VirtualizingStackPanel` or `Panel`.
+- `VirtualizingStackPanel` and `CarouselPanel` derive from `ModernCollectionBasePanel`, and no longer
+  from `VirtualizingPanel` (through `OrientedVirtualizingPanel` for `VirtualizingStackPanel`). They
+  lose `ItemContainerGenerator` and the `OnItemsChanged`, `OnClearChildren` and `BringIndexIntoView`
+  virtuals, whose members were not implemented, and `panel is VirtualizingPanel` is now `false`. Code
+  that casts them to either type needs to use the panel's own type or `Panel`. This base is an
+  interim one: WinUI derives both from `VirtualizingPanel`, and they will move back to it when
+  WinUI's `OrientedVirtualizingPanel` is ported
+  ([issue #26974](https://github.com/unoplatform/uno/issues/26974)).
+- `ListBox.SelectedItems` raises `IObservableVector<object>.VectorChanged`, as on WinUI, and no longer
+  implements `INotifyCollectionChanged`. An item that is in the list twice is selected once per
+  position.
+- `ListViewBase.IsSwipeEnabled` and `ListViewBase.IsZoomedInView` default to `true`, as on WinUI.
+- `ListViewItemAutomationPeer` and `GridViewItemAutomationPeer` derive from
+  `ListViewBaseItemAutomationPeer`, as on WinUI.
+- `ListViewPersistenceHelper.GetRelativeScrollPosition` and `SetRelativeScrollPositionAsync` throw
+  `ArgumentNullException` for a null argument.
+- Moving an item in the source (`ObservableCollection.Move`) is handled as a reset, as on WinUI, so
+  the containers are handed out again.
+- A `ListView` or `GridView` that doesn't have focus no longer scrolls to the item selected from
+  code, as on WinUI. Call `ScrollIntoView` to bring it into view.
+- Theme and resource lookup for the items in an items panel goes through the `ItemsControl`, since
+  the panel is no longer their `Parent`.
 - Several overrides take the WinUI parameter names (for example `ScrollViewer.OnKeyDown(e)` and
   `ItemsPresenter.MeasureOverride(availableSize)`), which only matters for callers using named
   arguments.

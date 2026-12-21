@@ -18,7 +18,7 @@ using Uno.UI.Extensions;
 
 namespace Microsoft.UI.Xaml.Controls.Primitives
 {
-	// This file is aimed to implement methods that should be implemented by the ModernCollectionBasePanel which is not present in Uno
+	// This file implements what WinUI's CalendarPanel gets from ModernCollectionBasePanel, which it doesn't derive from in Uno
 
 	partial class CalendarPanel : ILayoutDataInfoProvider, ICustomScrollInfo
 	{

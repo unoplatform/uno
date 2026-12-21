@@ -37,7 +37,7 @@ namespace Microsoft.UI.Xaml.Controls
 		private (object Source, IEnumerable Snapshot)? _cachedItemsSource;
 
 		// This gets prepended to MaterializedContainers to ensure it's being considered
-		// even if it might not yet have be added to the ItemsPanel (e.eg., NativeListViewBase).
+		// even if it might not yet have been added to the ItemsPanel.
 		private DependencyObject _containerBeingPrepared;
 
 		private int[] _groupCounts;
@@ -101,7 +101,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private _ViewGroup _internalItemsPanelRoot;
 		/// <summary>
-		/// The actual View that acts as the ItemsPanelRoot (used by FlipView and ListView, which don't use actual Panels)
+		/// The actual View that acts as the ItemsPanelRoot
 		/// </summary>
 		internal _ViewGroup InternalItemsPanelRoot
 		{
@@ -1642,10 +1642,6 @@ namespace Microsoft.UI.Xaml.Controls
 		/// <summary>
 		/// Gets an appropriate container for a given template (either a new container, or the template's root if it is a container)
 		/// </summary>
-		/// <remarks>
-		/// This is called directly by NativeListViewBase on Android rather than <see cref="GetContainerForIndex(int)"/>, since the recycling
-		/// mechanism doesn't permit for the exact item index to be known when the container is created.
-		/// </remarks>
 		internal DependencyObject GetContainerForTemplate(DataTemplate template)
 		{
 			var container = GetRootOfItemTemplateAsContainer(template)
