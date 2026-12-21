@@ -6916,7 +6916,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			IDisposable? endPreservePropertiesIndent = null;
 			if (typeName != "NullExtension")
 			{
-				writer.AppendLineIndented($"{_preserveProperties}(");
+				writer.AppendLineIndented($"{(NeedsPreserveProperties(knownType) ? _preserveProperties : "")}(");
 				endPreservePropertiesIndent = writer.Indent();
 			}
 			using var endPreserveProperties = (typeName == "NullExtension") ? null : new DisposableAction(() =>
@@ -7128,6 +7128,29 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 					writer.AppendLineIndented($"default! /* {xamlGenError.Message} (line: {xamlGenError.LineNumber} | pos: {xamlGenError.LinePosition}) */");
 				}
 			}
+		}
+
+		/// <summary>
+		/// Whether the creation of an object has to tell the trimmer to keep the properties of its type. The methods of a
+		/// class declared for a template are kept or removed together, so there it is told once per type.
+		/// </summary>
+		private bool NeedsPreserveProperties(INamedTypeSymbol? type)
+		{
+			if (_isHotReloadEnabled || !CurrentScope.IsSubclass || type is null)
+			{
+				return true;
+			}
+
+			for (var current = type; current is not null; current = current.BaseType)
+			{
+				if (current.Name == "MarkupExtension")
+				{
+					// The object built is what the extension provides, of a type unknown here.
+					return true;
+				}
+			}
+
+			return CurrentScope.PreservedTypes.Add(type.GetFullyQualifiedTypeExcludingGlobal());
 		}
 
 		/// <summary>

@@ -55,6 +55,11 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		public List<ComponentDefinition> Components { get; } = [];
 
 		/// <summary>
+		/// Types whose properties the scope already told the trimmer to keep.
+		/// </summary>
+		public HashSet<string> PreservedTypes { get; } = [];
+
+		/// <summary>
 		/// Whether helpers add objects to the scope's list of components to update once loaded.
 		/// </summary>
 		public bool HasTrackedComponents { get; set; }
