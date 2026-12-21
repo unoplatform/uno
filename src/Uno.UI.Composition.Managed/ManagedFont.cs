@@ -26,7 +26,7 @@ namespace Uno.UI.Composition.Drawing;
 /// output. Bitmap color formats (CBDT/sbix) and COLRv1/OT-SVG are not handled here yet — those need the image-decode
 /// half of the backend (a later phase); a font using only those color formats still renders its outlines.
 /// </remarks>
-internal sealed class ManagedFont : IFont
+internal sealed partial class ManagedFont : IFont
 {
 	// HarfBuzz shapes in font-design units at this fixed scale; Shape() converts the output back to pixels.
 	private const int ShapeScale = 512;
@@ -120,7 +120,9 @@ internal sealed class ManagedFont : IFont
 	}
 
 	/// <summary>The glyph's advance in pixels (at this font's size).</summary>
-	public float GetAdvance(ushort glyph) => GetAdvanceWidth(glyph) * Scale;
+	public float GetAdvance(ushort glyph) => _coords is null
+		? GetAdvanceWidth(glyph) * Scale
+		: GetHarfBuzzFont().GetHorizontalGlyphAdvance(glyph) * (_pixelSize / ShapeScale); // hmtx only holds the default instance
 
 	// sfnt stores ascent up-positive / descent down-negative; the IFont contract follows SkiaSharp (ascent
 	// negative above the baseline, descent positive below), so both are negated here.
@@ -244,6 +246,11 @@ internal sealed class ManagedFont : IFont
 			var font = new HbFont(face);
 			font.SetScale(ShapeScale, ShapeScale);
 			font.SetFunctionsOpenType();
+			if (_variations is not null)
+			{
+				font.SetVariations(_variations);
+			}
+
 			_hbFont = font;
 		}
 
@@ -726,7 +733,7 @@ internal sealed class ManagedFont : IFont
 
 		if (numContours < 0)
 		{
-			EmitCompositeGlyf(builder, p, limit, originX, originY, scale, componentTransform, depth);
+			EmitCompositeGlyf(builder, glyph, p, limit, originX, originY, scale, componentTransform, depth);
 			return;
 		}
 
@@ -784,7 +791,7 @@ internal sealed class ManagedFont : IFont
 			}
 		}
 
-		var xs = new int[numPoints];
+		var xs = new float[numPoints];
 		var x = 0;
 		for (var i = 0; i < numPoints; i++)
 		{
@@ -813,7 +820,7 @@ internal sealed class ManagedFont : IFont
 			xs[i] = x;
 		}
 
-		var ys = new int[numPoints];
+		var ys = new float[numPoints];
 		var y = 0;
 		for (var i = 0; i < numPoints; i++)
 		{
@@ -842,6 +849,15 @@ internal sealed class ManagedFont : IFont
 			ys[i] = y;
 		}
 
+		if (GetGlyphDeltas(glyph, numPoints, xs, ys, endPts) is { } deltas)
+		{
+			for (var i = 0; i < numPoints; i++)
+			{
+				xs[i] += deltas[i].X;
+				ys[i] += deltas[i].Y;
+			}
+		}
+
 		Vector2 Screen(int index)
 		{
 			var v = Vector2.Transform(new Vector2(xs[index], ys[index]), componentTransform);
@@ -856,8 +872,12 @@ internal sealed class ManagedFont : IFont
 		}
 	}
 
-	private void EmitCompositeGlyf(IPathBuilder builder, int p, int limit, float originX, float originY, float scale, Matrix3x2 parentTransform, int depth)
+	private void EmitCompositeGlyf(IPathBuilder builder, ushort glyph, int p, int limit, float originX, float originY, float scale, Matrix3x2 parentTransform, int depth)
 	{
+		// A composite varies through its component offsets, one delta per component.
+		var deltas = _coords is null ? null : GetGlyphDeltas(glyph, CountComponents(p, limit), null, null, null);
+		var component = 0;
+
 		bool more;
 		do
 		{
@@ -924,10 +944,37 @@ internal sealed class ManagedFont : IFont
 				p += 8;
 			}
 
+			if (deltas is not null && component < deltas.Length)
+			{
+				dx += deltas[component].X;
+				dy += deltas[component].Y;
+			}
+
+			component++;
+
 			var componentTransform = new Matrix3x2(a, b, c, d, dx, dy) * parentTransform;
 			EmitGlyf(builder, componentGlyph, originX, originY, scale, componentTransform, depth + 1);
 		}
 		while (more);
+	}
+
+	private int CountComponents(int p, int limit)
+	{
+		var count = 0;
+		while (p + 4 <= limit)
+		{
+			var flags = U16(_data, p);
+			count++;
+			if ((flags & 0x0020) == 0) // MORE_COMPONENTS
+			{
+				break;
+			}
+
+			p += 4 + ((flags & 0x0001) != 0 ? 4 : 2)
+				+ ((flags & 0x0008) != 0 ? 2 : (flags & 0x0040) != 0 ? 4 : (flags & 0x0080) != 0 ? 8 : 0);
+		}
+
+		return count;
 	}
 
 	private static void EmitGlyfContour(IPathBuilder builder, byte[] flags, int first, int last, Func<int, Vector2> screen)

@@ -24,7 +24,7 @@ namespace Uno.UI.Composition.Drawing;
 /// </remarks>
 internal sealed class ManagedFontProvider : IFontProvider
 {
-	private sealed record FaceEntry(string Path, int TtcIndex, string Family, int Weight, int WidthClass, bool Italic);
+	private sealed record FaceEntry(string Path, int TtcIndex, string Family, int Weight, int WidthClass, bool Italic, bool Variable);
 
 	private readonly object _gate = new();
 	private Dictionary<string, List<FaceEntry>>? _byFamily; // family (lower-invariant) -> faces
@@ -33,7 +33,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 	// Optional app-bundled sfnt blob, used as the guaranteed default when no system font is available
 	// (iOS/WASM); parsed once per size.
 	private readonly byte[]? _bundledDefaultFont;
-	private readonly Dictionary<float, IFont?> _bundledDefaultBySize = new();
+	private readonly Dictionary<(float Size, int Weight, FontStretch Stretch, FontStyle Style), IFont?> _bundledDefaults = new();
 	private readonly bool _enableFallback;
 
 	/// <summary>Creates a system-font provider.</summary>
@@ -50,7 +50,8 @@ internal sealed class ManagedFontProvider : IFontProvider
 
 	// Loaded fonts, keyed by file + collection index + pixel size. ManagedFont bakes the pixel size into every
 	// metric it reports, so the size must be part of the key exactly — rounding it aliases 14.9px onto 14px.
-	private readonly Dictionary<(string Path, int TtcIndex, float Size), ManagedFont?> _loaded = new();
+	// The style is part of the key for a variable face only, which is one file for every style.
+	private readonly Dictionary<(string Path, int TtcIndex, float Size, int Weight, FontStretch Stretch, FontStyle Style), ManagedFont?> _loaded = new();
 
 	// Codepoint fallback results, keyed by codepoint + requested style + size.
 	private readonly Dictionary<(int Codepoint, int Weight, FontStretch Stretch, FontStyle Style, float Size), IFont?> _matchCharacterCache = new();
@@ -68,7 +69,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 		if (!string.IsNullOrEmpty(familyNameHint))
 		{
 			// Select the collection face whose family matches the hint (matters for .ttc/.otc).
-			foreach (var (_, family, _, _, _, index) in ParseFaces(data))
+			foreach (var (_, family, _, _, _, index, _) in ParseFaces(data))
 			{
 				if (string.Equals(family, familyNameHint, StringComparison.OrdinalIgnoreCase))
 				{
@@ -78,7 +79,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 			}
 		}
 
-		return ManagedFont.TryCreate(data, ttcIndex, fontSize, out var font) ? font : null;
+		return ManagedFont.TryCreate(data, ttcIndex, fontSize, weight, stretch, style, out var font) ? font : null;
 	}
 
 	public IFont? MatchFamily(string familyName, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
@@ -91,7 +92,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 		}
 
 		var best = PickBestFace(faces, weight.Weight, ToWidthClass(stretch), IsItalic(style));
-		return best is null ? null : Load(best, fontSize);
+		return best is null ? null : Load(best, fontSize, weight, stretch, style);
 	}
 
 	public async ValueTask<IFont?> MatchFamilyAsync(string familyName, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
@@ -119,7 +120,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 		IFont? result = null;
 		foreach (var face in _allFaces!)
 		{
-			if (Load(face, fontSize) is ManagedFont font && font.ContainsGlyph(codepoint))
+			if (Load(face, fontSize, weight, stretch, style) is ManagedFont font && font.ContainsGlyph(codepoint))
 			{
 				// Coverage is found in enumeration order, which says nothing about the requested style; re-resolve
 				// the family it landed in so a bold run keeps its weight (the matched face stands if none does).
@@ -157,14 +158,14 @@ internal sealed class ManagedFontProvider : IFontProvider
 		// Any usable face, in enumeration order.
 		foreach (var face in _allFaces!)
 		{
-			if (Load(face, fontSize) is { } font)
+			if (Load(face, fontSize, weight, stretch, style) is { } font)
 			{
 				return font;
 			}
 		}
 
 		// No system fonts (iOS/WASM): fall back to the app-bundled default face if one was supplied.
-		if (GetBundledDefault(fontSize) is { } bundled)
+		if (GetBundledDefault(weight, stretch, style, fontSize) is { } bundled)
 		{
 			return bundled;
 		}
@@ -172,30 +173,32 @@ internal sealed class ManagedFontProvider : IFontProvider
 		throw new InvalidOperationException("No usable system font was found and no bundled default font was provided to the managed font provider.");
 	}
 
-	private IFont? GetBundledDefault(float fontSize)
+	private IFont? GetBundledDefault(FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
 	{
 		if (_bundledDefaultFont is not { } data)
 		{
 			return null;
 		}
 
-		var key = fontSize;
+		var key = (fontSize, (int)weight.Weight, stretch, style);
 		lock (_gate)
 		{
-			if (_bundledDefaultBySize.TryGetValue(key, out var cached))
+			if (_bundledDefaults.TryGetValue(key, out var cached))
 			{
 				return cached;
 			}
 
-			var font = ManagedFont.TryCreate(data, 0, fontSize, out var created) ? created : null;
-			_bundledDefaultBySize[key] = font;
+			var font = ManagedFont.TryCreate(data, 0, fontSize, weight, stretch, style, out var created) ? created : null;
+			_bundledDefaults[key] = font;
 			return font;
 		}
 	}
 
-	private ManagedFont? Load(FaceEntry face, float fontSize)
+	private ManagedFont? Load(FaceEntry face, float fontSize, FontWeight weight, FontStretch stretch, FontStyle style)
 	{
-		var key = (face.Path, face.TtcIndex, fontSize);
+		var key = face.Variable
+			? (face.Path, face.TtcIndex, fontSize, (int)weight.Weight, stretch, style)
+			: (face.Path, face.TtcIndex, fontSize, 0, FontStretch.Undefined, FontStyle.Normal);
 		lock (_gate)
 		{
 			if (_loaded.TryGetValue(key, out var cached))
@@ -208,7 +211,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 		try
 		{
 			var bytes = File.ReadAllBytes(face.Path);
-			if (ManagedFont.TryCreate(bytes, face.TtcIndex, fontSize, out var created))
+			if (ManagedFont.TryCreate(bytes, face.TtcIndex, fontSize, weight, stretch, style, out var created))
 			{
 				font = created;
 			}
@@ -247,7 +250,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 				continue;
 			}
 
-			if (Load(face, fontSize) is ManagedFont font && font.ContainsGlyph(codepoint))
+			if (Load(face, fontSize, weight, stretch, style) is ManagedFont font && font.ContainsGlyph(codepoint))
 			{
 				bestScore = score;
 				best = font;
@@ -322,14 +325,14 @@ internal sealed class ManagedFontProvider : IFontProvider
 						continue;
 					}
 
-					foreach (var (_, family, weight, widthClass, italic, ttcIndex) in ParseFaces(data))
+					foreach (var (_, family, weight, widthClass, italic, ttcIndex, variable) in ParseFaces(data))
 					{
 						if (family.Length == 0)
 						{
 							continue;
 						}
 
-						var entry = new FaceEntry(file, ttcIndex, family, weight, widthClass, italic);
+						var entry = new FaceEntry(file, ttcIndex, family, weight, widthClass, italic, variable);
 						allFaces.Add(entry);
 
 						var famKey = family.ToLowerInvariant();
@@ -353,8 +356,8 @@ internal sealed class ManagedFontProvider : IFontProvider
 		ext.Equals(".ttc", StringComparison.OrdinalIgnoreCase) ||
 		ext.Equals(".otc", StringComparison.OrdinalIgnoreCase);
 
-	// Yields (sfntOffset, family, weight, widthClass, italic, ttcIndex) for each face in the file.
-	private static IEnumerable<(int Offset, string Family, int Weight, int WidthClass, bool Italic, int TtcIndex)> ParseFaces(byte[] data)
+	// Yields (sfntOffset, family, weight, widthClass, italic, ttcIndex, variable) for each face in the file.
+	private static IEnumerable<(int Offset, string Family, int Weight, int WidthClass, bool Italic, int TtcIndex, bool Variable)> ParseFaces(byte[] data)
 	{
 		var offsets = new List<int>();
 		if (data.Length >= 16 && ManagedFont.U32(data, 0) == 0x74746366) // 'ttcf'
@@ -407,7 +410,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 				italic = (ManagedFont.U16(data, head + 44) & 0x02) != 0; // macStyle italic
 			}
 
-			yield return (baseOffset, family, weight, widthClass, italic, faceIndex);
+			yield return (baseOffset, family, weight, widthClass, italic, faceIndex, ManagedFont.HasVariationAxes(data, baseOffset));
 		}
 	}
 
