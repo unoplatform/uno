@@ -33,6 +33,7 @@ This string is in the form of `OSType.DeviceForm` where `OSType` is:
 - **Android** - `Android`
 - **iOS/iPadOS** - `iOS`
 - **WASM** - `Browser`
+- **Skia Desktop on Windows** - `Windows`
 
 ## `VersionInfo.DeviceFamilyVersion`
 
