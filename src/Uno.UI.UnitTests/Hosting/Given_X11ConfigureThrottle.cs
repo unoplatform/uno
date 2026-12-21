@@ -5,8 +5,8 @@ using Uno.UI.Runtime.X11;
 namespace Uno.UI.Tests.Hosting;
 
 /// <summary>
-/// Tests for <see cref="X11ConfigureThrottle.GetRemainingFrameInterval"/>, the pure part of the
-/// configure-event throttle used to coalesce resize/move notifications onto frame boundaries.
+/// Tests for <see cref="X11ConfigureThrottle"/>, the pure part of the configure-event
+/// throttle used to coalesce resize/move notifications onto frame boundaries.
 /// </summary>
 [UITestClass]
 public class Given_X11ConfigureThrottle
@@ -43,18 +43,26 @@ public class Given_X11ConfigureThrottle
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26161")]
-	public void When_EventsArriveAtZeroFiveAndSeventeen_Then_ConfigureCallbacksAreFrameSpaced()
+	public void When_FrameIntervalHasElapsedSinceLastConfigure_Then_RunsImmediately()
 	{
-		const double firstConfigureTime = 0;
-		const double secondEventTime = 5;
-		const double thirdEventTime = 17;
+		var decision = X11ConfigureThrottle.GetScheduleDecision(FrameIntervalMs, nowMs: 17, lastConfigureTimeMs: 0);
 
-		var secondDelay = X11ConfigureThrottle.GetRemainingFrameInterval(FrameIntervalMs, secondEventTime - firstConfigureTime);
-		var secondConfigureTime = secondEventTime + secondDelay.TotalMilliseconds;
-		var thirdDelay = X11ConfigureThrottle.GetRemainingFrameInterval(FrameIntervalMs, thirdEventTime - secondConfigureTime);
-		var thirdConfigureTime = thirdEventTime + thirdDelay.TotalMilliseconds;
+		Assert.IsTrue(decision.RunImmediately);
+		Assert.AreEqual(TimeSpan.Zero, decision.TimerInterval);
+	}
 
-		Assert.AreEqual(FrameIntervalMs, secondConfigureTime - firstConfigureTime, Tolerance);
-		Assert.AreEqual(FrameIntervalMs, thirdConfigureTime - secondConfigureTime, Tolerance);
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26161")]
+	public void When_ConfigureTimeIsStampedAtCallback_Then_EventAtSeventeenWaitsForNextFrame()
+	{
+		var secondDecision = X11ConfigureThrottle.GetScheduleDecision(FrameIntervalMs, nowMs: 5, lastConfigureTimeMs: 0);
+		var thirdDecision = X11ConfigureThrottle.GetScheduleDecision(FrameIntervalMs, nowMs: 17, lastConfigureTimeMs: 16.6666667);
+		var eventTimeDecision = X11ConfigureThrottle.GetScheduleDecision(FrameIntervalMs, nowMs: 17, lastConfigureTimeMs: 5);
+
+		Assert.IsFalse(secondDecision.RunImmediately);
+		Assert.AreEqual(11.6666667, secondDecision.TimerInterval.TotalMilliseconds, Tolerance);
+		Assert.IsFalse(thirdDecision.RunImmediately);
+		Assert.AreEqual(16.3333333, thirdDecision.TimerInterval.TotalMilliseconds, Tolerance);
+		Assert.AreEqual(4.6666667, eventTimeDecision.TimerInterval.TotalMilliseconds, Tolerance);
 	}
 }

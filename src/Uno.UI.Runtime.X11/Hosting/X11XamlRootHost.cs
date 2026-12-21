@@ -782,9 +782,12 @@ internal partial class X11XamlRootHost : IXamlRootHost, IAccessibilityOwner
 		if (Interlocked.Exchange(ref _configureScheduled, 1) == 0)
 		{
 			var now = _stopwatch.ElapsedMilliseconds;
-			var delta = now - Interlocked.Read(ref _lastConfigureTime);
 			var frameIntervalMs = 1000.0 / X11ApplicationHost.RenderFrameRate;
-			if (delta > frameIntervalMs)
+			var (runImmediately, timerInterval) = X11ConfigureThrottle.GetScheduleDecision(
+				frameIntervalMs,
+				now,
+				Interlocked.Read(ref _lastConfigureTime));
+			if (runImmediately)
 			{
 				QueueAction(this, () =>
 				{
@@ -795,7 +798,7 @@ internal partial class X11XamlRootHost : IXamlRootHost, IAccessibilityOwner
 			}
 			else
 			{
-				_configureTimer.Interval = X11ConfigureThrottle.GetRemainingFrameInterval(frameIntervalMs, delta);
+				_configureTimer.Interval = timerInterval;
 				_configureTimer.Start();
 			}
 		}
