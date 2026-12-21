@@ -37,6 +37,10 @@ namespace Uno.UI
 			=> ResourceResolver.ResolveResourceStatic(key, type, context);
 
 		[EditorBrowsable(EditorBrowsableState.Never)]
+		public object ResolveResourceStatic(object key, object context)
+			=> ResourceResolver.ResolveResourceStatic(key, typeof(object), context);
+
+		[EditorBrowsable(EditorBrowsableState.Never)]
 		public void ApplyResource(DependencyObject owner, DependencyProperty property, object resourceKey, bool isThemeResourceExtension, bool isHotReloadSupported, object context)
 			=> ResourceResolver.ApplyResource(owner, property, resourceKey, isThemeResourceExtension, isHotReloadSupported, true, context);
 

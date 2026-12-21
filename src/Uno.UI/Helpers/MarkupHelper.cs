@@ -175,6 +175,23 @@ namespace Uno.UI.Helpers
 				new global::Microsoft.UI.Xaml.Data.Binding { Path = path, RelativeSource = new global::Microsoft.UI.Xaml.Data.RelativeSource(global::Microsoft.UI.Xaml.Data.RelativeSourceMode.TemplatedParent) });
 
 		/// <summary>
+		/// Sets the name and the subject of the element a timeline targets.
+		/// </summary>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static void SetStoryboardTarget(global::Microsoft.UI.Xaml.Media.Animation.Timeline timeline, string targetName, global::Microsoft.UI.Xaml.Data.ElementNameSubject target)
+		{
+			global::Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetName(timeline, targetName);
+			global::Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(timeline, target);
+		}
+
+		/// <summary>
+		/// Creates the target of a visual state setter from an element and a property path.
+		/// </summary>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static TargetPropertyPath CreateTargetPropertyPath(object target, string path)
+			=> new TargetPropertyPath(target, path);
+
+		/// <summary>
 		/// Registers a named template element in its name scope and makes it the instance of its subject.
 		/// </summary>
 		[EditorBrowsable(EditorBrowsableState.Never)]

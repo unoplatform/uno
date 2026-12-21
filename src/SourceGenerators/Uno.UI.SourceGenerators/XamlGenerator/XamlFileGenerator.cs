@@ -3505,7 +3505,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 							{
 								// Ensure that the namescope is property propagated to instances
 								// that are not UIElements in order for ElementName to resolve properly
-								writer.AppendLineIndented($"global::Microsoft.UI.Xaml.NameScope.SetNameScope(__that.{componentName}, __nameScope);");
+								writer.AppendLineIndented($"global::Microsoft.UI.Xaml.NameScope.SetNameScope({writer.AppliedParameterName}, __nameScope);");
 							}
 						}
 						else if (isFrameworkElement && HasMarkupExtensionNeedingComponent(objectDefinition))
@@ -3781,15 +3781,26 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 								}
 
 								var memberGlobalizedType = FindType(member.Member.DeclaringType)?.GetFullyQualifiedTypeIncludingGlobal() ?? GetGlobalizedTypeName(member.Member.DeclaringType.Name);
-								writer.AppendLineInvariantIndented(@"{0}.SetTargetName({2}, ""{1}"");",
-									memberGlobalizedType,
-									this.RewriteAttachedPropertyPath(member.Value.ToString() ?? ""),
-									writer.AppliedParameterName);
+								if (UseMarkupHelpers)
+								{
+									writer.AppendLineInvariantIndented(@"{0}Uno.UI.Helpers.MarkupHelper.SetStoryboardTarget({3}, ""{1}"", _{2}Subject);",
+										GlobalPrefix,
+										this.RewriteAttachedPropertyPath(member.Value.ToString() ?? ""),
+										member.Value,
+										writer.AppliedParameterName);
+								}
+								else
+								{
+									writer.AppendLineInvariantIndented(@"{0}.SetTargetName({2}, ""{1}"");",
+										memberGlobalizedType,
+										this.RewriteAttachedPropertyPath(member.Value.ToString() ?? ""),
+										writer.AppliedParameterName);
 
-								writer.AppendLineInvariantIndented("{0}.SetTarget({2}, _{1}Subject);",
-									memberGlobalizedType,
-									member.Value,
-									writer.AppliedParameterName);
+									writer.AppendLineInvariantIndented("{0}.SetTarget({2}, _{1}Subject);",
+										memberGlobalizedType,
+										member.Value,
+										writer.AppliedParameterName);
+								}
 
 								// WinUI resolves TargetName when the storyboard begins (VSM tolerates a miss), so a name missing
 								// from this scope gets a runtime-bound subject instead of failing the build.
@@ -5391,8 +5402,11 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 			var targetPropertyFQT = targetPropertyType.GetFullyQualifiedTypeIncludingGlobal();
 
-			var staticRetrieval = $"({targetPropertyFQT})global::Uno.UI.ResourceResolverSingleton.Instance.ResolveResourceStatic(" +
-				$"\"{keyStr}\", typeof({targetPropertyFQT}), context: {ParseContextPropertyAccess})";
+			// An untyped lookup needs no type to check the resource against.
+			var staticRetrieval = UseMarkupHelpers && SymbolEqualityComparer.Default.Equals(targetPropertyType, Generation.ObjectSymbol.Value)
+				? $"({targetPropertyFQT})global::Uno.UI.ResourceResolverSingleton.Instance.ResolveResourceStatic(\"{keyStr}\", {ParseContextPropertyAccess})"
+				: $"({targetPropertyFQT})global::Uno.UI.ResourceResolverSingleton.Instance.ResolveResourceStatic(" +
+					$"\"{keyStr}\", typeof({targetPropertyFQT}), context: {ParseContextPropertyAccess})";
 			TryAnnotateWithGeneratorSource(ref staticRetrieval);
 			return staticRetrieval;
 		}
@@ -5822,7 +5836,9 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 					// Attached properties need to be expanded using the namespace, otherwise the resolution will be
 					// performed at runtime at a higher cost.
 					propertyName = RewriteAttachedPropertyPath(propertyName);
-					return $"new global::Microsoft.UI.Xaml.TargetPropertyPath(this._{elementName}Subject, \"{propertyName}\")";
+					return UseMarkupHelpers
+						? $"{GlobalPrefix}Uno.UI.Helpers.MarkupHelper.CreateTargetPropertyPath(this._{elementName}Subject, \"{propertyName}\")"
+						: $"new global::Microsoft.UI.Xaml.TargetPropertyPath(this._{elementName}Subject, \"{propertyName}\")";
 				}
 				else
 				{
