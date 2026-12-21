@@ -4,11 +4,13 @@ using System.Threading.Tasks;
 using Uno.UI.RuntimeTests.Helpers;
 using Microsoft.UI;
 using Windows.UI;
+using Windows.Foundation;
 using Windows.UI.Input.Preview.Injection;
 using Windows.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Uno.Extensions;
@@ -158,6 +160,41 @@ public class Given_Hyperlink
 				Assert.AreEqual(expectedUnhoveredColor, ((SolidColorBrush)run.Foreground).Color);
 			}
 		}
+	}
+#endif
+
+#if HAS_UNO
+	[TestMethod]
+	[RunsOnUIThread]
+#if !HAS_INPUT_INJECTOR
+	[Ignore("InputInjector is not supported on this platform.")]
+#endif
+	public async Task When_Mouse_Pressed_On_Hyperlink_Then_Hyperlink_Focused()
+	{
+		var link = new Hyperlink();
+		link.Inlines.Add(new Run { Text = "A fairly long hyperlink text" });
+		var tb = new TextBlock { FontSize = 20 };
+		tb.Inlines.Add(link);
+		var root = new StackPanel { Padding = new Thickness(20) };
+		root.Children.Add(new Button { Content = "Other" });
+		root.Children.Add(tb);
+		await UITestHelper.Load(root);
+
+		var gotFocus = 0;
+		link.GotFocus += (_, _) => gotFocus++;
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+		using var mouse = injector.GetMouse();
+		var bounds = tb.GetAbsoluteBounds();
+		mouse.MoveTo(new Point(bounds.X + 30, bounds.Y + bounds.Height / 2));
+		mouse.Press();
+		await WindowHelper.WaitForIdle();
+		var focused = FocusManager.GetFocusedElement(WindowHelper.XamlRoot);
+		mouse.Release();
+
+		Assert.AreSame(link, focused);
+		Assert.AreEqual(FocusState.Pointer, link.FocusState);
+		Assert.AreEqual(1, gotFocus);
 	}
 #endif
 
