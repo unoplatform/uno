@@ -229,7 +229,15 @@ public partial class X11ApplicationHost : UnoPlatformHost, IApplicationHost, IDi
 		{
 			var uiThreadDone = new TaskCompletionSource();
 			_eventLoop.Schedule(() => uiThreadDone.TrySetResult());
-			uiThreadDone.Task.Wait();
+			if (!uiThreadDone.Task.Wait(TimeSpan.FromSeconds(5)))
+			{
+				if (this.Log().IsEnabled(LogLevel.Warning))
+				{
+					this.Log().Warn("The app exits once the UI thread finishes its current work, such as CoreApplication.Exiting handlers.");
+				}
+
+				uiThreadDone.Task.Wait();
+			}
 		}
 
 		if (this.Log().IsEnabled(LogLevel.Debug))
