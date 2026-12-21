@@ -98,15 +98,17 @@ public class Given_RandomAccessStreamOverStream
 	}
 
 	[TestMethod]
+	[DataRow(FileAccess.Read)]
+	[DataRow(FileAccess.ReadWrite)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27226")]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
-	public void When_CloneStream_Of_Unshared_File_Then_FallsBackToCopy()
+	public void When_CloneStream_Of_Unshared_File_Then_FallsBackToCopy(FileAccess access)
 	{
 		var path = Path.GetTempFileName();
 		try
 		{
 			File.WriteAllBytes(path, new byte[] { 7 });
-			var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+			var file = File.Open(path, FileMode.Open, access, FileShare.None);
 			using var stream = file.AsRandomAccessStream();
 
 			using var clone = stream.CloneStream();

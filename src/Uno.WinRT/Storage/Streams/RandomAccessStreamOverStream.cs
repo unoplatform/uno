@@ -118,9 +118,9 @@ namespace Windows.Storage.Streams
 						});
 						return new RandomAccessStreamOverStream(clone);
 					}
-					catch (Exception e) when (!canWrite && (e is IOException or UnauthorizedAccessException))
+					catch (Exception e) when (e is IOException or UnauthorizedAccessException)
 					{
-						// A read-only file can still be copied through its existing handle.
+						// The file can't be opened again (sharing, or the path is gone): copy it through the existing handle.
 					}
 					finally
 					{
