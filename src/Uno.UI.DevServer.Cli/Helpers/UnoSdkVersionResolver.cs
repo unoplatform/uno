@@ -416,7 +416,9 @@ internal static class UnoSdkVersionResolver
 		try
 		{
 			using var stream = OpenShared(projectPath);
-			root = XDocument.Load(stream).Root!;
+			// Project files have no DTD: one is refused rather than expanded.
+			using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+			root = XDocument.Load(reader).Root!;
 		}
 		catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
 		{

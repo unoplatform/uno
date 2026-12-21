@@ -289,6 +289,7 @@ internal static class SolutionFileFinder
 			CreateNoWindow = true,
 		};
 		psi.ArgumentList.Add("check-ignore");
+		psi.ArgumentList.Add("--"); // A folder named like an option is still a path.
 		foreach (var relativePath in relativePaths)
 		{
 			psi.ArgumentList.Add(relativePath);
