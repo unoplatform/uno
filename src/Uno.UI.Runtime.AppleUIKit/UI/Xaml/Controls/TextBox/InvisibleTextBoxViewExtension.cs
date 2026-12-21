@@ -222,6 +222,7 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 			return;
 		}
 
+		var previousCapitalization = _textBoxView.AutocapitalizationType;
 		_textBoxView.AutocapitalizationType = InputScopeHelper.ConvertInputScopeToCapitalization(host.InputScope);
 		_textBoxView.KeyboardType = InputScopeHelper.ConvertInputScopeToKeyboardType(host.InputScope);
 
@@ -251,6 +252,22 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 		if (host.IsSpellCheckEnabled)
 		{
 			_textBoxView.AutocapitalizationType = UITextAutocapitalizationType.Sentences;
+		}
+
+		// The TextBox cases what is entered anyway; the keyboard's shift state only shows what will be typed.
+		if (host.CharacterCasing != CharacterCasing.Normal)
+		{
+			_textBoxView.AutocapitalizationType = host.CharacterCasing == CharacterCasing.Upper
+				? UITextAutocapitalizationType.AllCharacters
+				: UITextAutocapitalizationType.None;
+		}
+
+		if (_textBoxView.AutocapitalizationType != previousCapitalization
+			&& _textBoxView.IsFirstResponder
+			&& _textBoxView is UIResponder responder)
+		{
+			// An editing session reads the keyboard traits once; it needs a reload to show the new shift state.
+			responder.ReloadInputViews();
 		}
 
 		_textBoxView.SecureTextEntry = host is TextBoxCore { IsPassword: true };

@@ -238,7 +238,7 @@
 			document.addEventListener("click", swallow, { capture: true });
 		}
 
-		private static createInput(isPasswordBox: boolean, text: string, acceptsReturn: boolean, inputMode: string, enterKeyHint: string) {
+		private static createInput(isPasswordBox: boolean, text: string, acceptsReturn: boolean, inputMode: string, enterKeyHint: string, autocapitalize: string) {
 			BrowserInvisibleTextBoxViewExtension.acceptsReturn = acceptsReturn;
 			// A previous input may have been removed mid-composition without a compositionend;
 			// never carry that state over to a fresh element.
@@ -280,6 +280,9 @@
 
 			input.setAttribute("inputmode", inputMode);
 			input.setAttribute("enterkeyhint", enterKeyHint);
+			if (autocapitalize) {
+				input.setAttribute("autocapitalize", autocapitalize);
+			}
 
 			let activeCompositionGeneration = 0;
 			// A replaced input, or a composition superseded by invalidateComposition, must not reach the TextBox that
@@ -416,7 +419,7 @@
 						BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionCanceled();
 					}
 				}
-				if (textDiffers) {
+				if (textDiffers && input === BrowserInvisibleTextBoxViewExtension.inputElement) {
 					// The TextBox re-applies its edits (a TextChanging filter, MaxLength) to the committed value and
 					// pushes the result to the input.
 					BrowserInvisibleTextBoxViewExtension.syncTextFromInput(input, null);
@@ -694,7 +697,7 @@
 			}
 		}
 
-		public static focus(handle: number, isPassword: boolean, text: string, acceptsReturn: boolean, inputMode: string, enterKeyHint: string): boolean {
+		public static focus(handle: number, isPassword: boolean, text: string, acceptsReturn: boolean, inputMode: string, enterKeyHint: string, autocapitalize: string): boolean {
 			// Supersede any detach a preceding managed blur scheduled: focus is moving between
 			// TextBoxes, and detaching in between would dismiss the soft keyboard (see blur).
 			BrowserInvisibleTextBoxViewExtension.detachGeneration++;
@@ -706,7 +709,7 @@
 			}
 
 			const existingInput = BrowserInvisibleTextBoxViewExtension.inputElement;
-			if (existingInput != null && BrowserInvisibleTextBoxViewExtension.canRetarget(existingInput, isPassword, acceptsReturn)) {
+			if (existingInput != null && BrowserInvisibleTextBoxViewExtension.canRetarget(existingInput, isPassword, acceptsReturn, autocapitalize)) {
 				// Reuse the shared input in place: mobile browsers keep the soft keyboard up across
 				// a TextBox-to-TextBox move only while an editable element stays focused throughout.
 				BrowserInvisibleTextBoxViewExtension.acceptsReturn = acceptsReturn;
@@ -722,13 +725,13 @@
 				}
 			}
 			else {
-				// The element kind must change (input/textarea/password), or an IME composition is in
-				// progress and must not leak into the next TextBox. Focus the new element BEFORE
+				// The element kind must change (input/textarea/password), its capitalization hint must (see canRetarget),
+				// or an IME composition is in progress and must not leak into the next TextBox. Focus the new element BEFORE
 				// removing the old one so focus hands off editable-to-editable without a gap that
 				// would dismiss the soft keyboard. The implicit blur of the old element is
 				// managed-initiated, so suppress its notification.
 				existingInput?.removeAttribute("id");
-				this.createInput(isPassword, text, acceptsReturn, inputMode, enterKeyHint);
+				this.createInput(isPassword, text, acceptsReturn, inputMode, enterKeyHint, autocapitalize);
 				BrowserInvisibleTextBoxViewExtension.runSuppressingBlur(() => {
 					BrowserInvisibleTextBoxViewExtension.inputElement.focus(BrowserInvisibleTextBoxViewExtension.focusOptions);
 					existingInput?.remove();
@@ -754,8 +757,13 @@
 
 		// The shared input can be handed to another TextBox without being recreated only when the
 		// element kind it was created with still matches the target TextBox.
-		private static canRetarget(input: HTMLInputElement | HTMLTextAreaElement, isPassword: boolean, acceptsReturn: boolean): boolean {
+		private static canRetarget(input: HTMLInputElement | HTMLTextAreaElement, isPassword: boolean, acceptsReturn: boolean, autocapitalize: string): boolean {
 			if (BrowserInvisibleTextBoxViewExtension.isComposing) {
+				return false;
+			}
+			// An open keyboard (Gboard in Chrome) reads the hint when an element gets focus and ignores a later change of
+			// the attribute, so the next TextBox would be typed in with this one's capitals.
+			if ((input.getAttribute("autocapitalize") ?? "") !== autocapitalize) {
 				return false;
 			}
 			const needsTextArea = acceptsReturn && !isPassword;

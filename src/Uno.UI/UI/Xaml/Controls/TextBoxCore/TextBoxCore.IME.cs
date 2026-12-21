@@ -345,7 +345,12 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 	{
 		if (CharacterCasing != CharacterCasing.Normal)
 		{
-			DispatcherQueue.TryEnqueue(() => ImeSessionCoordinator.UpdateSession(this, ImeSessionUpdate.TextAndSelection));
+			DispatcherQueue.TryEnqueue(() =>
+			{
+				ImeSessionCoordinator.UpdateSession(this, ImeSessionUpdate.TextAndSelection);
+				// A browser input keeps its hint while it composes: it takes a changed one now.
+				ImeSessionCoordinator.UpdateSession(this, ImeSessionUpdate.CharacterCasing);
+			});
 		}
 	}
 

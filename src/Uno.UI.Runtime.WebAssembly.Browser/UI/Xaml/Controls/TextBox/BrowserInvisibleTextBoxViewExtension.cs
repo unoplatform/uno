@@ -19,6 +19,8 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 	private readonly TextBoxView _view;
 	private bool _isNativeInputActive;
 	private bool _suppressSoftwareKeyboard;
+	// The hint the input was given when this TextBox took it.
+	private string _autocapitalize = "";
 
 	// Set while the TextBox applies a change the input reported, so what it writes back is known to be an echo.
 	private static bool _isSyncingFromNative;
@@ -299,6 +301,7 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 	public void StartEntry(bool suppressSoftwareKeyboard = false)
 	{
 		_suppressSoftwareKeyboard = suppressSoftwareKeyboard;
+		_autocapitalize = GetAutocapitalizeValue();
 		var host = _view.Host;
 		_isNativeInputActive = NativeMethods.Focus(
 			host?.Owner.Visual.Handle ?? 0,
@@ -311,7 +314,8 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 				_ => false,
 			},
 			suppressSoftwareKeyboard ? "none" : GetInputModeValue(),
-			GetEnterKeyHintValue());
+			GetEnterKeyHintValue(),
+			_autocapitalize);
 
 		if (_isNativeInputActive)
 		{
@@ -471,6 +475,12 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 			// when this TextBox is the one in focus
 			return;
 		}
+		if (_isNativeInputActive && _autocapitalize != GetAutocapitalizeValue() && !IsHostComposing)
+		{
+			// The keyboard only reads the hint when an input gets focus, so the TextBox takes the entry again with a new one.
+			StartEntry(_suppressSoftwareKeyboard);
+			return;
+		}
 		if (GetEnterKeyHintValue() is { } enterKeyHintValue)
 		{
 			NativeMethods.SetEnterKeyHint(enterKeyHintValue);
@@ -510,7 +520,17 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 
 	private bool GetSpellCheckEnabled() => _view.Host?.IsSpellCheckEnabled ?? true;
 
+	private bool IsHostComposing => _view.Host is IImeSessionHost { IsComposing: true };
+
 	private bool GetAcceptsReturn() => _view.Host is IImeSessionHost { AcceptsReturn: true };
+
+	// The TextBox cases what is entered anyway; the keyboard's shift state only shows what will be typed.
+	private string GetAutocapitalizeValue() => (_view.Host as IImeSessionHost)?.CharacterCasing switch
+	{
+		CharacterCasing.Upper => "characters",
+		CharacterCasing.Lower => "none",
+		_ => "",
+	};
 
 	private static partial class NativeMethods
 	{
@@ -530,7 +550,7 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 		public static partial void RestartComposition();
 
 		[JSImport("globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.focus")]
-		public static partial bool Focus(IntPtr handle, bool isPassword, string? text, bool acceptsReturn, string inputMode, string enterKeyHint);
+		public static partial bool Focus(IntPtr handle, bool isPassword, string? text, bool acceptsReturn, string inputMode, string enterKeyHint, string autocapitalize);
 
 		[JSImport("globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.blur")]
 		public static partial void Blur(IntPtr handle);
