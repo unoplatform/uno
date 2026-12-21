@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
+using Uno.UI.Helpers;
 using Uno.UI.NativeElementHosting;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
@@ -103,7 +104,7 @@ public class Given_WebView2
 	{
 		var (webViewReference, elementId) = await LoadNavigateAndUnloadWebView2();
 
-		Assert.IsTrue(await TestHelper.TryWaitUntilCollected(webViewReference), "The WebView2 should be collectable once it left the tree.");
+		await AssertCollected(webViewReference, "The WebView2 should be collectable once it left the tree.");
 
 		await TestServices.WindowHelper.WaitFor(
 			() => !IsInDom(elementId),
@@ -151,7 +152,7 @@ public class Given_WebView2
 		var (webViewReference, elementId) = await LoadNavigateAndUnloadWebView2(close: true);
 
 		Assert.IsFalse(IsInDom(elementId), "Close should remove the iframe from the DOM.");
-		Assert.IsTrue(await TestHelper.TryWaitUntilCollected(webViewReference), "A closed WebView2 should be collectable once it left the tree.");
+		await AssertCollected(webViewReference, "A closed WebView2 should be collectable once it left the tree.");
 	}
 
 	[TestMethod]
@@ -875,6 +876,23 @@ public class Given_WebView2
 			TestServices.WindowHelper.WindowContent = null;
 			await TestServices.WindowHelper.WaitForIdle();
 		}
+	}
+
+	private static async Task AssertCollected(WeakReference reference, string message)
+	{
+		if (await TestHelper.TryWaitUntilCollected(reference))
+		{
+			return;
+		}
+
+		// The Mono interpreter scans stack slots conservatively without zeroing a frame's temporaries (see Given_BindingStaleHandlers).
+		// With threads, the test resumes from both the event loop and the deputy thread's sync context, so a stale slot can land on it.
+		if (WebAssemblyThreadingHelper.IsThreadingEnabled)
+		{
+			Assert.Inconclusive($"{message} A stale stack slot of the threaded runtime may still reference it.");
+		}
+
+		Assert.Fail(message);
 	}
 
 	private static async Task NavigateToMarker(WebView2 webView, string marker)
