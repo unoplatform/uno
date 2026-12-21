@@ -123,6 +123,14 @@ partial class ListViewBase
 	private void OnLoadAsyncCompleted(IAsyncOperation<LoadMoreItemsResult> getOperation, AsyncStatus status)
 	{
 		// CheckThread();
+
+		// TODO Uno: WinUI's IncrementalLoadAsyncCompleteHandler::Invoke stops at GetResults for a failed or canceled load,
+		// so this isn't reached: the load stays in progress and the list doesn't ask again. Uno forwards those statuses.
+		if (status != AsyncStatus.Completed)
+		{
+			return;
+		}
+
 		m_isLoadAsyncInProgress = false;
 
 		if (IsInLiveTree)
