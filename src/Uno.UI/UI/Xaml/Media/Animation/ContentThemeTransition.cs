@@ -7,6 +7,7 @@
 
 using System.Collections.Generic;
 using DirectUI;
+using Uno.UI.Helpers.Boxes;
 using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml.Media.Animation;
@@ -20,16 +21,16 @@ public partial class ContentThemeTransition : global::Microsoft.UI.Xaml.Media.An
 	public double HorizontalOffset
 	{
 		get => (double)GetValue(HorizontalOffsetProperty);
-		set => SetValue(HorizontalOffsetProperty, value);
+		set => SetValue(HorizontalOffsetProperty, Boxer.Box(value));
 	}
 
 	public static DependencyProperty HorizontalOffsetProperty { get; } =
-		DependencyProperty.Register(nameof(HorizontalOffset), typeof(double), typeof(ContentThemeTransition), new FrameworkPropertyMetadata(0.0));
+		DependencyProperty.Register(nameof(HorizontalOffset), typeof(double), typeof(ContentThemeTransition), new FrameworkPropertyMetadata(DoubleBoxes.Zero));
 
 	public double VerticalOffset
 	{
 		get => (double)GetValue(VerticalOffsetProperty);
-		set => SetValue(VerticalOffsetProperty, value);
+		set => SetValue(VerticalOffsetProperty, Boxer.Box(value));
 	}
 
 	public static DependencyProperty VerticalOffsetProperty { get; } =
