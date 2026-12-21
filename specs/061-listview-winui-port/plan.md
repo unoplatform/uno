@@ -3,7 +3,7 @@
 Replace Uno's `VirtualizingPanelLayout`-based ListView/GridView with a port of the WinUI C++ implementation
 (`ModernCollectionBasePanel`, `ItemsStackPanel`, `ItemsWrapGrid`, layout strategies, `ListViewBase`, and the hosts they rely on).
 
-- **Branch:** `dev/mazi/pending/listviewrevamp`, on `master` (the item presenter port it built on, PR #25389, is merged).
+- **Pull request:** #26867, on `master` (the item presenter port it built on, PR #25389, is merged).
 - **WinUI reference:** tag `winui3/release/2.5.1`, commit `ba3a8d59e6d`. Every ported file carries
   `// MUX Reference <File>, tag winui3/release/2.5.1, commit ba3a8d59e6d`.
 - **Boundaries:** `CalendarPanel` keeps its inline panel copy and only shares types. The `SemanticZoom` control and
@@ -40,7 +40,7 @@ Paths are relative to `src/Uno.UI/UI/Xaml/Controls/`. Internal interfaces in the
 
 ## Porting conventions
 
-These keep independently ported files call-compatible. Follow them mechanically.
+These keep independently ported files call-compatible.
 
 **Signatures**
 - `HRESULT Foo(args, _Out_ T* pResult)` with exactly one out parameter becomes `T Foo(args)`.
@@ -73,5 +73,5 @@ These keep independently ported files call-compatible. Follow them mechanically.
 Tracked in commit history. Open items and deliberate gaps are listed here as they come up.
 
 - `CarouselPanel` derives from `ModernCollectionBasePanel` with the stacking strategy (`CacheLength` 0.5) and does not carousel. WinUI's `OrientedVirtualizingPanel`/`CarouselPanel` need `IScrollInfo` and a working `ItemContainerGenerator`. `ComboBox` centers the selected item itself when it opens.
-- `VirtualizingStackPanel` and `WrapGrid` stay unimplemented. `FlipView` keeps its `StackPanel`.
+- `VirtualizingStackPanel` stacks on `ModernCollectionBasePanel` too, and virtualizes when its `ItemsPresenter` is the content of a `ScrollViewer`. The port of WinUI's panel is tracked in issue #26974. `WrapGrid` only has its snap points and orientations (issue #26979). `FlipView` keeps its `StackPanel`.
 - `ItemsPresenter.OnApplyTemplate` (allowed panel types, `CarouselPanel` for `ComboBox` only) stays compiled out, so Uno does not reject a misplaced panel.
