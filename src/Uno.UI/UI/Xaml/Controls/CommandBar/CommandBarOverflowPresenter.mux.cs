@@ -22,6 +22,8 @@ public partial class CommandBarOverflowPresenter : ItemsControl
 		m_useFullWidth = false;
 		m_shouldOpenUp = false;
 
+		DefaultStyleKey = typeof(CommandBarOverflowPresenter);
+
 #if HAS_UNO // Uno specific: Set StackPanel as default ItemsPanel for CommandBarOverflowPresenter
 		ItemsPanel = new ItemsPanelTemplate(null, (_, _) => new StackPanel() { HorizontalAlignment = HorizontalAlignment.Stretch });
 #endif
