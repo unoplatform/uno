@@ -117,7 +117,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 		public void When_Value_IsReadOnly_Changes_Then_Property_Is_Mapped_To_Uia()
 		{
 			var accessibilityType = Type.GetType(
