@@ -1,5 +1,6 @@
 ﻿#if HAS_UNO_WINUI
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Private.Infrastructure;
 using Microsoft.UI.Xaml.Controls;
@@ -84,8 +85,8 @@ public class Given_WebView2
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27665")]
 	public async Task When_Template_Applied_Then_Layout_Does_Not_Wait_For_The_Browser()
 	{
-		// A cold browser start on CI has taken 20-55s.
-		var browserStartTimeout = TimeSpan.FromSeconds(50);
+		// A cold browser start on CI has taken 20-55s; one deadline for both waits keeps the test under the runner's 60s limit.
+		using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(50));
 
 		var webView = new WebView2 { Width = 200, Height = 200 };
 		var sibling = new Border { Width = 50, Height = 50 };
@@ -107,8 +108,8 @@ public class Given_WebView2
 			webView.NavigationCompleted += (_, args) => navigationTask.TrySetResult(args.IsSuccess);
 			webView.NavigateToString("<p>ready</p>");
 
-			await ensureTask.WaitAsync(browserStartTimeout);
-			Assert.IsTrue(await navigationTask.Task.WaitAsync(browserStartTimeout), "The navigation should succeed.");
+			await ensureTask.WaitAsync(deadline.Token);
+			Assert.IsTrue(await navigationTask.Task.WaitAsync(deadline.Token), "The navigation should succeed.");
 		}
 		finally
 		{
