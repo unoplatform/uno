@@ -32,12 +32,15 @@ internal class CliManager
 		_logger = _services.GetRequiredService<ILogger<CliManager>>();
 	}
 
+	/// <summary>The app project <c>--workspace</c> named, selected explicitly; null when it named a folder.</summary>
+	private string? _workspaceProject;
+
 	public async Task<int> RunAsync(string[] originalArgs)
 	{
 		try
 		{
 			var solutionDirParseResult = ExtractSolutionDirectory(originalArgs);
-			// --solution-dir is applied uniformly so automation and CI environments can run any
+			// --workspace (--solution-dir) is applied uniformly so automation and CI environments can run any
 			// command (start, stop, list, login, MCP) against a target solution even when the
 			// current working directory differs from the solution root.
 			if (!solutionDirParseResult.Success)
@@ -46,6 +49,7 @@ internal class CliManager
 			}
 
 			originalArgs = solutionDirParseResult.FilteredArgs;
+			_workspaceProject = solutionDirParseResult.WorkspaceProject;
 			var requestedWorkingDirectory = solutionDirParseResult.SolutionDirectory ?? Environment.CurrentDirectory;
 			var hasExplicitWorkspaceOverride = solutionDirParseResult.SolutionDirectory is not null;
 
@@ -174,7 +178,7 @@ internal class CliManager
 				var startHandler = CreateStartCommandHandler();
 				return await startHandler.RunAsync(
 					hostPath, commandWorkspace?.ArgsWithoutSolution ?? originalArgs, workingDirectory, resolvedAddIns,
-					commandWorkspace?.SolutionPath ?? workspaceResolution?.SelectedSolutionPath,
+					commandWorkspace?.SolutionPath ?? workspaceResolution?.SelectedWorkspaceFile,
 					enableMajorRollForward: hostLaunchPlan.RequiresMajorRollForward);
 			}
 
@@ -345,9 +349,11 @@ internal class CliManager
 	}
 
 	private Task<WorkspaceResolution> ResolveWorkspaceAsync(string requestedWorkingDirectory, bool hasExplicitWorkspaceOverride)
-		=> hasExplicitWorkspaceOverride
-			? _workspaceResolver.ResolveExplicitWorkspaceAsync(requestedWorkingDirectory)
-			: _workspaceResolver.ResolveAsync(requestedWorkingDirectory);
+		=> _workspaceProject is { } workspaceProject
+			? _workspaceResolver.ResolveSolutionAsync(requestedWorkingDirectory, workspaceProject)
+			: hasExplicitWorkspaceOverride
+				? _workspaceResolver.ResolveExplicitWorkspaceAsync(requestedWorkingDirectory)
+				: _workspaceResolver.ResolveAsync(requestedWorkingDirectory);
 
 	/// <summary>
 	/// Resolves the workspace of start, stop, disco and health from --solution, the solution an IDE opened, so a folder
@@ -362,7 +368,7 @@ internal class CliManager
 			var resolution = await _workspaceResolver.ResolveSolutionAsync(requestedWorkingDirectory, solutionPath);
 			if (resolution.IsResolved)
 			{
-				return new(resolution, solutionArgument.FilteredArgs, solutionPath);
+				return new(resolution, solutionArgument.FilteredArgs, resolution.SelectedWorkspaceFile ?? solutionPath);
 			}
 
 			ignoredReason = DiscoveryIssueMapper.MapUnresolvedSelection(solutionPath, selectionIsKept: false, resolution.UnoSdkProblem, resolution.UnoSdkError).Message;
@@ -699,31 +705,65 @@ internal class CliManager
 		}
 	}
 
-	private (bool Success, string[] FilteredArgs, string? SolutionDirectory) ExtractSolutionDirectory(string[] args)
+	/// <summary>
+	/// Takes out <c>--workspace</c> (or its older name <c>--solution-dir</c>): the folder whose workspace every command uses,
+	/// with or without a solution, or an app project (<see cref="WorkspaceProject"/>), whose folder that is and which is
+	/// selected explicitly. <c>mcp install/status/uninstall</c> parse their own <c>--workspace</c>, which defaults to it.
+	/// </summary>
+	internal (bool Success, string[] FilteredArgs, string? SolutionDirectory, string? WorkspaceProject) ExtractSolutionDirectory(string[] args)
 	{
 		string? rawSolutionDirectory = null;
+		string? optionUsed = null;
 		var filteredArgs = new List<string>(args.Length);
+		var commandIndex = -1;
+		for (var i = 0; i < args.Length && commandIndex < 0; i++)
+		{
+			if (AppCommandHandler.IsGlobalOptionWithValue(args[i]))
+			{
+				i++;
+			}
+			else if (!args[i].StartsWith('-'))
+			{
+				commandIndex = i;
+			}
+		}
+
+		var isMcpSetup = commandIndex >= 0
+			&& commandIndex + 1 < args.Length
+			&& string.Equals(args[commandIndex], "mcp", StringComparison.OrdinalIgnoreCase)
+			&& !string.Equals(args[commandIndex + 1], "serve", StringComparison.OrdinalIgnoreCase);
 
 		for (var i = 0; i < args.Length; i++)
 		{
-			var arg = args[i];
-			if (arg == "--solution-dir")
+			var (option, inlineValue) = args[i].Split('=', 2) is [var name, var value] && name.StartsWith("--", StringComparison.Ordinal)
+				? (name, value)
+				: (args[i], null);
+			if (option == "--solution-dir" || (option == "--workspace" && !isMcpSetup))
 			{
-				if (i + 1 >= args.Length)
+				if (inlineValue is null && i + 1 >= args.Length)
 				{
-					_logger.LogError("Missing value for --solution-dir");
-					return (false, [], null);
+					_logger.LogError("Missing value for {Option}", option);
+					return (false, [], null, null);
 				}
 
-				rawSolutionDirectory = args[i + 1];
-				i++; // skip value
+				if (optionUsed is not null && optionUsed != option)
+				{
+					_logger.LogError("--workspace and --solution-dir are the same option: pass only one of them");
+					return (false, [], null, null);
+				}
+
+				optionUsed = option;
+				rawSolutionDirectory = inlineValue ?? args[++i];
 				continue;
 			}
+
+			var arg = args[i];
 
 			filteredArgs.Add(arg);
 		}
 
 		string? normalizedSolutionDirectory = null;
+		string? workspaceProject = null;
 		if (!string.IsNullOrWhiteSpace(rawSolutionDirectory))
 		{
 			try
@@ -733,11 +773,23 @@ internal class CliManager
 			catch (Exception ex)
 			{
 				_logger.LogError(ex, "Invalid solution directory '{Directory}'", rawSolutionDirectory);
-				return (false, [], null);
+				return (false, [], null, null);
+			}
+
+			if (File.Exists(normalizedSolutionDirectory))
+			{
+				if (!normalizedSolutionDirectory.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+				{
+					_logger.LogError("{Option} takes a folder or an app project (.csproj), not {File}: pass a solution with --solution", optionUsed, normalizedSolutionDirectory);
+					return (false, [], null, null);
+				}
+
+				workspaceProject = normalizedSolutionDirectory;
+				normalizedSolutionDirectory = Path.GetDirectoryName(normalizedSolutionDirectory);
 			}
 		}
 
-		return (true, filteredArgs.ToArray(), normalizedSolutionDirectory);
+		return (true, filteredArgs.ToArray(), normalizedSolutionDirectory, workspaceProject);
 	}
 
 	internal int RunMcpSubcommand(string[] args, string workingDirectory)
@@ -1167,15 +1219,15 @@ internal class CliManager
 	private async Task<int?> EnsureHostAsync(string requestedWorkingDirectory, WorkspaceResolution workspaceResolution, bool noStart)
 	{
 		var workingDirectory = workspaceResolution.EffectiveWorkspaceDirectory ?? requestedWorkingDirectory;
-		if (workspaceResolution.SelectedSolutionPath is not { Length: > 0 } solutionPath)
+		if (workspaceResolution.SelectedWorkspaceFile is not { Length: > 0 } solutionPath)
 		{
 			if (workspaceResolution.UnoSdkError is { } unoSdkError)
 			{
-				_logger.LogError("No solution under {Directory} can be used: {Reason}", workingDirectory, unoSdkError);
+				_logger.LogError("No solution or app project under {Directory} can be used: {Reason}", workingDirectory, unoSdkError);
 			}
 			else
 			{
-				_logger.LogError("No solution resolved under {Directory}; pass --solution-dir <path>.", workingDirectory);
+				_logger.LogError("No workspace resolved under {Directory}; pass --workspace <path>.", workingDirectory);
 			}
 
 			return null;

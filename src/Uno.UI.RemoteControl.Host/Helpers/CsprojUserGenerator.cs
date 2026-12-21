@@ -11,27 +11,28 @@ using Microsoft.VisualStudio.SolutionPersistence.Serializer;
 namespace Uno.UI.RemoteControl.Host.Helpers;
 
 /// <summary>
-/// Provides functionality to update or generate .csproj.user files for projects within a solution, setting the Uno
-/// Remote Control port for development tooling integration.
+/// Provides functionality to update or generate .csproj.user files for projects within a solution, or for a lone
+/// project without one, setting the Uno Remote Control port for development tooling integration.
 /// </summary>
 public static class CsprojUserGenerator
 {
 	private static readonly XNamespace MsbuildNamespace = "http://schemas.microsoft.com/developer/msbuild/2003";
 
 	/// <summary>
-	/// Sets the user port configuration for all project files referenced by the specified solution file.
+	/// Sets the user port configuration for all project files referenced by the specified solution file, or for the
+	/// specified project when the workspace has no solution.
 	/// </summary>
-	/// <remarks>If the specified solution file does not exist or does not reference any projects, no changes are
-	/// made. Only solution files are supported; other file types are ignored.</remarks>
+	/// <remarks>If the specified file does not exist, or is a solution that does not reference any projects, no changes
+	/// are made. Only solution files and .csproj files are supported; other file types are ignored.</remarks>
 	/// <param name="solution">The full path to an existing solution file (.sln or .slnx) whose referenced projects will have their user port
-	/// updated. Must not be null, empty, or point to a non-existent file.</param>
+	/// updated, or to a .csproj. Must not be null, empty, or point to a non-existent file.</param>
 	/// <param name="port">The port number to assign to each project's user configuration. Must be a valid TCP port number.</param>
 	public static async Task SetCsprojUserPort(string solution, int port)
 	{
-		// Only accept an existing solution file. Do not try to interpret other file types (e.g. .csproj).
+		// Only accept an existing solution or project file; never search for one.
 		if (string.IsNullOrWhiteSpace(solution) || !File.Exists(solution))
 		{
-			return; // Only use the provided path; do not search or treat it as a csproj.
+			return;
 		}
 
 		var csprojUserPaths = new List<string>();
@@ -43,9 +44,13 @@ public static class CsprojUserGenerator
 		{
 			csprojUserPaths.AddRange(await GetCsprojUserPathsFromSolutionAsync(solution));
 		}
+		else if (string.Equals(extension, ".csproj", StringComparison.OrdinalIgnoreCase))
+		{
+			csprojUserPaths.Add(Path.GetFullPath(solution) + ".user");
+		}
 		else
 		{
-			// Provided path is not a solution file - nothing to do.
+			// Provided path is neither a solution nor a project file - nothing to do.
 			return;
 		}
 

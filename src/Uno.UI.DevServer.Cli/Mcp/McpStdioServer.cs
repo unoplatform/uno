@@ -720,6 +720,7 @@ internal class McpStdioServer(
 			workspaceDirectory = selection?.EffectiveWorkspaceDirectory
 				?? (selection?.SelectedSolutionPath is null ? workspaceDirectory : null),
 			solutionPath = selection?.SelectedSolutionPath,
+			projectPath = selection?.SelectedProjectPath,
 			toolCount,
 			message = degraded
 				? "Workspace could not be resolved. Call uno_health for diagnostics. Check that the workspace contains a valid Uno solution."

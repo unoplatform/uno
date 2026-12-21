@@ -17,14 +17,19 @@ internal static class HealthReportFormatter
 		builder.AppendLine($"Connection: {report.ConnectionState?.ToString() ?? "Unknown"}");
 		builder.AppendLine($"Workspace: {report.EffectiveWorkspaceDirectory ?? "<unresolved>"}");
 		builder.AppendLine($"Solution: {report.SelectedSolutionPath ?? "<none>"}");
+		if (report.SelectedProjectPath is not null)
+		{
+			builder.AppendLine($"Project: {report.SelectedProjectPath}");
+		}
+
 		builder.AppendLine($"Resolution: {report.ResolutionKind?.ToString() ?? "<unknown>"}");
 		builder.AppendLine($"Selection: {report.SelectionSource?.ToString() ?? "<unknown>"}");
 		builder.AppendLine($"Tools: {report.ToolCount}");
 
-		if (report.CandidateSolutions is { Count: > 0 })
+		if ((report.CandidateSolutions is { Count: > 0 } ? report.CandidateSolutions : report.CandidateProjects) is { Count: > 0 } candidates)
 		{
 			builder.AppendLine("Candidates:");
-			foreach (var candidate in report.CandidateSolutions)
+			foreach (var candidate in candidates)
 			{
 				builder.AppendLine($"- {candidate}");
 			}

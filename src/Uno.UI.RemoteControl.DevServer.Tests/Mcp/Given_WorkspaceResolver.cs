@@ -8,6 +8,8 @@ namespace Uno.UI.RemoteControl.DevServer.Tests.Mcp;
 [TestClass]
 public class Given_WorkspaceResolver
 {
+	private const string App = """<Project Sdk="Uno.Sdk/6.6.0-dev.1"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>""";
+
 	[TestMethod]
 	public async Task WhenResolvingExplicitSolution_CandidateScanRunsOnlyOnce()
 	{
@@ -701,6 +703,494 @@ public class Given_WorkspaceResolver
 				new WorkspaceUnoSdkResolver(getEnvironmentVariable: _ => null)).ResolveAsync(root);
 	}
 
+	[TestMethod]
+	[Description("A folder with only an app project pinning the Uno.Sdk is a workspace: the project takes the solution's place (unoplatform/uno-private#2170)")]
+	public async Task WhenFolderHasOnlyAnAppProject_TheProjectIsTheWorkspace()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var project = Path.Join(root, "App.csproj");
+			await File.WriteAllTextAsync(project, App);
+
+			var result = await CreateResolver().ResolveAsync(root);
+
+			result.IsResolved.Should().BeTrue();
+			result.ResolutionKind.Should().Be(WorkspaceResolutionKind.CurrentDirectory);
+			result.EffectiveWorkspaceDirectory.Should().Be(root);
+			result.SelectedSolutionPath.Should().BeNull();
+			result.SelectedProjectPath.Should().Be(project);
+			result.SelectedWorkspaceFile.Should().Be(project);
+			result.CandidateProjects.Should().Equal(project);
+			result.CandidateSolutions.Should().BeEmpty();
+			result.UnoSdkVersion.Should().Be("6.6.0-dev.1");
+			result.UnoSdkSource.Should().Be(UnoSdkSource.ProjectSdkAttribute);
+			result.UnoSdkSourcePath.Should().Be(project);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("A nested app project whose version comes from global.json is rooted at that global.json, as a solution would be")]
+	public async Task WhenAppProjectIsNestedAndGlobalJsonPinsTheSdk_TheGlobalJsonFolderIsTheWorkspace()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			await File.WriteAllTextAsync(Path.Join(root, "global.json"), """{"msbuild-sdks":{"Uno.Sdk":"6.6.0-dev.2"}}""");
+			Directory.CreateDirectory(Path.Join(root, "src", "App"));
+			var project = Path.Join(root, "src", "App", "App.csproj");
+			await File.WriteAllTextAsync(project, """<Project Sdk="Uno.Sdk"><PropertyGroup><OutputType>WinExe</OutputType></PropertyGroup></Project>""");
+
+			var result = await CreateResolver().ResolveAsync(root);
+
+			result.IsResolved.Should().BeTrue();
+			result.ResolutionKind.Should().Be(WorkspaceResolutionKind.CurrentDirectory);
+			result.EffectiveWorkspaceDirectory.Should().Be(root);
+			result.SelectedProjectPath.Should().Be(project);
+			result.SelectedGlobalJsonPath.Should().Be(Path.Join(root, "global.json"));
+			result.UnoSdkVersion.Should().Be("6.6.0-dev.2");
+			result.UnoSdkSource.Should().Be(UnoSdkSource.GlobalJson);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("Without global.json, a nested app project is its own workspace, as a nested solution is")]
+	public async Task WhenAppProjectIsNestedWithoutGlobalJson_AutoDescendsToItsFolder()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var appDirectory = Path.Join(root, "App");
+			Directory.CreateDirectory(appDirectory);
+			var project = Path.Join(appDirectory, "App.csproj");
+			await File.WriteAllTextAsync(project, App);
+
+			var result = await CreateResolver().ResolveAsync(root);
+
+			result.IsResolved.Should().BeTrue();
+			result.ResolutionKind.Should().Be(WorkspaceResolutionKind.AutoDiscovered);
+			result.EffectiveWorkspaceDirectory.Should().Be(appDirectory);
+			result.SelectedProjectPath.Should().Be(project);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("Libraries next to the app project are not candidates: the app is the workspace")]
+	public async Task WhenAppProjectHasLibrariesNextToIt_TheAppIsSelected()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			Directory.CreateDirectory(Path.Join(root, "App"));
+			Directory.CreateDirectory(Path.Join(root, "Lib"));
+			var project = Path.Join(root, "App", "App.csproj");
+			await File.WriteAllTextAsync(project, App);
+			await File.WriteAllTextAsync(Path.Join(root, "Lib", "Lib.csproj"), """<Project Sdk="Uno.Sdk/6.6.0-dev.1" />""");
+			await File.WriteAllTextAsync(Path.Join(root, "Lib", "Other.csproj"), """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>""");
+
+			var result = await CreateResolver().ResolveAsync(root);
+
+			result.IsResolved.Should().BeTrue();
+			result.SelectedProjectPath.Should().Be(project);
+			result.CandidateProjects.Should().Equal(project);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	public async Task WhenFolderHasTwoAppProjects_ResultIsAmbiguous()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			Directory.CreateDirectory(Path.Join(root, "A"));
+			Directory.CreateDirectory(Path.Join(root, "B"));
+			await File.WriteAllTextAsync(Path.Join(root, "A", "A.csproj"), App);
+			await File.WriteAllTextAsync(Path.Join(root, "B", "B.csproj"), App);
+
+			var result = await CreateResolver().ResolveAsync(root);
+
+			result.IsResolved.Should().BeFalse();
+			result.ResolutionKind.Should().Be(WorkspaceResolutionKind.Ambiguous);
+			result.CandidateProjects.Should().Equal(Path.Join(root, "A", "A.csproj"), Path.Join(root, "B", "B.csproj"));
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	public async Task WhenFolderHasOnlyNonUnoProjects_ResultIsNoCandidates()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			await File.WriteAllTextAsync(Path.Join(root, "Tool.csproj"), """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>""");
+
+			var result = await CreateResolver().ResolveAsync(root);
+
+			result.IsResolved.Should().BeFalse();
+			result.ResolutionKind.Should().Be(WorkspaceResolutionKind.NoCandidates);
+			result.CandidateProjects.Should().BeEmpty();
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("An app project that gets no Uno.Sdk version is reported, with the reason, instead of looking like an empty folder")]
+	public async Task WhenAppProjectHasNoVersion_ResultIsNoValidWorkspace()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var project = Path.Join(root, "App.csproj");
+			await File.WriteAllTextAsync(project, """<Project Sdk="Uno.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>""");
+
+			var result = await CreateResolver().ResolveAsync(root);
+
+			result.IsResolved.Should().BeFalse();
+			result.ResolutionKind.Should().Be(WorkspaceResolutionKind.NoValidWorkspace);
+			result.CandidateProjects.Should().Equal(project);
+			result.UnoSdkProblem.Should().Be(UnoSdkProblem.NotFound);
+			result.UnoSdkError.Should().Contain("No Uno.Sdk version found");
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	public async Task WhenNothingPinsTheProjectsSdk_TheOverrideApplies()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var project = Path.Join(root, "App.csproj");
+			await File.WriteAllTextAsync(project, """<Project Sdk="Uno.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>""");
+
+			var result = await new WorkspaceResolver(
+				NullLogger<WorkspaceResolver>.Instance,
+				unoSdkResolver: new WorkspaceUnoSdkResolver(commandLine: new UnoSdkOverride(null, "6.6.0-dev.3"), getEnvironmentVariable: _ => null))
+				.ResolveAsync(root);
+
+			result.IsResolved.Should().BeTrue();
+			result.SelectedProjectPath.Should().Be(project);
+			result.UnoSdkVersion.Should().Be("6.6.0-dev.3");
+			result.UnoSdkSource.Should().Be(UnoSdkSource.CommandLine);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("A solution, when there is one, still decides: its projects are not candidates on their own")]
+	public async Task WhenASolutionListsTheAppProject_TheSolutionIsSelected()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var solution = await CreateSolutionAsync(root, ("App", App));
+
+			var result = await CreateResolver().ResolveAsync(root);
+
+			result.IsResolved.Should().BeTrue();
+			result.SelectedSolutionPath.Should().Be(solution);
+			result.SelectedProjectPath.Should().BeNull();
+			result.CandidateProjects.Should().BeEmpty();
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("--workspace/--solution-dir on a folder with only an app project selects that project")]
+	public async Task WhenExplicitWorkspaceHasOnlyAnAppProject_TheProjectIsUserSelected()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var project = Path.Join(root, "App.csproj");
+			await File.WriteAllTextAsync(project, App);
+
+			var result = await CreateResolver().ResolveExplicitWorkspaceAsync(root);
+
+			result.IsResolved.Should().BeTrue();
+			result.SelectedProjectPath.Should().Be(project);
+			result.SelectionSource.Should().Be(WorkspaceSelectionSource.UserSelected);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	[Description("Started from a project folder of a solution, the workspace is the solution's (the IDE's), not a second one on the project")]
+	public async Task WhenStartedFromAProjectFolderOfASolution_TheSolutionIsSelected(bool useGlobalJson)
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var solution = await CreateSolutionAsync(root, ("App", useGlobalJson ? """<Project Sdk="Uno.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>""" : App));
+			if (useGlobalJson)
+			{
+				await File.WriteAllTextAsync(Path.Join(root, "global.json"), """{"msbuild-sdks":{"Uno.Sdk":"6.6.0-dev.2"}}""");
+			}
+
+			var result = await CreateResolver().ResolveAsync(Path.Join(root, "App"));
+
+			result.IsResolved.Should().BeTrue();
+			result.ResolutionKind.Should().Be(WorkspaceResolutionKind.AutoDiscovered);
+			result.SelectedSolutionPath.Should().Be(solution);
+			result.SelectedProjectPath.Should().BeNull();
+			result.SelectedWorkspaceFile.Should().Be(solution);
+			result.EffectiveWorkspaceDirectory.Should().Be(root);
+			result.CandidateProjects.Should().Equal(Path.Join(root, "App", "App.csproj"));
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("App projects that are ambiguous on their own are not when one solution above lists them all")]
+	public async Task WhenAppProjectsAreAllListedByASolutionAbove_TheSolutionIsSelected()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			Directory.CreateDirectory(Path.Join(root, "src", "A"));
+			Directory.CreateDirectory(Path.Join(root, "src", "B"));
+			await File.WriteAllTextAsync(Path.Join(root, "src", "A", "A.csproj"), App);
+			await File.WriteAllTextAsync(Path.Join(root, "src", "B", "B.csproj"), App);
+			var solution = Path.Join(root, "Apps.slnx");
+			await File.WriteAllTextAsync(solution, """<Solution><Project Path="src/A/A.csproj" /><Project Path="src/B/B.csproj" /></Solution>""");
+
+			var result = await CreateResolver().ResolveAsync(Path.Join(root, "src"));
+
+			result.IsResolved.Should().BeTrue();
+			result.SelectedSolutionPath.Should().Be(solution);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("A solution above that doesn't list the app project is someone else's: the project stays the workspace")]
+	public async Task WhenASolutionAboveDoesNotListTheProject_TheProjectIsSelected()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			await File.WriteAllTextAsync(Path.Join(root, "Other.slnx"), """<Solution><Project Path="Other/Other.csproj" /></Solution>""");
+			Directory.CreateDirectory(Path.Join(root, "App"));
+			var project = Path.Join(root, "App", "App.csproj");
+			await File.WriteAllTextAsync(project, App);
+
+			var result = await CreateResolver().ResolveAsync(Path.Join(root, "App"));
+
+			result.IsResolved.Should().BeTrue();
+			result.SelectedProjectPath.Should().Be(project);
+			result.SelectedSolutionPath.Should().BeNull();
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("A solution without an Uno.Sdk version (a tools solution, say) doesn't hide the app project next to it")]
+	public async Task WhenTheOnlySolutionHasNoUnoSdk_TheAppProjectIsSelected()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var toolsSolution = await CreateSolutionAsync(Path.Join(root, "tools"), ("Tool", """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>"""));
+			Directory.CreateDirectory(Path.Join(root, "App"));
+			var project = Path.Join(root, "App", "App.csproj");
+			await File.WriteAllTextAsync(project, App);
+
+			var result = await CreateResolver().ResolveAsync(root);
+
+			result.IsResolved.Should().BeTrue();
+			result.SelectedProjectPath.Should().Be(project);
+			result.CandidateSolutions.Should().Equal(toolsSolution);
+			result.Warnings.Should().ContainSingle(warning => warning.Contains("No solution under"));
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("Uno libraries alone don't make a workspace: there is no app to connect to the Dev Server")]
+	public async Task WhenFolderHasOnlyUnoLibraries_ResultIsNoCandidates()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			await File.WriteAllTextAsync(Path.Join(root, "Lib.csproj"), """<Project Sdk="Uno.Sdk/6.6.0-dev.1" />""");
+
+			var result = await CreateResolver().ResolveAsync(root);
+
+			result.IsResolved.Should().BeFalse();
+			result.ResolutionKind.Should().Be(WorkspaceResolutionKind.NoCandidates);
+			result.CandidateProjects.Should().BeEmpty();
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("A project that can't be read (being saved, say) is reported as such, so the workspace using it is kept instead of stopped")]
+	public async Task WhenTheOnlyProjectCannotBeRead_ItIsReportedUnreadable()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var project = Path.Join(root, "App.csproj");
+			await File.WriteAllTextAsync(project, """<Project Sdk="Uno.Sdk/6.6.0-dev.1"><PropertyGroup>""");
+
+			var result = await CreateResolver().ResolveAsync(root);
+
+			result.IsResolved.Should().BeFalse();
+			result.ResolutionKind.Should().Be(WorkspaceResolutionKind.NoValidWorkspace);
+			result.UnreadableSolutions.Should().ContainSingle().Which.SolutionPath.Should().Be(project);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("--workspace <project> selects that app project explicitly, even next to another one (unoplatform/uno-private#2170)")]
+	public async Task WhenAnAppProjectIsSelectedExplicitly_ItIsTheWorkspaceNextToAnother()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var project = Path.Join(root, "A.csproj");
+			await File.WriteAllTextAsync(project, App);
+			await File.WriteAllTextAsync(Path.Join(root, "B.csproj"), App);
+
+			var result = await CreateResolver().ResolveSolutionAsync(root, project);
+
+			result.IsResolved.Should().BeTrue();
+			result.ResolutionKind.Should().Be(WorkspaceResolutionKind.CurrentDirectory);
+			result.SelectedProjectPath.Should().Be(project);
+			result.SelectedSolutionPath.Should().BeNull();
+			result.IsExplicitSolutionSelection.Should().BeTrue();
+			result.SelectionSource.Should().Be(WorkspaceSelectionSource.UserSelected);
+			result.UnoSdkSource.Should().Be(UnoSdkSource.ProjectSdkAttribute);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("The temporary solution C# Dev Kit makes for a folder without one, which the Uno VS Code extension passes as --solution, selects its app project, as from the project's folder (unoplatform/uno-private#2170)")]
+	[DataRow(WorkspaceResolver.DevKitStorageFolderName, true)]
+	[DataRow("Solutions", false)]
+	public async Task WhenTheSolutionIsDevKitsTemporaryOne_ItsAppProjectIsSelected(string solutionFolderName, bool isDevKit)
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var projectDirectory = Path.Join(root, "repo", "App");
+			Directory.CreateDirectory(projectDirectory);
+			var project = Path.Join(projectDirectory, "App.csproj");
+			await File.WriteAllTextAsync(project, App);
+			var library = Path.Join(root, "repo", "Lib", "Lib.csproj");
+			Directory.CreateDirectory(Path.GetDirectoryName(library)!);
+			await File.WriteAllTextAsync(library, """<Project Sdk="Uno.Sdk/6.6.0-dev.1"><PropertyGroup><OutputType>Library</OutputType></PropertyGroup></Project>""");
+			var storage = Path.Join(root, "workspaceStorage", "5a5565479f1f", solutionFolderName);
+			Directory.CreateDirectory(storage);
+			var solution = Path.Join(storage, "App.sln");
+			await File.WriteAllTextAsync(solution, $$"""
+
+				Microsoft Visual Studio Solution File, Format Version 12.00
+				Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "App", "{{project}}", "{ED88987C-E202-3EEE-8EB9-AC4F0D95AEEB}"
+				EndProject
+				Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lib", "{{library}}", "{0D88987C-E202-3EEE-8EB9-AC4F0D95AEEB}"
+				EndProject
+				""");
+
+			var result = await CreateResolver().ResolveSolutionAsync(storage, solution);
+
+			result.IsResolved.Should().BeTrue();
+			result.IsExplicitSolutionSelection.Should().BeTrue();
+			result.SelectedWorkspaceFile.Should().Be(isDevKit ? project : solution);
+			result.SelectedProjectPath.Should().Be(isDevKit ? project : null);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("An explicitly selected project that doesn't resolve stays selected, so it starts once it does")]
+	public async Task WhenAnExplicitProjectHasNoVersion_ItStaysSelected()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var project = Path.Join(root, "App.csproj");
+			await File.WriteAllTextAsync(project, """<Project Sdk="Uno.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>""");
+
+			var result = await CreateResolver().ResolveSolutionAsync(root, project);
+
+			result.IsResolved.Should().BeFalse();
+			result.ResolutionKind.Should().Be(WorkspaceResolutionKind.NoValidWorkspace);
+			result.SelectedProjectPath.Should().Be(project);
+			result.SelectedWorkspaceFile.Should().Be(project);
+			result.IsExplicitSolutionSelection.Should().BeTrue();
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	private static WorkspaceResolver CreateResolver()
+		=> new(NullLogger<WorkspaceResolver>.Instance, unoSdkResolver: new WorkspaceUnoSdkResolver(getEnvironmentVariable: _ => null));
+
 	private static async Task<string> CreateSolutionAsync(string directory, params (string Name, string Content)[] projects)
 	{
 		Directory.CreateDirectory(directory);
@@ -735,5 +1225,8 @@ public class Given_WorkspaceResolver
 			CallCount++;
 			return [.. _solutions];
 		}
+
+		// Solutions are what these tests count: no project fallback.
+		public string[] FindProjectFiles(string directory, int maxDepth = 3) => [];
 	}
 }

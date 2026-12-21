@@ -39,6 +39,8 @@ Stale registrations (process no longer running) are automatically cleaned up dur
 
 ## Usage in `DevServerMonitor.StartProcess()`
 
+`SolutionPath` is the file the Host was started with (`--solution`): a `.sln`/`.slnx`, or the app `.csproj` of a workspace without a solution.
+
 Before launching a new Host process, the CLI checks the ambient registry for an existing DevServer matching the solution path. If found, it reuses that instance (returns the existing port) instead of spawning a duplicate.
 
 ```

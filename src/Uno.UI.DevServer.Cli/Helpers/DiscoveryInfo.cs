@@ -25,6 +25,11 @@ public sealed class DiscoveryInfo
 	public string? SelectedSolutionPath { get; init; }
 
 	/// <summary>
+	/// Gets the Uno app project of a workspace without a solution, which the host is started with.
+	/// </summary>
+	public string? SelectedProjectPath { get; init; }
+
+	/// <summary>
 	/// Gets the selected global.json used to identify the Uno workspace.
 	/// </summary>
 	public string? SelectedGlobalJsonPath { get; init; }
@@ -43,6 +48,11 @@ public sealed class DiscoveryInfo
 	/// Gets all candidate solution paths that were considered during workspace resolution.
 	/// </summary>
 	public IReadOnlyList<string> CandidateSolutions { get; init; } = [];
+
+	/// <summary>
+	/// Gets the Uno app projects considered when the folder has no solution.
+	/// </summary>
+	public IReadOnlyList<string> CandidateProjects { get; init; } = [];
 
 	/// <summary>
 	/// Gets the resolved path to global.json if found.

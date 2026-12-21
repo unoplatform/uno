@@ -34,7 +34,7 @@ The Dev Server is the local development companion that enables productive inner-
 
 You can manage the Dev Server from the command line using the dotnet tool `Uno.DevServer` (command: uno-devserver):
 
-- `uno-devserver start`: Start the Dev Server for the current solution directory
+- `uno-devserver start`: Start the Dev Server for the current folder: its solution, or its Uno app project when there is no solution
 - `uno-devserver stop`: Stop the Dev Server attached to the current directory
 - `uno-devserver list`: List running Dev Server instances
 - `uno-devserver disco`: Inspect the environment — see [Diagnostics (disco)](xref:Uno.Features.DevServerDisco)
@@ -51,15 +51,47 @@ You can manage the Dev Server from the command line using the dotnet tool `Uno.D
 - `--mcp-wait-tools-list`: Wait for the upstream Uno App tools to become available before responding to clients. Use this when working with MCP agents that do not react to `tools/list_changed` (for example, Codex or Claude Code).
 - `--force-roots-fallback`: Legacy explicit override. The DevServer auto-detects when the client does not advertise the MCP roots capability and exposes the `uno_app_initialize` tool automatically, so this flag is rarely needed.
 - `--force-generate-tool-cache`: Deprecated (no-op). Kept for backward compatibility.
-- `--solution-dir <path>`: Explicit workspace directory Uno.DevServer should monitor. Useful when starting the DevServer manually (e.g., CI agents), or for solution-less workspaces where no `.sln`/`.slnx` can be discovered. Defaults to the current working directory when omitted.
-- `--solution <path>`: In MCP mode (`--mcp-app`, `mcp serve`), the `.sln`/`.slnx` the DevServer serves, wherever it is on a local drive. It is selected explicitly, as with the `uno_app_select_solution` tool, stays selected across file changes and MCP roots, and takes precedence over `--solution-dir`. A relative path is resolved against the current working directory. An unusable value (missing, repeated, not a `.sln`/`.slnx`, not found, or on a network share) stops the command with exit code 2; a solution no Uno.Sdk version applies to stays selected, and the DevServer starts once one does (`uno_health` reports why it waits).
+- `--workspace <path>`: The folder the Dev Server works in, instead of the current working directory: its solution, or its Uno app project when it has no solution (see [Solution-less workspaces](#solution-less-workspaces)). It can also name an app project (`--workspace MyApp/MyApp.csproj`): its folder is the one worked in, and that project is selected, even when other app projects sit next to it. Useful when starting the DevServer manually (e.g., CI agents). `--solution-dir <path>` is its former name and still works. The `mcp status`, `mcp install` and `mcp uninstall` commands keep their own `--workspace`, described above.
+- `--solution <path>`: In MCP mode (`--mcp-app`, `mcp serve`), the `.sln`/`.slnx` the DevServer serves, wherever it is on a local drive. It is selected explicitly, as with the `uno_app_select_solution` tool, stays selected across file changes and MCP roots, and takes precedence over `--workspace`. A relative path is resolved against the current working directory. An unusable value (missing, repeated, not a `.sln`/`.slnx`, not found, or on a network share) stops the command with exit code 2; a solution no Uno.Sdk version applies to stays selected, and the DevServer starts once one does (`uno_health` reports why it waits).
 - `--sdk-version <version>` and `--sdk-package <Uno.Sdk|Uno.Sdk.Private>`: The Uno.Sdk version to use when no app project has one, through its `Sdk` attribute or `global.json`. They don't apply to a solution with no project using the Uno.Sdk. They take precedence over the `UNO_SDK_VERSION` and `UNO_SDK_PACKAGE` environment variables, and are ignored, with a warning, when a file pins a version. With `app`, give them before it: what follows goes to the tool. See [Managing the Uno.Sdk version](xref:Uno.Features.Uno.Sdk#managing-the-unosdk-version) for the full order.
 
-  `start`, `stop`, `disco` and `health` also take `--solution`, which Visual Studio and VS Code pass with the solution they opened. These commands use the workspace of that solution, even when `--solution-dir` names another folder, so a folder that holds several solutions sharing one `global.json` is not ambiguous. If the value cannot be used (missing, repeated, not a `.sln`/`.slnx`, or on a network share), or no Uno.Sdk version applies to the solution, the workspace is discovered from the folder as usual and a warning says why: `disco` and `health` report it in their output. `start` still passes an existing solution to the Dev Server.
+  `start`, `stop`, `disco` and `health` also take `--solution`, which Visual Studio and VS Code pass with the solution they opened. These commands use the workspace of that solution, even when `--workspace` names another folder, so a folder that holds several solutions sharing one `global.json` is not ambiguous. If the value cannot be used (missing, repeated, not a `.sln`/`.slnx`, or on a network share), or no Uno.Sdk version applies to the solution, the workspace is discovered from the folder as usual and a warning says why: `disco` and `health` report it in their output. `start` still passes an existing solution to the Dev Server.
 
 ### Solution-less workspaces
 
-A solution file is not required to use the Dev Server. When no `.sln` or `.slnx` file is present, the workspace is resolved from the `global.json` file that declares your `Uno.Sdk` version (or from `--sdk-version` / `UNO_SDK_VERSION`) — run `uno-devserver start` from the project directory, or pass `--solution-dir <path>` to select it explicitly.
+A solution file is not required to use the Dev Server, nor is a `global.json`. When no `.sln` or `.slnx` file is found in the folder or up to three levels below it, the Dev Server looks for Uno app projects the same way: `.csproj` files using the `Uno.Sdk` that set `OutputType` to `Exe` or `WinExe`. The one it finds is the workspace's project:
+
+- Its `Uno.Sdk` version comes from its `Sdk` attribute (`<Project Sdk="Uno.Sdk/x.y.z">`), else from `global.json`, else from `--sdk-version` or `UNO_SDK_VERSION`. See [Managing the Uno.Sdk version](xref:Uno.Features.Uno.Sdk#managing-the-unosdk-version).
+- The workspace is the folder of the `global.json` that declares the `Uno.Sdk`, if any, else the project's folder.
+- Libraries are not candidates. A solution is used instead of the project when it lists the project from a folder above (up to the repository root), as when you start from a project folder of a solution, so the Dev Server is the one your IDE uses. A solution under the folder is used too, unless no `Uno.Sdk` version applies to it.
+- In VS Code, C# Dev Kit opens a folder without a solution through a temporary one it keeps in VS Code's workspace storage, and the Uno Platform extension passes it as `--solution`. The Dev Server uses its app project instead, so the Dev Server VS Code starts is the one an agent or the CLI finds from the project's folder.
+- The Dev Server writes its port to the project's `.csproj.user`, so the app built from it connects back, as it does for each project of a solution.
+
+`uno-devserver disco` shows the project it picked as `selectedProjectPath`. When several app projects are equally close to the folder, none is picked (`resolutionKind` is `Ambiguous`, and `candidateProjects` lists them): run the command from the project's folder, or pass the project itself with `--workspace <path to its .csproj>`. A folder with no project can still be a workspace when you select it with `--workspace` and its own `global.json` declares the `Uno.Sdk`.
+
+For example, with an app project that pins its `Uno.Sdk` version and no solution or `global.json`:
+
+```bash
+cd MyApp                         # MyApp.csproj: <Project Sdk="Uno.Sdk/6.6.29">
+uno-devserver disco              # selectedProjectPath: ...\MyApp\MyApp.csproj
+uno-devserver start              # writes UnoRemoteControlPort to MyApp.csproj.user
+dotnet run -f net10.0-desktop    # the app connects to the Dev Server
+# Edit MainPage.xaml or a .cs file: the change is applied to the running app.
+uno-devserver stop
+```
+
+> [!NOTE]
+> Hot Reload needs the app to run with the `DOTNET_MODIFIABLE_ASSEMBLIES` environment variable set to `debug`, which IDEs set when debugging. With `dotnet run`, add it to the launch profile in `Properties/launchSettings.json`, as below; without it, the app connects but every update fails with "The assembly can not be edited or changed".
+>
+> ```json
+> "MyApp (Desktop)": {
+>   "commandName": "Project",
+>   "compatibleTargetFramework": "desktop",
+>   "environmentVariables": {
+>     "DOTNET_MODIFIABLE_ASSEMBLIES": "debug"
+>   }
+> }
+> ```
 
 > [!NOTE]
 > Solution-less workspaces are supported starting with **Uno.Sdk 6.6**. On earlier versions the Dev Server starts, but Uno Platform Studio add-ins are not loaded.

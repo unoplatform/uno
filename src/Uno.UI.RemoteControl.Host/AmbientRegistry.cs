@@ -267,6 +267,8 @@ public partial class AmbientRegistry(ILogger logger)
 	{
 		public int ProcessId { get; set; }
 		public int ParentProcessId { get; set; }
+
+		/// <summary>The host's <c>--solution</c>: a solution, or the app project of a workspace without one.</summary>
 		public string? SolutionPath { get; set; }
 		public DateTime StartTime { get; set; }
 		public int Port { get; set; }

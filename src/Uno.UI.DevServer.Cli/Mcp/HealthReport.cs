@@ -19,9 +19,11 @@ internal sealed record HealthReport
 	public IReadOnlyList<string>? DiscoveredSolutions { get; init; }
 	public string? EffectiveWorkspaceDirectory { get; init; }
 	public string? SelectedSolutionPath { get; init; }
+	public string? SelectedProjectPath { get; init; }
 	public WorkspaceResolutionKind? ResolutionKind { get; init; }
 	public WorkspaceSelectionSource? SelectionSource { get; init; }
 	public IReadOnlyList<string>? CandidateSolutions { get; init; }
+	public IReadOnlyList<string>? CandidateProjects { get; init; }
 	public required IReadOnlyList<ValidationIssue> Issues { get; init; }
 	public DiscoverySummary? Discovery { get; init; }
 }
@@ -30,9 +32,16 @@ internal sealed record WorkspaceSelectionSnapshot
 {
 	public string? EffectiveWorkspaceDirectory { get; init; }
 	public string? SelectedSolutionPath { get; init; }
+
+	/// <summary>See <see cref="WorkspaceResolution.SelectedProjectPath"/>.</summary>
+	public string? SelectedProjectPath { get; init; }
+
 	public WorkspaceResolutionKind? ResolutionKind { get; init; }
 	public WorkspaceSelectionSource? SelectionSource { get; init; }
 	public IReadOnlyList<string>? CandidateSolutions { get; init; }
+
+	/// <summary>See <see cref="WorkspaceResolution.CandidateProjects"/>.</summary>
+	public IReadOnlyList<string>? CandidateProjects { get; init; }
 
 	/// <summary>See <see cref="WorkspaceResolution.IsExplicitSolutionSelection"/>.</summary>
 	public bool IsExplicitSolutionSelection { get; init; }
@@ -50,10 +59,12 @@ internal sealed record DiscoverySummary
 	public string? WorkingDirectory { get; init; }
 	public string? EffectiveWorkspaceDirectory { get; init; }
 	public string? SelectedSolutionPath { get; init; }
+	public string? SelectedProjectPath { get; init; }
 	public string? SelectedGlobalJsonPath { get; init; }
 	public WorkspaceResolutionKind? ResolutionKind { get; init; }
 	public WorkspaceSelectionSource? SelectionSource { get; init; }
 	public IReadOnlyList<string>? CandidateSolutions { get; init; }
+	public IReadOnlyList<string>? CandidateProjects { get; init; }
 	public string? DotNetVersion { get; init; }
 	public string? UnoSdkVersion { get; init; }
 	public string? UnoSdkPath { get; init; }

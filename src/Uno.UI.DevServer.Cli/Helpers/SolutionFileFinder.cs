@@ -78,25 +78,35 @@ internal static class SolutionFileFinder
 	/// Otherwise, uses a hardcoded skip list.
 	/// </summary>
 	public static string[] FindSolutionFiles(string directory, int maxDepth = 3)
+		=> FindFiles(directory, maxDepth, SolutionPatterns);
+
+	/// <summary>The C# projects (.csproj) under <paramref name="directory"/>, found as <see cref="FindSolutionFiles"/> finds solutions.</summary>
+	public static string[] FindProjectFiles(string directory, int maxDepth = 3)
+		=> FindFiles(directory, maxDepth, ProjectPatterns);
+
+	private static readonly string[] SolutionPatterns = ["*.sln", "*.slnx"];
+	private static readonly string[] ProjectPatterns = ["*.csproj"];
+
+	private static string[] FindFiles(string directory, int maxDepth, string[] patterns)
 	{
 		var results = new List<string>();
 		var gitRoot = FindGitRoot(directory);
-		SearchDirectory(directory, 0, maxDepth, results);
+		SearchDirectory(directory, 0, maxDepth, patterns, results);
 
 		if (gitRoot is null || results.Count == 0)
 		{
 			return results.ToArray();
 		}
 
-		var gitIgnoredSolutions = GetGitIgnoredPaths(results, gitRoot);
-		if (gitIgnoredSolutions is null || gitIgnoredSolutions.Count == 0)
+		var gitIgnoredFiles = GetGitIgnoredPaths(results, gitRoot);
+		if (gitIgnoredFiles is null || gitIgnoredFiles.Count == 0)
 		{
 			return results.ToArray();
 		}
 
 		return
 		[
-			.. results.Where(solution => !gitIgnoredSolutions.Contains(solution))
+			.. results.Where(file => !gitIgnoredFiles.Contains(file))
 		];
 	}
 
@@ -213,18 +223,14 @@ internal static class SolutionFileFinder
 		}
 	}
 
-	private static void SearchDirectory(string directory, int currentDepth, int maxDepth,
+	private static void SearchDirectory(string directory, int currentDepth, int maxDepth, string[] patterns,
 		List<string> results)
 	{
 		try
 		{
-			foreach (var file in Directory.EnumerateFiles(directory, "*.sln"))
+			foreach (var pattern in patterns)
 			{
-				results.Add(file);
-			}
-			foreach (var file in Directory.EnumerateFiles(directory, "*.slnx"))
-			{
-				results.Add(file);
+				results.AddRange(Directory.EnumerateFiles(directory, pattern));
 			}
 		}
 		catch (Exception ex) when (ex is UnauthorizedAccessException or DirectoryNotFoundException or IOException)
@@ -257,7 +263,7 @@ internal static class SolutionFileFinder
 				{
 					continue;
 				}
-				SearchDirectory(subDir, currentDepth + 1, maxDepth, results);
+				SearchDirectory(subDir, currentDepth + 1, maxDepth, patterns, results);
 			}
 		}
 		catch (Exception ex) when (ex is UnauthorizedAccessException or DirectoryNotFoundException or IOException)
@@ -283,6 +289,7 @@ internal static class SolutionFileFinder
 			CreateNoWindow = true,
 		};
 		psi.ArgumentList.Add("check-ignore");
+		psi.ArgumentList.Add("--"); // A folder named like an option is still a path.
 		foreach (var relativePath in relativePaths)
 		{
 			psi.ArgumentList.Add(relativePath);

@@ -19,7 +19,7 @@ internal sealed class WorkspaceUnoSdkResolver(
 	/// <summary>From the projects of <paramref name="solutionPath"/>, then the global.json above it.</summary>
 	public async Task<UnoSdkResolution> ResolveForSolutionAsync(string solutionPath, CancellationToken ct = default)
 	{
-		var (projects, readError) = await ReadProjectPathsAsync(solutionPath, ct);
+		var (projects, readError) = await ReadSolutionProjectsAsync(solutionPath, ct);
 		return UnoSdkVersionResolver.Resolve(projects, Path.GetDirectoryName(solutionPath) ?? solutionPath, searchParents: true, _commandLine, getEnvironmentVariable, readError);
 	}
 
@@ -27,13 +27,23 @@ internal sealed class WorkspaceUnoSdkResolver(
 	public UnoSdkResolution ResolveForDirectory(string directory, bool searchParents = true)
 		=> UnoSdkVersionResolver.Resolve([], directory, searchParents, _commandLine, getEnvironmentVariable);
 
-	public async Task<UnoSdkResolution> ResolveAsync(string directory, string? solutionPath, CancellationToken ct = default)
-		=> string.IsNullOrWhiteSpace(solutionPath)
+	/// <summary>For a workspace without a solution: from the project's <c>Sdk</c> attribute, then the global.json above it.</summary>
+	public UnoSdkResolution ResolveForProject(string projectPath)
+	{
+		var fullProjectPath = Path.GetFullPath(projectPath);
+		return UnoSdkVersionResolver.Resolve([fullProjectPath], Path.GetDirectoryName(fullProjectPath)!, searchParents: true, _commandLine, getEnvironmentVariable);
+	}
+
+	/// <param name="workspaceFile">The workspace's solution, or its project when it has no solution; null for a bare folder.</param>
+	public async Task<UnoSdkResolution> ResolveAsync(string directory, string? workspaceFile, CancellationToken ct = default)
+		=> string.IsNullOrWhiteSpace(workspaceFile)
 			? ResolveForDirectory(directory)
-			: await ResolveForSolutionAsync(solutionPath, ct);
+			: SolutionFileFinder.IsSolutionFile(workspaceFile)
+				? await ResolveForSolutionAsync(workspaceFile, ct)
+				: ResolveForProject(workspaceFile);
 
 	/// <summary>The full paths of the projects the solution lists; empty, with the reason, when it can't be read.</summary>
-	private async Task<(IReadOnlyList<string> Projects, string? ReadError)> ReadProjectPathsAsync(string solutionPath, CancellationToken ct)
+	internal async Task<(IReadOnlyList<string> Projects, string? ReadError)> ReadSolutionProjectsAsync(string solutionPath, CancellationToken ct = default)
 	{
 		try
 		{

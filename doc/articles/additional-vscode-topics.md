@@ -62,7 +62,7 @@ An existing application needs additional changes to be debugged properly.
 A `.sln`/`.slnx` file is not required to work in VS Code. When you open a folder that contains a project but no solution file, the Uno Platform extension (0.25.3 or later, together with the C# Dev Kit extension) discovers the projects in the workspace and lets you pick the active one from the status bar, just as it does for solutions.
 
 > [!NOTE]
-> Dev Server and Hot Reload tooling on solution-less workspaces requires the application to use **Uno.Sdk 6.6 or later**. Make sure the `global.json` file declaring the `Uno.Sdk` version is in the opened folder (or a parent directory). See [Solution-less projects](xref:Uno.Features.Uno.Sdk#solution-less-projects-and-slnx-solutions) for building from the command line.
+> Dev Server and Hot Reload tooling on solution-less workspaces requires the application to use **Uno.Sdk 6.6 or later**. The `Uno.Sdk` version can be pinned in the app project's `Sdk` attribute (`<Project Sdk="Uno.Sdk/x.y.z">`) or in a `global.json` in the opened folder or a parent directory. See [Solution-less workspaces](xref:Uno.DevServer#solution-less-workspaces) for how the Dev Server finds the project. See [Solution-less projects](xref:Uno.Features.Uno.Sdk#solution-less-projects-and-slnx-solutions) for building from the command line.
 
 ## Advanced debugging
 

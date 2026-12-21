@@ -166,7 +166,7 @@ uno-devserver disco --addins-only --json
 sdkVersion         <null> (missing Uno.Sdk in a project's Sdk attribute or global.json's msbuild-sdks)
 ```
 
-Either `disco` runs outside of an Uno Platform workspace, or nothing sets the `Uno.Sdk` version. Run it from the directory of your solution, or name the solution with `--solution`. If no version is set, add it to the app project's `Sdk` attribute:
+Either `disco` runs outside of an Uno Platform workspace, or nothing sets the `Uno.Sdk` version. Run it from the directory of your solution or app project, or name the solution with `--solution`. If no version is set, add it to the app project's `Sdk` attribute:
 
 ```xml
 <Project Sdk="Uno.Sdk/6.6.29">
@@ -185,7 +185,7 @@ or to a `global.json` next to your solution or above it:
 See [Updating the Uno Platform version](xref:Uno.Development.UpgradeUnoNuget) for details.
 
 > [!NOTE]
-> A solution file is not required, but without one the Dev Server reads no project: set the version in `global.json`, or pass it with `--sdk-version` or `UNO_SDK_VERSION`.
+> A solution file is not required: without one, `disco` reads the Uno app project it finds under the folder, reported as `selectedProjectPath` (see [Solution-less workspaces](xref:Uno.DevServer#solution-less-workspaces)). With no project either, set the version in `global.json`, or pass it with `--sdk-version` or `UNO_SDK_VERSION`.
 
 ### App projects using different versions
 
@@ -210,6 +210,18 @@ candidateSolutions:
 ```
 
 `resolutionKind` is `Ambiguous`: more than one Uno Platform solution is equally close to the folder, and `disco` cannot tell which one you work with. A solution in the folder itself wins over those in its subfolders. Name it with `--solution`, for example `uno-devserver disco --solution MyApp.sln`. Visual Studio and VS Code pass the solution they opened, so they are not affected. If `--solution` cannot be used, `warnings` says why.
+
+### Several app projects and no solution
+
+```text
+errors:
+- Workspace could not be resolved.
+candidateProjects:
+- C:\src\MyApps\First\First.csproj
+- C:\src\MyApps\Second\Second.csproj
+```
+
+`resolutionKind` is `Ambiguous`: the folder has no solution, and more than one Uno app project is equally close to it. Run `disco` from the folder of the project you work with, or pass the project with `--workspace`, for example `uno-devserver --workspace First/First.csproj disco`.
 
 ### SDK package not restored
 

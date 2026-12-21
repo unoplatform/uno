@@ -38,6 +38,37 @@ public class Given_DevServerMonitorLifecycle
 	}
 
 	[TestMethod]
+	[Description("A workspace without a solution launches the host with its app project, so add-ins and .csproj.user still work (unoplatform/uno-private#2170)")]
+	public void WhenWorkspaceHasOnlyAnAppProject_UsesTheProjectForLaunch()
+	{
+		var root = Path.Join(Path.GetTempPath(), "uno-monitor-project-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(root);
+		try
+		{
+			var project = Path.Join(root, "App.csproj");
+			File.WriteAllText(project, "<Project Sdk=\"Uno.Sdk/6.6.0\" />");
+			var workspaceResolution = new WorkspaceResolution
+			{
+				RequestedWorkingDirectory = root,
+				EffectiveWorkspaceDirectory = root,
+				SelectedProjectPath = project,
+				ResolutionKind = WorkspaceResolutionKind.CurrentDirectory,
+				CandidateProjects = [project],
+			};
+
+			DevServerMonitor.DetermineSolutionToLaunch([], workspaceResolution).Should().Be(project);
+
+			var otherSolution = Path.Join(root, "Tools.slnx");
+			DevServerMonitor.DetermineSolutionToLaunch([otherSolution], workspaceResolution)
+				.Should().Be(project, "the rescan may find solutions discovery set aside; one that should win takes over when the workspace is resolved again");
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
 	[Description("When no explicit solution is selected, DevServerMonitor chooses a deterministic default solution")]
 	public void WhenWorkspaceResolutionDoesNotSelectSolution_UsesSortedSolutionOrder()
 	{

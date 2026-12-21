@@ -18,6 +18,7 @@ internal static class DiscoveryOutputFormatter
 		AddRow(table, "workingDirectory", info.WorkingDirectory);
 		AddRow(table, "effectiveWorkspaceDirectory", info.EffectiveWorkspaceDirectory);
 		AddRow(table, "selectedSolutionPath", info.SelectedSolutionPath);
+		AddRow(table, "selectedProjectPath", info.SelectedProjectPath);
 		AddRow(table, "selectedGlobalJsonPath", info.SelectedGlobalJsonPath);
 		AddRow(table, "resolutionKind", info.ResolutionKind?.ToString());
 
@@ -94,6 +95,7 @@ internal static class DiscoveryOutputFormatter
 		WriteList("warnings", info.Warnings, "yellow");
 		WriteList("errors", info.Errors, "red");
 		WriteList("candidateSolutions", info.CandidateSolutions, "grey");
+		WriteList("candidateProjects", info.CandidateProjects, "grey");
 	}
 
 	private static void AddRow(Table table, string key, string? value)

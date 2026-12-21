@@ -25,13 +25,13 @@ Run `uno-devserver app --help` for the same reference in the terminal.
 ## Prerequisites
 
 - The `Uno.DevServer` tool (`uno-devserver`). See [Dev Server](xref:Uno.DevServer#command-line-advanced-usage-for-specific-scenarios).
-- An Uno Platform solution in the current folder, or passed with `--solution-dir <path>`.
+- An Uno Platform solution or app project in the current folder, or in the one passed with `--workspace <path>`.
 - The App MCP add-in. The tools on offer depend on its version and on your license: see [App MCP Tools](xref:Uno.Features.Uno.MCPs#app-mcp-tools). Run `uno-devserver app tools` to list them.
 
 ## Syntax
 
 ```bash
-uno-devserver [--solution-dir <path>] app <verb|tool> [--param value]... [--json] [--out <file>] [--no-start]
+uno-devserver [--workspace <path>] app <verb|tool> [--param value]... [--json] [--out <file>] [--no-start]
 ```
 
 When no DevServer runs for the solution, `app` starts one the same way `uno-devserver start` does, unless you pass `--no-start`. The tool result goes to stdout and logs go to stderr.
