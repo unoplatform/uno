@@ -12,6 +12,7 @@
 
 using System;
 using System.Threading.Tasks;
+using Uno.Foundation.Logging;
 using Microsoft.UI.Xaml.Data;
 using Windows.Foundation;
 
@@ -56,7 +57,7 @@ internal class IncrementalLoadAsyncCompleteHandler
 			}
 
 			m_chainedInvokeCalled = true;
-			m_spChainedAsyncOperation.RaisedCompleteWithResult(result.Count, status);
+			m_spChainedAsyncOperation.RaisedCompleteWithResult(result.Count, status, status == AsyncStatus.Error ? asyncInfo.ErrorCode : null);
 			m_spChainedAsyncOperation = null;
 		}
 		else
@@ -203,7 +204,7 @@ internal class LoadMoreItemsOperation
 
 	// Raises completed event to the caller of ListViewBase.LoadMoreItemsAsync
 	// REVIEW: should this have status arg?
-	internal void RaisedCompleteWithResult(uint result, AsyncStatus status)
+	internal void RaisedCompleteWithResult(uint result, AsyncStatus status, Exception? error = null)
 	{
 		ListViewBase? spListViewBase = null;
 
@@ -216,7 +217,12 @@ internal class LoadMoreItemsOperation
 					m_operation.Cancel();
 					break;
 				case AsyncStatus.Error:
-					m_completion.TrySetException(new InvalidOperationException("LoadMoreItemsAsync failed."));
+					if (this.Log().IsEnabled(LogLevel.Error))
+					{
+						this.Log().Error("The items source failed to load more items.", error);
+					}
+
+					m_completion.TrySetException(new InvalidOperationException("LoadMoreItemsAsync failed.", error));
 					break;
 			}
 
