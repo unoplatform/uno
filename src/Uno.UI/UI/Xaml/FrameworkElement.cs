@@ -767,6 +767,12 @@ namespace Microsoft.UI.Xaml
 			return GetFirstChild() is not null;
 		}
 
+		// MUX Reference framework.cpp (CFrameworkElement::AddTemplateChild), commit edd9171b
+		/// <summary>
+		/// Adds the given element to the children as the template child. Only use it if <see cref="HasTemplateChild"/> is false.
+		/// </summary>
+		private protected virtual void AddTemplateChild(UIElement pUI) => AddChild(pUI);
+
 		internal UIElement GetFirstChildNoAddRef() => GetFirstChild();
 
 		internal virtual UIElement/*?*/ GetFirstChild()
