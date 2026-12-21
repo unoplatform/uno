@@ -381,6 +381,21 @@ public class Given_ListView_Transitions
 	}
 
 	[TestMethod]
+	public async Task When_ItemsSource_Replaced_With_Default_Content_Transition_Then_Slides_Up()
+	{
+		var (list, _, _) = await LoadList(Transitions(new ContentThemeTransition()));
+
+		list.ItemsSource = new[] { "A", "B", "C" };
+		await WindowHelper.WaitForIdle();
+
+		var container = (UIElement)list.ContainerFromIndex(0);
+		var samples = await Sample(container, TimeSpan.FromMilliseconds(800));
+
+		Assert.IsTrue(samples.Any(s => s.OffsetY > 0.5f), "The default content transition should come up from below");
+		AssertAtRest(container);
+	}
+
+	[TestMethod]
 	public async Task When_ItemsSource_Replaced_Then_Content_Transition_Plays()
 	{
 		var (list, _, _) = await LoadList(Transitions(new ContentThemeTransition { VerticalOffset = 40 }));
