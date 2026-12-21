@@ -1574,9 +1574,10 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		private float GetTargetZoomFactor(float? zoomFactor)
 		{
-			if (zoomFactor is float z && !float.IsNaN(z) && ZoomMode == ZoomMode.Enabled)
+			if (zoomFactor is float z && !float.IsNaN(z))
 			{
-				// The same bounds the presenter applies the zoom with.
+				// The same bounds the presenter applies the zoom with. ZoomMode only gates user input, so a
+				// programmatic view change zooms (and validates its offsets) whatever the ZoomMode, as in WinUI.
 				var min = Math.Max(0.1f, MinZoomFactor);
 				return Math.Clamp(z, min, Math.Max(min, MaxZoomFactor));
 			}

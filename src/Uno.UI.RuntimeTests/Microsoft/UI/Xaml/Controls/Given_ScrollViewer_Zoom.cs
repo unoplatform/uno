@@ -53,7 +53,7 @@ public class Given_ScrollViewer_Zoom
 		// Change to zoom factor 2.0
 		var result = sut.ChangeView(null, null, 2.0f, disableAnimation: true);
 		// WinUI applies the zoom asynchronously, so WaitForIdle alone can observe the old factor.
-		await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 2.0f) < 0.01f);
+		await WaitForZoomFactor(sut, 2.0f);
 
 		Assert.IsTrue(result, "ChangeView should return true");
 		Assert.AreEqual(2.0f, sut.ZoomFactor, 0.01f, "Zoom factor should be 2.0 after ChangeView");
@@ -91,6 +91,43 @@ public class Given_ScrollViewer_Zoom
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24988")]
+	public async Task When_ZoomMode_Disabled_ChangeView_Offset_Uses_Target_Zoom()
+	{
+		// 500x500 content in a 200x200 viewport: scrollable is 300 at zoom 1.0 and 800 at zoom 2.0, so an offset
+		// of 600 is only reachable at the target zoom. WinUI validates the offset against the target zoom whatever
+		// the ZoomMode.
+		var content = new Border
+		{
+			Width = 500,
+			Height = 500,
+			Background = new SolidColorBrush(Colors.Green)
+		};
+
+		var sut = new ScrollViewer
+		{
+			Width = 200,
+			Height = 200,
+			ZoomMode = ZoomMode.Disabled,
+			Content = content
+		};
+
+		TestServices.WindowHelper.WindowContent = sut;
+		await TestServices.WindowHelper.WaitForLoaded(sut);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		sut.ChangeView(null, 600, 2.0f, disableAnimation: true);
+		await WaitForZoomFactor(sut, 2.0f);
+		await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.VerticalOffset - 600) < 1, timeoutMS: 2000, message: "VerticalOffset did not reach 600");
+
+		// Another layout pass must not pull the offset back to the range at zoom 1.0 (300).
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(2.0f, sut.ZoomFactor, 0.01f, "ChangeView should zoom even when ZoomMode is Disabled");
+		Assert.AreEqual(600, sut.VerticalOffset, 1, "VerticalOffset should be validated against the target zoom, not zoom 1.0");
+	}
+
+	[TestMethod]
 	public async Task When_Zoom_Respects_MinZoomFactor()
 	{
 		var content = new Border
@@ -117,7 +154,7 @@ public class Given_ScrollViewer_Zoom
 		// Try to zoom below minimum
 		sut.ChangeView(null, null, 0.1f, disableAnimation: true);
 		// WinUI applies the zoom asynchronously, so WaitForIdle alone can observe the old factor.
-		await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 0.5f) < 0.01f);
+		await WaitForZoomFactor(sut, 0.5f);
 
 		// Zoom should be clamped to minimum
 		Assert.AreEqual(0.5f, sut.ZoomFactor, 0.01f, "Zoom factor should be clamped to MinZoomFactor");
@@ -150,7 +187,7 @@ public class Given_ScrollViewer_Zoom
 		// Try to zoom above maximum
 		sut.ChangeView(null, null, 10.0f, disableAnimation: true);
 		// WinUI applies the zoom asynchronously, so WaitForIdle alone can observe the old factor.
-		await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 4.0f) < 0.01f);
+		await WaitForZoomFactor(sut, 4.0f);
 
 		// Zoom should be clamped to maximum
 		Assert.AreEqual(4.0f, sut.ZoomFactor, 0.01f, "Zoom factor should be clamped to MaxZoomFactor");
