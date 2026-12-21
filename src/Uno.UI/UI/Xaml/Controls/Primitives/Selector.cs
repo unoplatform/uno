@@ -346,7 +346,19 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			}
 
 			ProcessItemsChanges(changes, NotifyItemsHost);
+
+			if (ForwardsItemsSourceChangesToOnItemsChanged)
+			{
+				foreach (var change in changes)
+				{
+					OnItemsChanged(change);
+				}
+			}
 		}
+
+		// WinUI raises OnItemsChanged for ItemsSource changes too, because Items mirrors the source. The controls that
+		// forward the changes of a single collection set this, so the items of an added or removed group follow.
+		private protected virtual bool ForwardsItemsSourceChangesToOnItemsChanged => false;
 
 		// See ItemsControl.OnItemsSourceChanged. An item can only take focus again once it's loaded.
 		private protected override void OnFocusedContainerRefreshed(FocusState focusState)
