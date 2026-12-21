@@ -41,7 +41,7 @@ internal sealed partial class ManagedFont
 		{
 			font.PositionOnAxes(weight, stretch, style);
 		}
-		catch (Exception e)
+		catch (Exception e) when (e is IndexOutOfRangeException or ArgumentException or InvalidOperationException)
 		{
 			// Malformed variation tables: keep the default instance.
 			if (typeof(ManagedFont).Log().IsEnabled(LogLevel.Debug))
@@ -482,6 +482,7 @@ internal sealed partial class ManagedFont
 
 	private static float Interpolate(float coordinate, float a, float b, float deltaA, float deltaB)
 	{
+		// Exact comparisons, as the 'gvar' rule states them: the coordinates are whole font units.
 		if (a == b)
 		{
 			return deltaA == deltaB ? deltaA : 0f;
