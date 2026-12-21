@@ -481,13 +481,16 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				{
 					using (writer.BlockInvariant("static class {0}XamlApplyExtensions", _fileUniqueId))
 					{
-						writer.AppendLineIndented("public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);");
+						if (!UseMarkupHelpers)
+						{
+							writer.AppendLineIndented("public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);");
+						}
 
 						foreach (var typeInfo in _xamlAppliedTypes)
 						{
 							writer.AppendLineIndented($"[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
 							using (writer.BlockInvariant(
-								$"public static {typeInfo.Key} {_fileUniqueId}_XamlApply(this {typeInfo.Key} instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)"
+								$"public static {typeInfo.Key} {_fileUniqueId}_XamlApply(this {typeInfo.Key} instance, {DispatcherType} dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)"
 							))
 							{
 								writer.AppendLineIndented($"dispatcher(id, instance, nameScope, settings, owner);");
@@ -938,6 +941,13 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			BuildApplyDispatch(writer);
 		}
 
+		/// <summary>
+		/// The delegate type of dispatch methods: the one of Uno.UI when it has it, which lets its helpers call back into a case.
+		/// </summary>
+		private string DispatcherType => UseMarkupHelpers
+			? "global::Uno.UI.Helpers.XamlApplyDispatcher"
+			: $"global::{_defaultNamespace}.{_fileUniqueId}XamlApplyExtensions.XamlApplyDispatcher";
+
 		private const string TemplateMemberCreatedStatement = "global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);";
 
 		/// <summary>
@@ -951,7 +961,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				return;
 			}
 
-			var dispatcherType = $"global::{_defaultNamespace}.{_fileUniqueId}XamlApplyExtensions.XamlApplyDispatcher";
+			var dispatcherType = DispatcherType;
 			var member = XamlLazyApplyBlockIIndentedStringBuilder.DispatcherMember;
 			var method = XamlLazyApplyBlockIIndentedStringBuilder.DispatchMethod;
 
@@ -964,10 +974,12 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				writer.AppendLineIndented("var __that = this;");
 
 				// Every member of a template reports its creation first: once here rather than once per case.
-				var isTemplateMember = cases.All(c => c is null || c.Body.TrimStart().StartsWith(TemplateMemberCreatedStatement, StringComparison.Ordinal));
+				// Lazy cases have a negative id: their object reported its creation when its own case ran.
+				var isTemplateMember = cases.All(c => c is null or { IsLazy: true } || c.Body.TrimStart().StartsWith(TemplateMemberCreatedStatement, StringComparison.Ordinal));
 				if (isTemplateMember)
 				{
-					writer.AppendLineIndented($"{GlobalPrefix}Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(({XamlConstants.Types.DependencyObject})__instance, __settings);");
+					var condition = cases.Any(c => c is { IsLazy: true }) ? "if (__id >= 0) " : "";
+					writer.AppendLineIndented($"{condition}{GlobalPrefix}Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(({XamlConstants.Types.DependencyObject})__instance, __settings);");
 				}
 
 				using (writer.BlockInvariant("switch (__id)"))
@@ -979,7 +991,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 							continue;
 						}
 
-						writer.AppendLineIndented($"case {i}:");
+						writer.AppendLineIndented($"case {(applyCase.IsLazy ? ~i : i)}:");
 						using (writer.BlockInvariant(""))
 						{
 							writer.AppendLineIndented($"var __p1 = ({applyCase.AppliedType})__instance;");
@@ -989,7 +1001,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 							}
 
 							var body = applyCase.Body;
-							if (isTemplateMember)
+							if (isTemplateMember && !applyCase.IsLazy)
 							{
 								body = body.Remove(body.IndexOf(TemplateMemberCreatedStatement, StringComparison.Ordinal), TemplateMemberCreatedStatement.Length);
 							}
@@ -3896,20 +3908,41 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 						// This allows for faster materialization of controls, avoiding the construction
 						// of inferequently used objects graphs.
 
-						using (writer.BlockInvariant($"global::Uno.UI.Helpers.MarkupHelper.Set{objectDefinition.Type.Name}Lazy({writer.AppliedParameterName}, () => "))
+						void BuildLazyBody(IIndentedStringBuilder lazyWriter)
 						{
-							BuildLiteralLazyVisualStateManagerProperties(writer, objectDefinition, writer.AppliedParameterName);
+							BuildLiteralLazyVisualStateManagerProperties(lazyWriter, objectDefinition, writer.AppliedParameterName);
 
 							if (implicitContentChild != null && lazyContentProperty != null)
 							{
-								writer.AppendLineIndented($"{writer.AppliedParameterName}.{lazyContentProperty.Name} = ");
+								lazyWriter.AppendLineIndented($"{writer.AppliedParameterName}.{lazyContentProperty.Name} = ");
 
 								var xamlObjectDefinition = implicitContentChild.Objects.First();
-								BuildChild(writer, implicitContentChild, xamlObjectDefinition);
-								writer.AppendLineIndented($";");
+								BuildChild(lazyWriter, implicitContentChild, xamlObjectDefinition);
+								lazyWriter.AppendLineIndented($";");
 							}
 						}
-						writer.AppendLineIndented($");");
+
+						if (UseMarkupHelpers && writer.IsTemplateDispatched)
+						{
+							// The lazy content is one more case of the dispatch method, rather than a lambda closing on the state.
+							var lazyIndex = CurrentScope.ApplyCases.Count;
+							CurrentScope.ApplyCases.Add(null);
+
+							var lazyWriter = new IndentedStringBuilder();
+							BuildLazyBody(lazyWriter);
+							CurrentScope.ApplyCases[lazyIndex] = new ApplyCase(writer.AppliedType, lazyWriter.ToString(), writer.LocalResourceOwner, IsLazy: true);
+
+							writer.AppendLineIndented(
+								$"global::Uno.UI.Helpers.MarkupHelper.Set{objectDefinition.Type.Name}Lazy({writer.AppliedParameterName}, __that.{XamlLazyApplyBlockIIndentedStringBuilder.DispatcherMember}, {~lazyIndex}, __nameScope, __settings, {writer.LocalResourceOwner ?? "null"});");
+						}
+						else
+						{
+							using (writer.BlockInvariant($"global::Uno.UI.Helpers.MarkupHelper.Set{objectDefinition.Type.Name}Lazy({writer.AppliedParameterName}, () => "))
+							{
+								BuildLazyBody(writer);
+							}
+							writer.AppendLineIndented($");");
+						}
 					}
 
 					if (IsFrameworkElement(objectDefinition.Type))

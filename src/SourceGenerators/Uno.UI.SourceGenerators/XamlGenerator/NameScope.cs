@@ -18,8 +18,9 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 	/// <param name="ClassName"></param>
 	/// <param name="AppliedType">Type of the instance the block is applied to.</param>
 	/// <param name="Body">Statements of the block.</param>
+	/// <param name="IsLazy">Whether the block runs later than the creation of its object, like the content of a visual state.</param>
 	/// <param name="OwnerAlias">Name under which the body refers to the resource owner passed by the caller, if any.</param>
-	internal record ApplyCase(string AppliedType, string Body, string? OwnerAlias);
+	internal record ApplyCase(string AppliedType, string Body, string? OwnerAlias, bool IsLazy = false);
 
 	internal record NameScope(ImmutableStack<NameScope> Parents, string FileUniqueId, string Namespace, string ClassName)
 	{

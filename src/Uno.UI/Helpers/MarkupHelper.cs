@@ -17,6 +17,12 @@ using Microsoft.UI.Xaml.Markup;
 namespace Uno.UI.Helpers
 {
 	/// <summary>
+	/// Runs one of the blocks that generated code applies to the objects it creates, selected by <paramref name="id"/>.
+	/// </summary>
+	[EditorBrowsable(EditorBrowsableState.Never)]
+	public delegate void XamlApplyDispatcher(int id, object instance, NameScope nameScope, TemplateMaterializationSettings? settings, object? owner);
+
+	/// <summary>
 	/// A set of Uno specific markup helpers
 	/// </summary>
 	public static class MarkupHelper
@@ -87,6 +93,20 @@ namespace Uno.UI.Helpers
 		/// </summary>
 		public static void SetVisualTransitionLazy(VisualTransition target, Action builder)
 			=> target.LazyBuilder = builder;
+
+		/// <summary>
+		/// Sets the case of a dispatch method that builds the markup-lazy properties of a <see cref="VisualState"/>.
+		/// </summary>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static void SetVisualStateLazy(VisualState target, XamlApplyDispatcher dispatcher, int id, NameScope nameScope, TemplateMaterializationSettings? settings, object? owner)
+			=> target.LazyBuilder = () => dispatcher(id, target, nameScope, settings, owner);
+
+		/// <summary>
+		/// Sets the case of a dispatch method that builds the markup-lazy properties of a <see cref="VisualTransition"/>.
+		/// </summary>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static void SetVisualTransitionLazy(VisualTransition target, XamlApplyDispatcher dispatcher, int id, NameScope nameScope, TemplateMaterializationSettings? settings, object? owner)
+			=> target.LazyBuilder = () => dispatcher(id, target, nameScope, settings, owner);
 
 		public static IXamlServiceProvider CreateParserContext(object? target, Type propertyDeclaringType, string propertyName, [DynamicallyAccessedMembers(ProvideValueTargetProperty.TypeRequirements)] Type propertyType)
 			=> CreateParserContext(target, propertyDeclaringType, propertyName, propertyType, null);

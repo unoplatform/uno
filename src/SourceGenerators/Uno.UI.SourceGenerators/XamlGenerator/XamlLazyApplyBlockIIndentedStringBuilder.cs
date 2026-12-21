@@ -42,6 +42,15 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		public string AppliedParameterName => "__p1";
 
 		/// <summary>
+		/// Whether the block is a case of the dispatch method of a class declared for a template.
+		/// </summary>
+		public bool IsTemplateDispatched => _dispatchedSettings == "__settings";
+
+		public string AppliedType => _appliedType;
+
+		public string? LocalResourceOwner => _localResourceOwner;
+
+		/// <summary>
 		/// Member of a scope class that holds the delegate to its dispatch method.
 		/// </summary>
 		public const string DispatcherMember = "__xamlApply";
