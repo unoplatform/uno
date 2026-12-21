@@ -28,8 +28,6 @@ public partial class Panel : FrameworkElement, IPanel
 	private UIElementCollection _children;
 #endif
 
-	private PanelTransitionHelper _transitionHelper;
-
 	protected Panel()
 	{
 		_children = new UIElementCollection(this);
@@ -84,21 +82,6 @@ public partial class Panel : FrameworkElement, IPanel
 	private void OnChildrenCollectionChanged(object sender, NotifyCollectionChangedEventArgs e) =>
 		OnChildrenChanged();
 
-	private protected virtual void OnChildAdded(IFrameworkElement element)
-	{
-		UpdateTransitions(element);
-	}
-
-	private void UpdateTransitions(IFrameworkElement element)
-	{
-		if (_transitionHelper == null)
-		{
-			return;
-		}
-
-		_transitionHelper.AddElement(element);
-	}
-
 	public UIElementCollection Children => _children;
 
 	private protected UIElementCollection GetUnsortedChildren() => Children;
@@ -113,22 +96,7 @@ public partial class Panel : FrameworkElement, IPanel
 
 	// Using a DependencyProperty as the backing store for Transitions.  This enables animation, styling, binding, etc...
 	public static DependencyProperty ChildrenTransitionsProperty { get; } =
-		DependencyProperty.Register("ChildrenTransitions", typeof(TransitionCollection), typeof(Panel), new FrameworkPropertyMetadata(null, OnChildrenTransitionsChanged));
-
-	private static void OnChildrenTransitionsChanged(object dependencyObject, DependencyPropertyChangedEventArgs args)
-	{
-		var panel = dependencyObject as Panel;
-
-		if (panel == null)
-		{
-			return;
-		}
-
-		if (panel._transitionHelper == null)
-		{
-			panel._transitionHelper = new PanelTransitionHelper(panel);
-		}
-	}
+		DependencyProperty.Register("ChildrenTransitions", typeof(TransitionCollection), typeof(Panel), new FrameworkPropertyMetadata(null));
 
 	#endregion
 
