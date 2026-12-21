@@ -117,10 +117,9 @@ partial class ListViewBase
 			return;
 		}
 
-		// UIElement raises DragStarting only with a pointer event at hand.
-		var lastPointerEvent = PointerRoutedEventArgs.LastPointerEvent;
-		var pointer = lastPointerEvent.Pointer;
-		var pointerPoint = lastPointerEvent.GetCurrentPoint(null!);
+		var pointerArgs = innerArgs.PointerArgs;
+		var pointer = pointerArgs.Pointer;
+		var pointerPoint = pointerArgs.GetCurrentPoint(null!);
 
 		that.m_unoDragStartingArgs = innerArgs;
 		try
