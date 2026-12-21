@@ -207,6 +207,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Guards against an Uno-only LayoutCycleException; native WinUI crashed (0xC0000005) in CI after this test.
 		public async Task When_Shown_Then_Layout_Settles()
 		{
 			var root = new Border { Width = 10, Height = 10 };

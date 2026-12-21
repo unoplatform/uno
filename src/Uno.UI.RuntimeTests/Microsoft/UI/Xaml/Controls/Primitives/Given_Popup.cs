@@ -610,6 +610,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 		}
 
 		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Guards against an Uno-only LayoutCycleException; native WinUI crashed (0xC0000005) in CI after this test.
 		public async Task When_Open_Without_Child_Then_Layout_Settles()
 		{
 			var popup = new Popup();
