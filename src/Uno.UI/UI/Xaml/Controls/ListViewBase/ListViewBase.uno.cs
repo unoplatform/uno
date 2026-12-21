@@ -38,6 +38,8 @@ partial class ListViewBase
 		return Disposable.Create(() => m_currentInputModifiers = previous);
 	}
 
+	private protected override bool ForwardsItemsSourceChangesToOnItemsChanged => true;
+
 	// WinUI raises OnItemsChanged for ItemsSource changes too, because Items mirrors the source. Uno only does for
 	// Items, so the ItemsSource changes (their sender is the source, not this control) are forwarded here.
 	internal override void OnItemsSourceSingleCollectionChanged(object sender, NotifyCollectionChangedEventArgs args, int section)
