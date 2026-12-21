@@ -403,6 +403,10 @@ namespace Microsoft.UI.Xaml
 		internal static bool IsDependencyPropertyLocallySet(this DependencyObject dependencyObject, DependencyProperty property) =>
 			GetStore(dependencyObject).GetCurrentHighestValuePrecedence(property) <= DependencyPropertyValuePrecedences.Local;
 
+		// MUX Reference DependencyObject.cpp (DependencyObject::IsPropertyLocal): a local value, or any non-default value.
+		internal static bool IsPropertyLocal(this DependencyObject dependencyObject, DependencyProperty property) =>
+			GetStore(dependencyObject).GetCurrentHighestValuePrecedence(property) != DependencyPropertyValuePrecedences.DefaultValue;
+
 		internal static DependencyPropertyValuePrecedences GetCurrentHighestValuePrecedence(this DependencyObject dependencyObject, DependencyProperty property)
 		{
 			return GetStore(dependencyObject).GetCurrentHighestValuePrecedence(property);

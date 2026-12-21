@@ -14,16 +14,13 @@ namespace Microsoft.UI.Xaml.Controls;
 /// </summary>
 partial class GroupItem
 {
-#if !HAS_UNO // TODO Uno: depends on the legacy ItemContainerGenerator, which Uno does not port.
-	private IItemContainerGenerator? m_tpGenerator;
-	private EventRegistrationToken m_itemsChangedToken;
-	private Visibility m_previousVisibility;
+	internal ItemContainerGenerator? m_tpGenerator;
+	// TODO Uno: a C# event has no registration token, so this only records that the handler is attached.
+	private bool m_itemsChangedToken;
+	private Visibility m_previousVisibility = Visibility.Collapsed;
 	private bool m_bWasHidden;
-#endif
 	private ItemsControl? m_tpItemsControl;
-#pragma warning disable CS0649 // Only assigned in #if !HAS_UNO code.
 	private WeakReference<ListViewBase>? m_wrParentListViewBaseWeakRef;
-#pragma warning restore CS0649
 	private ICollectionViewGroup? m_tpCVG;
 	private Control? m_tpHeaderControl;
 }
