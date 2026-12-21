@@ -68,6 +68,12 @@ container stays in the panel until its animation ends. Set `ItemContainerTransit
 enters from below, as the items of a `ListView` do on WinUI. Set the three properties to keep the
 previous animation.
 
+### `ContentThemeTransition` slides up
+
+`ContentThemeTransition.HorizontalOffset` and `VerticalOffset` are now implemented, with the WinUI defaults
+of 0 and 28. When the content of a list is replaced (a new `ItemsSource`, or a reset of the collection), the
+new items come up from below and fade in, as on WinUI. They only faded in before.
+
 ### Selection follows a `CollectionViewSource`'s current item
 
 When `ItemsSource` is a `CollectionViewSource` view, `ListView` and `GridView` now
