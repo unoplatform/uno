@@ -57,92 +57,18 @@ namespace TestRepro
 							Name = "innerTextBlock",
 							// Source MainPage.xaml (Line 10:4)
 						}
-						.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-						{
-						/* _isTopLevelDictionary:False */
-						__that._component_0 = __p1;
-						__nameScope.RegisterName("innerTextBlock", __p1);
-						__that.innerTextBlock = __p1;
-						// FieldModifier public
-						global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
-							global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
-							new Microsoft.UI.Xaml.Data.Binding()
-							{
-								Mode = global::Microsoft.UI.Xaml.Data.BindingMode.OneWay,
-							}
-								.BindingApply(__that, (___b, ___t) =>  /*defaultBindModeOneTime InnerText*/ global::Uno.UI.Xaml.BindingHelper.SetBindingXBindProvider(___b, ___t, ___ctx => ___ctx is global::TestRepro.MainPage ___tctx ? (TryGetInstance_xBind_1(___tctx, out var bindResult1) ? (true, bindResult1) : (false, default)) : (false, default), null , new [] {"InnerText"}))
-						);
-						global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-						__p1.CreationComplete();
-						}
-						))
+						.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
 					)
 					,
 				}
-				.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-				{
-				__nameScope.RegisterName("topLevelContent", __p1);
-				__that.topLevelContent = __p1;
-				// FieldModifier public
-				// Load false
-				global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-				__p1.CreationComplete();
-				}
-				))
-				)				.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-				{
-				__p1.Name = "topLevelContent";
-				_topLevelContentSubject.ElementInstance = __p1;
-				__that._component_1 = __p1;
-				var _component_1_update_That = (this as global::Uno.UI.DataBinding.IWeakReferenceProvider).WeakReference;
-				void _component_1_update(global::Microsoft.UI.Xaml.ElementStub sender)
-				{
-					if (_component_1_update_That.Target is global::TestRepro.MainPage that)
-					{
-						if (sender.IsMaterialized)
-						{
-							that.Bindings.UpdateResources();
-							that.Bindings.NotifyXLoad("topLevelContent");
-						}
-						else
-						{
-							that._topLevelContentSubject.ElementInstance = null;
-							that._innerTextBlockSubject.ElementInstance = null;
-							that._innerTextBlockSubject.ElementInstance = null;
-						}
-					}
-				}
-				__p1.MaterializationChanged += _component_1_update;
-				var owner = this;
-				void _component_1_materializing(object sender)
-				{
-					if (_component_1_update_That.Target is global::TestRepro.MainPage that)
-					{
-						that._component_0.ApplyXBind();
-						that._component_0.UpdateResourceBindings();
-					}
-				}
-				__p1.Materializing += _component_1_materializing;
-				}
-				))
+				.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
+				)				.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 2, __nameScope, null, null)
 			)
 			;
 			
 			this
-			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler3)(__p1 => 
-			{
-			// Source MainPage.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/MainPage.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler3)(__p1 => 
-			{
-			// Class TestRepro.MainPage
-			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-			__p1.CreationComplete();
-			}
-			))
+			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 3, __nameScope, null, null)
+			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 4, __nameScope, null, null)
 			;
 			OnInitializeCompleted();
 
@@ -162,6 +88,106 @@ namespace TestRepro
 			this.Bindings.StopTracking();
 		}
 
+		private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.TextBlock)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_0 = __p1;
+					__nameScope.RegisterName("innerTextBlock", __p1);
+					__that.innerTextBlock = __p1;
+					// FieldModifier public
+					global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
+						global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
+						new Microsoft.UI.Xaml.Data.Binding()
+						{
+							Mode = global::Microsoft.UI.Xaml.Data.BindingMode.OneWay,
+						}
+							.BindingApply(__that, (___b, ___t) =>  /*defaultBindModeOneTime InnerText*/ global::Uno.UI.Xaml.BindingHelper.SetBindingXBindProvider(___b, ___t, ___ctx => ___ctx is global::TestRepro.MainPage ___tctx ? (TryGetInstance_xBind_1(___tctx, out var bindResult1) ? (true, bindResult1) : (false, default)) : (false, default), null , new [] {"InnerText"}))
+					);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.ContentControl)__instance;
+					__nameScope.RegisterName("topLevelContent", __p1);
+					__that.topLevelContent = __p1;
+					// FieldModifier public
+					// Load false
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 2:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.ElementStub)__instance;
+					__p1.Name = "topLevelContent";
+					_topLevelContentSubject.ElementInstance = __p1;
+					__that._component_1 = __p1;
+					var _component_1_update_That = (this as global::Uno.UI.DataBinding.IWeakReferenceProvider).WeakReference;
+					void _component_1_update(global::Microsoft.UI.Xaml.ElementStub sender)
+					{
+						if (_component_1_update_That.Target is global::TestRepro.MainPage that)
+						{
+							if (sender.IsMaterialized)
+							{
+								that.Bindings.UpdateResources();
+								that.Bindings.NotifyXLoad("topLevelContent");
+							}
+							else
+							{
+								that._topLevelContentSubject.ElementInstance = null;
+								that._innerTextBlockSubject.ElementInstance = null;
+								that._innerTextBlockSubject.ElementInstance = null;
+							}
+						}
+					}
+					__p1.MaterializationChanged += _component_1_update;
+					var owner = this;
+					void _component_1_materializing(object sender)
+					{
+						if (_component_1_update_That.Target is global::TestRepro.MainPage that)
+						{
+							that._component_0.ApplyXBind();
+							that._component_0.UpdateResourceBindings();
+						}
+					}
+					__p1.Materializing += _component_1_materializing;
+					return;
+				}
+				case 3:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Source MainPage.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/MainPage.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 4:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Class TestRepro.MainPage
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+			}
+		}
 		private readonly global::Microsoft.UI.Xaml.Data.ElementNameSubject _innerTextBlockSubject = new global::Microsoft.UI.Xaml.Data.ElementNameSubject(isRuntimeBound: false, name: "innerTextBlock");
 		public global::Microsoft.UI.Xaml.Controls.TextBlock innerTextBlock
 		{
@@ -242,11 +268,24 @@ namespace MyProject
 {
 	static class MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.TextBlock MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.TextBlock instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.TextBlock MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, XamlApplyHandler0 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.ContentControl MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.ContentControl instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler1(global::Microsoft.UI.Xaml.Controls.ContentControl instance);
@@ -256,11 +295,23 @@ namespace MyProject
 			handler(instance);
 			return instance;
 		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.ElementStub MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.ElementStub instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler2(global::Microsoft.UI.Xaml.ElementStub instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.ElementStub MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.ElementStub instance, XamlApplyHandler2 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Page MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler3(global::Microsoft.UI.Xaml.Controls.Page instance);

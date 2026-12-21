@@ -56,99 +56,128 @@ namespace TestRepro
 								Name = "MyBadge",
 								// Source MainPage.xaml (Line 20:4)
 							}
-							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-							{
-							__nameScope.RegisterName("MyBadge", __p1);
-							__that.MyBadge = __p1;
-							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-							__p1.CreationComplete();
-							}
-							))
+							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
 						)
 						,
 					}
 					,
 				}
-				.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-				{
-				global::Microsoft.UI.Xaml.VisualStateManager.SetVisualStateGroups(__p1, 
-				new[]
-				{
-					global::MyProject.GlobalStaticResources.__PreserveProperties(
-						new global::Microsoft.UI.Xaml.VisualStateGroup
-						{
-							// Source MainPage.xaml (Line 12:5)
-							States = 
-							{
-								global::MyProject.GlobalStaticResources.__PreserveProperties(
-									new global::Microsoft.UI.Xaml.VisualState
-									{
-										// Source MainPage.xaml (Line 13:6)
-									}
-									.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-									{
-									__nameScope.RegisterName("Visible", __p1);
-									__that.Visible = __p1;
-									global::Uno.UI.Helpers.MarkupHelper.SetXName(__p1, "Visible");
-									global::Uno.UI.Helpers.MarkupHelper.SetVisualStateLazy(__p1, () => 
-									{
-										__p1.Setters.Add(
-											global::MyProject.GlobalStaticResources.__PreserveProperties(
-												new global::Microsoft.UI.Xaml.Setter
-												{
-													Target = new global::Microsoft.UI.Xaml.TargetPropertyPath(this._MyBadgeSubject, "Opacity"),
-													Value = "1",
-													// Source MainPage.xaml (Line 15:8)
-												}
-											)
-										);
-										;
-									}
-									);
-									}
-									))
-								)
-								,
-							}
-							,
-						}
-						.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler4)(__p1 => 
-						{
-						__nameScope.RegisterName("States", __p1);
-						__that.States = __p1;
-						global::Uno.UI.Helpers.MarkupHelper.SetXName(__p1, "States");
-						}
-						))
-					)
-					,				}
-				);
-				global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-				__p1.CreationComplete();
-				}
-				))
+				.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
 			)
 			;
 			
 			this
-			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler5)(__p1 => 
-			{
-			// Source MainPage.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/MainPage.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler5)(__p1 => 
-			{
-			// Class TestRepro.MainPage
-			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-			__p1.CreationComplete();
-			}
-			))
+			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 4, __nameScope, null, null)
+			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 5, __nameScope, null, null)
 			;
 			OnInitializeCompleted();
 
 		}
 		partial void OnInitializeCompleted();
+		private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::TestRepro.Badge)__instance;
+					__nameScope.RegisterName("MyBadge", __p1);
+					__that.MyBadge = __p1;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+					global::Microsoft.UI.Xaml.VisualStateManager.SetVisualStateGroups(__p1, 
+					new[]
+					{
+						global::MyProject.GlobalStaticResources.__PreserveProperties(
+							new global::Microsoft.UI.Xaml.VisualStateGroup
+							{
+								// Source MainPage.xaml (Line 12:5)
+								States = 
+								{
+									global::MyProject.GlobalStaticResources.__PreserveProperties(
+										new global::Microsoft.UI.Xaml.VisualState
+										{
+											// Source MainPage.xaml (Line 13:6)
+										}
+										.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 2, __nameScope, null, null)
+									)
+									,
+								}
+								,
+							}
+							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 3, __nameScope, null, null)
+						)
+						,}
+					);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 2:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.VisualState)__instance;
+					__nameScope.RegisterName("Visible", __p1);
+					__that.Visible = __p1;
+					global::Uno.UI.Helpers.MarkupHelper.SetXName(__p1, "Visible");
+					global::Uno.UI.Helpers.MarkupHelper.SetVisualStateLazy(__p1, () => 
+					{
+						__p1.Setters.Add(
+							global::MyProject.GlobalStaticResources.__PreserveProperties(
+								new global::Microsoft.UI.Xaml.Setter
+								{
+									Target = global::Uno.UI.Helpers.MarkupHelper.CreateTargetPropertyPath(this._MyBadgeSubject, "Opacity"),
+									Value = "1",
+									// Source MainPage.xaml (Line 15:8)
+								}
+							)
+						);
+						;
+					}
+					);
+					return;
+				}
+				case 3:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.VisualStateGroup)__instance;
+					__nameScope.RegisterName("States", __p1);
+					__that.States = __p1;
+					global::Uno.UI.Helpers.MarkupHelper.SetXName(__p1, "States");
+					return;
+				}
+				case 4:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Source MainPage.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/MainPage.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 5:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Class TestRepro.MainPage
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+			}
+		}
 		private readonly global::Microsoft.UI.Xaml.Data.ElementNameSubject _MyBadgeSubject = new global::Microsoft.UI.Xaml.Data.ElementNameSubject(isRuntimeBound: false, name: "MyBadge");
 		private global::TestRepro.Badge MyBadge
 		{
@@ -173,11 +202,24 @@ namespace MyProject
 {
 	static class MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::TestRepro.Badge MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::TestRepro.Badge instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::TestRepro.Badge instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::TestRepro.Badge MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::TestRepro.Badge instance, XamlApplyHandler0 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Grid MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler1(global::Microsoft.UI.Xaml.Controls.Grid instance);
@@ -187,11 +229,23 @@ namespace MyProject
 			handler(instance);
 			return instance;
 		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.VisualState MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.VisualState instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler2(global::Microsoft.UI.Xaml.VisualState instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.VisualState MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.VisualState instance, XamlApplyHandler2 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Setter MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Setter instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler3(global::Microsoft.UI.Xaml.Setter instance);
@@ -201,11 +255,23 @@ namespace MyProject
 			handler(instance);
 			return instance;
 		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.VisualStateGroup MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.VisualStateGroup instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler4(global::Microsoft.UI.Xaml.VisualStateGroup instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.VisualStateGroup MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.VisualStateGroup instance, XamlApplyHandler4 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Page MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler5(global::Microsoft.UI.Xaml.Controls.Page instance);

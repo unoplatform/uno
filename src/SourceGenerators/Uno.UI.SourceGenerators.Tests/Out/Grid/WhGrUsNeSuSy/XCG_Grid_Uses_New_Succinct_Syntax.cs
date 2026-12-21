@@ -107,38 +107,58 @@ namespace Uno.UI.Tests.Windows_UI_XAML_Controls.GridTests.Controls
 					,
 					// Source Grid_Uses_New_Succinct_Syntax.xaml (Line 10:6)
 				}
-				.Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608b_XamlApply((Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608bXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-				{
-				__nameScope.RegisterName("grid", __p1);
-				__that.grid = __p1;
-				// FieldModifier public
-				global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608b);
-				__p1.CreationComplete();
-				}
-				))
+				.Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608b_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
 			)
 			;
 			
 			this
-			.Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608b_XamlApply((Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608bXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-			{
-			// Source Grid_Uses_New_Succinct_Syntax.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/Grid_Uses_New_Succinct_Syntax.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608b_XamlApply((Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608bXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-			{
-			// Class Uno.UI.Tests.Windows_UI_XAML_Controls.GridTests.Controls.Grid_Uses_New_Succinct_Syntax
-			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608b);
-			__p1.CreationComplete();
-			}
-			))
+			.Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608b_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
+			.Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608b_XamlApply(__that.__xamlApply, 2, __nameScope, null, null)
 			;
 			OnInitializeCompleted();
 
 		}
 		partial void OnInitializeCompleted();
+		private global::MyProject.Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608bXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608bXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+					__nameScope.RegisterName("grid", __p1);
+					__that.grid = __p1;
+					// FieldModifier public
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608b);
+					__p1.CreationComplete();
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Source Grid_Uses_New_Succinct_Syntax.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/Grid_Uses_New_Succinct_Syntax.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 2:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Class Uno.UI.Tests.Windows_UI_XAML_Controls.GridTests.Controls.Grid_Uses_New_Succinct_Syntax
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608b);
+					__p1.CreationComplete();
+					return;
+				}
+			}
+		}
 		private readonly global::Microsoft.UI.Xaml.Data.ElementNameSubject _gridSubject = new global::Microsoft.UI.Xaml.Data.ElementNameSubject(isRuntimeBound: false, name: "grid");
 		public global::Microsoft.UI.Xaml.Controls.Grid grid
 		{
@@ -151,11 +171,24 @@ namespace MyProject
 {
 	static class Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608bXamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Grid Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608b_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.Grid instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.Grid Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608b_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyHandler0 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Page Grid_Uses_New_Succinct_Syntax_e1a89c13c2cb755cadebe078bfb9608b_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler1(global::Microsoft.UI.Xaml.Controls.Page instance);

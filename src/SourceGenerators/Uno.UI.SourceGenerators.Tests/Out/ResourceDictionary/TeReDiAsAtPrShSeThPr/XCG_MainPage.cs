@@ -56,65 +56,19 @@ namespace TestRepro
 								Content = "Button",
 								// Source MainPage.xaml (Line 12:4)
 							}
-							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-							{
-							global::TestRepro.MyClass.SetX(__p1, 
-								global::MyProject.GlobalStaticResources.__PreserveProperties(
-									new global::Microsoft.UI.Xaml.ResourceDictionary
-									{
-										IsParsing = true,
-										["PrimaryColor"] = 
-										global::MyProject.GlobalStaticResources.__PreserveProperties(
-											global::Microsoft.UI.Colors.Yellow										)
-										,
-										["SecondaryColor"] = 
-										global::MyProject.GlobalStaticResources.__PreserveProperties(
-											global::Microsoft.UI.Colors.Red										)
-										,
-									}
-									.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-									{
-									__p1.CreationComplete();
-									}
-									))
-								)
-							);
-							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-							__p1.CreationComplete();
-							}
-							))
+							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
 						)
 						,
 					}
 					,
 				}
-				.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-				{
-				global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-				__p1.CreationComplete();
-				}
-				))
+				.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 2, __nameScope, null, null)
 			)
 			;
 			
 			this
-			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler3)(__p1 => 
-			{
-			// Source MainPage.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/MainPage.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler3)(__p1 => 
-			{
-			/* _isTopLevelDictionary:False */
-			__that._component_0 = __p1;
-			// Class TestRepro.MainPage
-			global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Page.BackgroundProperty, "ApplicationPageBackgroundThemeBrush", isThemeResourceExtension: true, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-			__p1.CreationComplete();
-			}
-			))
+			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 3, __nameScope, null, null)
+			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 4, __nameScope, null, null)
 			;
 			OnInitializeCompleted();
 
@@ -127,6 +81,78 @@ namespace TestRepro
 			this.Bindings.UpdateResources();
 		}
 
+		private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Button)__instance;
+					global::TestRepro.MyClass.SetX(__p1, 
+						global::MyProject.GlobalStaticResources.__PreserveProperties(
+							new global::Microsoft.UI.Xaml.ResourceDictionary
+							{
+								IsParsing = true,
+								["PrimaryColor"] = 
+								global::MyProject.GlobalStaticResources.__PreserveProperties(
+									global::Microsoft.UI.Colors.Yellow			)
+								,
+								["SecondaryColor"] = 
+								global::MyProject.GlobalStaticResources.__PreserveProperties(
+									global::Microsoft.UI.Colors.Red			)
+								,
+							}
+							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
+						)
+					);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.ResourceDictionary)__instance;
+					__p1.CreationComplete();
+					return;
+				}
+				case 2:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.StackPanel)__instance;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 3:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Source MainPage.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/MainPage.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 4:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_0 = __p1;
+					// Class TestRepro.MainPage
+					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Page.BackgroundProperty, "ApplicationPageBackgroundThemeBrush", isThemeResourceExtension: true, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+			}
+		}
 		private global::Microsoft.UI.Xaml.Markup.ComponentHolder _component_0_Holder = new global::Microsoft.UI.Xaml.Markup.ComponentHolder(isWeak: true);
 		private global::Microsoft.UI.Xaml.Controls.Page _component_0
 		{
@@ -180,11 +206,24 @@ namespace MyProject
 {
 	static class MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Button MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Button instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.Button instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.Button MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Button instance, XamlApplyHandler0 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.ResourceDictionary MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.ResourceDictionary instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler1(global::Microsoft.UI.Xaml.ResourceDictionary instance);
@@ -194,11 +233,23 @@ namespace MyProject
 			handler(instance);
 			return instance;
 		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.StackPanel MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.StackPanel instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler2(global::Microsoft.UI.Xaml.Controls.StackPanel instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.StackPanel MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.StackPanel instance, XamlApplyHandler2 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Page MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler3(global::Microsoft.UI.Xaml.Controls.Page instance);

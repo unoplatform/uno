@@ -46,32 +46,56 @@ namespace TestRepro
 			PrimaryButtonText = global::Uno.UI.Helpers.MarkupHelper.GetResourceStringForXUid("TestProject/Resources", "XuidGeneratorErrorUid/PrimaryButtonText");
 			
 			this
-			.ContentDialog1_b17d28913e745a8e4e58c648ca621cbc_XamlApply((ContentDialog1_b17d28913e745a8e4e58c648ca621cbcXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-			{
-			// Source ContentDialog1.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/ContentDialog1.xaml(1,2): Property 'base' does not exist on 'ContentDialog', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.ContentDialog1_b17d28913e745a8e4e58c648ca621cbc_XamlApply((ContentDialog1_b17d28913e745a8e4e58c648ca621cbcXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-			{
-			// Class TestRepro.XuidGeneratorError
-			global::Uno.UI.Helpers.MarkupHelper.SetXUid(__p1, "XuidGeneratorErrorUid");
-			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_ContentDialog1_b17d28913e745a8e4e58c648ca621cbc);
-			__p1.CreationComplete();
-			}
-			))
+			.ContentDialog1_b17d28913e745a8e4e58c648ca621cbc_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
+			.ContentDialog1_b17d28913e745a8e4e58c648ca621cbc_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
 			;
 			OnInitializeCompleted();
 
 		}
 		partial void OnInitializeCompleted();
+		private global::MyProject.ContentDialog1_b17d28913e745a8e4e58c648ca621cbcXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.ContentDialog1_b17d28913e745a8e4e58c648ca621cbcXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.ContentDialog)__instance;
+					// Source ContentDialog1.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/ContentDialog1.xaml(1,2): Property 'base' does not exist on 'ContentDialog', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.ContentDialog)__instance;
+					// Class TestRepro.XuidGeneratorError
+					global::Uno.UI.Helpers.MarkupHelper.SetXUid(__p1, "XuidGeneratorErrorUid");
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_ContentDialog1_b17d28913e745a8e4e58c648ca621cbc);
+					__p1.CreationComplete();
+					return;
+				}
+			}
+		}
 	}
 }
 namespace MyProject
 {
 	static class ContentDialog1_b17d28913e745a8e4e58c648ca621cbcXamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.ContentDialog ContentDialog1_b17d28913e745a8e4e58c648ca621cbc_XamlApply(this global::Microsoft.UI.Xaml.Controls.ContentDialog instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.ContentDialog instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.ContentDialog ContentDialog1_b17d28913e745a8e4e58c648ca621cbc_XamlApply(this global::Microsoft.UI.Xaml.Controls.ContentDialog instance, XamlApplyHandler0 handler)

@@ -94,39 +94,16 @@ namespace TestRepro
 													Text = "Découvrir",
 													// Source MainPage.xaml (Line 12:10)
 												}
-												.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-												{
-												/* _isTopLevelDictionary:False */
-												__that._component_0 = __p1;
-												global::Uno.UI.Helpers.MarkupHelper.SetXUid(__p1, "MainPage.Header.Title");
-												global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "TitleLargeTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-												global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-												__p1.CreationComplete();
-												}
-												))
+												.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
 											)
 											,
 										}
 										,
 									}
-									.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-									{
-									global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-									__p1.CreationComplete();
-									}
-									))
+									.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
 								)
 							}
-							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler3)(__p1 => 
-							{
-							/* _isTopLevelDictionary:False */
-							__that._component_1 = __p1;
-							global::Microsoft.UI.Xaml.Controls.Grid.SetRow(__p1, 0);
-							global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BackgroundProperty, "SurfaceColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-							__p1.CreationComplete();
-							}
-							))
+							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 2, __nameScope, null, null)
 						)
 						,
 						global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -213,27 +190,13 @@ namespace TestRepro
 																			Text = "Idées de voyage",
 																			// Source MainPage.xaml (Line 30:14)
 																		}
-																		.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-																		{
-																		/* _isTopLevelDictionary:False */
-																		__that._component_2 = __p1;
-																		global::Uno.UI.Helpers.MarkupHelper.SetXUid(__p1, "MainPage.Ideas.Header");
-																		global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "TitleTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-																		global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-																		__p1.CreationComplete();
-																		}
-																		))
+																		.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 3, __nameScope, null, null)
 																	)
 																	,
 																}
 																,
 															}
-															.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler5)(__p1 => 
-															{
-															global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-															__p1.CreationComplete();
-															}
-															))
+															.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 4, __nameScope, null, null)
 														)
 														,
 														global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -248,47 +211,16 @@ namespace TestRepro
 																,
 																// Source MainPage.xaml (Line 33:12)
 															}
-															.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler6)(__p1 => 
-															{
-															/* _isTopLevelDictionary:False */
-															__that._component_3 = __p1;
-															global::Microsoft.UI.Xaml.Controls.Grid.SetRow(__p1, 1);
-															global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
-																global::Microsoft.UI.Xaml.Controls.ListView.ItemsSourceProperty,
-																new Microsoft.UI.Xaml.Data.Binding()
-																{
-																	Path = "TravelIdeas",
-																}
-															);
-															global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.ListView.ItemContainerStyleProperty, "DefaultListViewItemStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-															global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-															__p1.CreationComplete();
-															}
-															))
+															.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 5, __nameScope, null, null)
 														)
 														,
 													}
 													,
 												}
-												.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-												{
-												global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-												__p1.CreationComplete();
-												}
-												))
+												.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 6, __nameScope, null, null)
 											)
 										}
-										.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler3)(__p1 => 
-										{
-										/* _isTopLevelDictionary:False */
-										__that._component_4 = __p1;
-										global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 0);
-										global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BackgroundProperty, "SurfaceColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-										global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BorderBrushProperty, "OutlineColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-										global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-										__p1.CreationComplete();
-										}
-										))
+										.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 7, __nameScope, null, null)
 									)
 									,
 									global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -335,16 +267,7 @@ namespace TestRepro
 																Margin = new global::Microsoft.UI.Xaml.Thickness(0,0,0,12),
 																// Source MainPage.xaml (Line 70:12)
 															}
-															.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-															{
-															/* _isTopLevelDictionary:False */
-															__that._component_5 = __p1;
-															global::Uno.UI.Helpers.MarkupHelper.SetXUid(__p1, "MainPage.Saved.Header");
-															global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "TitleTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-															global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-															__p1.CreationComplete();
-															}
-															))
+															.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 8, __nameScope, null, null)
 														)
 														,
 														global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -359,91 +282,34 @@ namespace TestRepro
 																,
 																// Source MainPage.xaml (Line 72:12)
 															}
-															.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler6)(__p1 => 
-															{
-															/* _isTopLevelDictionary:False */
-															__that._component_6 = __p1;
-															global::Microsoft.UI.Xaml.Controls.Grid.SetRow(__p1, 1);
-															global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
-																global::Microsoft.UI.Xaml.Controls.ListView.ItemsSourceProperty,
-																new Microsoft.UI.Xaml.Data.Binding()
-																{
-																	Path = "SavedPlaces",
-																}
-															);
-															global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.ListView.ItemContainerStyleProperty, "DefaultListViewItemStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-															global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-															__p1.CreationComplete();
-															}
-															))
+															.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 9, __nameScope, null, null)
 														)
 														,
 													}
 													,
 												}
-												.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-												{
-												global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-												__p1.CreationComplete();
-												}
-												))
+												.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 10, __nameScope, null, null)
 											)
 										}
-										.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler3)(__p1 => 
-										{
-										/* _isTopLevelDictionary:False */
-										__that._component_7 = __p1;
-										global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 1);
-										global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BackgroundProperty, "SurfaceColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-										global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BorderBrushProperty, "OutlineColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-										global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-										__p1.CreationComplete();
-										}
-										))
+										.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 11, __nameScope, null, null)
 									)
 									,
 								}
 								,
 							}
-							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-							{
-							global::Microsoft.UI.Xaml.Controls.Grid.SetRow(__p1, 1);
-							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-							__p1.CreationComplete();
-							}
-							))
+							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 12, __nameScope, null, null)
 						)
 						,
 					}
 					,
 				}
-				.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-				{
-				global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-				__p1.CreationComplete();
-				}
-				))
+				.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 13, __nameScope, null, null)
 			)
 			;
 			
 			this
-			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler7)(__p1 => 
-			{
-			// Source MainPage.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/MainPage.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler7)(__p1 => 
-			{
-			/* _isTopLevelDictionary:False */
-			__that._component_8 = __p1;
-			// Class TestRepro.MainPage
-			global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Page.BackgroundProperty, "BackgroundColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-			__p1.CreationComplete();
-			}
-			))
+			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 14, __nameScope, null, null)
+			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 15, __nameScope, null, null)
 			;
 			OnInitializeCompleted();
 
@@ -468,6 +334,199 @@ namespace TestRepro
 			this.Bindings.UpdateResources();
 		}
 
+		private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.TextBlock)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_0 = __p1;
+					global::Uno.UI.Helpers.MarkupHelper.SetXUid(__p1, "MainPage.Header.Title");
+					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "TitleLargeTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 2:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Border)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_1 = __p1;
+					global::Microsoft.UI.Xaml.Controls.Grid.SetRow(__p1, 0);
+					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BackgroundProperty, "SurfaceColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 3:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.TextBlock)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_2 = __p1;
+					global::Uno.UI.Helpers.MarkupHelper.SetXUid(__p1, "MainPage.Ideas.Header");
+					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "TitleTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 4:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.StackPanel)__instance;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 5:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.ListView)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_3 = __p1;
+					global::Microsoft.UI.Xaml.Controls.Grid.SetRow(__p1, 1);
+					global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
+						global::Microsoft.UI.Xaml.Controls.ListView.ItemsSourceProperty,
+						new Microsoft.UI.Xaml.Data.Binding()
+						{
+							Path = "TravelIdeas",
+						}
+					);
+					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.ListView.ItemContainerStyleProperty, "DefaultListViewItemStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 6:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 7:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Border)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_4 = __p1;
+					global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 0);
+					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BackgroundProperty, "SurfaceColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BorderBrushProperty, "OutlineColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 8:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.TextBlock)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_5 = __p1;
+					global::Uno.UI.Helpers.MarkupHelper.SetXUid(__p1, "MainPage.Saved.Header");
+					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "TitleTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 9:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.ListView)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_6 = __p1;
+					global::Microsoft.UI.Xaml.Controls.Grid.SetRow(__p1, 1);
+					global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
+						global::Microsoft.UI.Xaml.Controls.ListView.ItemsSourceProperty,
+						new Microsoft.UI.Xaml.Data.Binding()
+						{
+							Path = "SavedPlaces",
+						}
+					);
+					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.ListView.ItemContainerStyleProperty, "DefaultListViewItemStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 10:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 11:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Border)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_7 = __p1;
+					global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 1);
+					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BackgroundProperty, "SurfaceColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BorderBrushProperty, "OutlineColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 12:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+					global::Microsoft.UI.Xaml.Controls.Grid.SetRow(__p1, 1);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 13:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 14:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Source MainPage.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/MainPage.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 15:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_8 = __p1;
+					// Class TestRepro.MainPage
+					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Page.BackgroundProperty, "BackgroundColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+			}
+		}
 		[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
 		[global::System.Runtime.CompilerServices.CreateNewOnMetadataUpdate]
 		private class __MainPage_6223b07b3d418584d0a26d35f5e25e2c
@@ -519,11 +578,7 @@ namespace TestRepro
 												Width = new global::Microsoft.UI.Xaml.GridLength(1f, global::Microsoft.UI.Xaml.GridUnitType.Auto),
 												// Source MainPage.xaml (Line 42:24)
 											}
-											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler4)(__p1 => 
-											{
-											global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-											}
-											))
+											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 0, __nameScope, __settings, null)
 										)
 										,
 										global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -532,11 +587,7 @@ namespace TestRepro
 												Width = new global::Microsoft.UI.Xaml.GridLength(1f, global::Microsoft.UI.Xaml.GridUnitType.Star),
 												// Source MainPage.xaml (Line 43:24)
 											}
-											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler4)(__p1 => 
-											{
-											global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-											}
-											))
+											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 1, __nameScope, __settings, null)
 										)
 										,
 									}
@@ -554,21 +605,7 @@ namespace TestRepro
 												Margin = new global::Microsoft.UI.Xaml.Thickness(0,0,12,0),
 												// Source MainPage.xaml (Line 46:22)
 											}
-											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler8)(__p1 => 
-											{
-											global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-											global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 0);
-											global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
-												global::Microsoft.UI.Xaml.Controls.Image.SourceProperty,
-												new Microsoft.UI.Xaml.Data.Binding()
-												{
-													Path = "imageUri",
-												}
-											);
-											global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-											__p1.CreationComplete();
-											}
-											))
+											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 2, __nameScope, __settings, null)
 										)
 										,
 										global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -586,23 +623,7 @@ namespace TestRepro
 															TextWrapping = global::Microsoft.UI.Xaml.TextWrapping.Wrap,
 															// Source MainPage.xaml (Line 49:24)
 														}
-														.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-														{
-														global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-														/* _isTopLevelDictionary:False */
-														__that._component_0 = __p1;
-														global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
-															global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
-															new Microsoft.UI.Xaml.Data.Binding()
-															{
-																Path = "title",
-															}
-														);
-														global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "SubtitleTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-														global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-														__p1.CreationComplete();
-														}
-														))
+														.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 3, __nameScope, __settings, null)
 													)
 													,
 													global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -613,23 +634,7 @@ namespace TestRepro
 															Margin = new global::Microsoft.UI.Xaml.Thickness(0,6,0,0),
 															// Source MainPage.xaml (Line 50:24)
 														}
-														.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-														{
-														global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-														/* _isTopLevelDictionary:False */
-														__that._component_1 = __p1;
-														global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
-															global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
-															new Microsoft.UI.Xaml.Data.Binding()
-															{
-																Path = "description",
-															}
-														);
-														global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "BodyTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-														global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-														__p1.CreationComplete();
-														}
-														))
+														.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 4, __nameScope, __settings, null)
 													)
 													,
 													global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -649,68 +654,28 @@ namespace TestRepro
 																		HorizontalAlignment = global::Microsoft.UI.Xaml.HorizontalAlignment.Left,
 																		// Source MainPage.xaml (Line 52:26)
 																	}
-																	.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler9)(__p1 => 
-																	{
-																	global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-																	/* _isTopLevelDictionary:False */
-																	__that._component_2 = __p1;
-																	global::Uno.UI.Helpers.MarkupHelper.SetXUid(__p1, "MainPage.Ideas.Item.Explore");
-																	global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Button.StyleProperty, "AccentButtonStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-																	global::Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(__p1, "Explore idea");
-																	global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-																	__p1.CreationComplete();
-																	}
-																	))
+																	.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 5, __nameScope, __settings, null)
 																)
 																,
 															}
 															,
 														}
-														.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler5)(__p1 => 
-														{
-														global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-														global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-														__p1.CreationComplete();
-														}
-														))
+														.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 6, __nameScope, __settings, null)
 													)
 													,
 												}
 												,
 											}
-											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler5)(__p1 => 
-											{
-											global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-											global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 1);
-											global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-											__p1.CreationComplete();
-											}
-											))
+											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 7, __nameScope, __settings, null)
 										)
 										,
 									}
 									,
 								}
-								.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-								{
-								global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-								global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-								__p1.CreationComplete();
-								}
-								))
+								.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 8, __nameScope, __settings, null)
 							)
 						}
-						.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler3)(__p1 => 
-						{
-						global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-						/* _isTopLevelDictionary:False */
-						__that._component_3 = __p1;
-						global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BackgroundProperty, "SurfaceVariantColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-						global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BorderBrushProperty, "OutlineVariantColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-						global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-						__p1.CreationComplete();
-						}
-						))
+						.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 9, __nameScope, __settings, null)
 					)
 					;
 					if (__rootInstance is FrameworkElement __fe)
@@ -765,6 +730,142 @@ namespace TestRepro
 				{
 				}
 
+				private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+				private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+				private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+				{
+					var __that = this;
+					global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated((Microsoft.UI.Xaml.DependencyObject)__instance, __settings);
+					switch (__id)
+					{
+						case 0:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.ColumnDefinition)__instance;
+							
+							return;
+						}
+						case 1:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.ColumnDefinition)__instance;
+							
+							return;
+						}
+						case 2:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.Image)__instance;
+							
+							global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 0);
+							global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
+								global::Microsoft.UI.Xaml.Controls.Image.SourceProperty,
+								new Microsoft.UI.Xaml.Data.Binding()
+								{
+									Path = "imageUri",
+								}
+							);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 3:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.TextBlock)__instance;
+							
+							/* _isTopLevelDictionary:False */
+							__that._component_0 = __p1;
+							global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
+								global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
+								new Microsoft.UI.Xaml.Data.Binding()
+								{
+									Path = "title",
+								}
+							);
+							global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "SubtitleTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 4:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.TextBlock)__instance;
+							
+							/* _isTopLevelDictionary:False */
+							__that._component_1 = __p1;
+							global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
+								global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
+								new Microsoft.UI.Xaml.Data.Binding()
+								{
+									Path = "description",
+								}
+							);
+							global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "BodyTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 5:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.Button)__instance;
+							
+							/* _isTopLevelDictionary:False */
+							__that._component_2 = __p1;
+							global::Uno.UI.Helpers.MarkupHelper.SetXUid(__p1, "MainPage.Ideas.Item.Explore");
+							global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Button.StyleProperty, "AccentButtonStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+							global::Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(__p1, "Explore idea");
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 6:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.StackPanel)__instance;
+							
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 7:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.StackPanel)__instance;
+							
+							global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 1);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 8:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+							
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 9:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.Border)__instance;
+							
+							/* _isTopLevelDictionary:False */
+							__that._component_3 = __p1;
+							global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BackgroundProperty, "SurfaceVariantColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+							global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BorderBrushProperty, "OutlineVariantColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+					}
+				}
 			}
 			[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
 			[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
@@ -806,11 +907,7 @@ namespace TestRepro
 												Width = new global::Microsoft.UI.Xaml.GridLength(56f, global::Microsoft.UI.Xaml.GridUnitType.Pixel),
 												// Source MainPage.xaml (Line 78:24)
 											}
-											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler4)(__p1 => 
-											{
-											global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-											}
-											))
+											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 0, __nameScope, __settings, null)
 										)
 										,
 										global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -819,11 +916,7 @@ namespace TestRepro
 												Width = new global::Microsoft.UI.Xaml.GridLength(1f, global::Microsoft.UI.Xaml.GridUnitType.Star),
 												// Source MainPage.xaml (Line 79:24)
 											}
-											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler4)(__p1 => 
-											{
-											global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-											}
-											))
+											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 1, __nameScope, __settings, null)
 										)
 										,
 										global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -832,11 +925,7 @@ namespace TestRepro
 												Width = new global::Microsoft.UI.Xaml.GridLength(1f, global::Microsoft.UI.Xaml.GridUnitType.Auto),
 												// Source MainPage.xaml (Line 80:24)
 											}
-											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler4)(__p1 => 
-											{
-											global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-											}
-											))
+											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 2, __nameScope, __settings, null)
 										)
 										,
 									}
@@ -855,21 +944,7 @@ namespace TestRepro
 												HorizontalAlignment = global::Microsoft.UI.Xaml.HorizontalAlignment.Center,
 												// Source MainPage.xaml (Line 83:22)
 											}
-											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler8)(__p1 => 
-											{
-											global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-											global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 0);
-											global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
-												global::Microsoft.UI.Xaml.Controls.Image.SourceProperty,
-												new Microsoft.UI.Xaml.Data.Binding()
-												{
-													Path = "imageUri",
-												}
-											);
-											global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-											__p1.CreationComplete();
-											}
-											))
+											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 3, __nameScope, __settings, null)
 										)
 										,
 										global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -888,23 +963,7 @@ namespace TestRepro
 															TextWrapping = global::Microsoft.UI.Xaml.TextWrapping.Wrap,
 															// Source MainPage.xaml (Line 86:24)
 														}
-														.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-														{
-														global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-														/* _isTopLevelDictionary:False */
-														__that._component_0 = __p1;
-														global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
-															global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
-															new Microsoft.UI.Xaml.Data.Binding()
-															{
-																Path = "name",
-															}
-														);
-														global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "BodyStrongTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-														global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-														__p1.CreationComplete();
-														}
-														))
+														.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 4, __nameScope, __settings, null)
 													)
 													,
 													global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -915,36 +974,13 @@ namespace TestRepro
 															Margin = new global::Microsoft.UI.Xaml.Thickness(0,4,0,0),
 															// Source MainPage.xaml (Line 87:24)
 														}
-														.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-														{
-														global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-														/* _isTopLevelDictionary:False */
-														__that._component_1 = __p1;
-														global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
-															global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
-															new Microsoft.UI.Xaml.Data.Binding()
-															{
-																Path = "location",
-															}
-														);
-														global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "CaptionTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-														global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-														__p1.CreationComplete();
-														}
-														))
+														.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 5, __nameScope, __settings, null)
 													)
 													,
 												}
 												,
 											}
-											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler5)(__p1 => 
-											{
-											global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-											global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 1);
-											global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-											__p1.CreationComplete();
-											}
-											))
+											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 6, __nameScope, __settings, null)
 										)
 										,
 										global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -958,45 +994,16 @@ namespace TestRepro
 												VerticalAlignment = global::Microsoft.UI.Xaml.VerticalAlignment.Center,
 												// Source MainPage.xaml (Line 90:22)
 											}
-											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler9)(__p1 => 
-											{
-											global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-											/* _isTopLevelDictionary:False */
-											__that._component_2 = __p1;
-											global::Uno.UI.Helpers.MarkupHelper.SetXUid(__p1, "MainPage.Saved.Item.Remove");
-											global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 2);
-											global::Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(__p1, "Remove saved place");
-											global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Button.BackgroundProperty, "ErrorContainerColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-											global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Button.ForegroundProperty, "OnErrorContainerColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-											global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-											__p1.CreationComplete();
-											}
-											))
+											.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 7, __nameScope, __settings, null)
 										)
 										,
 									}
 									,
 								}
-								.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-								{
-								global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-								global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-								__p1.CreationComplete();
-								}
-								))
+								.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 8, __nameScope, __settings, null)
 							)
 						}
-						.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler3)(__p1 => 
-						{
-						global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-						/* _isTopLevelDictionary:False */
-						__that._component_3 = __p1;
-						global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BackgroundProperty, "SurfaceVariantColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-						global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BorderBrushProperty, "OutlineVariantColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-						global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-						__p1.CreationComplete();
-						}
-						))
+						.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 9, __nameScope, __settings, null)
 					)
 					;
 					if (__rootInstance is FrameworkElement __fe)
@@ -1051,6 +1058,142 @@ namespace TestRepro
 				{
 				}
 
+				private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+				private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+				private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+				{
+					var __that = this;
+					global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated((Microsoft.UI.Xaml.DependencyObject)__instance, __settings);
+					switch (__id)
+					{
+						case 0:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.ColumnDefinition)__instance;
+							
+							return;
+						}
+						case 1:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.ColumnDefinition)__instance;
+							
+							return;
+						}
+						case 2:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.ColumnDefinition)__instance;
+							
+							return;
+						}
+						case 3:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.Image)__instance;
+							
+							global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 0);
+							global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
+								global::Microsoft.UI.Xaml.Controls.Image.SourceProperty,
+								new Microsoft.UI.Xaml.Data.Binding()
+								{
+									Path = "imageUri",
+								}
+							);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 4:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.TextBlock)__instance;
+							
+							/* _isTopLevelDictionary:False */
+							__that._component_0 = __p1;
+							global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
+								global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
+								new Microsoft.UI.Xaml.Data.Binding()
+								{
+									Path = "name",
+								}
+							);
+							global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "BodyStrongTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 5:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.TextBlock)__instance;
+							
+							/* _isTopLevelDictionary:False */
+							__that._component_1 = __p1;
+							global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
+								global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
+								new Microsoft.UI.Xaml.Data.Binding()
+								{
+									Path = "location",
+								}
+							);
+							global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.TextBlock.StyleProperty, "CaptionTextBlockStyle", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 6:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.StackPanel)__instance;
+							
+							global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 1);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 7:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.Button)__instance;
+							
+							/* _isTopLevelDictionary:False */
+							__that._component_2 = __p1;
+							global::Uno.UI.Helpers.MarkupHelper.SetXUid(__p1, "MainPage.Saved.Item.Remove");
+							global::Microsoft.UI.Xaml.Controls.Grid.SetColumn(__p1, 2);
+							global::Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(__p1, "Remove saved place");
+							global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Button.BackgroundProperty, "ErrorContainerColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+							global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Button.ForegroundProperty, "OnErrorContainerColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 8:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+							
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 9:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.Border)__instance;
+							
+							/* _isTopLevelDictionary:False */
+							__that._component_3 = __p1;
+							global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BackgroundProperty, "SurfaceVariantColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+							global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Border.BorderBrushProperty, "OutlineVariantColor", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+					}
+				}
 			}
 		}
 		private global::Microsoft.UI.Xaml.Markup.ComponentHolder _component_0_Holder = new global::Microsoft.UI.Xaml.Markup.ComponentHolder(isWeak: true);
@@ -1162,11 +1305,24 @@ namespace MyProject
 {
 	static class MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.RowDefinition MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.RowDefinition instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.RowDefinition instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.RowDefinition MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.RowDefinition instance, XamlApplyHandler0 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.TextBlock MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler1(global::Microsoft.UI.Xaml.Controls.TextBlock instance);
@@ -1176,11 +1332,23 @@ namespace MyProject
 			handler(instance);
 			return instance;
 		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Grid MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler2(global::Microsoft.UI.Xaml.Controls.Grid instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.Grid MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyHandler2 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Border MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Border instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler3(global::Microsoft.UI.Xaml.Controls.Border instance);
@@ -1190,11 +1358,23 @@ namespace MyProject
 			handler(instance);
 			return instance;
 		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.ColumnDefinition MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.ColumnDefinition instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler4(global::Microsoft.UI.Xaml.Controls.ColumnDefinition instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.ColumnDefinition MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.ColumnDefinition instance, XamlApplyHandler4 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.StackPanel MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.StackPanel instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler5(global::Microsoft.UI.Xaml.Controls.StackPanel instance);
@@ -1204,11 +1384,23 @@ namespace MyProject
 			handler(instance);
 			return instance;
 		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.ListView MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.ListView instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler6(global::Microsoft.UI.Xaml.Controls.ListView instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.ListView MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.ListView instance, XamlApplyHandler6 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Page MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler7(global::Microsoft.UI.Xaml.Controls.Page instance);
@@ -1218,11 +1410,23 @@ namespace MyProject
 			handler(instance);
 			return instance;
 		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Image MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Image instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler8(global::Microsoft.UI.Xaml.Controls.Image instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.Image MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Image instance, XamlApplyHandler8 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Button MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Button instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler9(global::Microsoft.UI.Xaml.Controls.Button instance);

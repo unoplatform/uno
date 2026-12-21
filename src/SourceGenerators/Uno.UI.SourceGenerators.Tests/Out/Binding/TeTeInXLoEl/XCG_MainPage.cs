@@ -73,27 +73,13 @@ namespace TestRepro
 														Name = "inner1Button",
 														// Source MainPage.xaml (Line 13:6)
 													}
-													.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-													{
-													__nameScope.RegisterName("inner1Button", __p1);
-													__that.inner1Button = __p1;
-													global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-													__p1.CreationComplete();
-													}
-													))
+													.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
 												)
 												,
 											}
 											,
 										}
-										.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-										{
-										__nameScope.RegisterName("inner1", __p1);
-										__that.inner1 = __p1;
-										global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-										__p1.CreationComplete();
-										}
-										))
+										.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
 									)
 									,
 									global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -107,14 +93,7 @@ namespace TestRepro
 											,
 											// Source MainPage.xaml (Line 15:5)
 										}
-										.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-										{
-										__nameScope.RegisterName("inner2", __p1);
-										__that.inner2 = __p1;
-										global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-										__p1.CreationComplete();
-										}
-										))
+										.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 2, __nameScope, null, null)
 									)
 									,
 									global::MyProject.GlobalStaticResources.__PreserveProperties(
@@ -132,124 +111,32 @@ namespace TestRepro
 														Name = "inner3Button",
 														// Source MainPage.xaml (Line 25:6)
 													}
-													.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-													{
-													__nameScope.RegisterName("inner3Button", __p1);
-													__that.inner3Button = __p1;
-													global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-													__p1.CreationComplete();
-													}
-													))
+													.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 3, __nameScope, null, null)
 												)
 												,
 											}
 											,
 										}
-										.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-										{
-										__nameScope.RegisterName("inner3", __p1);
-										__that.inner3 = __p1;
-										global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-										__p1.CreationComplete();
-										}
-										))
+										.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 4, __nameScope, null, null)
 									)
 									,
 								}
 								,
 							}
-							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-							{
-							/* _isTopLevelDictionary:False */
-							__that._component_0 = __p1;
-							__nameScope.RegisterName("outerGrid", __p1);
-							__that.outerGrid = __p1;
-							/* Skipping x:Load attribute already applied to ElementStub */
-							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-							__p1.CreationComplete();
-							}
-							))
-							)							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler3)(__p1 => 
-							{
-							__p1.Name = "outerGrid";
-							_outerGridSubject.ElementInstance = __p1;
-							global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
-								global::Microsoft.UI.Xaml.ElementStub.LoadProperty,
-								new Microsoft.UI.Xaml.Data.Binding()
-								{
-									Mode = BindingMode.OneTime,
-								}
-									.BindingApply(__that, (___b, ___t) =>  /*defaultBindModeOneTime IsLoaded*/ global::Uno.UI.Xaml.BindingHelper.SetBindingXBindProvider(___b, ___t, ___ctx => ___ctx is global::TestRepro.MainPage ___tctx ? (TryGetInstance_xBind_1(___tctx, out var bindResult1) ? (true, bindResult1) : (false, default)) : (false, default), null ))
-							);
-							__that._component_1 = __p1;
-							var _component_1_update_That = (this as global::Uno.UI.DataBinding.IWeakReferenceProvider).WeakReference;
-							void _component_1_update(global::Microsoft.UI.Xaml.ElementStub sender)
-							{
-								if (_component_1_update_That.Target is global::TestRepro.MainPage that)
-								{
-									if (sender.IsMaterialized)
-									{
-										that.Bindings.UpdateResources();
-										that.Bindings.NotifyXLoad("outerGrid");
-									}
-									else
-									{
-										that._outerGridSubject.ElementInstance = null;
-										that._inner1Subject.ElementInstance = null;
-										that._inner1Subject.ElementInstance = null;
-										that._inner1ButtonSubject.ElementInstance = null;
-										that._inner1ButtonSubject.ElementInstance = null;
-										that._inner2Subject.ElementInstance = null;
-										that._inner2Subject.ElementInstance = null;
-										that._inner3Subject.ElementInstance = null;
-										that._inner3Subject.ElementInstance = null;
-										that._inner3ButtonSubject.ElementInstance = null;
-										that._inner3ButtonSubject.ElementInstance = null;
-									}
-								}
-							}
-							__p1.MaterializationChanged += _component_1_update;
-							var owner = this;
-							void _component_1_materializing(object sender)
-							{
-								if (_component_1_update_That.Target is global::TestRepro.MainPage that)
-								{
-									that._component_0.ApplyXBind();
-									that._component_0.UpdateResourceBindings();
-								}
-							}
-							__p1.Materializing += _component_1_materializing;
-							}
-							))
+							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 5, __nameScope, null, null)
+							)							.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 6, __nameScope, null, null)
 						)
 						,
 					}
 					,
 				}
-				.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-				{
-				global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-				__p1.CreationComplete();
-				}
-				))
+				.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 7, __nameScope, null, null)
 			)
 			;
 			
 			this
-			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler4)(__p1 => 
-			{
-			// Source MainPage.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/MainPage.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler4)(__p1 => 
-			{
-			// Class TestRepro.MainPage
-			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-			__p1.CreationComplete();
-			}
-			))
+			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 8, __nameScope, null, null)
+			.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 9, __nameScope, null, null)
 			;
 			OnInitializeCompleted();
 
@@ -275,6 +162,160 @@ namespace TestRepro
 			this.Bindings.StopTracking();
 		}
 
+		private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Button)__instance;
+					__nameScope.RegisterName("inner1Button", __p1);
+					__that.inner1Button = __p1;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.StackPanel)__instance;
+					__nameScope.RegisterName("inner1", __p1);
+					__that.inner1 = __p1;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 2:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Button)__instance;
+					__nameScope.RegisterName("inner2", __p1);
+					__that.inner2 = __p1;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 3:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Button)__instance;
+					__nameScope.RegisterName("inner3Button", __p1);
+					__that.inner3Button = __p1;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 4:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.StackPanel)__instance;
+					__nameScope.RegisterName("inner3", __p1);
+					__that.inner3 = __p1;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 5:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_0 = __p1;
+					__nameScope.RegisterName("outerGrid", __p1);
+					__that.outerGrid = __p1;
+					/* Skipping x:Load attribute already applied to ElementStub */
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 6:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.ElementStub)__instance;
+					__p1.Name = "outerGrid";
+					_outerGridSubject.ElementInstance = __p1;
+					global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
+						global::Microsoft.UI.Xaml.ElementStub.LoadProperty,
+						new Microsoft.UI.Xaml.Data.Binding()
+						{
+							Mode = BindingMode.OneTime,
+						}
+							.BindingApply(__that, (___b, ___t) =>  /*defaultBindModeOneTime IsLoaded*/ global::Uno.UI.Xaml.BindingHelper.SetBindingXBindProvider(___b, ___t, ___ctx => ___ctx is global::TestRepro.MainPage ___tctx ? (TryGetInstance_xBind_1(___tctx, out var bindResult1) ? (true, bindResult1) : (false, default)) : (false, default), null ))
+					);
+					__that._component_1 = __p1;
+					var _component_1_update_That = (this as global::Uno.UI.DataBinding.IWeakReferenceProvider).WeakReference;
+					void _component_1_update(global::Microsoft.UI.Xaml.ElementStub sender)
+					{
+						if (_component_1_update_That.Target is global::TestRepro.MainPage that)
+						{
+							if (sender.IsMaterialized)
+							{
+								that.Bindings.UpdateResources();
+								that.Bindings.NotifyXLoad("outerGrid");
+							}
+							else
+							{
+								that._outerGridSubject.ElementInstance = null;
+								that._inner1Subject.ElementInstance = null;
+								that._inner1Subject.ElementInstance = null;
+								that._inner1ButtonSubject.ElementInstance = null;
+								that._inner1ButtonSubject.ElementInstance = null;
+								that._inner2Subject.ElementInstance = null;
+								that._inner2Subject.ElementInstance = null;
+								that._inner3Subject.ElementInstance = null;
+								that._inner3Subject.ElementInstance = null;
+								that._inner3ButtonSubject.ElementInstance = null;
+								that._inner3ButtonSubject.ElementInstance = null;
+							}
+						}
+					}
+					__p1.MaterializationChanged += _component_1_update;
+					var owner = this;
+					void _component_1_materializing(object sender)
+					{
+						if (_component_1_update_That.Target is global::TestRepro.MainPage that)
+						{
+							that._component_0.ApplyXBind();
+							that._component_0.UpdateResourceBindings();
+						}
+					}
+					__p1.Materializing += _component_1_materializing;
+					return;
+				}
+				case 7:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.StackPanel)__instance;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+				case 8:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Source MainPage.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/MainPage.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 9:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Class TestRepro.MainPage
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+					__p1.CreationComplete();
+					return;
+				}
+			}
+		}
 		private readonly global::Microsoft.UI.Xaml.Data.ElementNameSubject _inner1Subject = new global::Microsoft.UI.Xaml.Data.ElementNameSubject(isRuntimeBound: false, name: "inner1");
 		private global::Microsoft.UI.Xaml.Controls.StackPanel inner1
 		{
@@ -348,29 +389,13 @@ namespace TestRepro
 										Name = "gridInsideGridInsideTemplate",
 										// Source MainPage.xaml (Line 19:9)
 									}
-									.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-									{
-									global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-									__nameScope.RegisterName("gridInsideGridInsideTemplate", __p1);
-									__that.gridInsideGridInsideTemplate = __p1;
-									global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-									__p1.CreationComplete();
-									}
-									))
+									.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 0, __nameScope, __settings, null)
 								)
 								,
 							}
 							,
 						}
-						.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply((MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-						{
-						global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-						__nameScope.RegisterName("gridInsideTemplate", __p1);
-						__that.gridInsideTemplate = __p1;
-						global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
-						__p1.CreationComplete();
-						}
-						))
+						.MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(__that.__xamlApply, 1, __nameScope, __settings, null)
 					)
 					;
 					if (__rootInstance is DependencyObject d)
@@ -385,16 +410,38 @@ namespace TestRepro
 					return __rootInstance;
 				}
 				private readonly global::Microsoft.UI.Xaml.Data.ElementNameSubject _gridInsideGridInsideTemplateSubject = new global::Microsoft.UI.Xaml.Data.ElementNameSubject(isRuntimeBound: false, name: "gridInsideGridInsideTemplate");
-				private global::Microsoft.UI.Xaml.Controls.Grid gridInsideGridInsideTemplate
-				{
-					get => (global::Microsoft.UI.Xaml.Controls.Grid)_gridInsideGridInsideTemplateSubject.ElementInstance;
-					set => _gridInsideGridInsideTemplateSubject.ElementInstance = value;
-				}
 				private readonly global::Microsoft.UI.Xaml.Data.ElementNameSubject _gridInsideTemplateSubject = new global::Microsoft.UI.Xaml.Data.ElementNameSubject(isRuntimeBound: false, name: "gridInsideTemplate");
-				private global::Microsoft.UI.Xaml.Controls.Grid gridInsideTemplate
+				private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+				private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+				private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
 				{
-					get => (global::Microsoft.UI.Xaml.Controls.Grid)_gridInsideTemplateSubject.ElementInstance;
-					set => _gridInsideTemplateSubject.ElementInstance = value;
+					var __that = this;
+					global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated((Microsoft.UI.Xaml.DependencyObject)__instance, __settings);
+					switch (__id)
+					{
+						case 0:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+							
+							global::Uno.UI.Helpers.MarkupHelper.RegisterName(__nameScope, __that._gridInsideGridInsideTemplateSubject, "gridInsideGridInsideTemplate", __p1);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+						case 1:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+							
+							global::Uno.UI.Helpers.MarkupHelper.RegisterName(__nameScope, __that._gridInsideTemplateSubject, "gridInsideTemplate", __p1);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainPage_6223b07b3d418584d0a26d35f5e25e2c);
+							__p1.CreationComplete();
+							return;
+						}
+					}
 				}
 			}
 		}
@@ -471,11 +518,24 @@ namespace MyProject
 {
 	static class MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Button MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Button instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.Button instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.Button MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Button instance, XamlApplyHandler0 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.StackPanel MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.StackPanel instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler1(global::Microsoft.UI.Xaml.Controls.StackPanel instance);
@@ -485,6 +545,12 @@ namespace MyProject
 			handler(instance);
 			return instance;
 		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Grid MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler2(global::Microsoft.UI.Xaml.Controls.Grid instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.Grid MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyHandler2 handler)
@@ -492,11 +558,23 @@ namespace MyProject
 			handler(instance);
 			return instance;
 		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.ElementStub MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.ElementStub instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler3(global::Microsoft.UI.Xaml.ElementStub instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.ElementStub MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.ElementStub instance, XamlApplyHandler3 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Page MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler4(global::Microsoft.UI.Xaml.Controls.Page instance);

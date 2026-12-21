@@ -109,5 +109,6 @@ namespace MyProject
 {
 	static class MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
 	}
 }

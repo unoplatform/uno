@@ -240,7 +240,7 @@ namespace TestRepro
 					global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
 					/* _isTopLevelDictionary:False */
 					__that._component_0 = __p1;
-					global::Microsoft.UI.Xaml.NameScope.SetNameScope(__that._component_0, __nameScope);
+					global::Microsoft.UI.Xaml.NameScope.SetNameScope(__p1, __nameScope);
 					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::TestRepro.Shadow.ColorProperty, "ShadowColor", isThemeResourceExtension: false, isHotReloadSupported: true, context: global::MyProject.GlobalStaticResources.__ParseContext_);
 				}
 

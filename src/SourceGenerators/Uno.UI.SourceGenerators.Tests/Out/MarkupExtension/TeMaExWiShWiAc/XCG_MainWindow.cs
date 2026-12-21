@@ -46,31 +46,13 @@ namespace TestRepro
 					IsParsing = true,
 					// Source MainWindow.xaml (Line 10:3)
 				}
-				.MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply((MainWindow_0658b8c38089747578b2691cfaea22f4XamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-				{
-				/* _isTopLevelDictionary:False */
-				__that._component_0 = __p1;
-				global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Page.BackgroundProperty, "ApplicationPageBackgroundThemeBrush", isThemeResourceExtension: true, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-				global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainWindow_0658b8c38089747578b2691cfaea22f4);
-				__p1.CreationComplete();
-				}
-				))
+				.MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
 			)
 			;
 			
 			this
-			.MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply((MainWindow_0658b8c38089747578b2691cfaea22f4XamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-			{
-			// Source MainWindow.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/MainWindow.xaml(1,2): Property 'base' does not exist on 'BaseWindow', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply((MainWindow_0658b8c38089747578b2691cfaea22f4XamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-			{
-			// Class TestRepro.MainWindow
-			}
-			))
+			.MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
+			.MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply(__that.__xamlApply, 2, __nameScope, null, null)
 			;
 			if (__that.Content != null)
 			{
@@ -87,6 +69,44 @@ namespace TestRepro
 			this.Bindings.UpdateResources();
 		}
 
+		private global::MyProject.MainWindow_0658b8c38089747578b2691cfaea22f4XamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.MainWindow_0658b8c38089747578b2691cfaea22f4XamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_0 = __p1;
+					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.Page.BackgroundProperty, "ApplicationPageBackgroundThemeBrush", isThemeResourceExtension: true, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MainWindow_0658b8c38089747578b2691cfaea22f4);
+					__p1.CreationComplete();
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::TestRepro.BaseWindow)__instance;
+					// Source MainWindow.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/MainWindow.xaml(1,2): Property 'base' does not exist on 'BaseWindow', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 2:
+				
+				{
+					var __p1 = (global::TestRepro.BaseWindow)__instance;
+					// Class TestRepro.MainWindow
+					return;
+				}
+			}
+		}
 		private global::Microsoft.UI.Xaml.Markup.ComponentHolder _component_0_Holder = new global::Microsoft.UI.Xaml.Markup.ComponentHolder(isWeak: true);
 		private global::Microsoft.UI.Xaml.Controls.Page _component_0
 		{
@@ -140,11 +160,24 @@ namespace MyProject
 {
 	static class MainWindow_0658b8c38089747578b2691cfaea22f4XamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Page MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.Page instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.Page MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyHandler0 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::TestRepro.BaseWindow MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply(this global::TestRepro.BaseWindow instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler1(global::TestRepro.BaseWindow instance);

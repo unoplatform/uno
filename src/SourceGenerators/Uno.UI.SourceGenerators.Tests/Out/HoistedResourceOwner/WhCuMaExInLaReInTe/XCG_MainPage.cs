@@ -265,7 +265,7 @@ namespace TestRepro
 					global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
 					/* _isTopLevelDictionary:False */
 					__that._component_0 = __p1;
-					global::Microsoft.UI.Xaml.NameScope.SetNameScope(__that._component_0, __nameScope);
+					global::Microsoft.UI.Xaml.NameScope.SetNameScope(__p1, __nameScope);
 					global::Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(__p1, (string)global::Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(string), ((global::Microsoft.UI.Xaml.Markup.IMarkupExtensionOverrides)new global::TestRepro.ResourceStringExtension { Name = "DeleteSwipeItem" }).ProvideValue(global::Uno.UI.Helpers.MarkupHelper.CreateParserContext(__p1, typeof(global::Microsoft.UI.Xaml.Automation.AutomationProperties), "Name", typeof(string), (__ResourceOwner_2 as object as global::Uno.UI.IXamlResourceDictionaryProvider)?.GetResourceDictionary() ?? (object)__ResourceOwner_2))));
 					global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.SwipeItem.IconSourceProperty, "DeleteSymbol", isThemeResourceExtension: false, isHotReloadSupported: true, context: global::MyProject.GlobalStaticResources.__ParseContext_);
 				}

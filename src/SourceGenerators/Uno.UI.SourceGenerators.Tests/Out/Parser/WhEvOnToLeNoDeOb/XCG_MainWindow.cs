@@ -42,20 +42,8 @@ namespace TestRepro
 			;
 			
 			this
-			.MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply((MainWindow_0658b8c38089747578b2691cfaea22f4XamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-			{
-			// Source MainWindow.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/MainWindow.xaml(1,2): Property 'base' does not exist on 'Window', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply((MainWindow_0658b8c38089747578b2691cfaea22f4XamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-			{
-			// Class TestRepro.MainWindow
-			var Closed_Handler = new __MainWindow_0658b8c38089747578b2691cfaea22f4.__Win_Clo_Closed_Handler((this as global::Uno.UI.DataBinding.IWeakReferenceProvider).WeakReference);
-			/* second level */ __p1.Closed += Closed_Handler.Invoke;
-			}
-			))
+			.MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
+			.MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
 			;
 			if (__that.Content != null)
 			{
@@ -65,6 +53,35 @@ namespace TestRepro
 
 		}
 		partial void OnInitializeCompleted();
+		private global::MyProject.MainWindow_0658b8c38089747578b2691cfaea22f4XamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.MainWindow_0658b8c38089747578b2691cfaea22f4XamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Window)__instance;
+					// Source MainWindow.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/MainWindow.xaml(1,2): Property 'base' does not exist on 'Window', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Window)__instance;
+					// Class TestRepro.MainWindow
+					var Closed_Handler = new __MainWindow_0658b8c38089747578b2691cfaea22f4.__Win_Clo_Closed_Handler((this as global::Uno.UI.DataBinding.IWeakReferenceProvider).WeakReference);
+					/* second level */ __p1.Closed += Closed_Handler.Invoke;
+					return;
+				}
+			}
+		}
 		[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
 		[global::System.Runtime.CompilerServices.CreateNewOnMetadataUpdate]
 		private class __MainWindow_0658b8c38089747578b2691cfaea22f4
@@ -84,6 +101,13 @@ namespace MyProject
 {
 	static class MainWindow_0658b8c38089747578b2691cfaea22f4XamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Window MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply(this global::Microsoft.UI.Xaml.Window instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Window instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Window MainWindow_0658b8c38089747578b2691cfaea22f4_XamlApply(this global::Microsoft.UI.Xaml.Window instance, XamlApplyHandler0 handler)

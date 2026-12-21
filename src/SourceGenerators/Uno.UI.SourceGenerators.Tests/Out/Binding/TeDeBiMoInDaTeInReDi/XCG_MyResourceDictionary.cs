@@ -82,25 +82,7 @@ namespace TestRepro
 							Name = "tb",
 							// Source MyResourceDictionary.xaml (Line 12:5)
 						}
-						.MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df_XamlApply((MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-						{
-						global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-						/* _isTopLevelDictionary:True */
-						__that._component_0 = __p1;
-						__nameScope.RegisterName("tb", __p1);
-						__that.tb = __p1;
-						global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
-							global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
-							new Microsoft.UI.Xaml.Data.Binding()
-							{
-								Mode = BindingMode.OneWay,
-							}
-								.BindingApply(___b => /*defaultBindModeOneWay*/ global::Uno.UI.Xaml.BindingHelper.SetBindingXBindProvider(___b, null, ___ctx => ___ctx is global::TestRepro.MyModel ___tctx ? (TryGetInstance_xBind_1(___tctx, out var bindResult1) ? (true, bindResult1) : (false, default)) : (false, default), null , new [] {"MyString"}))
-						);
-						global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df);
-						__p1.CreationComplete();
-						}
-						))
+						.MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df_XamlApply(__that.__xamlApply, 0, __nameScope, __settings, null)
 					)
 					;
 					if (__rootInstance is FrameworkElement __fe)
@@ -126,11 +108,6 @@ namespace TestRepro
 					set => _component_0_Holder.Instance = value;
 				}
 				private readonly global::Microsoft.UI.Xaml.Data.ElementNameSubject _tbSubject = new global::Microsoft.UI.Xaml.Data.ElementNameSubject(isRuntimeBound: false, name: "tb");
-				private global::Microsoft.UI.Xaml.Controls.TextBlock tb
-				{
-					get => (global::Microsoft.UI.Xaml.Controls.TextBlock)_tbSubject.ElementInstance;
-					set => _tbSubject.ElementInstance = value;
-				}
 				private void __UpdateBindingsAndResources(global::Microsoft.UI.Xaml.FrameworkElement s, object e)
 				{
 					_component_0.UpdateResourceBindings();
@@ -142,6 +119,38 @@ namespace TestRepro
 					_component_0.SuspendXBind();
 				}
 
+				private global::MyProject.MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+				private global::MyProject.MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+				private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+				{
+					var __that = this;
+					global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated((Microsoft.UI.Xaml.DependencyObject)__instance, __settings);
+					switch (__id)
+					{
+						case 0:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.TextBlock)__instance;
+							
+							/* _isTopLevelDictionary:True */
+							__that._component_0 = __p1;
+							global::Uno.UI.Helpers.MarkupHelper.RegisterName(__nameScope, __that._tbSubject, "tb", __p1);
+							global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
+								global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
+								new Microsoft.UI.Xaml.Data.Binding()
+								{
+									Mode = BindingMode.OneWay,
+								}
+									.BindingApply(___b => /*defaultBindModeOneWay*/ global::Uno.UI.Xaml.BindingHelper.SetBindingXBindProvider(___b, null, ___ctx => ___ctx is global::TestRepro.MyModel ___tctx ? (TryGetInstance_xBind_1(___tctx, out var bindResult1) ? (true, bindResult1) : (false, default)) : (false, default), null , new [] {"MyString"}))
+							);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df);
+							__p1.CreationComplete();
+							return;
+						}
+					}
+				}
 				private static bool TryGetInstance_xBind_1(global::TestRepro.MyModel ___tctx, out object o)
 				{
 					o = null;
@@ -260,25 +269,7 @@ namespace MyProject.__Resources
 						Name = "tb",
 						// Source MyResourceDictionary.xaml (Line 12:5)
 					}
-					.MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df_XamlApply((MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-					{
-					global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-					/* _isTopLevelDictionary:True */
-					__that._component_0 = __p1;
-					__nameScope.RegisterName("tb", __p1);
-					__that.tb = __p1;
-					global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
-						global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
-						new Microsoft.UI.Xaml.Data.Binding()
-						{
-							Mode = BindingMode.OneWay,
-						}
-							.BindingApply(___b => /*defaultBindModeOneWay*/ global::Uno.UI.Xaml.BindingHelper.SetBindingXBindProvider(___b, null, ___ctx => ___ctx is global::TestRepro.MyModel ___tctx ? (TryGetInstance_xBind_2(___tctx, out var bindResult2) ? (true, bindResult2) : (false, default)) : (false, default), null , new [] {"MyString"}))
-					);
-					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df);
-					__p1.CreationComplete();
-					}
-					))
+					.MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df_XamlApply(__that.__xamlApply, 0, __nameScope, __settings, null)
 				)
 				;
 				if (__rootInstance is FrameworkElement __fe)
@@ -304,11 +295,6 @@ namespace MyProject.__Resources
 				set => _component_0_Holder.Instance = value;
 			}
 			private readonly global::Microsoft.UI.Xaml.Data.ElementNameSubject _tbSubject = new global::Microsoft.UI.Xaml.Data.ElementNameSubject(isRuntimeBound: false, name: "tb");
-			private global::Microsoft.UI.Xaml.Controls.TextBlock tb
-			{
-				get => (global::Microsoft.UI.Xaml.Controls.TextBlock)_tbSubject.ElementInstance;
-				set => _tbSubject.ElementInstance = value;
-			}
 			private void __UpdateBindingsAndResources(global::Microsoft.UI.Xaml.FrameworkElement s, object e)
 			{
 				_component_0.UpdateResourceBindings();
@@ -320,6 +306,38 @@ namespace MyProject.__Resources
 				_component_0.SuspendXBind();
 			}
 
+			private global::MyProject.MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+			private global::MyProject.MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+			[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+			[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+			private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+			{
+				var __that = this;
+				global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated((Microsoft.UI.Xaml.DependencyObject)__instance, __settings);
+				switch (__id)
+				{
+					case 0:
+					
+					{
+						var __p1 = (global::Microsoft.UI.Xaml.Controls.TextBlock)__instance;
+						
+						/* _isTopLevelDictionary:True */
+						__that._component_0 = __p1;
+						global::Uno.UI.Helpers.MarkupHelper.RegisterName(__nameScope, __that._tbSubject, "tb", __p1);
+						global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
+							global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
+							new Microsoft.UI.Xaml.Data.Binding()
+							{
+								Mode = BindingMode.OneWay,
+							}
+								.BindingApply(___b => /*defaultBindModeOneWay*/ global::Uno.UI.Xaml.BindingHelper.SetBindingXBindProvider(___b, null, ___ctx => ___ctx is global::TestRepro.MyModel ___tctx ? (TryGetInstance_xBind_2(___tctx, out var bindResult2) ? (true, bindResult2) : (false, default)) : (false, default), null , new [] {"MyString"}))
+						);
+						global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df);
+						__p1.CreationComplete();
+						return;
+					}
+				}
+			}
 			private static bool TryGetInstance_xBind_2(global::TestRepro.MyModel ___tctx, out object o)
 			{
 				o = null;
@@ -333,6 +351,13 @@ namespace MyProject
 {
 	static class MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.TextBlock MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.TextBlock instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.TextBlock MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, XamlApplyHandler0 handler)

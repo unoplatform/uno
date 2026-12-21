@@ -57,64 +57,19 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls
 								Tag = "42",
 								// Source Binding_Xaml_Object_With_Xaml_Object_Properties.xaml (Line 11:10)
 							}
-							.Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024_XamlApply((Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024XamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-							{
-							/* _isTopLevelDictionary:False */
-							__that._component_0 = __p1;
-							__nameScope.RegisterName("topLevel", __p1);
-							__that.topLevel = __p1;
-							// FieldModifier public
-							global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
-								global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
-								new Microsoft.UI.Xaml.Data.Binding()
-								{
-									Path = "Tag",
-									ElementName = "topLevel",
-									ElementNameSubject = _topLevelSubject,
-									Converter = new global::Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls.Binding_Xaml_Object_With_Xaml_Object_Properties_Return_Value_Converter(),
-									ConverterParameter = "topLevel",
-									ConverterLanguage = "topLevel",
-									UpdateSourceTrigger = global::Microsoft.UI.Xaml.Data.UpdateSourceTrigger.Default,
-									TargetNullValue = "TargetNullValue",
-									FallbackValue = "FallbackValue",
-									Mode = global::Microsoft.UI.Xaml.Data.BindingMode.OneWay,
-									RelativeSource = new RelativeSource(RelativeSourceMode.None),
-									Source = "Source",
-								}
-							);
-							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024);
-							__p1.CreationComplete();
-							}
-							))
+							.Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
 						)
 						,
 					}
 					,
 				}
-				.Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024_XamlApply((Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024XamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-				{
-				global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024);
-				__p1.CreationComplete();
-				}
-				))
+				.Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
 			)
 			;
 			
 			this
-			.Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024_XamlApply((Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024XamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-			{
-			// Source Binding_Xaml_Object_With_Xaml_Object_Properties.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/Binding_Xaml_Object_With_Xaml_Object_Properties.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024_XamlApply((Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024XamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-			{
-			// Class Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls.Binding_Xaml_Object_With_Xaml_Object_Properties
-			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024);
-			__p1.CreationComplete();
-			}
-			))
+			.Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024_XamlApply(__that.__xamlApply, 2, __nameScope, null, null)
+			.Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024_XamlApply(__that.__xamlApply, 3, __nameScope, null, null)
 			;
 			OnInitializeCompleted();
 
@@ -127,6 +82,74 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls
 			this.Bindings.UpdateResources();
 		}
 
+		private global::MyProject.Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024XamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024XamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.TextBlock)__instance;
+					/* _isTopLevelDictionary:False */
+					__that._component_0 = __p1;
+					__nameScope.RegisterName("topLevel", __p1);
+					__that.topLevel = __p1;
+					// FieldModifier public
+					global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(__p1,
+						global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
+						new Microsoft.UI.Xaml.Data.Binding()
+						{
+							Path = "Tag",
+							ElementName = "topLevel",
+							ElementNameSubject = _topLevelSubject,
+							Converter = new global::Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls.Binding_Xaml_Object_With_Xaml_Object_Properties_Return_Value_Converter(),
+							ConverterParameter = "topLevel",
+							ConverterLanguage = "topLevel",
+							UpdateSourceTrigger = global::Microsoft.UI.Xaml.Data.UpdateSourceTrigger.Default,
+							TargetNullValue = "TargetNullValue",
+							FallbackValue = "FallbackValue",
+							Mode = global::Microsoft.UI.Xaml.Data.BindingMode.OneWay,
+							RelativeSource = new RelativeSource(RelativeSourceMode.None),
+							Source = "Source",
+						}
+					);
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024);
+					__p1.CreationComplete();
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024);
+					__p1.CreationComplete();
+					return;
+				}
+				case 2:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Source Binding_Xaml_Object_With_Xaml_Object_Properties.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/Binding_Xaml_Object_With_Xaml_Object_Properties.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 3:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Class Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls.Binding_Xaml_Object_With_Xaml_Object_Properties
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024);
+					__p1.CreationComplete();
+					return;
+				}
+			}
+		}
 		private readonly global::Microsoft.UI.Xaml.Data.ElementNameSubject _topLevelSubject = new global::Microsoft.UI.Xaml.Data.ElementNameSubject(isRuntimeBound: false, name: "topLevel");
 		public global::Microsoft.UI.Xaml.Controls.TextBlock topLevel
 		{
@@ -186,6 +209,13 @@ namespace MyProject
 {
 	static class Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024XamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.TextBlock Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.TextBlock instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.TextBlock Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, XamlApplyHandler0 handler)
@@ -193,11 +223,23 @@ namespace MyProject
 			handler(instance);
 			return instance;
 		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Grid Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler1(global::Microsoft.UI.Xaml.Controls.Grid instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.Grid Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyHandler1 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Page Binding_Xaml_Object_With_Xaml_Object_Properties_b86b530982d30b10def43a95fce42024_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler2(global::Microsoft.UI.Xaml.Controls.Page instance);

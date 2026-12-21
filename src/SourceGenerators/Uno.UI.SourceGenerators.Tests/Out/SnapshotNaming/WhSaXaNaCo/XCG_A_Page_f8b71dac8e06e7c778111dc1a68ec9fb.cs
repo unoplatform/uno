@@ -49,46 +49,79 @@ namespace TestRepro
 					Text = "Underscored",
 					// Source A_Page.xaml (Line 4:4)
 				}
-				.A_Page_f8b71dac8e06e7c778111dc1a68ec9fb_XamlApply((A_Page_f8b71dac8e06e7c778111dc1a68ec9fbXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-				{
-				global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_A_Page_f8b71dac8e06e7c778111dc1a68ec9fb);
-				__p1.CreationComplete();
-				}
-				))
+				.A_Page_f8b71dac8e06e7c778111dc1a68ec9fb_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
 			)
 			;
 			
 			this
-			.A_Page_f8b71dac8e06e7c778111dc1a68ec9fb_XamlApply((A_Page_f8b71dac8e06e7c778111dc1a68ec9fbXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-			{
-			// Source A_Page.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/A_Page.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.A_Page_f8b71dac8e06e7c778111dc1a68ec9fb_XamlApply((A_Page_f8b71dac8e06e7c778111dc1a68ec9fbXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-			{
-			// Class TestRepro.UnderscoredPage
-			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_A_Page_f8b71dac8e06e7c778111dc1a68ec9fb);
-			__p1.CreationComplete();
-			}
-			))
+			.A_Page_f8b71dac8e06e7c778111dc1a68ec9fb_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
+			.A_Page_f8b71dac8e06e7c778111dc1a68ec9fb_XamlApply(__that.__xamlApply, 2, __nameScope, null, null)
 			;
 			OnInitializeCompleted();
 
 		}
 		partial void OnInitializeCompleted();
+		private global::MyProject.A_Page_f8b71dac8e06e7c778111dc1a68ec9fbXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.A_Page_f8b71dac8e06e7c778111dc1a68ec9fbXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.TextBlock)__instance;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_A_Page_f8b71dac8e06e7c778111dc1a68ec9fb);
+					__p1.CreationComplete();
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Source A_Page.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/A_Page.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 2:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Class TestRepro.UnderscoredPage
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_A_Page_f8b71dac8e06e7c778111dc1a68ec9fb);
+					__p1.CreationComplete();
+					return;
+				}
+			}
+		}
 	}
 }
 namespace MyProject
 {
 	static class A_Page_f8b71dac8e06e7c778111dc1a68ec9fbXamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.TextBlock A_Page_f8b71dac8e06e7c778111dc1a68ec9fb_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.TextBlock instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.TextBlock A_Page_f8b71dac8e06e7c778111dc1a68ec9fb_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, XamlApplyHandler0 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Page A_Page_f8b71dac8e06e7c778111dc1a68ec9fb_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler1(global::Microsoft.UI.Xaml.Controls.Page instance);

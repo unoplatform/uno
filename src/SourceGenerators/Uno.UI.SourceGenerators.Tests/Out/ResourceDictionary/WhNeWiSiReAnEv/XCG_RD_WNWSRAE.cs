@@ -55,20 +55,8 @@ namespace Uno.UI.Tests.Given_ResourceDictionary
 			;
 			
 			this
-			.RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply((RD_WNWSRAE_50b797bf5488681304701350d5822249XamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-			{
-			// Source RD_WNWSRAE.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/RD_WNWSRAE.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply((RD_WNWSRAE_50b797bf5488681304701350d5822249XamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-			{
-			// Class Uno.UI.Tests.Given_ResourceDictionary.RD_WNWSRAE
-			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_RD_WNWSRAE_50b797bf5488681304701350d5822249);
-			__p1.CreationComplete();
-			}
-			))
+			.RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
+			.RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
 			;
 			OnInitializeCompleted();
 
@@ -80,6 +68,35 @@ namespace Uno.UI.Tests.Given_ResourceDictionary
 			return new __RD_WNWSRAE_50b797bf5488681304701350d5822249.__Pag_ResΞ0_DatTem().Build(__owner, __settings);
 		}
 
+		private global::MyProject.RD_WNWSRAE_50b797bf5488681304701350d5822249XamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.RD_WNWSRAE_50b797bf5488681304701350d5822249XamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Source RD_WNWSRAE.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/RD_WNWSRAE.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Class Uno.UI.Tests.Given_ResourceDictionary.RD_WNWSRAE
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_RD_WNWSRAE_50b797bf5488681304701350d5822249);
+					__p1.CreationComplete();
+					return;
+				}
+			}
+		}
 		[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
 		[global::System.Runtime.CompilerServices.CreateNewOnMetadataUpdate]
 		private class __RD_WNWSRAE_50b797bf5488681304701350d5822249
@@ -124,30 +141,7 @@ namespace Uno.UI.Tests.Given_ResourceDictionary
 										{
 											// Source RD_WNWSRAE.xaml (Line 15:22)
 										}
-										.RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply((RD_WNWSRAE_50b797bf5488681304701350d5822249XamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-										{
-										global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-										__p1.Add(
-											global::MyProject.GlobalStaticResources.__PreserveProperties(
-												new global::Microsoft.UI.Xaml.Controls.SwipeItem
-												{
-													// Source RD_WNWSRAE.xaml (Line 16:26)
-												}
-												.RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply((RD_WNWSRAE_50b797bf5488681304701350d5822249XamlApplyExtensions.XamlApplyHandler2)(__p1 => 
-												{
-												global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-												/* _isTopLevelDictionary:False */
-												__that._component_0 = __p1;
-												global::Microsoft.UI.Xaml.NameScope.SetNameScope(__that._component_0, __nameScope);
-												global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.SwipeItem.IconSourceProperty, "SiblingResource", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
-												var Invoked_Handler = new __RD_WNWSRAE_50b797bf5488681304701350d5822249.__Pag_ResΞ0_DatTemΞ0_Bor_ResΞ1_SwiIteΞ0_SwiIte_Inv_Invoked_Handler((__ResourceOwner_2 as global::Uno.UI.DataBinding.IWeakReferenceProvider).WeakReference);
-												/* second level */ __p1.Invoked += Invoked_Handler.Invoke;
-												}
-												))
-											)
-										);
-										}
-										))
+										.RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply(__that.__xamlApply, 0, __nameScope, __settings, __ResourceOwner_2)
 									)
 								;
 							}
@@ -156,15 +150,7 @@ namespace Uno.UI.Tests.Given_ResourceDictionary
 							},
 							// Source RD_WNWSRAE.xaml (Line 12:14)
 						}
-						.RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply((RD_WNWSRAE_50b797bf5488681304701350d5822249XamlApplyExtensions.XamlApplyHandler3)(__p1 => 
-						{
-						global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);
-						/* _isTopLevelDictionary:False */
-						__that._component_1 = __p1;
-						global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_RD_WNWSRAE_50b797bf5488681304701350d5822249);
-						__p1.CreationComplete();
-						}
-						))
+						.RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply(__that.__xamlApply, 2, __nameScope, __settings, null)
 					)
 					;
 					if (__rootInstance is FrameworkElement __fe)
@@ -204,6 +190,60 @@ namespace Uno.UI.Tests.Given_ResourceDictionary
 				{
 				}
 
+				private global::MyProject.RD_WNWSRAE_50b797bf5488681304701350d5822249XamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+				private global::MyProject.RD_WNWSRAE_50b797bf5488681304701350d5822249XamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+				private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+				{
+					var __that = this;
+					global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated((Microsoft.UI.Xaml.DependencyObject)__instance, __settings);
+					switch (__id)
+					{
+						case 0:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.SwipeItems)__instance;
+							var __ResourceOwner_2 = __owner;
+							
+							__p1.Add(
+								global::MyProject.GlobalStaticResources.__PreserveProperties(
+									new global::Microsoft.UI.Xaml.Controls.SwipeItem
+									{
+										// Source RD_WNWSRAE.xaml (Line 16:26)
+									}
+									.RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply(__that.__xamlApply, 1, __nameScope, __settings, __ResourceOwner_2)
+								)
+							);
+							return;
+						}
+						case 1:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.SwipeItem)__instance;
+							var __ResourceOwner_2 = __owner;
+							
+							/* _isTopLevelDictionary:False */
+							__that._component_0 = __p1;
+							global::Microsoft.UI.Xaml.NameScope.SetNameScope(__p1, __nameScope);
+							global::Uno.UI.ResourceResolverSingleton.Instance.ApplyResource(__p1, global::Microsoft.UI.Xaml.Controls.SwipeItem.IconSourceProperty, "SiblingResource", isThemeResourceExtension: false, isHotReloadSupported: false, context: global::MyProject.GlobalStaticResources.__ParseContext_);
+							var Invoked_Handler = new __RD_WNWSRAE_50b797bf5488681304701350d5822249.__Pag_ResΞ0_DatTemΞ0_Bor_ResΞ1_SwiIteΞ0_SwiIte_Inv_Invoked_Handler((__ResourceOwner_2 as global::Uno.UI.DataBinding.IWeakReferenceProvider).WeakReference);
+							/* second level */ __p1.Invoked += Invoked_Handler.Invoke;
+							return;
+						}
+						case 2:
+						
+						{
+							var __p1 = (global::Microsoft.UI.Xaml.Controls.Border)__instance;
+							
+							/* _isTopLevelDictionary:False */
+							__that._component_1 = __p1;
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_RD_WNWSRAE_50b797bf5488681304701350d5822249);
+							__p1.CreationComplete();
+							return;
+						}
+					}
+				}
 			}
 				public class __Pag_ResΞ0_DatTemΞ0_Bor_ResΞ1_SwiIteΞ0_SwiIte_Inv_Invoked_Handler(global::Uno.UI.DataBinding.ManagedWeakReference target)
 				{
@@ -220,11 +260,24 @@ namespace MyProject
 {
 	static class RD_WNWSRAE_50b797bf5488681304701350d5822249XamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Page RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.Page instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.Page RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyHandler0 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.SwipeItems RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply(this global::Microsoft.UI.Xaml.Controls.SwipeItems instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler1(global::Microsoft.UI.Xaml.Controls.SwipeItems instance);
@@ -234,11 +287,23 @@ namespace MyProject
 			handler(instance);
 			return instance;
 		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.SwipeItem RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply(this global::Microsoft.UI.Xaml.Controls.SwipeItem instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler2(global::Microsoft.UI.Xaml.Controls.SwipeItem instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.SwipeItem RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply(this global::Microsoft.UI.Xaml.Controls.SwipeItem instance, XamlApplyHandler2 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Border RD_WNWSRAE_50b797bf5488681304701350d5822249_XamlApply(this global::Microsoft.UI.Xaml.Controls.Border instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler3(global::Microsoft.UI.Xaml.Controls.Border instance);

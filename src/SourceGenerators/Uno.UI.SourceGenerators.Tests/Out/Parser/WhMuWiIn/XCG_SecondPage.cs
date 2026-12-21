@@ -50,46 +50,79 @@ namespace TestRepro
 					// [ERROR] //Project/0/SecondPage.xaml(6,3): Property 'PropertyThatDoesNotExist' does not exist on 'Grid'.
 					// Source SecondPage.xaml (Line 6:3)
 				}
-				.SecondPage_dfee0712e8c8818b9ed05ba19f39b981_XamlApply((SecondPage_dfee0712e8c8818b9ed05ba19f39b981XamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-				{
-				global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_SecondPage_dfee0712e8c8818b9ed05ba19f39b981);
-				__p1.CreationComplete();
-				}
-				))
+				.SecondPage_dfee0712e8c8818b9ed05ba19f39b981_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
 			)
 			;
 			
 			this
-			.SecondPage_dfee0712e8c8818b9ed05ba19f39b981_XamlApply((SecondPage_dfee0712e8c8818b9ed05ba19f39b981XamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-			{
-			// Source SecondPage.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/SecondPage.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.SecondPage_dfee0712e8c8818b9ed05ba19f39b981_XamlApply((SecondPage_dfee0712e8c8818b9ed05ba19f39b981XamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-			{
-			// Class TestRepro.SecondPage
-			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_SecondPage_dfee0712e8c8818b9ed05ba19f39b981);
-			__p1.CreationComplete();
-			}
-			))
+			.SecondPage_dfee0712e8c8818b9ed05ba19f39b981_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
+			.SecondPage_dfee0712e8c8818b9ed05ba19f39b981_XamlApply(__that.__xamlApply, 2, __nameScope, null, null)
 			;
 			OnInitializeCompleted();
 
 		}
 		partial void OnInitializeCompleted();
+		private global::MyProject.SecondPage_dfee0712e8c8818b9ed05ba19f39b981XamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.SecondPage_dfee0712e8c8818b9ed05ba19f39b981XamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_SecondPage_dfee0712e8c8818b9ed05ba19f39b981);
+					__p1.CreationComplete();
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Source SecondPage.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/SecondPage.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 2:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Page)__instance;
+					// Class TestRepro.SecondPage
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_SecondPage_dfee0712e8c8818b9ed05ba19f39b981);
+					__p1.CreationComplete();
+					return;
+				}
+			}
+		}
 	}
 }
 namespace MyProject
 {
 	static class SecondPage_dfee0712e8c8818b9ed05ba19f39b981XamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Grid SecondPage_dfee0712e8c8818b9ed05ba19f39b981_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.Grid instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.Grid SecondPage_dfee0712e8c8818b9ed05ba19f39b981_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyHandler0 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Page SecondPage_dfee0712e8c8818b9ed05ba19f39b981_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler1(global::Microsoft.UI.Xaml.Controls.Page instance);

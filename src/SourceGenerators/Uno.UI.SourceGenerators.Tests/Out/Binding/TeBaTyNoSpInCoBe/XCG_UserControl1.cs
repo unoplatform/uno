@@ -48,46 +48,79 @@ namespace TestRepro
 					IsParsing = true,
 					// Source UserControl1.xaml (Line 12:3)
 				}
-				.UserControl1_c8ace543bf4d4766538c320057bf4864_XamlApply((UserControl1_c8ace543bf4d4766538c320057bf4864XamlApplyExtensions.XamlApplyHandler0)(__p1 => 
-				{
-				global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_UserControl1_c8ace543bf4d4766538c320057bf4864);
-				__p1.CreationComplete();
-				}
-				))
+				.UserControl1_c8ace543bf4d4766538c320057bf4864_XamlApply(__that.__xamlApply, 0, __nameScope, null, null)
 			)
 			;
 			
 			this
-			.UserControl1_c8ace543bf4d4766538c320057bf4864_XamlApply((UserControl1_c8ace543bf4d4766538c320057bf4864XamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-			{
-			// Source UserControl1.xaml (Line 1:2)
-			
-			// [WARNING] //Project/0/UserControl1.xaml(1,2): Property 'base' does not exist on 'UserControl', this error was however considered irrelevant by the XamlFileGenerator.
-			}
-			))
-			.UserControl1_c8ace543bf4d4766538c320057bf4864_XamlApply((UserControl1_c8ace543bf4d4766538c320057bf4864XamlApplyExtensions.XamlApplyHandler1)(__p1 => 
-			{
-			// Class TestRepro.UserControl1
-			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_UserControl1_c8ace543bf4d4766538c320057bf4864);
-			__p1.CreationComplete();
-			}
-			))
+			.UserControl1_c8ace543bf4d4766538c320057bf4864_XamlApply(__that.__xamlApply, 1, __nameScope, null, null)
+			.UserControl1_c8ace543bf4d4766538c320057bf4864_XamlApply(__that.__xamlApply, 2, __nameScope, null, null)
 			;
 			OnInitializeCompleted();
 
 		}
 		partial void OnInitializeCompleted();
+		private global::MyProject.UserControl1_c8ace543bf4d4766538c320057bf4864XamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
+		private global::MyProject.UserControl1_c8ace543bf4d4766538c320057bf4864XamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
+		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
+		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
+		{
+			var __that = this;
+			switch (__id)
+			{
+				case 0:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.Grid)__instance;
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_UserControl1_c8ace543bf4d4766538c320057bf4864);
+					__p1.CreationComplete();
+					return;
+				}
+				case 1:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.UserControl)__instance;
+					// Source UserControl1.xaml (Line 1:2)
+					
+					// [WARNING] //Project/0/UserControl1.xaml(1,2): Property 'base' does not exist on 'UserControl', this error was however considered irrelevant by the XamlFileGenerator.
+					return;
+				}
+				case 2:
+				
+				{
+					var __p1 = (global::Microsoft.UI.Xaml.Controls.UserControl)__instance;
+					// Class TestRepro.UserControl1
+					global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_UserControl1_c8ace543bf4d4766538c320057bf4864);
+					__p1.CreationComplete();
+					return;
+				}
+			}
+		}
 	}
 }
 namespace MyProject
 {
 	static class UserControl1_c8ace543bf4d4766538c320057bf4864XamlApplyExtensions
 	{
+		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.Grid UserControl1_c8ace543bf4d4766538c320057bf4864_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
+			return instance;
+		}
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.Grid instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public static global::Microsoft.UI.Xaml.Controls.Grid UserControl1_c8ace543bf4d4766538c320057bf4864_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyHandler0 handler)
 		{
 			handler(instance);
+			return instance;
+		}
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		public static global::Microsoft.UI.Xaml.Controls.UserControl UserControl1_c8ace543bf4d4766538c320057bf4864_XamlApply(this global::Microsoft.UI.Xaml.Controls.UserControl instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		{
+			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
 		}
 		public delegate void XamlApplyHandler1(global::Microsoft.UI.Xaml.Controls.UserControl instance);
