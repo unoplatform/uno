@@ -31,8 +31,9 @@ internal sealed class ManagedFontProvider : IFontProvider
 	private List<FaceEntry>? _allFaces;
 
 	// Optional app-bundled sfnt blob, used as the guaranteed default when no system font is available
-	// (iOS/WASM); parsed once per size.
+	// (iOS/WASM); parsed once per size, and per style as well when it is a variable font.
 	private readonly byte[]? _bundledDefaultFont;
+	private readonly bool _bundledDefaultIsVariable;
 	private readonly Dictionary<(float Size, int Weight, FontStretch Stretch, FontStyle Style), IFont?> _bundledDefaults = new();
 	private readonly bool _enableFallback;
 
@@ -45,6 +46,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 	public ManagedFontProvider(byte[]? bundledDefaultFont = null, bool enableFallback = true)
 	{
 		_bundledDefaultFont = bundledDefaultFont;
+		_bundledDefaultIsVariable = bundledDefaultFont is not null && IsVariable(bundledDefaultFont);
 		_enableFallback = enableFallback;
 	}
 
@@ -52,6 +54,9 @@ internal sealed class ManagedFontProvider : IFontProvider
 	// metric it reports, so the size must be part of the key exactly — rounding it aliases 14.9px onto 14px.
 	// The style is part of the key for a variable face only, which is one file for every style.
 	private readonly Dictionary<(string Path, int TtcIndex, float Size, int Weight, FontStretch Stretch, FontStyle Style), ManagedFont?> _loaded = new();
+
+	// File bytes of the loaded fonts, shared by every size and style of a file.
+	private readonly Dictionary<string, byte[]> _fontData = new();
 
 	// Codepoint fallback results, keyed by codepoint + requested style + size.
 	private readonly Dictionary<(int Codepoint, int Weight, FontStretch Stretch, FontStyle Style, float Size), IFont?> _matchCharacterCache = new();
@@ -180,7 +185,9 @@ internal sealed class ManagedFontProvider : IFontProvider
 			return null;
 		}
 
-		var key = (fontSize, (int)weight.Weight, stretch, style);
+		var key = _bundledDefaultIsVariable
+			? (fontSize, (int)weight.Weight, stretch, style)
+			: (fontSize, 0, FontStretch.Undefined, FontStyle.Normal);
 		lock (_gate)
 		{
 			if (_bundledDefaults.TryGetValue(key, out var cached))
@@ -210,8 +217,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 		ManagedFont? font = null;
 		try
 		{
-			var bytes = File.ReadAllBytes(face.Path);
-			if (ManagedFont.TryCreate(bytes, face.TtcIndex, fontSize, weight, stretch, style, out var created))
+			if (ManagedFont.TryCreate(ReadFontData(face.Path), face.TtcIndex, fontSize, weight, stretch, style, out var created))
 			{
 				font = created;
 			}
@@ -227,6 +233,41 @@ internal sealed class ManagedFontProvider : IFontProvider
 		}
 
 		return font;
+	}
+
+	private static bool IsVariable(byte[] data)
+	{
+		try
+		{
+			foreach (var face in ParseFaces(data))
+			{
+				return face.Variable;
+			}
+		}
+		catch (Exception e) when (e is IndexOutOfRangeException or ArgumentException)
+		{
+			// Not a readable font: it is rejected when the default font is created.
+		}
+
+		return false;
+	}
+
+	private byte[] ReadFontData(string path)
+	{
+		lock (_gate)
+		{
+			if (_fontData.TryGetValue(path, out var cached))
+			{
+				return cached;
+			}
+		}
+
+		var data = File.ReadAllBytes(path);
+		lock (_gate)
+		{
+			// A concurrent load may have read the file first; keep a single copy.
+			return _fontData.TryAdd(path, data) ? data : _fontData[path];
+		}
 	}
 
 	/// <summary>

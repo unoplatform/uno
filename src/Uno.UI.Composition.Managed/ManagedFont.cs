@@ -944,7 +944,8 @@ internal sealed partial class ManagedFont : IFont
 				p += 8;
 			}
 
-			if (deltas is not null && component < deltas.Length)
+			// A component placed by point matching (ARGS_ARE_XY_VALUES clear) has no offset to vary.
+			if (deltas is not null && component < deltas.Length && (flags & 0x0002) != 0)
 			{
 				dx += deltas[component].X;
 				dy += deltas[component].Y;

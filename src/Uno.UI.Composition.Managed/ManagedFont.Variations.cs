@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Uno.Foundation.Logging;
 using Windows.UI.Text;
 using HbVariation = HarfBuzzSharp.Variation;
 
@@ -40,9 +41,14 @@ internal sealed partial class ManagedFont
 		{
 			font.PositionOnAxes(weight, stretch, style);
 		}
-		catch
+		catch (Exception e)
 		{
 			// Malformed variation tables: keep the default instance.
+			if (typeof(ManagedFont).Log().IsEnabled(LogLevel.Debug))
+			{
+				typeof(ManagedFont).Log().Debug($"Could not position the font on its variation axes, using its default instance: {e}");
+			}
+
 			font._variations = null;
 			font._coords = null;
 			font._hbFont = null;
