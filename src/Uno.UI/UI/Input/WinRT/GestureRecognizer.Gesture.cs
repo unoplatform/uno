@@ -123,6 +123,22 @@ namespace Windows.UI.Input
 				HasExceedMinHoldPressure |= point.Properties.Pressure >= HoldMinPressure;
 
 				// Process the pointer
+#if IS_UNO_UI_PROJECT
+				if (_holdingTimer is not null && !HasMovedOutOfTapRange && !HasChangedPointerIdentifier && IsLongPress(Down, point))
+				{
+					// As on the timer's tick: the hold is raised once, bubbling from the deepest element, also when a move gets there before the timers.
+					foreach (var deeper in GetDescendantHoldsOfSamePress(this))
+					{
+						deeper.OnHoldingTimeElapsed();
+					}
+
+					if (IsCompleted)
+					{
+						return;
+					}
+				}
+#endif
+
 				TryUpdateHolding(point);
 			}
 
@@ -155,6 +171,15 @@ namespace Windows.UI.Input
 				// Process the pointer
 				TryEndHolding(HoldingState.Canceled);
 				TryRecognize();
+			}
+
+			/// <summary>
+			/// Ends the gesture as a cancel would, without recognizing a tap: only a hold that started ends, as canceled.
+			/// </summary>
+			public void Abort()
+			{
+				IsCompleted = true;
+				TryEndHolding(HoldingState.Canceled);
 			}
 
 			/// <summary>

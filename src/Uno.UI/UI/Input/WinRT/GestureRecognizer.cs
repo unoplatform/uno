@@ -218,6 +218,17 @@ namespace Windows.UI.Input
 			_manipulation?.Update(value);
 		}
 
+		/// <summary>
+		/// Processes a move for the tap, double-tap, right-tap and hold of the pointer only, when no manipulation is pending.
+		/// </summary>
+		internal void ProcessGestureMove(global::Microsoft.UI.Input.PointerPoint point)
+		{
+			if (_gestures.TryGetValue(point.Pointer, out var gesture))
+			{
+				gesture.ProcessMove(point);
+			}
+		}
+
 		// Manipulation <Completed|InertiaStaring> has to be raised BEFORE the pointer up
 		// The allows users to update the manipulation before anything else.
 		internal void ProcessBeforeUpEvent(global::Microsoft.UI.Input.PointerPoint value, bool isRelevant)
@@ -294,6 +305,20 @@ namespace Windows.UI.Input
 			}
 
 			_manipulation?.Drop();
+		}
+
+		/// <summary>
+		/// Ends the press of the given pointer, whose release never came, as a cancel of only that pointer would:
+		/// no tap, a hold or a manipulation that started is completed, one still starting is dropped.
+		/// </summary>
+		internal void EndLostPointer(PointerIdentifier pointer)
+		{
+			if (_gestures.Remove(pointer, out var gesture))
+			{
+				gesture.Abort();
+			}
+
+			_manipulation?.EndLostPointer(pointer);
 		}
 
 		/// <summary>

@@ -1836,6 +1836,15 @@ namespace Microsoft.UI.Xaml
 			// CDependencyObject layer lives on DependencyObject (DependencyObject.mux.cs).
 			((DependencyObject)this).LeaveImpl(null, @params);
 
+#if UNO_HAS_MANAGED_POINTERS
+			// MUX Reference: CDependencyObject::LeaveImpl calls CInputServices::ObjectLeavingTree here, which forgets
+			// the presses on the element (CInputServices::CleanPointerElementObject).
+			if (@params.IsLive)
+			{
+				@params.VisualTree?.ContentRoot.InputManager.Pointers.OnElementLeavingTree(this);
+			}
+#endif
+
 			// Extends LeaveImpl to the ContextFlyout.
 			// In WinUI, LeaveSparseProperties calls LeaveEffectiveValue for IsVisualTreeProperty values,
 			// which calls Leave() + RemoveParent(this). We mirror that here.
