@@ -28,6 +28,10 @@ Afterward, you can perform actions such as navigating to an HTML string:
 MyWebView.NavigateToString("<html><body><p>Hello world!</p></body></html>");
 ```
 
+## Closing a WebView2
+
+On WebAssembly, `Close()` releases the web view: it removes the `<iframe>` from the page. Afterwards, as in WinUI, `CoreWebView2` is `null`, setting `Source`, `NavigateToString` and `Reload` throw an exception, and `EnsureCoreWebView2Async` and `ExecuteScriptAsync` fail. A script that was still waiting to run completes with an empty string, which is what WinUI's code returns once the browser is gone. Other targets don't implement it yet: the build reports [`UNO0001`](xref:Build.Solution.error-codes#uno0001) for calls to `Close()` there, and once the web view has been created, `Close()` reports itself as not implemented at run time, as other unimplemented members do, and the control keeps working. Called before the control has created its web view, `Close()` closes the control on every target, and the control never creates one.
+
 ## Desktop support
 
 To enable `WebView` on the `-desktop` target, add the `WebView` Uno Feature in your `.csproj`:
@@ -45,6 +49,16 @@ In case of WebAssembly, the control is supported via a native `<iframe>` element
 
 - The [`frame-ancestors` Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/frame-ancestors) can be used to allow embedding a site you have control over, while at the same time blocking third-party sites from embedding
 - External site you are embedding must not block embedding via [`X-FRAME-OPTIONS` header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options)
+
+### Limitations
+
+The browser hides a page from another origin (another site, a `data:` URL, or a page in a sandboxed frame) from the app that shows it, which limits what `WebView2` can report and do on WebAssembly:
+
+- After going back or forward to a page from another origin, or after a page moves to a page from another origin by itself (through a link, a script or a server redirect), `Source` can be an earlier URL: the page before it or, after a redirect, the URL before the redirect.
+- `NavigationCompleted` reports success for pages that refuse to be shown in a frame (`X-Frame-Options`, CSP `frame-ancestors`) and for network errors, where the browser shows its own error page.
+- For pages from another origin, `DocumentTitle` is empty, `GoBack`, `GoForward`, `Reload` and `Stop` throw an exception, and `ExecuteScriptAsync` fails.
+- Pages from another origin never raise `NewWindowRequested`, so the new windows their links and scripts open can't be handled by the app.
+- Pages shown through `SetVirtualHostNameToFolderMapping` report the URL of the file in the app's package (`.../package_<hash>/<folder>/...`) rather than the virtual host URL (such as `http://UnoNativeAssets/index.html`).
 
 ## Executing JavaScript
 
@@ -73,13 +87,13 @@ await webView.ExecuteScriptAsync("eval({'test': 1})"); // Returns a string conta
 ```javascript
 function postWebViewMessage(message){
     try{
-        if (window.hasOwnProperty("chrome") && typeof chrome.webview !== undefined) {
+        if (window.hasOwnProperty("chrome") && typeof chrome.webview !== 'undefined') {
             // Windows
             chrome.webview.postMessage(message);
         } else if (window.hasOwnProperty("unoWebView")) {
             // Android
             unoWebView.postMessage(JSON.stringify(message));
-        } else if (window.hasOwnProperty("webkit") && typeof webkit.messageHandlers !== undefined) {
+        } else if (window.hasOwnProperty("webkit") && typeof webkit.messageHandlers !== 'undefined') {
             // iOS and macOS
             webkit.messageHandlers.unoWebView.postMessage(JSON.stringify(message));
         }
@@ -159,20 +173,116 @@ public App()
 }
 ```
 
-The flag defaults to `true` in `DEBUG` builds and `false` in `RELEASE` builds.
+The flag defaults to `false`.
 
 | Platform | What it enables | How to open |
 | ---------- | ----------------- | ------------- |
 | **Windows / Linux (Skia)** | Chromium DevTools | Right-click inside the WebView and choose **Inspect**, or press <kbd>F12</kbd>. |
-| **iOS / Mac Catalyst / macOS** | Safari Web Inspector against the `WKWebView` (iOS 16.4+, macOS 13.3+) | In Safari, enable the **Develop** menu, then pick the device → page. See Apple's [Inspecting iOS](https://developer.apple.com/documentation/safari-developer-tools/inspecting-ios) guide. |
+| **iOS / macOS** | Safari Web Inspector against the `WKWebView` (iOS 16.4+, macOS 13.3+) | In Safari, enable the **Develop** menu, then pick the device → page. See Apple's [Inspecting iOS](https://developer.apple.com/documentation/safari-developer-tools/inspecting-ios) guide. |
 | **Android** | Chrome DevTools remote debugging | Open `chrome://inspect` in desktop Chrome with the device connected. |
 | **WebAssembly** | N/A | Use the host browser's developer tools (<kbd>F12</kbd>). |
 
 > [!IMPORTANT]
 > On Apple platforms the OS gates inspection to apps signed with the get-task-allow entitlement (DEBUG / development builds). Setting the flag in a RELEASE build has no visible effect.
->
+
+## Customizing the WebView2 environment (Windows)
+
+On Windows (Skia Desktop) the `WebView2` is backed by the Microsoft Edge WebView2 runtime. A couple of environment-level options can be configured through `Uno.UI.FeatureConfiguration.WebView2` during application startup, before any `WebView2` is materialized. These are Windows-only and have no effect on other targets or on the Windows App SDK target (use `CoreWebView2EnvironmentOptions` directly there).
+
+### Single sign-on with the OS primary account
+
+Set `AllowSingleSignOnUsingOSPrimaryAccount` to `true` to let the `WebView2` use the OS primary account (for example, the Microsoft Entra ID / Azure AD account the user is signed into Windows with) for single sign-on against supporting resources:
+
+```csharp
+public App()
+{
+    Uno.UI.FeatureConfiguration.WebView2.AllowSingleSignOnUsingOSPrimaryAccount = true;
+    this.InitializeComponent();
+}
+```
+
 > [!NOTE]
-> The legacy iOS-only `Uno.UI.FeatureConfiguration.WebView2.IsInspectable` property is now an obsolete alias for `EnableDevTools`.
+> In a heavily managed environment the flag is necessary but may not be sufficient: device-registration state and administrator policy can still gate Entra ID SSO. Confirm with the environment's administrators that WebView2 AAD SSO is permitted.
+
+### Additional browser arguments
+
+Set `AdditionalBrowserArguments` to pass extra command-line switches (such as proxy configuration or Chromium feature flags) to the underlying browser process, which is often required in locked-down environments:
+
+```csharp
+public App()
+{
+    Uno.UI.FeatureConfiguration.WebView2.AdditionalBrowserArguments = "--proxy-server=http://proxy.example:8080";
+    this.InitializeComponent();
+}
+```
+
+## Querying the environment and the profile (Windows)
+
+On Windows (Skia Desktop) a subset of `CoreWebView2Environment` and `CoreWebView2Profile` is implemented. On every other target these members throw `NotImplementedException`, as they did before.
+
+> [!NOTE]
+> This requires .NET 10 or later. An app targeting .NET 9 keeps the previous `NotImplementedException` behavior for all of the members below.
+
+### Which browser is installed
+
+`CoreWebView2Environment.GetAvailableBrowserVersionString` and `CompareBrowserVersionString` are static and need no `WebView2` at all, so they can be used as a preflight check before showing any web content:
+
+```csharp
+try
+{
+    var version = CoreWebView2Environment.GetAvailableBrowserVersionString();
+    var isRecentEnough = CoreWebView2Environment.CompareBrowserVersionString(version, "110.0.0.0") >= 0;
+}
+catch (FileNotFoundException)
+{
+    // No WebView2 Runtime is installed.
+}
+```
+
+Passing a `browserExecutableFolder` is authoritative: if no browser is found there, the call fails rather than falling back to the installed one. The version string carries a channel suffix on non-stable channels (for example `120.0.2210.91 beta`), so parse only the leading token. Note that these are static members, resolved through the Skia host — call them after the application host has started.
+
+The overload taking `CoreWebView2EnvironmentOptions` is **not** implemented, because that options type is itself unimplemented and could not be honored.
+
+### Environment and profile of a running WebView2
+
+`CoreWebView2.Environment`, `CoreWebView2.Profile` and `CoreWebView2.BrowserProcessId` become available once the WebView is initialized:
+
+```csharp
+await webView.EnsureCoreWebView2Async();
+
+var environment = webView.CoreWebView2.Environment;
+// environment.BrowserVersionString, environment.UserDataFolder, environment.FailureReportFolderPath
+// environment.GetProcessInfos() returns a snapshot of the browser, renderer and GPU processes.
+
+var profile = webView.CoreWebView2.Profile;
+// profile.ProfileName, profile.ProfilePath, profile.IsInPrivateModeEnabled,
+// profile.DefaultDownloadFolderPath, profile.PreferredColorScheme
+```
+
+`FailureReportFolderPath` is created lazily by the browser, so the directory may not exist yet.
+
+> [!NOTE]
+> `ProfileName` is currently always empty on Windows. Uno creates the WebView without controller options, so no profile name is requested — the profile still resolves to the default one, and `ProfilePath` (a directory under `UserDataFolder`) is the reliable way to identify it.
+
+### Clearing browsing data
+
+`ClearBrowsingDataAsync` removes stored state for the profile, which is what a sign-out flow usually needs:
+
+```csharp
+// Everything the profile holds.
+await webView.CoreWebView2.Profile.ClearBrowsingDataAsync();
+
+// Just cookies. AllSite and AllProfile include cookies too.
+await webView.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.Cookies);
+
+// Only what was created in the last hour.
+await webView.CoreWebView2.Profile.ClearBrowsingDataAsync(
+    CoreWebView2BrowsingDataKinds.Cookies,
+    DateTimeOffset.UtcNow.AddHours(-1),
+    DateTimeOffset.UtcNow);
+```
+
+Clearing a large profile can take several seconds and the displayed content may reload underneath. `CoreWebView2CookieManager` is not implemented, so reading cookies or deleting an individual cookie by name is not available — only bulk clearing.
 
 ## Linux specifics
 
@@ -359,3 +469,9 @@ When using the WebView2 and running on WinAppSDK, make sure to create an `x64` o
 - In the Visual Studio configuration manager, create an `x64` or `ARM64` solution configuration
 - Assign it to the Uno Platform project
 - Debug your application using the configuration relevant to your current environment
+
+## Windows Specifics
+
+`WebView2Aot` is the only backend on Windows, and is required in order to use WebView2 with [Native AOT](xref:Uno.Features.NativeAOT). Uno 6.7 also shipped a `Microsoft.Web.WebView2` backend, selectable through the `UNO_WEBVIEW2_BACKEND` environment variable; that backend was removed in Uno 7.0 — `WebView2Aot` is used regardless of the variable's value, and setting it to anything other than `webview2aot` logs a warning instead of switching backends.
+
+If you encounter issues with the WebView2 control on Windows, please file an issue.

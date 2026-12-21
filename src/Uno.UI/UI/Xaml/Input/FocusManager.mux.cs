@@ -236,7 +236,14 @@ namespace Microsoft.UI.Xaml.Input
 		/// Original code checks for "shutting down", which is not supported in Uno,
 		/// so we always go through UpdateFocus.
 		/// </remarks>
-		internal void ClearFocus() => UpdateFocus(new FocusMovement(null, FocusNavigationDirection.None, FocusState.Unfocused));
+		internal void ClearFocus(bool canCancel = true)
+		{
+			var movement = new FocusMovement(null, FocusNavigationDirection.None, FocusState.Unfocused)
+			{
+				CanCancel = canCancel
+			};
+			UpdateFocus(movement);
+		}
 
 		/// <summary>
 		/// Releases resources held by FocusManager's FocusRectManager. These
@@ -1876,7 +1883,7 @@ namespace Microsoft.UI.Xaml.Input
 
 			// TODO Uno specific: We need to do a full redraw, as render loop does not yet check for focus visuals rendering.
 			UpdateFocusRect(focusNavigationDirection, false);
-			FocusNative(_focusedElement as UIElement);
+			UpdateNativeFocus(); // Uno specific: moves platform focus, unless a hosted native element already holds it
 			_contentRoot.InputManager.Pointers.NotifyFocusChanged(); // Note: This sounds like a duplicate of the NotifyFocusChanged done a few lines below (1944). We need to evaluate if this is still relevant or if we can just remove that uno-specific call.
 
 			// At this point the focused pointer has been switched.  So success is true
@@ -1999,7 +2006,14 @@ namespace Microsoft.UI.Xaml.Input
 				// Use GetOrCreateAutomationPeer() (cached) instead of OnCreateAutomationPeerInternal() (uncached)
 				// so that the peer identity is stable. HasKeyboardFocusImpl() compares the peer with
 				// GetFocusedAutomationPeer() by reference, which only works when the same object is used.
-				pAP = (_focusedElement as UIElement)?.GetOrCreateAutomationPeer();
+				// WinUI calls the CDependencyObject::OnCreateAutomationPeer virtual, which CHyperlink overrides.
+				// In Uno that virtual is split between UIElement and TextElement.
+				pAP = _focusedElement switch
+				{
+					UIElement focusedUIElement => focusedUIElement.GetOrCreateAutomationPeer(),
+					TextElement focusedTextElement => focusedTextElement.GetOrCreateAutomationPeer(),
+					_ => null,
+				};
 
 				// There's one specific circumstance that we want to handle: attempting to focus a ContentControl inside a popup.
 				// The ContentControl is able to be keyboard focused, but because ContentControlAutomationPeer doesn't exist,
@@ -2682,7 +2696,9 @@ namespace Microsoft.UI.Xaml.Input
 					GettingFocus?.Invoke(null, (args as GettingFocusEventArgs)!);
 				}
 
-				finalGettingFocusElement = args.NewFocusedElement;
+				finalGettingFocusElement = _currentFocusOperationCancellable
+					? args.NewFocusedElement
+					: gettingFocusElement;
 
 				// Check if :
 				// 1. Focus was redirected
@@ -2712,7 +2728,7 @@ namespace Microsoft.UI.Xaml.Input
 				//2. The focus target is the same as the old focused element
 				//3. The focus was redirected to null
 				//4. The focus target after a redirection is not focusable and has no focusable children
-				if (args.Cancel
+				if ((_currentFocusOperationCancellable && args.Cancel)
 					|| (finalGettingFocusElement == losingFocusElement)
 					|| (gettingFocusElement != null && (finalGettingFocusElement == null)))
 				{

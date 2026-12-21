@@ -11,6 +11,7 @@ using Uno.Extensions.Specialized;
 using Uno.UI.DataBinding;
 using Uno.UI.Extensions;
 using Uno.UI.Helpers;
+using Uno.UI.Helpers.Boxes;
 using Uno.UI.Xaml.Input;
 using Windows.Foundation.Collections;
 using Windows.System;
@@ -45,7 +46,16 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private bool _disableRaiseSelectionChanged;
 		//private int m_lastFocusedIndex;
 
-		//private bool m_inCollectionChange;
+		private bool m_inCollectionChange;
+		private bool _isPreparingContainer;
+
+		// The item being inserted or replaced in Items, while that change is handled, and whether it arrived selected
+		// (read up front: resetting the replaced item's selection can reach it when it's its own container).
+		private object _itemBeingSet;
+		private bool _itemBeingSetIsSelected;
+
+		// While a container is prepared, its IsSelected only mirrors the item it now shows.
+		internal bool IsPreparingContainer => _isPreparingContainer;
 
 		/// <summary>
 		/// This is always true for <see cref="FlipView"/> and <see cref="ComboBox"/>, and depends on the value of <see cref="ListViewBase.SelectionMode"/> for <see cref="ListViewBase"/>.
@@ -102,6 +112,13 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		internal void OnSelectorItemIsSelectedChanged(SelectorItem container, bool oldIsSelected, bool newIsSelected)
 		{
+			if (_isPreparingContainer)
+			{
+				// The container only shows the selection: a recycled one resets to its new item's state, which must not
+				// deselect an equal item that is selected.
+				return;
+			}
+
 			var item = ItemFromContainer(container);
 
 			ChangeSelectedItem(item, oldIsSelected, newIsSelected);
@@ -189,13 +206,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				TryUpdateSelectorItemIsSelected(selectedItem, true);
 			}
 
-#if !IS_UNIT_TESTS
-			if (SelectedIndex != -1 && IsInLiveTree)
-			{
-				ScrollSelectionIntoView();
-			}
-#endif
-
 			_isUpdatingSelection = false;
 
 			if (shouldRaiseSelectionChanged)
@@ -205,34 +215,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 					wasSelectionUnset ? Array.Empty<object>() : new[] { oldSelectedItem },
 					isSelectionUnset ? Array.Empty<object>() : new[] { selectedItem }
 				);
-			}
-		}
-
-		private void ScrollSelectionIntoView()
-		{
-			if (SelectedIndex == -1 || !IsInLiveTree) return;
-
-			if (this is ListViewBase lvb)
-			{
-#if __APPLE_UIKIT__
-				// workaround to prevent scrolling when it is not ready
-				// without this, the ios TabView could render blank if the selection happens too early.
-				if (ContainerFromIndex(SelectedIndex) is not FrameworkElement { IsLoaded: true }) return;
-#endif
-
-#if __APPLE_UIKIT__ || __ANDROID__
-				lvb.InstantScrollToIndex(SelectedIndex);
-#else
-				lvb.ScrollIntoView(SelectedItem);
-#endif
-			}
-			else if (this is ComboBox cb)
-			{
-#if __APPLE_UIKIT__ || __ANDROID__
-				// TODO
-#else
-				cb.ScrollIntoView(SelectedItem);
-#endif
 			}
 		}
 
@@ -294,7 +276,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		public int SelectedIndex
 		{
 			get => (int)this.GetValue(SelectedIndexProperty);
-			set => this.SetValue(SelectedIndexProperty, value);
+			set => this.SetValue(SelectedIndexProperty, Boxer.Box(value));
 		}
 
 		public static DependencyProperty SelectedIndexProperty { get; } =
@@ -302,7 +284,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				nameof(SelectedIndex),
 				typeof(int),
 				typeof(Selector),
-				new FrameworkPropertyMetadata(-1, coerceValueCallback: CoerceSelectedIndex));
+				new FrameworkPropertyMetadata(IntBoxes.NegativeOne, coerceValueCallback: CoerceSelectedIndex));
 
 		private int _uncoercedSelectedIndex = -1;
 
@@ -310,14 +292,14 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		{
 			if (baseValue is not int desiredIndex)
 			{
-				return -1;
+				return IntBoxes.NegativeOne;
 			}
 
 			var owner = (Selector)dependencyObject;
 			if (desiredIndex == -1)
 			{
 				owner._uncoercedSelectedIndex = -1;
-				return -1;
+				return IntBoxes.NegativeOne;
 			}
 
 			var itemCount = owner.NumberOfItems;
@@ -336,17 +318,17 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 					else
 					{
 						// Ignore change.
-						return -1;
+						return IntBoxes.NegativeOne;
 					}
 				}
 				owner._uncoercedSelectedIndex = -1;
-				return desiredIndex;
+				return Boxer.Box(desiredIndex);
 			}
 			else
 			{
 				// No items exist, store uncoerced and set to -1;
 				owner._uncoercedSelectedIndex = desiredIndex;
-				return -1;
+				return IntBoxes.NegativeOne;
 			}
 		}
 
@@ -506,7 +488,11 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				EventHandler<object> currentChangedHandler = OnCollectionViewCurrentChanged;
 				_collectionViewSubscription.Disposable = Disposable.Create(() => collectionView.CurrentChanged -= currentChangedHandler);
 				collectionView.CurrentChanged += currentChangedHandler;
-				SelectedIndex = collectionView.CurrentPosition;
+
+				if (IsSingleSelection)
+				{
+					SelectedIndex = collectionView.CurrentPosition;
+				}
 			}
 			else
 			{
@@ -536,7 +522,21 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			if (element is SelectorItem selectorItem)
 			{
-				selectorItem.IsSelected = IsSelected(IndexFromContainer(element));
+				var wasPreparingContainer = _isPreparingContainer;
+				try
+				{
+					_isPreparingContainer = true;
+
+					// An item that is its own container keeps the IsSelected it's being added with: OnItemsChanged reads it to select the item.
+					if (!(ReferenceEquals(element, _itemBeingSet) && selectorItem.IsSelected))
+					{
+						selectorItem.IsSelected = IsSelected(IndexFromContainer(element));
+					}
+				}
+				finally
+				{
+					_isPreparingContainer = wasPreparingContainer;
+				}
 			}
 
 			var newIndex = IndexFromContainer(element);
@@ -552,7 +552,43 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			return SelectedIndex == index;
 		}
 
+		private protected override void HandleItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
+		{
+			var previousItemBeingSet = _itemBeingSet;
+			var previousItemBeingSetIsSelected = _itemBeingSetIsSelected;
+			try
+			{
+				_itemBeingSet = ItemsSource is null
+					&& e.CollectionChange is CollectionChange.ItemInserted or CollectionChange.ItemChanged
+					&& e.Index < Items.Count
+						? Items[(int)e.Index]
+						: null;
+				_itemBeingSetIsSelected = _itemBeingSet is SelectorItem { IsSelected: true };
+
+				base.HandleItemsVectorChanged(sender, e);
+			}
+			finally
+			{
+				_itemBeingSet = previousItemBeingSet;
+				_itemBeingSetIsSelected = previousItemBeingSetIsSelected;
+			}
+		}
+
 		internal override void OnItemsSourceSingleCollectionChanged(object sender, NotifyCollectionChangedEventArgs c, int section)
+		{
+			var wasInCollectionChange = m_inCollectionChange;
+			m_inCollectionChange = true;
+			try
+			{
+				OnItemsSourceSingleCollectionChangedCore(sender, c, section);
+			}
+			finally
+			{
+				m_inCollectionChange = wasInCollectionChange;
+			}
+		}
+
+		private void OnItemsSourceSingleCollectionChangedCore(object sender, NotifyCollectionChangedEventArgs c, int section)
 		{
 			// Get SelectedIndex before calling base, as a quick workaround for side-effect in FlipView.Android that changes the SelectedIndex, to avoid incrementing it twice
 			var selectedIndexToSet = SelectedIndex;
@@ -588,7 +624,11 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				case NotifyCollectionChangedAction.Replace:
 					{
 						var oldIndex = GetIndexFromIndexPath(Uno.UI.IndexPath.FromRowSection(c.OldStartingIndex, section));
-						if (selectedIndexToSet >= oldIndex && selectedIndexToSet < oldIndex + c.OldItems.Count)
+						if (selectedIndexToSet >= oldIndex && selectedIndexToSet < oldIndex + c.OldItems.Count
+							// A multi-selection only loses the replaced items, which the selector unselects itself.
+							&& MultiSelectionItems is null
+							// A replacement that arrives selected takes over the selection in OnItemsChanged.
+							&& !_itemBeingSetIsSelected)
 						{
 							//Deset if selected item is being replaced
 							ResetIndexIfNeeded();
@@ -613,6 +653,20 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		}
 
 		internal override void OnItemsSourceGroupsChanged(object sender, NotifyCollectionChangedEventArgs c)
+		{
+			var wasInCollectionChange = m_inCollectionChange;
+			m_inCollectionChange = true;
+			try
+			{
+				OnItemsSourceGroupsChangedCore(sender, c);
+			}
+			finally
+			{
+				m_inCollectionChange = wasInCollectionChange;
+			}
+		}
+
+		private void OnItemsSourceGroupsChangedCore(object sender, NotifyCollectionChangedEventArgs c)
 		{
 			base.OnItemsSourceGroupsChanged(sender, c);
 
@@ -705,7 +759,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				{
 					var item = Items[(int)iVCE.Index];
 
-					if (item is SelectorItem selectorItem && selectorItem.IsSelected)
+					if (item is SelectorItem selectorItem
+						&& (selectorItem.IsSelected || (ReferenceEquals(item, _itemBeingSet) && _itemBeingSetIsSelected)))
 					{
 						ChangeSelectedItem(selectorItem, false, true);
 					}
@@ -818,7 +873,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				nameof(IsSelectionActive),
 				typeof(bool),
 				typeof(Selector),
-				new FrameworkPropertyMetadata(false));
+				new FrameworkPropertyMetadata(BoolBoxes.False));
 
 		// This method returns a value indicating whether the object is selectable.
 		private protected bool IsSelectableHelper(object obj)
@@ -939,23 +994,15 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				return;
 			}
 
-			//if (shouldScrollIntoView)
-			//{
-			//	shouldScrollIntoView = CanScrollIntoView();
-			//}
+			if (shouldScrollIntoView)
+			{
+				shouldScrollIntoView = CanScrollIntoView();
+			}
 
-			//if (shouldScrollIntoView)
-			//{
-			//	ScrollIntoView(
-			//		index,
-			//		isGroupItemIndex: false,
-			//		isHeader: false,
-			//		isFooter: false,
-			//		isFromPublicAPI: false,
-			//		ensureContainerRealized: true,
-			//		animateIfBringIntoView,
-			//		ScrollIntoViewAlignment.Default);
-			//}
+			if (shouldScrollIntoView)
+			{
+				ScrollIntoView(index, animateIfBringIntoView, ScrollIntoViewAlignment.Default);
+			}
 
 			if (shouldFocus)
 			{
@@ -968,36 +1015,52 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			}
 		}
 
-#if false
-		private void ScrollIntoView(int index, bool isGroupItemIndex, bool isHeader, bool isFooter, bool isFromPublicAPI, bool ensureContainerRealized, bool animateIfBringIntoView, ScrollIntoViewAlignment @default)
+		// Handler for when a SelectorItem received focus
+		internal void ItemFocused(SelectorItem pSelectorItem)
 		{
+			// Set the focused index correctly
+			var focusedIndex = IndexFromContainer(pSelectorItem);
+			SetFocusedIndex(focusedIndex);
 
-		}
-#endif
-
-#if false
-		bool CanScrollIntoView()
-		{
-			Panel spPanel;
-			bool isItemsHostInvalid = false;
-			bool isInLiveTree = false;
-
-			spPanel = ItemsPanelRoot;
-
-			if (spPanel != null)
+			if (focusedIndex >= 0)
 			{
-				//isItemsHostInvalid = IsItemsHostInvalid;
-
-				if (!isItemsHostInvalid)
-				{
-					//isInLiveTree = IsInLiveTree();
-					isInLiveTree = true;
-				}
+				SetLastFocusedIndex(focusedIndex);
 			}
+		}
+
+		// Handler for when a SelectorItem lost focus
+		internal void ItemUnfocused(SelectorItem pSelectorItem)
+		{
+			// Set the focused index correctly
+			var itemIndex = IndexFromContainer(pSelectorItem);
+
+			// Uno specific: a focused container can be recycled for another item, so its index may no longer match.
+			if (GetFocusedIndex() == itemIndex || !HasFocus())
+			{
+				SetFocusedIndex(-1);
+			}
+		}
+
+		// Called to detect whether we can scroll to the View or not.
+		private protected bool CanScrollIntoView()
+		{
+			var isItemsHostInvalid = ItemsPanelRoot is null || IsItemsHostInvalid;
+			var isInLiveTree = !isItemsHostInvalid && IsInLiveTree;
 
 			return !isItemsHostInvalid && isInLiveTree && !m_skipScrollIntoView && !m_inCollectionChange;
 		}
-#endif
+
+		// Uno specific: whether the selection is scrolled into view when it changes.
+		private protected virtual bool ScrollsSelectionIntoView => false;
+
+		private void ScrollIntoView(int index, bool animateIfBringIntoView, ScrollIntoViewAlignment alignment)
+		{
+			// Uno specific: FlipView positions its own viewport (SetOffsetToSelectedIndex).
+			if (ScrollsSelectionIntoView)
+			{
+				ScrollIntoViewInternal(ItemFromIndex(index), isHeader: false, isFooter: false, isFromPublicAPI: false, alignment, offset: 0, animateIfBringIntoView);
+			}
+		}
 
 		partial void RefreshPartial();
 
@@ -1006,10 +1069,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// Is the managed implementation for virtualized lists (ItemsStackPanel, ItemsWrapGrid, CarouselPanel etc) used on this platform?
 		/// </summary>
 		internal const bool UsesManagedLayouting =
-#if __APPLE_UIKIT__ || __ANDROID__
-			false;
-#else
 			true;
-#endif
 	}
 }

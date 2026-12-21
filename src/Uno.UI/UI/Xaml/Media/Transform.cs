@@ -5,13 +5,8 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Windows.Foundation;
+using Windows.UI.Core;
 using Uno.Extensions;
-
-#if __ANDROID__
-using _View = Android.Views.View;
-#elif __APPLE_UIKIT__
-using _View = UIKit.UIView;
-#endif
 
 namespace Microsoft.UI.Xaml.Media
 {
@@ -37,25 +32,24 @@ namespace Microsoft.UI.Xaml.Media
 			}
 		};
 
+		private WeakEventHelper.WeakEventCollection? _changedHandlers;
+
 		/// <summary>
-		/// Notifies that a value of this transform changed (usually this means that the <see cref="MatrixCore"/> has been updated).
+		/// Registers a handler notified when a value of this transform changes (usually this means that the
+		/// <see cref="MatrixCore"/> has been updated), without keeping the handler's target alive: a transform can be
+		/// shared (Style setter, resource) and outlive the elements, brushes, geometries and groups that use it.
 		/// </summary>
-		internal event EventHandler? Changed;
+		/// <returns>A disposable that keeps the registration alive; dispose it to unregister.</returns>
+		internal IDisposable RegisterChanged(EventHandler handler)
+			=> WeakEventHelper.RegisterEvent(
+				_changedHandlers ??= new(),
+				handler,
+				(h, s, e) => (h as EventHandler)?.Invoke(s, (EventArgs)e!));
 
 		protected void NotifyChanged()
 		{
-#if __ANDROID__ || __APPLE_UIKIT__ // On WASM currently we supports only CPU bound animations, so we have to let the transform be updated on each frame
-			if (IsAnimating)
-			{
-				// Don't update the internal value if the value is being animated.
-				// The value is expected to be animated by the platform itself.
-
-				return;
-			}
-#endif
-
 			MatrixCore = ToMatrix(new Point(0, 0));
-			Changed?.Invoke(this, EventArgs.Empty);
+			_changedHandlers?.Invoke(this, EventArgs.Empty);
 		}
 
 		/// <summary>
@@ -79,13 +73,6 @@ namespace Microsoft.UI.Xaml.Media
 		/// <param name="absoluteOrigin">The absolute origin of the transform, in virtual pixels.</param>
 		/// <returns>An affine matrix of the transformation</returns>
 		internal abstract Matrix3x2 ToMatrix(Point absoluteOrigin);
-
-#if __ANDROID__ || __APPLE_UIKIT__
-		// Currently we support only one view par transform.
-		// But we can declare a Transform as a static resource and use it on multiple views.
-		// Note: This is now used only for animations
-		internal virtual _View? View { get; set; }
-#endif
 
 		#region GeneralTransform overrides
 		/// <inheritdoc />
@@ -130,6 +117,47 @@ namespace Microsoft.UI.Xaml.Media
 		protected override Rect TransformBoundsCore(Rect rect)
 		{
 			return MatrixCore.Transform(rect);
+		}
+
+		/// <inheritdoc />
+		internal override bool TryTransformInverse(Point inPoint, out Point outPoint)
+		{
+			if (!TryGetInverseMatrix(out var inverse))
+			{
+				outPoint = inPoint;
+				return false;
+			}
+
+			outPoint = inverse.Transform(inPoint);
+			return true;
+		}
+
+		/// <inheritdoc />
+		internal override bool TryTransformBoundsInverse(Rect rect, out Rect outRect)
+		{
+			if (!TryGetInverseMatrix(out var inverse))
+			{
+				outRect = rect;
+				return false;
+			}
+
+			outRect = inverse.Transform(rect);
+			return true;
+		}
+
+		/// <summary>
+		/// Inverts <see cref="MatrixCore"/> without allocating an intermediate <see cref="MatrixTransform"/>.
+		/// </summary>
+		private bool TryGetInverseMatrix(out Matrix3x2 inverse)
+		{
+			var matrix = MatrixCore;
+			if (matrix.IsIdentity)
+			{
+				inverse = Matrix3x2.Identity;
+				return true;
+			}
+
+			return Matrix3x2.Invert(matrix, out inverse);
 		}
 		#endregion
 	}

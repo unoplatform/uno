@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Composition;
 using Silk.NET.OpenGL;
@@ -34,7 +35,7 @@ namespace Uno.WinUI.Graphics3DGL;
 /// </summary>
 /// <remarks>
 /// This is only available on WinUI and on skia-based targets running with hardware acceleration.
-/// This is currently only available on the WPF and X11 targets (and WinUI).
+/// This is currently available on the Win32, X11, macOS, and WebAssembly Skia targets (and WinUI).
 /// </remarks>
 public abstract partial class GLCanvasElement : Grid, INativeContext
 {
@@ -47,12 +48,47 @@ public abstract partial class GLCanvasElement : Grid, INativeContext
 
 	private bool _changingGlInitialized;
 
+	// On GLES, glReadPixels with BGRA is optional and driver metadata about it can't be trusted:
+	// Apple's GLES-on-Metal driver advertises GL_EXT_read_format_bgra yet rejects BGRA reads from
+	// the element's framebuffer (and reports an RGBA implementation-defined read pair). When an
+	// actual BGRA read doesn't work we read RGBA (always legal on GLES) and swap R/B into the
+	// BGRA back buffer. Desktop GL keeps BGRA (core), so this stays false there. WebGL counts as GLES
+	// and never accepts BGRA reads.
+	private bool _readbackAsRgbaWithSwap;
+
+	// Every element gets its context from the same platform logic, so the probe runs once per process rather
+	// than per element (a failing probe also makes the browser log a WebGL warning each time).
+	private static bool? _needsRgbaReadbackSwap;
+
+	// Rate-limits the pending-GL-error warning in Render to once per element.
+	private bool _warnedPendingGlError;
+
+	// Set when Loaded ran before this element had been arranged, so there was no size to build a
+	// framebuffer from. UpdateFramebuffer resumes initialization once layout provides one.
+	private bool _initializationDeferred;
+
 	// valid if and only if GLCanvasElement was loaded at least once and OpenGL is available on the running platform
 	private INativeOpenGLWrapper? _nativeOpenGlWrapper;
 	// These are valid if and only if IsLoaded and _nativeOpenGlWrapper is not null
 	private GL? _gl;
 	private WriteableBitmap? _backBuffer;
 	private FrameBufferDetails? _details;
+	// The framebuffer's size in pixels: RenderSize times FramebufferScale.
+	private int _pixelWidth;
+	private int _pixelHeight;
+
+	/// <summary>
+	/// Framebuffer pixels per logical unit. 1 for a public <see cref="GLCanvasElement"/>, whose RenderOverride is
+	/// documented to get a viewport equal to its RenderSize.
+	/// </summary>
+	internal virtual double FramebufferScale => 1;
+
+	/// <summary>Rebuilds the framebuffer, e.g. after <see cref="FramebufferScale"/> changed.</summary>
+	internal void RefreshFramebuffer() => UpdateFramebuffer();
+
+	internal int FramebufferPixelWidth => _pixelWidth;
+
+	internal int FramebufferPixelHeight => _pixelHeight;
 #if WINAPPSDK
 	private IntPtr _pixels;
 #endif
@@ -88,7 +124,20 @@ public abstract partial class GLCanvasElement : Grid, INativeContext
 	/// the end if you choose to enable it.
 	/// Some of this may be done for you automatically.
 	/// </remarks>
+	/// <remarks>
+	/// OpenGL errors raised by user code should be checked and handled within <see cref="Init"/>
+	/// and <see cref="RenderOverride"/>. Errors still pending before the framebuffer readback are
+	/// drained (GL errors are sticky and would otherwise be misattributed to the readback check)
+	/// and logged — as a warning on the first occurrence, then at Debug level.
+	/// </remarks>
 	protected abstract void RenderOverride(GL gl);
+
+	/// <summary>
+	/// Called when this element cannot render because no usable OpenGL context is available: no wrapper for the
+	/// platform, a context below the required version, or a framebuffer that failed to build. An inheritor with
+	/// another way to draw switches to it here.
+	/// </summary>
+	protected virtual void OnGLUnavailable() { }
 
 	/// <param name="getWindowFunc">A function that returns the Window object that this element belongs to. This parameter is only used on WinUI. On Uno Platform, it can be set to null.</param>
 #if WINAPPSDK
@@ -216,7 +265,15 @@ public abstract partial class GLCanvasElement : Grid, INativeContext
 	/// animation, call <see cref="Invalidate"/> inside <see cref="RenderOverride"/> to continuously invalidate and update.
 	/// </summary>
 #if WINAPPSDK
-	public void Invalidate() => DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Render);
+	public void Invalidate()
+	{
+		if (IsGLInitialized == false)
+		{
+			return;
+		}
+
+		DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Render);
+	}
 #else
 	// We used to Invalidate like this
 	// public void Invalidate() => NativeDispatcher.Main.Enqueue(Render, NativeDispatcherPriority.Idle);
@@ -227,8 +284,37 @@ public abstract partial class GLCanvasElement : Grid, INativeContext
 	// Invalidate() inside RenderOverride(), we will enter an infinite loop that completely hangs the app.
 	public void Invalidate()
 	{
-		Compositor.GetSharedCompositor().InvalidateRender(Visual);
+		if (IsGLInitialized == false)
+		{
+			return;
+		}
+
+		// Safe to call from any thread: invalidating marks the visual dirty and drops the cached
+		// recording of every ancestor, so doing it off the UI thread races the frame being recorded
+		// or replayed. On the UI thread it stays inline, which is what keeps the resize case above
+		// from hanging and keeps Invalidate() inside RenderOverride() a direct call.
+		if (NativeDispatcher.Main.HasThreadAccess)
+		{
+			Compositor.GetSharedCompositor().InvalidateRender(Visual);
+			return;
+		}
+
+		// Coalesce: invalidation is idempotent, and a background loop that invalidates per unit of
+		// work would otherwise post a callback per call and starve the UI thread of the frame it is
+		// asking for.
+		if (Interlocked.Exchange(ref _invalidatePending, 1) == 0)
+		{
+			NativeDispatcher.Main.Enqueue(
+				() =>
+				{
+					Volatile.Write(ref _invalidatePending, 0);
+					Compositor.GetSharedCompositor().InvalidateRender(Visual);
+				},
+				NativeDispatcherPriority.Normal);
+		}
 	}
+
+	private int _invalidatePending;
 
 	private protected override ContainerVisual CreateElementVisual() => new GLVisual(this, Compositor.GetSharedCompositor());
 
@@ -266,6 +352,8 @@ public abstract partial class GLCanvasElement : Grid, INativeContext
 	/// <summary>
 	/// Indicates whether this element was loaded successfully or not, including the OpenGL context creation and setup.
 	/// This property is only valid when the element is loaded. When the element is not loaded in the visual tree, the value will be null.
+	/// The value also becomes false if an exception escapes <see cref="Init"/>, <see cref="RenderOverride"/> or the
+	/// framebuffer setup, in which case the element stops rendering until it is reloaded.
 	/// </summary>
 	public bool? IsGLInitialized
 	{
@@ -284,6 +372,7 @@ public abstract partial class GLCanvasElement : Grid, INativeContext
 		if (_nativeOpenGlWrapper is null)
 		{
 			IsGLInitialized = false;
+			OnGLUnavailable();
 			return;
 		}
 
@@ -292,9 +381,65 @@ public abstract partial class GLCanvasElement : Grid, INativeContext
 		using (_nativeOpenGlWrapper.MakeCurrent())
 		{
 			UpdateFramebuffer();
-			Init(_gl);
+			if (IsGLInitialized == false)
+			{
+				// The framebuffer creation failed and already recorded the failure.
+				OnGLUnavailable();
+				return;
+			}
+
+			if (_details is null)
+			{
+				// An element that stretches to fill its parent is loaded before it is first
+				// arranged, so there is no size yet. Wait for one instead of treating it as a
+				// failure, which would disable the element permanently.
+				_initializationDeferred = true;
+				return;
+			}
+
+			if (!TryInitializeGl())
+			{
+				return;
+			}
 		}
 
+		ObserveHostClosing();
+		IsGLInitialized = true;
+	}
+
+	/// <summary>
+	/// Runs <see cref="Init"/> against this element's framebuffer. The context must already be
+	/// current.
+	/// </summary>
+	/// <returns><see langword="false"/> when initialization failed and the element must not render.</returns>
+	private bool TryInitializeGl()
+	{
+		try
+		{
+			// Bind the element's offscreen framebuffer before Init so initialization runs against
+			// the same valid draw framebuffer used while rendering. FrameBufferDetails leaves FBO 0
+			// bound, but on iOS/tvOS there is no usable default framebuffer (EAGL has no window-backed
+			// FBO 0), so framebuffer-dependent init calls such as glValidateProgram would otherwise
+			// fail with "Current draw framebuffer is invalid".
+			_gl!.BindFramebuffer(GLEnum.Framebuffer, _details!.Framebuffer);
+			_readbackAsRgbaWithSwap = _needsRgbaReadbackSwap ??= NeedsRgbaReadbackSwap(_gl);
+			Init(_gl);
+			return true;
+		}
+		catch (Exception e)
+		{
+			if (this.Log().IsEnabled(LogLevel.Error))
+			{
+				this.Log().Error($"{nameof(GLCanvasElement)} initialization failed. The element will not render.", e);
+			}
+
+			IsGLInitialized = false;
+			return false;
+		}
+	}
+
+	private void ObserveHostClosing()
+	{
 		var window =
 #if WINAPPSDK
 			_getWindowFunc!();
@@ -305,12 +450,10 @@ public abstract partial class GLCanvasElement : Grid, INativeContext
 		{
 			window.Closed += OnClosed;
 		}
-		else if (XamlRoot.Content is FrameworkElement fe) // for Uno Islands
+		else if (XamlRoot?.Content is FrameworkElement fe) // for Uno Islands
 		{
 			fe.Unloaded += OnClosed;
 		}
-
-		IsGLInitialized = true;
 	}
 
 	private void OnUnloaded(object sender, RoutedEventArgs routedEventArgs)
@@ -339,7 +482,17 @@ public abstract partial class GLCanvasElement : Grid, INativeContext
 				return;
 			}
 #endif
-			OnDestroy(_gl);
+			try
+			{
+				OnDestroy(_gl);
+			}
+			catch (Exception e)
+			{
+				if (this.Log().IsEnabled(LogLevel.Error))
+				{
+					this.Log().Error($"{nameof(GLCanvasElement)}.{nameof(OnDestroy)} failed.", e);
+				}
+			}
 			_details?.Dispose();
 			_gl.Dispose();
 		}
@@ -368,7 +521,7 @@ public abstract partial class GLCanvasElement : Grid, INativeContext
 
 	private void UpdateFramebuffer()
 	{
-		if (!IsLoaded || _nativeOpenGlWrapper is null)
+		if (IsGLInitialized == false || !IsLoaded || _nativeOpenGlWrapper is null)
 		{
 			return;
 		}
@@ -380,10 +533,38 @@ public abstract partial class GLCanvasElement : Grid, INativeContext
 			this.Log().Debug($"Updating backing framebuffer with size={RenderSize}");
 		}
 
+		if (RenderSize.Width < 1 || RenderSize.Height < 1)
+		{
+			// A framebuffer with a zero-sized attachment is incomplete, so there is nothing to
+			// build until layout gives this element a size.
+			_details?.Dispose();
+			_details = null;
+			return;
+		}
+
+		// The epsilon keeps a product like 33.333 * 3 from truncating a pixel short.
+		var scale = FramebufferScale;
+		_pixelWidth = Math.Max(1, (int)(RenderSize.Width * scale + 1e-3));
+		_pixelHeight = Math.Max(1, (int)(RenderSize.Height * scale + 1e-3));
+
 		using (_nativeOpenGlWrapper!.MakeCurrent())
 		{
-			_details?.Dispose();
-			_details = new FrameBufferDetails(_gl, RenderSize);
+			try
+			{
+				_details?.Dispose();
+				_details = new FrameBufferDetails(_gl, new Windows.Foundation.Size(_pixelWidth, _pixelHeight));
+			}
+			catch (Exception e)
+			{
+				if (this.Log().IsEnabled(LogLevel.Error))
+				{
+					this.Log().Error($"{nameof(GLCanvasElement)} framebuffer update failed. The element will no longer render.", e);
+				}
+
+				IsGLInitialized = false;
+				_details = null;
+				return;
+			}
 		}
 
 #if WINAPPSDK
@@ -391,48 +572,163 @@ public abstract partial class GLCanvasElement : Grid, INativeContext
 		{
 			Marshal.FreeHGlobal(_pixels);
 		}
-		_pixels = Marshal.AllocHGlobal(((int)RenderSize.Width * (int)RenderSize.Height * BytesPerPixel));
+		_pixels = Marshal.AllocHGlobal(_pixelWidth * _pixelHeight * BytesPerPixel);
 #endif
 
-		_backBuffer = new WriteableBitmap((int)RenderSize.Width, (int)RenderSize.Height);
+		_backBuffer = new WriteableBitmap(_pixelWidth, _pixelHeight);
 		((ImageBrush)Background).ImageSource = _backBuffer;
+
+		if (_initializationDeferred)
+		{
+			_initializationDeferred = false;
+
+			using (_nativeOpenGlWrapper.MakeCurrent())
+			{
+				if (!TryInitializeGl())
+				{
+					OnGLUnavailable();
+					return;
+				}
+			}
+
+			ObserveHostClosing();
+			IsGLInitialized = true;
+		}
 
 		Invalidate();
 	}
 
 	private unsafe void Render()
 	{
-		if (!IsLoaded || _nativeOpenGlWrapper is null)
+		if (IsGLInitialized == false || !IsLoaded || _nativeOpenGlWrapper is null)
 		{
 			return;
 		}
 
-		global::System.Diagnostics.Debug.Assert(_gl is not null && _details is not null && _backBuffer is not null);
+		if (_details is null || _backBuffer is null)
+		{
+			// Still waiting for a size; nothing to render into yet.
+			return;
+		}
+
+		global::System.Diagnostics.Debug.Assert(_gl is not null);
 
 		using var _ = _nativeOpenGlWrapper!.MakeCurrent();
 
 		_gl!.BindFramebuffer(GLEnum.Framebuffer, _details.Framebuffer);
+		try
 		{
-			_gl.Viewport(new System.Drawing.Size((int)RenderSize.Width, (int)RenderSize.Height));
+			_gl.Viewport(new System.Drawing.Size(_pixelWidth, _pixelHeight));
 
 			RenderOverride(_gl);
+
+			// GL errors are sticky and context-global, so anything user code leaves behind
+			// (RenderOverride, or Init on the first frame) would be misattributed to the readback
+			// check below. Handling GL errors is the user's job (see the RenderOverride docs);
+			// surface what they left instead of failing the readback on it. The drain is bounded
+			// because GetError can keep returning GL_CONTEXT_LOST forever on a lost context.
+			for (var i = 0; i < 8; i++)
+			{
+				var pendingError = _gl.GetError();
+				if (pendingError is GLEnum.NoError)
+				{
+					break;
+				}
+
+				// Warn once per element: with Invalidate() called from RenderOverride, a persistent
+				// user error would otherwise flood the logs at frame rate.
+				if (!_warnedPendingGlError && this.Log().IsEnabled(LogLevel.Warning))
+				{
+					_warnedPendingGlError = true;
+					this.Log().Warn($"GL error {pendingError} was pending before the framebuffer readback, most likely raised by {nameof(RenderOverride)} (or {nameof(Init)} on the first frame); GL errors should be checked and handled within user code. Further occurrences will be logged at Debug level.");
+				}
+				else if (this.Log().IsEnabled(LogLevel.Debug))
+				{
+					this.Log().Debug($"GL error {pendingError} was pending before the framebuffer readback.");
+				}
+			}
 
 			_gl.ReadBuffer(GLEnum.ColorAttachment0);
 
 #if WINAPPSDK
-			_gl.ReadPixels(0, 0, (uint)RenderSize.Width, (uint)RenderSize.Height, GLEnum.Bgra, GLEnum.UnsignedByte, (void*)_pixels);
+			_gl.ReadPixels(0, 0, (uint)_pixelWidth, (uint)_pixelHeight, GLEnum.Bgra, GLEnum.UnsignedByte, (void*)_pixels);
 			using (var stream = _backBuffer.PixelBuffer.AsStream())
 			{
-				stream.Write(new ReadOnlySpan<byte>((void*)_pixels, (int)RenderSize.Width * (int)RenderSize.Height * BytesPerPixel));
+				stream.Write(new ReadOnlySpan<byte>((void*)_pixels, _pixelWidth * _pixelHeight * BytesPerPixel));
 			}
 #else
 			Buffer.Cast(_backBuffer.PixelBuffer).ApplyActionOnRawBufferPtr(ptr =>
 			{
-				_gl.ReadPixels(0, 0, (uint)RenderSize.Width, (uint)RenderSize.Height, GLEnum.Bgra, GLEnum.UnsignedByte, (void*)ptr);
+				if (_readbackAsRgbaWithSwap)
+				{
+					_gl.ReadPixels(0, 0, (uint)_pixelWidth, (uint)_pixelHeight, GLEnum.Rgba, GLEnum.UnsignedByte, (void*)ptr);
+					SwapRedBlue((byte*)ptr, _pixelWidth * _pixelHeight);
+				}
+				else
+				{
+					_gl.ReadPixels(0, 0, (uint)_pixelWidth, (uint)_pixelHeight, GLEnum.Bgra, GLEnum.UnsignedByte, (void*)ptr);
+				}
 			});
-			_backBuffer.PixelBuffer.Length = (uint)RenderSize.Width * (uint)RenderSize.Height * BytesPerPixel;
+			_backBuffer.PixelBuffer.Length = (uint)(_pixelWidth * _pixelHeight * BytesPerPixel);
 #endif
+
+			// glReadPixels doesn't throw on failure (e.g. an unsupported readback format); it only
+			// sets a GL error and leaves the destination buffer untouched, which would show up as
+			// a permanently blank canvas.
+			if (_gl.GetError() is var readbackError && readbackError is not GLEnum.NoError)
+			{
+				throw new InvalidOperationException(
+					$"The framebuffer readback failed with {readbackError} while copying the framebuffer to the back buffer.");
+			}
+
 			_backBuffer.Invalidate();
+		}
+		catch (Exception e)
+		{
+			if (this.Log().IsEnabled(LogLevel.Error))
+			{
+				this.Log().Error($"{nameof(GLCanvasElement)} rendering failed. The element will no longer render.", e);
+			}
+
+			IsGLInitialized = false;
+		}
+	}
+
+	// Decides the readback format once, while the context is current and the element's framebuffer
+	// is bound (see OnLoaded). Any GLES context can lack BGRA read support, and extension strings
+	// can't be trusted for it (Apple's GLES-on-Metal driver advertises GL_EXT_read_format_bgra yet
+	// rejects BGRA reads from the element's framebuffer), so on GLES we probe with an actual 1x1
+	// BGRA read; everywhere else BGRA is used directly (see _readbackAsRgbaWithSwap). WebGL is GLES
+	// too (emscripten reports "OpenGL ES 3.0 (WebGL 2.0 ...)"), and WebGL 2.0 never accepts BGRA, so
+	// the probe always selects RGBA there.
+	private static bool NeedsRgbaReadbackSwap(GL gl)
+	{
+		// GLES version strings are mandated to start with "OpenGL ES"; desktop GL version strings
+		// never have this prefix. BGRA readback is core on desktop GL.
+		if (!(gl.GetStringS(StringName.Version)?.StartsWith("OpenGL ES", StringComparison.Ordinal) ?? false))
+		{
+			return false;
+		}
+
+		// The drain is bounded because GetError can keep returning GL_CONTEXT_LOST forever on a
+		// lost context.
+		for (var i = 0; i < 8 && gl.GetError() is not GLEnum.NoError; i++) { }
+
+		// Select the read buffer explicitly so the probe mirrors the readback in Render and
+		// doesn't depend on the caller having just bound a freshly created framebuffer.
+		gl.ReadBuffer(GLEnum.ColorAttachment0);
+
+		Span<byte> probe = stackalloc byte[BytesPerPixel];
+		gl.ReadPixels(0, 0, 1, 1, GLEnum.Bgra, GLEnum.UnsignedByte, probe);
+		return gl.GetError() is not GLEnum.NoError;
+	}
+
+	private static unsafe void SwapRedBlue(byte* pixels, int pixelCount)
+	{
+		for (var i = 0; i < pixelCount; i++)
+		{
+			var offset = i * BytesPerPixel;
+			(pixels[offset], pixels[offset + 2]) = (pixels[offset + 2], pixels[offset]);
 		}
 	}
 

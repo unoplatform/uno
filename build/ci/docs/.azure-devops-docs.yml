@@ -15,13 +15,18 @@ jobs:
     # Use pre-defined local nuget cache for restore
     NUGET_PACKAGES: 'C:\NugetPackages'
     XAML_FLAVOR_BUILD: WinUI
+    # All master builds that can deploy to dev must use fresh inputs.
+    docsUseDefaultBranches: $[eq(variables['Build.SourceBranch'], 'refs/heads/master')]
 
   steps:
   - template: ../templates/nuget-cache.yml
     parameters:
       nugetPackages: $(NUGET_PACKAGES)
 
+  # GenerateDoc restores the sync-gen filter, which still contains the netcoremobile heads.
   - template: ../templates/dotnet-mobile-install-windows.yml
+    parameters:
+      UnoCheckParameters: '--preview-major --tfm $(netCurrentTargetFramework)-ios --tfm $(netCurrentTargetFramework)-android --tfm $(netCurrentTargetFramework)-tvos'
 
   - template: ../templates/gitversion.yml
   - template: ../templates/jdk-setup.yml
@@ -34,7 +39,7 @@ jobs:
       msbuildLocationMethod: version
       msbuildVersion: latest
       msbuildArchitecture: x86
-      msbuildArguments: /r /t:GenerateDoc /p:CheckExclusions=True "/p:CombinedConfiguration=$(CombinedConfiguration)" /detailedsummary /bl:$(Agent.TempDirectory)/unobinlog/generate-docs.binlog
+      msbuildArguments: /r /t:GenerateDoc /p:CheckExclusions=True /p:DocsUseDefaultBranches=$(docsUseDefaultBranches) "/p:CombinedConfiguration=$(CombinedConfiguration)" /detailedsummary /bl:$(Agent.TempDirectory)/unobinlog/generate-docs.binlog
       clean: false
       maximumCpuCount: true
       restoreNugetPackages: false

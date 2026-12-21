@@ -1,0 +1,52 @@
+<Project Sdk="MSTest.Sdk/4.0.2">
+
+	<PropertyGroup>
+		<TargetFramework>$(NetUnitTests)</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<!-- The Uno version stamped into the test copy of the Uno.Sdk packages.json (see BuiltUnoSdk). -->
+		<UnoSdkTestUnoVersion>255.255.255</UnoSdkTestUnoVersion>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<AssemblyMetadata Include="UnoSdkTestUnoVersion" Value="$(UnoSdkTestUnoVersion)" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="AwesomeAssertions" />
+		<PackageReference Include="Mono.Cecil" />
+
+		<!-- The test host drives the tasks in-process, so it needs the MSBuild runtime assets a task project excludes. -->
+		<PackageReference Include="Microsoft.Build.Framework" />
+		<PackageReference Include="Microsoft.Build.Utilities.Core" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Uno.UI.Tasks\Uno.UI.Tasks.csproj" />
+
+		<!--
+		The Uno.Sdk tasks, which the tests run in-process and through the SDK targets (see BuiltUnoSdk).
+		Uno.Sdk packs on Build, and its pack deletes uno.sdk.private from the shared NuGet cache, so skip Build.
+		-->
+		<ProjectReference Include="..\..\Uno.Sdk\Uno.Sdk.csproj" Targets="CoreBuild;GetTargetPath" />
+	</ItemGroup>
+
+	<!--
+	The packed Uno.Sdk ships packages.json next to its task assembly, with the Uno version stamped in, and the
+	tasks read it from there. Lay out the same next to the copy in the test output.
+	-->
+	<Target Name="_WriteUnoSdkPackageManifest" AfterTargets="CopyFilesToOutputDirectory">
+		<PropertyGroup>
+			<_UnoSdkPackageManifest>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\Uno.Sdk\packages.json').Replace('DefaultUnoVersion', '$(UnoSdkTestUnoVersion)'))</_UnoSdkPackageManifest>
+		</PropertyGroup>
+		<WriteLinesToFile File="$(OutDir)packages.json" Lines="$([MSBuild]::Escape('$(_UnoSdkPackageManifest)'))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+		<ItemGroup>
+			<FileWrites Include="$(OutDir)packages.json" />
+		</ItemGroup>
+	</Target>
+
+</Project>

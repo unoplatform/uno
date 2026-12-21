@@ -1,497 +1,311 @@
-﻿#if !IS_UNIT_TESTS && !UNO_REFERENCE_API
-using System;
+﻿using System;
 using System.Numerics;
-using System.Threading;
-using System.Threading.Tasks;
-using Uno.Diagnostics.Eventing;
-using Uno.Disposables;
-using Uno.Extensions;
-using Uno.Foundation.Logging;
-using Uno.UI;
-using Windows.Foundation;
-using Windows.UI.Core;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
-
-#if __APPLE_UIKIT__
-using UIKit;
-#endif
+using Uno.Foundation.Logging;
+using Uno.UI.Composition;
+using Uno.UI.Xaml.Media;
+using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml.Controls
 {
-	public partial class Image : FrameworkElement
+	partial class Image : FrameworkElement
 	{
-		/// <summary>
-		/// Setting this flag instructs the image control not to dispose pending image fetches when it is removed from the visual tree.
-		/// This should generally be left false, but may be required in cases that the image is rapidly unloaded and reloaded, or that
-		/// OnUnloaded/OnDetachedFromWindow is improperly called when the view isn't really being removed, and performance/stability is affected.
-		/// </summary>
-		public bool PreserveStateOnUnload { get; set; }
+		private ImageSource.Subscription _subscription;
 
-		private readonly static IEventProvider _imageTrace = Tracing.Get(TraceProvider.Id);
+		// Changes whenever _subscription is set or released, so a Subscribe that the app superseded meanwhile is noticed.
+		private int _subscriptionVersion;
+		private Size _lastMeasuredSize;
+		private ICompositionSurface _currentSurface;
+		private CompositionSurfaceBrush _surfaceBrush;
+		private readonly SpriteVisual _imageSprite;
+		private ImageData? _pendingImageData;
+		private int _pendingImageVersion;
 
-		private readonly SerialDisposable _imageFetchDisposable = new SerialDisposable();
-		private readonly SerialDisposable _sourceDisposable = new SerialDisposable();
+		// The SourceVersion of Source that ImageOpened was raised for: WinUI raises it once per source, so the data
+		// delivered again when the Image re-enters the tree, or decoded again after its release, raises nothing.
+		private int? _imageOpenedVersion;
 
-		//Set just as image source is going to be set (which may be dispatched)
-		private ImageSource _openedSource;
+		// The SVG source ImageOpened was raised for: an SVG source raises it on an image once, however often it loads.
+		private SvgImageSource _svgImageOpenedFor;
 
-		//Set after image source fetch has successfully resolved
-		private ImageSource _successfullyOpenedImage;
-
-		private bool? _hasFiniteBounds;
-		private Size _layoutSize;
-
-		private NativeImageView _nativeImageView;
-
-		public static new class TraceProvider
+		public Image()
 		{
-			public readonly static Guid Id = Guid.Parse("{15E13473-560E-4601-86FF-C9E1EDB73701}");
-
-			public const int Image_SetSourceStart = 1;
-			public const int Image_SetSourceStop = 2;
-			public const int Image_SetUriStart = 3;
-			public const int Image_SetUriStop = 4;
-			public const int Image_SetImageStart = 5;
-			public const int Image_SetImageStop = 6;
+			_imageSprite = Visual.Compositor.CreateSpriteVisual();
+			Visual.Children.InsertAtTop(_imageSprite);
 		}
 
-		private protected void OnImageFailed(ImageSource imageSource, Exception exception)
+		partial void OnSourceChanged(ImageSource newValue, bool forceReload)
 		{
-			if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
+			// We clear the old image first. We do NOT wait for the new image to load
+			// for it to replace the old one. This is what happens on WinUI.
+			// The sprite lets go of the surface before the subscription can release it.
+			_imageSprite.Brush = null;
+			_currentSurface = null;
+			_pendingImageData = null;
+			_imageOpenedVersion = null;
+			_subscription?.Applied(ImageData.Empty);
+			ReleaseSubscription();
+			_lastMeasuredSize = default;
+			InvalidateMeasure();
+
+			if (!ReferenceEquals(newValue, _svgImageOpenedFor))
 			{
-				if (exception is null)
+				_svgImageOpenedFor = null;
+			}
+
+			// SVG flows through the same neutral path as any source: its ISvgRenderer produces a live composition
+			// surface (drawn as vector each frame, crisp at any size) that the sprite renders like any bitmap.
+			// Subscribing is what decodes the source, so an unloaded Image (e.g. a recycled container whose binding
+			// updates off-tree) waits for OnLoaded, as WinUI decodes only once the element is in the live tree.
+			if (newValue is ImageSource source && IsLoaded)
+			{
+				InitializeImageSource(source);
+			}
+		}
+
+		private void InitializeImageSource(ImageSource source)
+		{
+			// Back in the tree, the sprite still draws _currentSurface (see OnUnloaded). What it is given is drawn once
+			// measured, and acknowledged then (TryProcessPendingSource).
+			var version = ++_subscriptionVersion;
+			var shown = _currentSurface;
+			var subscription = source.Subscribe(
+				img =>
 				{
-					this.Log().Debug($"Image '{this}' failed to open");
+					_pendingImageData = img;
+					_pendingImageVersion = source.SourceVersion;
+
+					InvalidateMeasure();
+				},
+				shown: shown,
+				appliedOnDelivery: false);
+
+			if (version == _subscriptionVersion)
+			{
+				_subscription = subscription;
+				return;
+			}
+
+			// Subscribing ran app code (opening a completed cache entry raises BitmapImage.ImageOpened at once) that changed
+			// the source or unloaded this Image, which by now has the subscription it needs, if any.
+			if (!ReferenceEquals(_currentSurface, shown))
+			{
+				subscription.Applied(ImageData.Empty);
+			}
+
+			subscription.Dispose();
+		}
+
+		private void ReleaseSubscription()
+		{
+			_subscriptionVersion++;
+			_subscription?.Dispose();
+			_subscription = null;
+		}
+
+		protected override Size MeasureOverride(Size availableSize)
+		{
+			TryProcessPendingSource();
+
+			if (GetSourceSize() is { } sourceSize)
+			{
+				_lastMeasuredSize = sourceSize;
+
+				Size ret;
+
+				if (Source is BitmapImage bitmapImage)
+				{
+					bitmapImage.PixelWidth = (int)_lastMeasuredSize.Width;
+					bitmapImage.PixelHeight = (int)_lastMeasuredSize.Height;
+				}
+
+				if (
+					double.IsInfinity(availableSize.Width)
+					&& double.IsInfinity(availableSize.Height)
+				)
+				{
+					ret = _lastMeasuredSize;
 				}
 				else
 				{
-					this.Log().Debug($"Image '{this}' failed to open: {exception}");
+					ret = this.AdjustSize(availableSize, _lastMeasuredSize);
 				}
-			}
 
-#if !__SKIA__ && !__WASM__ // TODO: Have consistent handling on Wasm and Skia.
-			if (imageSource is BitmapImage bitmapImage && exception is not null)
-			{
-				bitmapImage.RaiseImageFailed(exception);
-			}
-#endif
+				// Always making sure the ret size isn't bigger than the available size for an image with a fixed width or height
+				ret = new Size(
+					!Double.IsNaN(Width) && (ret.Width > availableSize.Width) ? availableSize.Width : ret.Width,
+					!Double.IsNaN(Height) && (ret.Height > availableSize.Height) ? availableSize.Height : ret.Height
+				);
 
-			if (exception is null)
-			{
-				ImageFailed?.Invoke(this, new ExceptionRoutedEventArgs(this, "Image failed to download"));
+				if (this.Log().IsEnabled(LogLevel.Debug))
+				{
+					this.Log().LogDebug($"Measure {this} availableSize:{availableSize} measuredSize:{_lastMeasuredSize} ret:{ret} Stretch: {Stretch} Width:{Width} Height:{Height}");
+				}
+
+				return ret;
 			}
 			else
 			{
-				ImageFailed?.Invoke(this, new ExceptionRoutedEventArgs(this, "Image failed to download: " + exception.ToString()));
+				return default;
 			}
 		}
 
-		private void OnImageOpened(ImageSource imageSource)
+		private void TryProcessPendingSource()
 		{
-			if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
+			var currentData = _pendingImageData;
+			var version = _pendingImageVersion;
+			_pendingImageData = null;
+			if (currentData is null)
 			{
-				this.Log().Debug(this.ToString() + " Image opened successfully");
+				// No image data is pending
+				return;
 			}
 
-#if !__SKIA__ && !__WASM__ // TODO: Have consistent handling on Wasm and Skia.
-			if (imageSource is BitmapImage bitmapImage)
+			var processedData = currentData.Value;
+
+			// The sprite draws this from now on: what it drew before can go once nothing else draws it.
+			_subscription?.Applied(processedData);
+
+			if (processedData.HasData)
 			{
-				bitmapImage.RaiseImageOpened();
-			}
-#endif
+				_currentSurface = processedData.CompositionSurface;
+				_surfaceBrush = Visual.Compositor.CreateSurfaceBrush(_currentSurface);
+				_surfaceBrush.MonochromeColor = MonochromeColor;
+				_imageSprite.Brush = _surfaceBrush;
 
-			ImageOpened?.Invoke(this, new RoutedEventArgs(this));
-			_successfullyOpenedImage = imageSource;
-		}
-
-		partial void OnStretchChanged(Stretch newValue, Stretch oldValue);
-
-		partial void OnMonochromeColorChanged()
-		{
-			OnSourceChanged(Source, forceReload: true);
-		}
-
-		private void OnSourceChanged(ImageSource newValue, bool forceReload = false)
-		{
-			if (Source is null)
-			{
-				_sourceDisposable.Disposable = null;
-			}
-			else if (newValue is WriteableBitmap wb)
-			{
-				wb.Invalidated += OnInvalidated;
-				_sourceDisposable.Disposable = Disposable.Create(() => wb.Invalidated -= OnInvalidated);
-
-				void OnInvalidated()
+				if (Source is SvgImageSource svgImageSource ? !ReferenceEquals(_svgImageOpenedFor, svgImageSource) : _imageOpenedVersion != version)
 				{
-					_openedSource = null;
-					TryOpenImage();
+					_imageOpenedVersion = version;
+					_svgImageOpenedFor = Source as SvgImageSource;
+					ImageOpened?.Invoke(this, new RoutedEventArgs(this));
 				}
 			}
-			else if (newValue is SvgImageSource svgImageSource)
+			else if (processedData is { Kind: ImageDataKind.Empty })
 			{
-				var compositeDisposable = new CompositeDisposable();
-				compositeDisposable.Add(
-					Source?.RegisterDisposablePropertyChangedCallback(
-						SvgImageSource.UriSourceProperty, (o, e) =>
-						{
-							if (!object.Equals(e.OldValue, e.NewValue))
-							{
-								_openedSource = null;
-								TryOpenImage(true);
-							}
-						}
-				));
-				svgImageSource.StreamLoaded += ForceReloadSource;
-				compositeDisposable.Add(() => svgImageSource.StreamLoaded -= ForceReloadSource);
+				// Ensure the previous content is unloaded
+				_currentSurface = null;
+				_imageSprite.Brush = null;
+			}
+			else if (processedData is { Kind: ImageDataKind.Error })
+			{
+				// A source that failed to open shows nothing, not the image it had before: WinUI drops its surfaces
+				// (MUX Reference: CImageSource::FireImageFailed, imagesource.cpp), as the source releases data it owns.
+				_currentSurface = null;
+				_imageSprite.Brush = null;
 
-				_sourceDisposable.Disposable = compositeDisposable;
+				ImageFailed?.Invoke(this, new(
+					this,
+					processedData.Error?.Message ?? "Unknown error"));
+			}
+		}
+
+		protected override Size ArrangeOverride(Size finalSize)
+		{
+			if (IsSourceReady())
+			{
+				// Calculate the resulting space required on screen for the image;
+				var containerSize = this.MeasureSource(finalSize, _lastMeasuredSize);
+
+				var roundedSize = LayoutRound(new Vector2((float)containerSize.Width, (float)containerSize.Height));
+
+				if (this.Log().IsEnabled(LogLevel.Debug))
+				{
+					this.Log().LogDebug($"Arrange {this} _lastMeasuredSize:{_lastMeasuredSize}, containerSize:{containerSize}, finalSize:{finalSize}");
+				}
+
+				_imageSprite.Size = roundedSize;
+
+				// A live (self-painting) surface fills the sprite bounds itself, so the brush transform is a no-op for
+				// it; a texture-backed surface is stretched from its pixel size to the sprite size here.
+				var srcSize = GetSurfaceSize(_currentSurface);
+				if (srcSize is { X: > 0, Y: > 0 } size)
+				{
+					_surfaceBrush.TransformMatrix = Matrix3x2.CreateScale(_imageSprite.Size.X / size.X, _imageSprite.Size.Y / size.Y);
+				}
+
+				// Image has no direct child that needs to be arranged explicitly
+				return containerSize;
 			}
 			else
 			{
-				var compositeDisposable = new CompositeDisposable();
-				compositeDisposable.Add(
-					Source?.RegisterDisposablePropertyChangedCallback(
-						BitmapImage.UriSourceProperty, (o, e) =>
-						{
-							if (!object.Equals(e.OldValue, e.NewValue))
-							{
-								_openedSource = null;
-								TryOpenImage();
-							}
-						}
-					));
-
-				if (Source is BitmapSource bitmapSource)
-				{
-					bitmapSource.StreamLoaded += ForceReloadSource;
-					compositeDisposable.Add(() => bitmapSource.StreamLoaded -= ForceReloadSource);
-				}
-
-				_sourceDisposable.Disposable = compositeDisposable;
+				_imageSprite.Size = default;
+				return ArrangeFirstChild(finalSize);
 			}
-
-			TryOpenImage(forceReload);
 		}
-
-		private void ForceReloadSource(object sender, EventArgs args)
-		{
-			_openedSource = null;
-			TryOpenImage(true);
-		}
-
-		internal override bool IsViewHit() => Source?.HasSource() ?? false;
 
 		private protected override void OnLoaded()
 		{
 			base.OnLoaded();
-			OnSourceChanged(Source, false);
+
+			// The subscription was released on unload: subscribe again. A source that kept its data (shared through the
+			// cache, or not yet released) delivers it at once; one that released it decodes it again.
+			if (_subscription is null && Source is { } source)
+			{
+				InitializeImageSource(source);
+			}
 		}
 
 		private protected override void OnUnloaded()
 		{
 			base.OnUnloaded();
 
-			//If PreserveStateOnUnload is set, don't cancel pending image downloads/fetches. See comment on PreserveStateOnUnload.
-			if (PreserveStateOnUnload)
-			{
-				return;
-			}
+			// Released so the source can let go of its pixels once they have waited (PendingImageReleases). The sprite keeps
+			// its brush: it is not drawn off the tree, and an Image back in time still has them. Data not yet drawn is dropped.
+			_pendingImageData = null;
+			ReleaseSubscription();
+		}
 
-			_imageFetchDisposable.Disposable = null;
-			_sourceDisposable.Disposable = null;
-			if (_successfullyOpenedImage != _openedSource)
+		partial void OnMonochromeColorChanged()
+		{
+			if (_surfaceBrush is not null)
 			{
-				//Dispatched image fetch did not resolve, so we force it to be rescheduled next time TryOpenImage is called
-				_openedSource = null;
+				// When the image is already loaded, just update the color filter on the brush
+				// instead of reloading the entire image. This avoids flicker.
+				_surfaceBrush.MonochromeColor = MonochromeColor;
+			}
+			else
+			{
+				OnSourceChanged(Source, forceReload: true);
 			}
 		}
+
+		private bool IsSourceReady() => GetSourceSize() is not null;
+
+		private Size? GetSourceSize()
+		{
+			if (Source is not ImageSource source)
+			{
+				return null;
+			}
+
+			// Pixels the source released because nothing displayed them keep their size until it delivers them again (a
+			// cache-off URI downloads again), so an auto-sized Image doesn't collapse meanwhile.
+			return (GetSurfaceSize(_currentSurface) ?? source.ReleasedPixelSize) is { } size ? new Size(size.X, size.Y) : null;
+		}
+
+		// Pixel/intrinsic size of the current surface, whichever kind it is: a texture-backed CompositionImageSurface
+		// or a live self-painting IPaintableSurface (e.g. the SVG surface).
+		private static Vector2? GetSurfaceSize(ICompositionSurface surface) => surface switch
+		{
+			CompositionImageSurface image => image.Size,
+			IPaintableSurface paintable => paintable.Size,
+			_ => null
+		};
 
 		/// <summary>
-		/// Gets or sets whether we should allow to downgrade a request for remeasure and layout to redraw the image only.
-		/// This value can be set to false as a workaround to issues caused by optimizations introduced with ShouldDowngradeLayoutRequest.
-		/// Default value: true
+		/// Returns a mask that represents the alpha channel of the image as a CompositionBrush.
+		/// This brush can be used with CompositionMaskBrush or DropShadow.Mask to create shaped effects.
 		/// </summary>
-		public bool CanDowngradeLayoutRequest { get; set; } = true;
-
-		/// <summary>
-		/// Check whether we should downgrade a request for remeasure and layout to a request to redraw the image only,
-		/// ie because we know that the image's dimensions have not changed after setting the source.
-		/// </summary>
-		/// <returns>True if we know that the image's dimensions have not changed.</returns>
-		internal bool ShouldDowngradeLayoutRequest()
+		/// <returns>A CompositionBrush representing the image as an alpha mask.</returns>
+		public CompositionBrush GetAlphaMask()
 		{
-			return CanDowngradeLayoutRequest && !double.IsNaN(Width) && !double.IsNaN(Height);
-		}
-
-		private async void Execute(Func<CancellationToken, Task> handler)
-		{
-			var cd = new CancellationDisposable();
-			_imageFetchDisposable.Disposable = cd;
-
-			try
-			{
-				await handler(cd.Token);
-			}
-			catch (Exception ex)
-			{
-				this.Log().LogError("Failed executing async operation.", ex);
-			}
-		}
-
-		/// <summary>
-		/// True if horizontally stretched within finite container, or defined by this.Width
-		/// </summary>
-		private bool HasKnownWidth(double availableWidth) => !double.IsNaN(Width) ||
-			(HorizontalAlignment == HorizontalAlignment.Stretch && !double.IsInfinity(availableWidth));
-
-		/// <summary>
-		/// True if vertically stretched within finite container, or defined by this.Height
-		/// </summary>
-		private bool HasKnownHeight(double availableHeight) => !double.IsNaN(Height) ||
-			(VerticalAlignment == VerticalAlignment.Stretch && !double.IsInfinity(availableHeight));
-
-		private double GetKnownWidth(double stretchedWidth, double fallbackIfInfinite)
-		{
-			return double.IsNaN(Width) ? (double.IsInfinity(stretchedWidth) ? fallbackIfInfinite : stretchedWidth) : Width;
-		}
-
-		private double GetKnownHeight(double stretchedHeight, double fallbackIfInfinite)
-		{
-			return double.IsNaN(Height) ? (double.IsInfinity(stretchedHeight) ? fallbackIfInfinite : stretchedHeight) : Height;
-		}
-
-		partial void SetTargetImageSize(Size targetSize);
-		partial void UpdateArrangeSize(Size arrangeSize);
-
-		public override string ToString()
-		{
-			return base.ToString() + ";Source={0}".InvariantCultureFormat(Source?.ToString() ?? "[null]");
-		}
-
-		protected override Size MeasureOverride(Size availableSize)
-		{
-			if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
-			{
-				this.Log().Debug(ToString() + $" measuring with availableSize={availableSize}");
-			}
-
-			SetTargetImageSize(availableSize);
-
-			var size = InnerMeasureOverride(availableSize);
-
-			if (_svgCanvas is not null)
-			{
-				_svgCanvas.Measure(availableSize);
-			}
-
-			return size;
-		}
-
-		private Size InnerMeasureOverride(Size availableSize)
-		{
-			var sourceSize = SourceImageSize;
-
-			if (sourceSize == default)
-			{
-				// Setting _hasFiniteBounds here is important if the Source hasn't been set or fetched yet
-				_hasFiniteBounds = HasKnownWidth(availableSize.Width) && HasKnownHeight(availableSize.Height);
-				return default;
-			}
-
-			if (Stretch == Stretch.None)
-			{
-				// On Stretch=None, we simply use the image size
-				// without considering the availableSize.
-
-				var size = _layoutSize = this.ApplySizeConstraints(sourceSize);
-				_hasFiniteBounds = double.IsFinite(size.Width) && double.IsFinite(size.Height);
-				return size;
-			}
-
-			// Get real available size after applying local constrains
-			var constrainedAvailableSize = this.ApplySizeConstraints(availableSize);
-			_layoutSize = constrainedAvailableSize;
-
-			var isWidthDefined = double.IsFinite(constrainedAvailableSize.Width);
-			var isHeightDefined = double.IsFinite(constrainedAvailableSize.Height);
-
-			var aspectRatio = sourceSize.AspectRatio();
-
-			if (isWidthDefined && isHeightDefined)
-			{
-				// If both available width & available height are known here
-				_hasFiniteBounds = true;
-
-				if (Stretch != Stretch.Uniform) // Fill or UniformToFill
-				{
-					// Fill & UniformToFill will both take all the available size
-					return constrainedAvailableSize;
-				}
-
-				// Apply the Stretch=Uniform logic...
-
-				var containerSize = this.MeasureSource(availableSize, sourceSize);
-
-				if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
-				{
-					this.Log().Debug(ToString() + $" measuring with Stretch.Uniform with availableSize={constrainedAvailableSize}, returning desiredSize={containerSize}");
-				}
-
-				return containerSize;
-			}
-
-			_hasFiniteBounds = false;
-
-			if (!isWidthDefined && !isHeightDefined)
-			{
-				// If both width & height are unspecified, we simply apply the constrains on image
-				// size and use that as measurement for the layout.
-				return this.ApplySizeConstraints(sourceSize);
-			}
-
-			// If one dimension is known and the other isn't, we need to consider uniformity based on the dimension we know.
-			// Example: Horizontal=Stretch, Vertical=Top, Stretch=Uniform, SourceWidth=200, SourceHeight=100 (AspectRatio=2)
-			//			This Image is Inside a StackPanel (infinite height and width=300).
-			//			When being measured, the height can be calculated using the aspect ratio of the source image and the available width.
-			//			That means the Measure should return
-			//						height = (KnownWidth=300) / (AspectRatio=2) = 150
-			//			...and not	height = (SourceHeight=100) = 100
-			if (isWidthDefined)
-			{
-				var knownWidth = GetKnownWidth(constrainedAvailableSize.Width, sourceSize.Width);
-				var desiredSize = new Size();
-				switch (Stretch)
-				{
-					case Stretch.Uniform:
-						// If sourceSize is empty, aspect ratio is undefined so we return 0.
-						// Since apsect ratio can have a lot of decimal, iOS ceils Image size to 0.5 if it's not a precise size (like 111.111111111)
-						// so the desiredSize will never match the actual size causing an infinite measuring and can freeze the app
-						desiredSize.Width = knownWidth;
-						desiredSize.Height = sourceSize == default(Size) ? 0 : Math.Ceiling((knownWidth / aspectRatio) * 2) / 2;
-						break;
-					case Stretch.None:
-						desiredSize.Width = sourceSize.Width;
-						desiredSize.Height = sourceSize.Height;
-						break;
-					case Stretch.Fill:
-					case Stretch.UniformToFill:
-						desiredSize.Width = knownWidth;
-						desiredSize.Height = double.IsInfinity(constrainedAvailableSize.Height) ? sourceSize.Height : constrainedAvailableSize.Height;
-						break;
-				}
-
-				if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
-				{
-					this.Log().Debug(ToString() + $" measuring with knownWidth={knownWidth} with availableSize={constrainedAvailableSize}, returning desiredSize={desiredSize}");
-				}
-
-				return desiredSize;
-			}
-			if (isHeightDefined)
-			{
-				var knownHeight = GetKnownHeight(constrainedAvailableSize.Height, sourceSize.Height);
-				var desiredSize = new Size();
-				switch (Stretch)
-				{
-					case Stretch.Uniform:
-						//If sourceSize is empty, aspect ratio is undefined so we return 0
-						// Since apsect ratio can have a lot of decimal, iOS ceils Image size to 0.5 if it's not a precise size (like 111.111111111)
-						// so the desiredSize will never match the actual size causing an infinite measuring and can freeze the app
-						desiredSize.Width = sourceSize == default(Size) ? 0 : Math.Ceiling(knownHeight * aspectRatio * 2) / 2;
-						desiredSize.Height = knownHeight;
-						break;
-					case Stretch.None:
-						desiredSize.Width = sourceSize.Width;
-						desiredSize.Height = sourceSize.Height;
-						break;
-					case Stretch.Fill:
-					case Stretch.UniformToFill:
-						desiredSize.Width = double.IsInfinity(constrainedAvailableSize.Width) ? sourceSize.Width : constrainedAvailableSize.Width;
-						desiredSize.Height = knownHeight;
-						break;
-				}
-
-				if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
-				{
-					this.Log().Debug(ToString() + $" measuring with knownHeight={knownHeight} with availableSize={constrainedAvailableSize}, returning desiredSize={desiredSize}");
-				}
-
-				return desiredSize;
-			}
-
-			throw new InvalidOperationException("Should never reach here.");
-		}
-
-		protected override Size ArrangeOverride(Size finalSize)
-		{
-			if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
-			{
-				this.Log().Debug(ToString() + $" arranging with finalSize={finalSize}");
-			}
-
-			//If we are given a non-zero size to draw into, set the target dimensions to load the image with accordingly
-			UpdateArrangeSize(finalSize);
-			SetTargetImageSize(finalSize);
-
-			if (this.Log().IsEnabled(LogLevel.Warning))
-			{
-				if (_openedSource != null)
-				{
-					var renderedSize = finalSize.LogicalToPhysicalPixels();
-					var loadedSize = SourceImageSize.LogicalToPhysicalPixels();
-
-					if (((renderedSize.Width + 512) < loadedSize.Width ||
-						(renderedSize.Height + 512) < loadedSize.Height) && !Source.UseTargetSize)
-					{
-						this.Log().Warn("The image was opened with a size of {0} and is displayed using a size of only {1}. Try optimizing the image size by using a smaller source or not using Stretch.Uniform or using fixed Width and Height."
-							.InvariantCultureFormat(loadedSize, renderedSize));
-					}
-				}
-			}
-
-#if __APPLE_UIKIT__ || __ANDROID__
-			if (Source is SvgImageSource svgImageSource && _svgCanvas is not null)
-			{
-#if __ANDROID__
-				ClipBounds = null;
-#endif
-				// Calculate the resulting space required on screen for the image;
-				var containerSize = this.MeasureSource(finalSize, svgImageSource.SourceSize);
-
-				// Calculate the position of the image to follow stretch and alignment requirements
-				var finalPosition = LayoutRound(this.ArrangeSource(finalSize, containerSize));
-				var roundedSize = LayoutRound(new Vector2((float)containerSize.Width, (float)containerSize.Height));
-
-				_svgCanvas.Arrange(new Rect(finalPosition.X, finalPosition.Y, roundedSize.X, roundedSize.Y));
-				_svgCanvas.Clip = new RectangleGeometry() { Rect = new Rect(0, 0, finalSize.Width, finalSize.Height) };
-				return finalSize;
-			}
-#endif
-
-#if __ANDROID__
-			// Images on UWP are always clipped to the control's boundaries.
-			var physicalSize = finalSize.LogicalToPhysicalPixels();
-			ClipBounds = new ARect(0, 0, (int)physicalSize.Width, (int)physicalSize.Height);
-
-			_lastLayoutSize = finalSize;
-
-			// Try opening the image in the case where UseTargetSize has been set, as now
-			// we have both _targetWidth and _targetWidth that have been set.
-			try
-			{
-				_isInLayout = true;
-				TryOpenImage();
-			}
-			finally
-			{
-				_isInLayout = false;
-			}
-#endif
-
-			return ArrangeFirstChild(finalSize);
+			var compositor = Compositor.GetSharedCompositor();
+			var surface = new AlphaMaskSurface(compositor, Visual);
+			var brush = compositor.CreateSurfaceBrush(surface);
+			brush.Stretch = CompositionStretch.None;
+			return brush;
 		}
 	}
 }
-#endif

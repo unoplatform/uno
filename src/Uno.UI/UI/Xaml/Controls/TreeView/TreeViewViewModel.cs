@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference ViewModel.cpp, tag winui3/release/1.4.2
+// MUX Reference ViewModel.cpp
 
 using System;
 using System.Collections.Generic;
@@ -8,6 +8,7 @@ using System.Linq;
 using Windows.Foundation.Collections;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using static Microsoft.UI.Xaml.Controls._Tracing;
 
 namespace Microsoft.UI.Xaml.Controls;
 
@@ -15,7 +16,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 {
 	private readonly SelectedTreeNodeVector m_selectedNodes;
 	private readonly SelectedItemsVector m_selectedItems;
-	private readonly Dictionary<object, TreeViewNode> m_itemToNodeMap;
 
 	private TreeViewNode m_originNode;
 	private TreeViewList m_TreeViewList;
@@ -27,6 +27,9 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 	private readonly List<WeakReference<object>> m_addedSelectedItems = new List<WeakReference<object>>();
 	private List<object> m_removedSelectedItems = new List<object>();
 
+	// Uno specific: incremented every time a node is selected (#25796).
+	private int m_selectionCount;
+
 	public TreeViewViewModel()
 	{
 		var selectedNodes = new SelectedTreeNodeVector();
@@ -36,10 +39,9 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 		var selectedItems = new SelectedItemsVector();
 		selectedItems.SetViewModel(this);
 		m_selectedItems = selectedItems;
-
-		m_itemToNodeMap = new Dictionary<object, TreeViewNode>();
 	}
 
+	// TODO Uno: finalizer standing in for the C++ destructor.
 	~TreeViewViewModel()
 	{
 		var origin = m_originNode;
@@ -191,6 +193,7 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 		return IsContentMode ? node.Content : node;
 	}
 
+	// TODO Uno: IVector.GetMany has no IList<T> counterpart.
 #if false
 	private object[] GetMany(int startIndex)
 	{
@@ -301,6 +304,7 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 		}
 	}
 
+	// TODO Uno: IVector.ReplaceAll has no IList<T> counterpart.
 #if false
 	private void ReplaceAll(object[] items)
 	{
@@ -403,10 +407,7 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 
 	private void RemoveNodesAndDescendentsWithFlatIndexRange(int lowIndex, int highIndex)
 	{
-		if (lowIndex > highIndex)
-		{
-			throw new ArgumentOutOfRangeException(nameof(lowIndex));
-		}
+		MUX_ASSERT(lowIndex <= highIndex);
 
 		for (int i = highIndex; i >= lowIndex; i--)
 		{
@@ -537,7 +538,7 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 			switch (selectionState)
 			{
 				case TreeNodeSelectionState.Selected:
-					selectedNodes.InsertAtCore(selectedNodes.Count, selectNode);
+					selectedNodes.InsertAtCore_NoContainsCheck(selectedNodes.Count, selectNode);
 					selectNode.ChildrenChanged += SelectedNodeChildrenChanged;
 					break;
 
@@ -572,11 +573,26 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 	{
 		if (selectionState == TreeNodeSelectionState.PartialSelected) { return; }
 
-		foreach (var childNode in targetNode.Children)
+		// For unselecting items, we process the list backwards. This prevents an item from being repeatedly shuffled
+		// towards the front of the list only to be removed at the end anyway.
+		if (selectionState == TreeNodeSelectionState.UnSelected)
 		{
-			UpdateNodeSelection(childNode, selectionState);
-			UpdateSelectionStateOfDescendants(childNode, selectionState);
-			NotifyContainerOfSelectionChange(childNode, selectionState);
+			for (int i = targetNode.Children.Count - 1; i >= 0; i--)
+			{
+				var childNode = targetNode.Children[i];
+				UpdateSelectionStateOfDescendants(childNode, selectionState);
+				UpdateNodeSelection(childNode, selectionState);
+				NotifyContainerOfSelectionChange(childNode, selectionState);
+			}
+		}
+		else
+		{
+			foreach (var childNode in targetNode.Children)
+			{
+				UpdateNodeSelection(childNode, selectionState);
+				UpdateSelectionStateOfDescendants(childNode, selectionState);
+				NotifyContainerOfSelectionChange(childNode, selectionState);
+			}
 		}
 	}
 
@@ -630,6 +646,13 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 
 	internal void NotifyContainerOfSelectionChange(TreeViewNode targetNode, TreeNodeSelectionState selectionState)
 	{
+		if (selectionState == TreeNodeSelectionState.Selected && targetNode is not null)
+		{
+			// Uno specific: a newer selection makes older unselections stale (see TryTakeStaleUnselection).
+			m_selectionCount++;
+			targetNode.UnselectedWithoutContainerAt = null;
+		}
+
 		if (m_TreeViewList != null)
 		{
 			var container = m_TreeViewList.ContainerFromNode(targetNode);
@@ -640,13 +663,39 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 			}
 			else
 			{
-				// Uno specific: Workaround for TreeViewSelectRegressionTest (seems to be broken in WinUI too).
+				// Uno specific: without a container, the selection is pushed to the list so that TreeView.SelectedItem
+				// follows it. WinUI updates neither.
 				if (!m_TreeViewList.IsMultiselect)
 				{
-					m_TreeViewList.SelectedItem = IsContentMode ? targetNode?.Content : targetNode;
+					// Only a node being selected is forced onto the list: assigning an unselected node re-selects it (#25796).
+					if (selectionState == TreeNodeSelectionState.Selected)
+					{
+						m_TreeViewList.SelectedItem = IsContentMode ? targetNode?.Content : targetNode;
+					}
+					else if (targetNode is not null)
+					{
+						// No container writes this unselection back to a two-way IsSelected binding on the item.
+						targetNode.UnselectedWithoutContainerAt = m_selectionCount;
+					}
 				}
 			}
 		}
+	}
+
+	/// <summary>
+	/// Uno specific (#25796): whether a node unselected without a container has been superseded by a newer selection,
+	/// making a "selected" value still held by its item's binding stale. Without a newer selection, that value still
+	/// selects the node when it is realized again (#15214).
+	/// </summary>
+	internal bool TryTakeStaleUnselection(TreeViewNode node)
+	{
+		if (node?.UnselectedWithoutContainerAt is { } unselectedAt)
+		{
+			node.UnselectedWithoutContainerAt = null;
+			return unselectedAt != m_selectionCount;
+		}
+
+		return false;
 	}
 
 	internal IList<TreeViewNode> SelectedNodes => m_selectedNodes;
@@ -671,9 +720,10 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 
 	internal TreeViewNode GetAssociatedNode(object item)
 	{
-		if (m_itemToNodeMap.TryGetValue(item, out var result))
+		var treeView = m_TreeView;
+		if (treeView != null)
 		{
-			return result;
+			return treeView.GetAssociatedNode(item);
 		}
 
 		return null;
@@ -694,7 +744,7 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 		switch (collectionChange)
 		{
 			// Reset case, commonly seen when a TreeNode is cleared.
-			// removes all nodes that need removing then 
+			// removes all nodes that need removing then
 			// toggles a collapse / expand to ensure order.
 			case (CollectionChange.Reset):
 				{
@@ -711,6 +761,14 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 						ExpandNode(resetNode);
 					}
 
+#if HAS_UNO
+					if (IsContentMode)
+					{
+						// Uno specific: WinUI keeps the selected nodes a Reset removed, which retains their items.
+						PruneDetachedSelectedNodes();
+					}
+#endif
+
 					break;
 				}
 
@@ -723,11 +781,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 			case (CollectionChange.ItemInserted):
 				{
 					var targetNode = sender.Children[index];
-
-					if (IsContentMode)
-					{
-						m_itemToNodeMap[targetNode.Content] = targetNode;
-					}
 
 					var parentNode = targetNode.Parent;
 					int nextNodeIndex = GetNextIndexInFlatTree(parentNode);
@@ -765,10 +818,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 					{
 						var removedNode = GetRemovedChildTreeViewNodeByIndex(removingNodeParent, index);
 						RemoveNodeAndDescendantsFromView(removedNode);
-						if (IsContentMode)
-						{
-							m_itemToNodeMap.Remove(removedNode.Content);
-						}
 					}
 
 					break;
@@ -784,25 +833,46 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 					{
 						var removedNode = GetRemovedChildTreeViewNodeByIndex(changingNodeParent, index);
 
-						if (!IndexOfNode(removedNode, out var removedNodeIndex))
-						{
-							throw new InvalidOperationException("Node does not exist");
-						}
+						var removedNodeFound = IndexOfNode(removedNode, out var removedNodeIndex);
+						MUX_ASSERT(removedNodeFound);
 
 						RemoveNodeAndDescendantsFromView(removedNode);
-						Insert(removedNodeIndex, targetNode);
-
-						if (IsContentMode)
-						{
-							m_itemToNodeMap.Remove(removedNode.Content);
-							m_itemToNodeMap.Add(targetNode.Content, targetNode);
-						}
+						InsertAt(removedNodeIndex, targetNode);
 					}
 
 					break;
 				}
 		}
 	}
+
+#if HAS_UNO
+	// Uno specific: goes through RemoveAtCore so that SelectedItems stays in sync and the unselection is tracked,
+	// batched into a single SelectionChanged.
+	private void PruneDetachedSelectedNodes()
+	{
+		BeginSelectionChanges();
+		for (var i = m_selectedNodes.Count - 1; i >= 0; i--)
+		{
+			var selectNode = m_selectedNodes[i];
+			if (IsDetachedFromOrigin(selectNode))
+			{
+				m_selectedNodes.RemoveAtCore(i);
+				selectNode.ChildrenChanged -= SelectedNodeChildrenChanged;
+			}
+		}
+		EndSelectionChanges();
+	}
+
+	private bool IsDetachedFromOrigin(TreeViewNode node)
+	{
+		while (node.Parent is { } parent)
+		{
+			node = parent;
+		}
+
+		return node != m_originNode;
+	}
+#endif
 
 	private void SelectedNodeChildrenChanged(TreeViewNode sender, object args)
 	{
@@ -928,7 +998,7 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 				RemoveNodeAndDescendantsFromView(childNode);
 			}
 
-			//Notife TreeView that a node is being collapsed
+			//Notify TreeView that a node is being collapsed
 			NodeCollapsed?.Invoke(targetNode, null);
 		}
 	}
@@ -955,7 +1025,7 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 
 	private void ClearEventTokenVectors()
 	{
-		// Remove ChildrenChanged and ExpandedChanged events			
+		// Remove ChildrenChanged and ExpandedChanged events
 		for (var i = 0; i < Count; i++)
 		{
 			if (i < base.Count)
@@ -986,11 +1056,9 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 	#region Uno specific
 
 	/// <summary>
-	/// The custom enumerator is necessary to ensure that when IsContentMode
-	/// is set to true, the IndexFromItem method works properly (it must enumerate
-	/// actual items, not TreeViewNodes).
+	/// Stands in for Implement_IIterator: enumerates through the indexer, which returns the content
+	/// of the nodes in content mode. ItemsControl relies on it to find the index of an item.
 	/// </summary>
-	/// <returns></returns>
 	public override IEnumerator<object> GetEnumerator()
 	{
 		return new TreeViewViewModelEnumerator(this);

@@ -1,0 +1,9 @@
+<linker>
+  <assembly fullname="Uno.UI.Extras">
+	<type fullname="Uno.UI.Xaml.Controls.CommandBarExtensions"/>
+	<type fullname="Uno.UI.Xaml.UIElementExtensions"/>
+	<type fullname="Uno.UI.Xaml.Controls.SplitViewExtensions"/>
+	<type fullname="Uno.UI.Markup.FromJsonExtension"/>
+	<type fullname="Uno.UI.Xaml.Controls.Validation"/>
+  </assembly>
+</linker>

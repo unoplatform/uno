@@ -37,14 +37,13 @@ function renderAffix() {
                 const pageUrl = encodeURIComponent(window.location.href);
                 const issueTitle = encodeURIComponent(`[Docs] Feedback: ${effectiveTitle}`);
                 
-                // Determine the repository based on URL content
+                // Determine the repository based on URL content. Only public repos: readers get a 404
+                // on a private one. Studio and Hot Design pages use the default.
                 let repoPath = 'unoplatform/uno';
                 const currentUrl = window.location.href;
-                
+
                 if (currentUrl.includes('uno.extensions')) {
                     repoPath = 'unoplatform/uno.extensions';
-                } else if (currentUrl.includes('/studio/')) {
-                    repoPath = 'unoplatform/uno.studio';
                 } else if (currentUrl.includes('uno.toolkit.ui')) {
                     repoPath = 'unoplatform/uno.toolkit.ui';
                 } else if (currentUrl.includes('uno.themes')) {
@@ -121,7 +120,24 @@ function renderAffix() {
                     );
                 }
             }
-            
+
+            // Check overlap with the footer (the "back to top" link lives here,
+            // and the fixed box otherwise covers it when scrolled to the bottom).
+            if (!hasOverlap) {
+                const footer = $('footer');
+                if (footer.length > 0) {
+                    const footerRect = footer[0].getBoundingClientRect();
+                    if (footerRect.height > 0) {
+                        hasOverlap = !(
+                            feedbackRect.right < footerRect.left ||
+                            feedbackRect.left > footerRect.right ||
+                            feedbackRect.bottom < footerRect.top ||
+                            feedbackRect.top > footerRect.bottom
+                        );
+                    }
+                }
+            }
+
             if (hasOverlap) {
                 feedbackBox.addClass('hidden-with-overlap');
             } else {

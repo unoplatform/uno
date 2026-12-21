@@ -1,5 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference ScrollView.h
 
 using System.Collections.Generic;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -61,6 +62,8 @@ public partial class ScrollView : Control
 	// event_token m_scrollPresenterStateChangedToken{};
 	// event_token m_scrollPresenterScrollAnimationStartingToken{};
 	// event_token m_scrollPresenterZoomAnimationStartingToken{};
+	// event_token m_scrollPresenterScrollStartingToken{};
+	// event_token m_scrollPresenterZoomStartingToken{};
 	// event_token m_scrollPresenterViewChangedToken{};
 	// event_token m_scrollPresenterScrollCompletedToken{};
 	// event_token m_scrollPresenterZoomCompletedToken{};
@@ -91,7 +94,8 @@ public partial class ScrollView : Control
 
 	private FocusInputDeviceKind m_focusInputDeviceKind = FocusInputDeviceKind.None;
 
-	// Used to detect changes for UISettings.AutoHiScrollBars.
+	// TODO Uno: UISettings.AutoHideScrollBarsChanged is not implemented.
+	// Used to detect changes for UISettings.AutoHideScrollBars.
 	//private IUISettings5 m_uiSettings5;
 	//IUISettings5::AutoHideScrollBarsChanged_revoker m_autoHideScrollBarsChangedRevoker{};
 

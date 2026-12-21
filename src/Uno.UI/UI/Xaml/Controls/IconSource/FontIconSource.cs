@@ -1,8 +1,9 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-// MUX Reference FontIconSource_Partial.cpp, tag winui3/release/1.4.2
+// MUX Reference FontIconSource_Partial.cpp
 
+using Uno.UI.Helpers.Boxes;
 using Windows.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -20,7 +21,7 @@ public partial class FontIconSource : IconSource
 	}
 
 	public static DependencyProperty MirroredWhenRightToLeftProperty { get; } =
-		DependencyProperty.Register(nameof(MirroredWhenRightToLeft), typeof(bool), typeof(FontIconSource), new FrameworkPropertyMetadata(false, OnPropertyChanged));
+		DependencyProperty.Register(nameof(MirroredWhenRightToLeft), typeof(bool), typeof(FontIconSource), new FrameworkPropertyMetadata(BoolBoxes.False, OnPropertyChanged));
 
 	public bool IsTextScaleFactorEnabled
 	{
@@ -29,7 +30,7 @@ public partial class FontIconSource : IconSource
 	}
 
 	public static DependencyProperty IsTextScaleFactorEnabledProperty { get; } =
-		DependencyProperty.Register(nameof(IsTextScaleFactorEnabled), typeof(bool), typeof(FontIconSource), new FrameworkPropertyMetadata(true, OnPropertyChanged));
+		DependencyProperty.Register(nameof(IsTextScaleFactorEnabled), typeof(bool), typeof(FontIconSource), new FrameworkPropertyMetadata(BoolBoxes.True, OnPropertyChanged));
 
 	public string Glyph
 	{
@@ -61,7 +62,7 @@ public partial class FontIconSource : IconSource
 	public double FontSize
 	{
 		get => (double)GetValue(FontSizeProperty);
-		set => SetValue(FontSizeProperty, value);
+		set => SetValue(FontSizeProperty, Boxer.Box(value));
 	}
 
 	public static DependencyProperty FontSizeProperty { get; } =
@@ -74,7 +75,10 @@ public partial class FontIconSource : IconSource
 	}
 
 	public static DependencyProperty FontFamilyProperty { get; } =
-		DependencyProperty.Register(nameof(FontFamily), typeof(FontFamily), typeof(FontIconSource), new FrameworkPropertyMetadata(new FontFamily(Uno.UI.FeatureConfiguration.Font.SymbolsFont), OnPropertyChanged));
+		DependencyProperty.Register(nameof(FontFamily), typeof(FontFamily), typeof(FontIconSource), new FrameworkPropertyMetadata(
+			// TODO Uno specific: Uno ships its own symbols font instead of GetDefaultFontIconFontFamily.
+			new FontFamily(Uno.UI.FeatureConfiguration.Font.SymbolsFont),
+			OnPropertyChanged));
 
 	/// <inheritdoc />
 	protected override IconElement CreateIconElementCore()

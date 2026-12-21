@@ -1,4 +1,4 @@
-#nullable disable
+﻿#nullable disable
 
 using System;
 using System.Collections.Generic;
@@ -31,6 +31,18 @@ partial class Application
 	/// </summary>
 	internal long AlcRegistrationId;
 
+	// Per-type cache of delegate-typed instance fields, to keep the teardown tree walk cheap.
+	// Concurrent: the cleanup can be triggered from multiple teardown paths at once
+	// (Window.CloseAlcWindows, Application.RemoveAlcApplication, host sweeps).
+	private static readonly global::System.Collections.Concurrent.ConcurrentDictionary<Type, global::System.Reflection.FieldInfo[]> _delegateFieldsCache = new();
+
+	// Set while pruning a single content root's tree to record whether that tree contained an
+	// element from an unloading ALC (so an orphaned root can be removed). [ThreadStatic] because ALC
+	// teardown sweeps can run concurrently on multiple threads; the flag is transient per-walk state
+	// and must stay thread-local, otherwise one walk would observe another's result.
+	[ThreadStatic]
+	private static bool _treeContainsUnloadingAlcElement;
+
 	private static void SetCurrentApplication(Application app)
 	{
 		if (app is null)
@@ -41,9 +53,11 @@ partial class Application
 			// purge all Type-keyed caches for non-default ALCs. These caches
 			// hold strong references to ALC-loaded Types that prevent GC
 			// from collecting the ALC. The caches are rebuilt on demand.
+			// Global shutdown: no single dying ALC is identifiable here, so the explicit
+			// all-secondary sweep is intentional (every secondary app is going away).
 			if (_hasSecondaryApps)
 			{
-				CleanupNonDefaultAlcCaches();
+				CleanupAllSecondaryAlcCaches();
 			}
 
 			return;
@@ -82,11 +96,8 @@ partial class Application
 			return;
 		}
 
-#if __SKIA__ || __WASM__
-		// Close all windows belonging to secondary ALCs.
-		// ALC app loading only happens on Skia and WASM; on native platforms
-		// (iOS, Android, macCatalyst) Window maps to the native window type
-		// which doesn't have the ALC partial.
+#if __SKIA__
+		// Close all windows belonging to secondary ALCs. ALC app hosting only exists on Skia.
 		Window.CloseAlcWindows();
 #endif
 
@@ -99,12 +110,24 @@ partial class Application
 	/// </summary>
 	internal static void RemoveAlcApplication(AssemblyLoadContext alc)
 	{
+		RemoveAlcApplicationRegistration(alc);
+
+		CleanupNonDefaultAlcCaches(alc);
+	}
+
+	/// <summary>
+	/// Removes only the ALC → Application registry entry for <paramref name="alc"/>, without
+	/// triggering the cache sweeps. Used by the sweep itself
+	/// (<see cref="CleanupNonDefaultAlcCachesCore"/>), where calling
+	/// <see cref="RemoveAlcApplication"/> would recurse back into the sweep. Idempotent — the
+	/// Unloading hook may already have removed the entry.
+	/// </summary>
+	private static void RemoveAlcApplicationRegistration(AssemblyLoadContext alc)
+	{
 		lock (_applicationsByAlcSync)
 		{
 			_applicationsByAlc.Remove(alc);
 		}
-
-		CleanupNonDefaultAlcCaches();
 	}
 
 	internal static Application GetForInstance(object instance)
@@ -126,7 +149,6 @@ partial class Application
 		}
 	}
 
-#if UNO_HAS_ENHANCED_LIFECYCLE
 	/// <summary>
 	/// Returns the <see cref="Application"/> that owns <paramref name="contentRoot"/>. The owner window's
 	/// <see cref="Window.OwnerAssemblyLoadContext"/> — tagged at construction with the ALC of the code
@@ -168,7 +190,6 @@ partial class Application
 			? (alcTheme == ApplicationTheme.Dark ? Theme.Dark : Theme.Light)
 				| global::Uno.UI.Xaml.Core.CoreServices.Instance.Theming.GetHighContrastTheme()
 			: global::Uno.UI.Xaml.Core.CoreServices.Instance.Theming.GetTheme();
-#endif
 
 	/// <summary>
 	/// The explicit <see cref="ApplicationTheme"/> of a secondary-ALC application, if set.
@@ -200,9 +221,8 @@ partial class Application
 		var previousTheme = RequestedTheme;
 		_alcRequestedTheme = explicitTheme;
 
-#if __SKIA__ || __WASM__
-		// ALC app hosting only exists on Skia and WASM (see ExitAlcApplication); on native platforms
-		// Window maps to the native window type which doesn't have the ALC partial.
+#if __SKIA__
+		// ALC app hosting only exists on Skia (see ExitAlcApplication).
 		Window.ApplyAlcRequestedTheme(this, AlcElementTheme);
 #endif
 
@@ -348,28 +368,159 @@ partial class Application
 	/// Purges Type-keyed caches of entries from non-default (collectible) ALCs.
 	/// Called from <see cref="Window.CloseAlcWindow"/> during ALC teardown.
 	/// </summary>
+	/// <param name="dyingAlc">
+	/// The <see cref="AssemblyLoadContext"/> being torn down. REQUIRED: it scopes the DESTRUCTIVE
+	/// removals below to that ALC so that, with two live secondary apps, closing one does not
+	/// destroy the other's state. Global-shutdown paths, where no single dying ALC exists, must
+	/// opt in to the wide sweep explicitly via <see cref="CleanupAllSecondaryAlcCaches"/>.
+	/// </param>
+	internal static void CleanupNonDefaultAlcCaches(AssemblyLoadContext dyingAlc)
+		=> CleanupNonDefaultAlcCachesCore(dyingAlc, allowUnscopedDestructive: false);
+
+	/// <summary>
+	/// Purges Type-keyed caches of entries from ALL non-default (collectible) ALCs, including the
+	/// DESTRUCTIVE removals (the ALC → Application registry, ResourceLoader lookup assemblies,
+	/// CompositionTarget.Rendering handlers) that <see cref="CleanupNonDefaultAlcCaches"/> scopes to a single dying ALC.
+	/// Reserved for global shutdown, where every secondary app is going away and no live sibling
+	/// can be harmed — the unscoped semantics are opt-in at the call site rather than a default.
+	/// </summary>
+	internal static void CleanupAllSecondaryAlcCaches()
+		=> CleanupNonDefaultAlcCachesCore(dyingAlc: null, allowUnscopedDestructive: true);
+
 	[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "ALC cleanup reflection")]
 	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "ALC cleanup reflection")]
-	internal static void CleanupNonDefaultAlcCaches()
+	/// <param name="dyingAlc">
+	/// The single AssemblyLoadContext being torn down, or <see langword="null"/> when the caller
+	/// cannot name one (a per-window teardown that failed to capture its owner, or a global shutdown).
+	/// </param>
+	/// <param name="allowUnscopedDestructive">
+	/// Whether the DESTRUCTIVE sweeps (whose dropped state is never re-created — the ALC → Application
+	/// registry, ResourceLoader lookup assemblies, CompositionTarget.Rendering handlers, user Style
+	/// overrides) may run wide (all
+	/// non-default ALCs) when <paramref name="dyingAlc"/> is <see langword="null"/>. Only the explicit
+	/// global-shutdown entry <see cref="CleanupAllSecondaryAlcCaches"/> passes <see langword="true"/>
+	/// (every secondary app is going away, so no live sibling can be harmed). The per-window entry
+	/// <see cref="CleanupNonDefaultAlcCaches"/> passes <see langword="false"/> so a window close that
+	/// could not identify its ALC SKIPS the destructive sweeps rather than clobbering a live sibling.
+	/// </param>
+	private static void CleanupNonDefaultAlcCachesCore(AssemblyLoadContext dyingAlc, bool allowUnscopedDestructive)
 	{
-		// Remove Application instances registered for non-default ALCs from the CWT.
-		// Without this, the CWT keeps the inner app's Application subclass alive.
-		ClearNonDefaultAlcApplications();
+		// The unscoped destructive branch drops state of EVERY non-default ALC; it is only safe at a
+		// genuine global shutdown. A per-window teardown that could not identify its dying ALC must
+		// NEVER run it (it would strip a live sibling's never-re-created registrations) — the
+		// destructive steps below no-op in that case. Surface each situation for field diagnostics.
+		if (dyingAlc is null && allowUnscopedDestructive && typeof(Application).Log().IsEnabled(LogLevel.Warning))
+		{
+			typeof(Application).Log().Warn("[ALC-CLEANUP] Running the UNSCOPED all-secondary-ALC sweep: destructive removals apply to every non-default AssemblyLoadContext (global shutdown).");
+		}
+		else if (dyingAlc is null && !allowUnscopedDestructive && typeof(Application).Log().IsEnabled(LogLevel.Warning))
+		{
+			typeof(Application).Log().Warn("[ALC-CLEANUP] Per-window teardown could not identify its dying AssemblyLoadContext: rebuildable caches are cleared, but the destructive sweeps are SKIPPED to avoid clobbering a live sibling secondary app.");
+		}
+		else if (dyingAlc is not null && typeof(Application).Log().IsEnabled(LogLevel.Debug))
+		{
+			typeof(Application).Log().Debug($"[ALC-CLEANUP] Sweeping caches for dying AssemblyLoadContext '{dyingAlc.Name}'.");
+		}
 
-		// Type-keyed caches
-		DependencyProperty.ClearCachesForNonDefaultAlc();
-		Style.ClearCachesForNonDefaultAlc();
-		DirectUI.MetadataAPI.ClearCachesForNonDefaultAlc();
-		Uno.UI.Extensions.UIElementExtensions.ClearDependencyPropertyCacheForNonDefaultAlc();
-		Uno.UI.DataBinding.BindingPropertyHelper.ClearCachesForNonDefaultAlc();
-		Uno.UI.Xaml.UIElementGeneratedProxy.ClearCachesForNonDefaultAlc();
-		ApiInformation.ClearCachesForNonDefaultAlc();
+		// THREADING CONTRACT for the sweeps below: the rebuildable Type-keyed caches
+		// (Application registry, DependencyProperty, Style, MetadataAPI, ResourceResolver, …) are
+		// populated and swept on the same UI/teardown thread, so they need no gate. The caches that
+		// DO carry their own _*Gate lock (CompositionTarget) are the ones additionally
+		// reachable off that thread — the rendering frame callback and native element creation.
+		// Every step is isolated through
+		// RunCleanupStep so that, even if that contract is ever violated and an enumeration throws
+		// (e.g. a concurrent-modification), one failing sweep cannot abort the remaining sweeps and
+		// silently re-leak the ALC.
+
+		// The ALC → Application registry is DESTRUCTIVE state, not a rebuildable cache: it is
+		// populated only by each secondary app's constructor and never rebuilt on demand, and
+		// GetForAssemblyLoadContext / secondary-app resource fallback / window ownership / theme
+		// lookups all read it. Resolve the scope like the other destructive sweeps below: remove
+		// only the dying ALC's entry when it is known (also releasing the CWT value that keeps the
+		// inner app's Application subclass alive), wide only at a genuine global shutdown.
+		RunCleanupStep(nameof(ClearNonDefaultAlcApplications), () =>
+		{
+			if (dyingAlc is not null)
+			{
+				// Registration-only removal: RemoveAlcApplication would recurse into this sweep.
+				// Idempotent — the Unloading hook may already have removed it.
+				RemoveAlcApplicationRegistration(dyingAlc);
+			}
+			else if (allowUnscopedDestructive)
+			{
+				ClearNonDefaultAlcApplications();
+			}
+			// else: unknown ALC in a per-window teardown — never unregister a live sibling's application.
+		});
+
+		// Type-keyed caches. These (and the FrameworkElementHelper/ResourceResolver/
+		// UIElementNativeRegistrar sweeps below) intentionally stay all-non-default even when the
+		// dying ALC is known: cache entries rebuild on demand, so over-clearing a live sibling
+		// app's entries is a perf hiccup, not state loss. The DESTRUCTIVE removals (the Application
+		// registry above, ResourceLoader lookup assemblies, CompositionTarget.Rendering handlers,
+		// user Style overrides) are ALC-scoped because a dropped registration/subscription is never re-created.
+		RunCleanupStep(nameof(DependencyProperty.ClearCachesForNonDefaultAlc), DependencyProperty.ClearCachesForNonDefaultAlc);
+		RunCleanupStep(nameof(Style.ClearCachesForNonDefaultAlc), Style.ClearCachesForNonDefaultAlc);
+		RunCleanupStep(nameof(DirectUI.MetadataAPI.ClearCachesForNonDefaultAlc), DirectUI.MetadataAPI.ClearCachesForNonDefaultAlc);
+		RunCleanupStep(nameof(Uno.UI.Extensions.UIElementExtensions.ClearDependencyPropertyCacheForNonDefaultAlc), Uno.UI.Extensions.UIElementExtensions.ClearDependencyPropertyCacheForNonDefaultAlc);
+		RunCleanupStep(nameof(Uno.UI.DataBinding.BindingPropertyHelper.ClearCachesForNonDefaultAlc), Uno.UI.DataBinding.BindingPropertyHelper.ClearCachesForNonDefaultAlc);
+		RunCleanupStep(nameof(Uno.UI.Xaml.UIElementGeneratedProxy.ClearCachesForNonDefaultAlc), Uno.UI.Xaml.UIElementGeneratedProxy.ClearCachesForNonDefaultAlc);
+		RunCleanupStep(nameof(ApiInformation.ClearCachesForNonDefaultAlc), ApiInformation.ClearCachesForNonDefaultAlc);
 
 		// FrameworkElementHelper — remove CWT entries for ALC DependencyObjects
-		FrameworkElementHelper.ClearNonDefaultAlcEntries();
+		RunCleanupStep(nameof(FrameworkElementHelper.ClearNonDefaultAlcEntries), FrameworkElementHelper.ClearNonDefaultAlcEntries);
+
+		// AdaptiveTrigger — drop the dying app's scoped window-size override (backstop to the ALC's
+		// own Unloading subscription). DESTRUCTIVE: scoped to the dying ALC when known.
+		RunCleanupStep(nameof(AdaptiveTrigger.ClearScopedWindowSizeOverridesForNonDefaultAlc), () =>
+		{
+			if (dyingAlc is not null || allowUnscopedDestructive)
+			{
+				AdaptiveTrigger.ClearScopedWindowSizeOverridesForNonDefaultAlc(dyingAlc);
+			}
+		});
 
 		// ResourceResolver — remove Func delegates whose Target is from a non-default ALC
-		ResourceResolver.ClearNonDefaultAlcRegistrations();
+		RunCleanupStep(nameof(ResourceResolver.ClearNonDefaultAlcRegistrations), ResourceResolver.ClearNonDefaultAlcRegistrations);
+
+		// ResourceLoader — drop previewed-app lookup assemblies (and their parsed-resource
+		// markers). The process-lifetime _lookupAssemblies list keeps a strong reference to
+		// every app assembly registered via AddLookupAssembly, pinning the collectible ALC.
+		// DESTRUCTIVE (registrations are never re-added): scope to the dying ALC when known.
+		RunCleanupStep(nameof(global::Windows.ApplicationModel.Resources.ResourceLoader.ClearAlcAssemblies), () =>
+		{
+			if (dyingAlc is not null)
+			{
+				global::Windows.ApplicationModel.Resources.ResourceLoader.ClearAlcAssemblies(dyingAlc);
+			}
+			else if (allowUnscopedDestructive)
+			{
+				global::Windows.ApplicationModel.Resources.ResourceLoader.ClearNonDefaultAlcAssemblies();
+			}
+			// else: unknown ALC in a per-window teardown — skip; a wide sweep would break a live sibling's lookups.
+		});
+
+		// Shared resources (theme brushes etc.) first consumed by a secondary-ALC element record
+		// it as their InheritanceContext parent (DependencyObject.AssociatedParent, held weakly) and can cache
+		// its DataContext; nothing clears that on unload, so host-lifetime resources can pin the collectible ALC.
+		// Sweep every dictionary reachable from the host application and the master theme set.
+		RunCleanupStep(nameof(ClearCollectibleResourceAssociations), ClearCollectibleResourceAssociations);
+
+		// Secondary-ALC code can subscribe to events on HOST visual-tree elements (e.g. a
+		// designer overlay tracking an ancestor's SizeChanged); those subscriptions are never
+		// removed when the secondary app unloads and each one pins the collectible ALC. Walk
+		// every live content root and prune delegate fields of invocation-list entries whose
+		// target or method lives in a collectible ALC.
+		RunCleanupStep(nameof(PruneCollectibleAlcEventSubscriptions), PruneCollectibleAlcEventSubscriptions);
+
+		// The delegate-field cache is keyed by Type; a collectible key (including a host generic
+		// instantiated over a collectible argument) pins its ALC. Drop them — re-cached on demand.
+		RunCleanupStep(nameof(PruneCollectibleDelegateFieldsCache), PruneCollectibleDelegateFieldsCache);
+
+		// NativeDispatcher render registrations are never removed; prune entries whose
+		// CompositionTarget's ContentRoot is no longer registered (a closed secondary-app
+		// surface). Runs AFTER the tree prune above so orphaned roots are already unregistered.
+		RunCleanupStep(nameof(PruneOrphanedCompositionTargets), PruneOrphanedCompositionTargets);
 
 		// ResourceDictionary — invalidate _keyNotFoundCache on the host Application.
 		// The cache accumulates ResourceKey entries with TypeKey referencing ALC types.
@@ -393,6 +544,265 @@ partial class Application
 			catch (Exception ex)
 			{
 				typeof(Application).Log().Trace($"[ALC-SCAN] Error during deep scan: {ex.GetType().Name}: {ex.Message}");
+			}
+		}
+	}
+
+	// Runs a teardown cleanup step in isolation: teardown is best-effort, so a failing step must not
+	// abort the rest. A failure may indicate a real defect, so it is logged as a warning with the
+	// full exception. Internal (rather than private) so the fault-isolation contract can be unit tested.
+	internal static void RunCleanupStep(string name, Action step)
+	{
+		try
+		{
+			step();
+		}
+		catch (Exception ex)
+		{
+			if (typeof(Application).Log().IsEnabled(LogLevel.Warning))
+			{
+				typeof(Application).Log().Warn($"[ALC-CLEANUP] {name} failed", ex);
+			}
+		}
+	}
+
+	private static void ClearCollectibleResourceAssociations()
+	{
+		Uno.UI.GlobalStaticResources.MasterDictionary.ClearCollectibleAssociatedParents();
+		_current?.Resources?.ClearCollectibleAssociatedParents();
+	}
+
+	// The delegate-field cache (keyed by Type) outlives a teardown; a collectible key — including a
+	// host generic instantiated over a collectible argument — pins its ALC. Drop every collectible
+	// key on teardown; entries are cheap to rebuild on demand.
+	private static void PruneCollectibleDelegateFieldsCache()
+	{
+		foreach (var key in _delegateFieldsCache.Keys)
+		{
+			if (key.IsCollectible)
+			{
+				_delegateFieldsCache.TryRemove(key, out _);
+			}
+		}
+	}
+
+	private static void PruneOrphanedCompositionTargets()
+	{
+		var rootCoordinator = Uno.UI.Xaml.Core.CoreServices.Instance.ContentRootCoordinator;
+		Uno.UI.Dispatching.NativeDispatcher.Main.RemoveCompositionTargets(target =>
+			target is Media.CompositionTarget compositionTarget
+			&& !rootCoordinator.ContentRoots.Contains(compositionTarget.ContentRoot));
+	}
+
+	/// <summary>
+	/// Whether the type's collectibility means "owned by a dying AssemblyLoadContext". This is
+	/// the discriminator for DESTRUCTIVE prunes. The single shared implementation lives in
+	/// <see cref="global::Uno.UI.Helpers.AlcCacheSweep.IsFromUnloadInitiatedAlc"/> (see its
+	/// remarks for the constructed-generic and dynamic-assembly rules) so every sweep applies
+	/// the same ownership rules.
+	/// </summary>
+	private static bool IsFromUnloadInitiatedAlc(Type type)
+		=> global::Uno.UI.Helpers.AlcCacheSweep.IsFromUnloadInitiatedAlc(type);
+
+	/// <summary>
+	/// Walks every live content root's visual tree and removes, from each element's delegate
+	/// fields (compiler-generated event backing fields included), any invocation-list entry
+	/// whose target or declaring method lives in a collectible AssemblyLoadContext. Such
+	/// subscriptions are made by secondary-ALC code on host elements and are never undone when
+	/// the secondary app unloads — each one pins the unloaded ALC. Runs only during ALC teardown.
+	/// </summary>
+	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "ALC cleanup reflection over live instances")]
+	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "ALC cleanup reflection over live instances")]
+	private static void PruneCollectibleAlcEventSubscriptions()
+	{
+		// Window-owned content roots are NEVER removed here, no matter what their trees contain:
+		// the host main window's tree legitimately hosts a previewed app's (collectible-typed)
+		// content, and unregistering the host root would take down the host window.
+		var windows = global::Uno.UI.ApplicationHelper.WindowsInternal.ToArray();
+		var windowRoots = new HashSet<object>();
+		foreach (var window in windows)
+		{
+			if (window.WindowImplementation?.XamlRoot?.VisualTree?.ContentRoot is { } windowRoot)
+			{
+				windowRoots.Add(windowRoot);
+			}
+		}
+
+		var coordinator = Uno.UI.Xaml.Core.CoreServices.Instance.ContentRootCoordinator;
+		var roots = coordinator.ContentRoots;
+		// Reverse iteration: RemoveContentRoot below mutates this collection, so walking from the end
+		// keeps the remaining indices valid as entries are removed.
+		for (var i = roots.Count - 1; i >= 0; i--)
+		{
+			if (i < roots.Count && roots[i] is { } root && root.VisualTree?.RootElement is { } rootElement)
+			{
+				_treeContainsUnloadingAlcElement = false;
+				PruneCollectibleAlcEventSubscriptions(rootElement);
+
+				// A non-window content root whose tree contains unloading-ALC elements belongs to
+				// a dead secondary app's surface (e.g. a designer popup island) — the window's
+				// own root is removed at CloseAlcWindow, but popup/island roots otherwise stay
+				// registered forever and pin the ALC through the coordinator.
+				if (_treeContainsUnloadingAlcElement && !windowRoots.Contains(root))
+				{
+					coordinator.RemoveContentRoot(root);
+				}
+			}
+		}
+
+		// Window-level events (Activated / SizeChanged / VisibilityChanged / Closed) live on the
+		// window implementation object, which is not part of any visual tree — a secondary-ALC
+		// subscriber on the HOST window (e.g. a designer client hooking Closed) is never undone
+		// by the tree walk above and would pin its ALC.
+		foreach (var window in windows)
+		{
+			try
+			{
+				PruneCollectibleDelegateFields(window);
+				if (window.WindowImplementation is { } windowImplementation)
+				{
+					PruneCollectibleDelegateFields(windowImplementation);
+				}
+			}
+			catch (Exception)
+			{
+				// One window refusing reflection must not abort pruning of the remaining windows.
+			}
+		}
+	}
+
+	private static void PruneCollectibleAlcEventSubscriptions(DependencyObject element)
+	{
+		if (IsFromUnloadInitiatedAlc(element.GetType()))
+		{
+			_treeContainsUnloadingAlcElement = true;
+		}
+
+		try
+		{
+			PruneCollectibleDelegateFields(element);
+		}
+		catch (Exception)
+		{
+			// One element refusing reflection must not abort the sweep of the rest of the tree.
+		}
+
+		// Element-level Resources dictionaries are not reachable from Application.Resources or
+		// the master theme set; their shared values can hold InheritanceContext associations
+		// into the unloaded app's elements just like app-level resources do.
+		try
+		{
+			if (element is FrameworkElement { Resources: { } elementResources })
+			{
+				elementResources.ClearCollectibleAssociatedParents();
+			}
+		}
+		catch (Exception)
+		{
+		}
+
+		// FrameworkElement content (e.g. a ContentControl's value) is normally also a visual
+		// child, but prune the Content DP value explicitly in case the visual link differs
+		// during teardown.
+		try
+		{
+			if (element is Controls.ContentControl { Content: DependencyObject contentChild })
+			{
+				PruneCollectibleDelegateFields(contentChild);
+			}
+		}
+		catch (Exception)
+		{
+		}
+
+		try
+		{
+			var childCount = Media.VisualTreeHelper.GetChildrenCount(element);
+			for (var i = 0; i < childCount; i++)
+			{
+				PruneCollectibleAlcEventSubscriptions(Media.VisualTreeHelper.GetChild(element, i));
+			}
+		}
+		catch (Exception)
+		{
+			// A subtree that cannot be enumerated mid-teardown must not abort the rest of the sweep.
+		}
+	}
+
+	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "ALC cleanup reflection over live instances")]
+	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "ALC cleanup reflection over live instances")]
+	internal static void PruneCollectibleDelegateFields(object instance, AssemblyLoadContext dyingAlc = null)
+	{
+		var type = instance.GetType();
+		if (IsFromUnloadInitiatedAlc(type))
+		{
+			// Instances genuinely owned by the dying ALC die with it, so there is nothing to prune.
+			// Type.IsCollectible alone would also skip host-lifetime instances that are collectible
+			// only via a generic argument (e.g. HostType<TAddIn>), leaving dying-ALC handlers attached.
+			return;
+		}
+
+		var fields = _delegateFieldsCache.GetOrAdd(type, static t =>
+		{
+			var list = new List<global::System.Reflection.FieldInfo>();
+			for (var current = t; current is not null && current != typeof(object); current = current.BaseType)
+			{
+				foreach (var field in current.GetFields(global::System.Reflection.BindingFlags.Instance | global::System.Reflection.BindingFlags.Public | global::System.Reflection.BindingFlags.NonPublic | global::System.Reflection.BindingFlags.DeclaredOnly))
+				{
+					if (typeof(Delegate).IsAssignableFrom(field.FieldType))
+					{
+						list.Add(field);
+					}
+				}
+			}
+
+			return list.ToArray();
+		});
+
+		if (fields.Length == 0)
+		{
+			return;
+		}
+
+		foreach (var field in fields)
+		{
+			try
+			{
+				if (field.GetValue(instance) is not Delegate current)
+				{
+					continue;
+				}
+
+				Delegate updated = current;
+				foreach (var invocation in current.GetInvocationList())
+				{
+					// Destructive prune: only remove subscriptions whose owner is DYING — the
+					// explicitly provided ALC (known at ALC-window close, before Unload() is
+					// initiated) or an ALC whose unload has begun. A merely-collectible target
+					// can belong to a live session-lifetime add-in ALC and must survive.
+					var ownerType = invocation.Target?.GetType() ?? invocation.Method.DeclaringType;
+					if (ownerType is null)
+					{
+						continue;
+					}
+
+					var prune = IsFromUnloadInitiatedAlc(ownerType)
+						|| (dyingAlc is not null && ownerType.IsCollectible && AssemblyLoadContext.GetLoadContext(ownerType.Assembly) == dyingAlc);
+
+					if (prune)
+					{
+						updated = Delegate.Remove(updated, invocation);
+					}
+				}
+
+				if (!ReferenceEquals(updated, current))
+				{
+					field.SetValue(instance, updated);
+				}
+			}
+			catch (Exception)
+			{
+				// A single inaccessible field must not abort pruning of the remaining fields.
 			}
 		}
 	}

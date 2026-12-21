@@ -2,10 +2,6 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 #nullable enable
 
-#if __APPLE_UIKIT__ || __ANDROID__
-#define HAS_NATIVE_COMMANDBAR
-#endif
-
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -32,11 +28,6 @@ using Popup = Microsoft.UI.Xaml.Controls.Primitives.Popup;
 using Uno.UI;
 using Uno.UI.Xaml.Core;
 using Uno.UI.Controls;
-using Uno.UI.Dispatching;
-
-#if __ANDROID__
-using Android.Views;
-#endif
 
 using WinUICoreServices = Uno.UI.Xaml.Core.CoreServices;
 
@@ -68,7 +59,6 @@ namespace Microsoft.UI.Xaml.Controls
 		private readonly SerialDisposable m_secondaryCommandsChangedEventHandler = new SerialDisposable();
 		private readonly SerialDisposable m_secondaryItemsControlLoadedEventHandler = new SerialDisposable();
 		private readonly SerialDisposable m_overflowContentSizeChangedEventHandler = new SerialDisposable();
-		private readonly SerialDisposable m_overflowPopupClosedEventHandler = new SerialDisposable();
 		private readonly SerialDisposable m_overflowPresenterItemsPresenterKeyDownEventHandler = new SerialDisposable();
 
 		private readonly SerialDisposable m_accessKeyInvokedEventHandler = new SerialDisposable();
@@ -118,10 +108,6 @@ namespace Microsoft.UI.Xaml.Controls
 			get => null;
 			set => throw new NotImplementedException();
 		}
-
-#if __APPLE_UIKIT__ || __ANDROID__
-		internal NativeCommandBarPresenter? Presenter { get; set; }
-#endif
 
 		public CommandBar()
 		{
@@ -241,11 +227,6 @@ namespace Microsoft.UI.Xaml.Controls
 				m_overflowPresenterItemsPresenterKeyDownEventHandler.Disposable = null;
 			}
 
-			if (m_tpOverflowPopup is { })
-			{
-				m_overflowPopupClosedEventHandler.Disposable = null;
-			}
-
 			// Clear our previous template parts.
 			m_tpContentControl = null;
 			m_tpOverflowContentRoot = null;
@@ -257,12 +238,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 			GetTemplatePart("PrimaryItemsControl", out m_tpPrimaryItemsControlPart);
 			GetTemplatePart("SecondaryItemsControl", out m_tpSecondaryItemsControlPart);
-
-#if __ANDROID__
-			Presenter = (this as ViewGroup).FindFirstChild<NativeCommandBarPresenter>();
-#elif __APPLE_UIKIT__
-			Presenter = this.FindFirstChild<NativeCommandBarPresenter?>();
-#endif
 
 			if (m_tpSecondaryItemsControlPart is { })
 			{
@@ -291,10 +266,6 @@ namespace Microsoft.UI.Xaml.Controls
 			if (m_tpOverflowPopup is { })
 			{
 				m_tpOverflowPopup.IsSubMenu = true;
-
-				// Uno Only: AppBar/CommandBar will not "light-dismiss" close unless we listen to the Closed event for the overflow Popup. Missing implementation for Layout Transition Elements
-				m_tpOverflowPopup.Closed += OnOverflowPopupClosed;
-				m_overflowPopupClosedEventHandler.Disposable = Disposable.Create(() => m_tpOverflowPopup.Closed -= OnOverflowPopupClosed);
 			}
 
 			m_tpWindowedPopupPadding = windowedPopupPadding;
@@ -351,34 +322,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 			UpdateVisualState();
 		}
-
-		#region Uno Only
-
-		private void OnOverflowPopupClosed(object? sender, object e)
-		{
-			NativeDispatcher.Main.Enqueue(() => IsOpen = false, NativeDispatcherPriority.Idle);
-		}
-
-#if __APPLE_UIKIT__ || __ANDROID__
-		private static DependencyProperty NavigationCommandProperty = Uno.UI.ToolkitHelper.GetProperty("Uno.UI.Toolkit.CommandBarExtensions, Uno.UI.Toolkit", "NavigationCommand");
-
-		internal override void UpdateThemeBindings(ResourceUpdateReason updateReason)
-		{
-			base.UpdateThemeBindings(updateReason);
-
-			// these commands are not part of visual tree, so we need to propagate it manually
-			var commands = new[] { PrimaryCommands, SecondaryCommands }
-				.Where(x => x != null)
-				.SelectMany(x => x)
-				.OfType<AppBarButton>()
-				.Prepend(this.GetValue(NavigationCommandProperty) as AppBarButton);
-			foreach (var command in commands)
-			{
-				command?.UpdateThemeBindings(updateReason);
-			}
-		}
-#endif
-		#endregion
 
 		protected override Size MeasureOverride(Size availableSize)
 		{
@@ -1913,11 +1856,11 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					if (element is AppBarButton elementAsAppBarButton)
 					{
-						AppBarButtonHelpers<AppBarButton>.UpdateTemplateSettings<AppBarButtonTemplateSettings>(elementAsAppBarButton, maxAppBarKeyboardAcceleratorTextWidth);
+						AppBarButtonHelpers<AppBarButton>.UpdateTemplateSettings<AppBarButtonTemplateSettings>(elementAsAppBarButton, maxAppBarKeyboardAcceleratorTextWidth, static () => new AppBarButtonTemplateSettings());
 					}
 					else if (element is AppBarToggleButton elementAsAppBarToggleButton)
 					{
-						AppBarButtonHelpers<AppBarToggleButton>.UpdateTemplateSettings<AppBarToggleButtonTemplateSettings>(elementAsAppBarToggleButton, maxAppBarKeyboardAcceleratorTextWidth);
+						AppBarButtonHelpers<AppBarToggleButton>.UpdateTemplateSettings<AppBarToggleButtonTemplateSettings>(elementAsAppBarToggleButton, maxAppBarKeyboardAcceleratorTextWidth, static () => new AppBarToggleButtonTemplateSettings());
 					}
 				}
 			}

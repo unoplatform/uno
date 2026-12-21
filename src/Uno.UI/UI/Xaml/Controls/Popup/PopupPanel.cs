@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Text;
+using DirectUI;
 
 using Uno.Extensions;
 using Uno.UI;
@@ -16,29 +18,11 @@ using Microsoft.UI.Xaml.Input;
 using Uno.Helpers;
 using Uno.UI.Xaml.Core;
 
-#if __APPLE_UIKIT__
-using UIKit;
-#endif
-
 namespace Microsoft.UI.Xaml.Controls.Primitives;
 
 internal partial class PopupPanel : Panel
 {
-#if UNO_HAS_UIELEMENT_IMPLICIT_PINNING
-	private ManagedWeakReference _popup;
-
-	public Popup Popup
-	{
-		get => _popup?.Target as Popup;
-		set
-		{
-			WeakReferencePool.ReturnWeakReference(this, _popup);
-			_popup = WeakReferencePool.RentWeakReference(this, value);
-		}
-	}
-#else
 	public Popup Popup { get; }
-#endif
 
 	public PopupPanel(Popup popup)
 	{
@@ -51,6 +35,48 @@ internal partial class PopupPanel : Panel
 		=> Popup?.GetAutomationPeer() ?? base.OnCreateAutomationPeer();
 
 	protected Size _lastMeasuredSize;
+
+	private Matrix3x2 _lastAnchorTransform;
+	private Size _lastAnchorSize;
+
+	private void GetAnchor(out Matrix3x2 transform, out Size size)
+	{
+		UIElement anchor = Popup.PlacementTarget ?? (UIElement)Popup;
+		transform = GetTransform(anchor, null);
+		size = anchor.RenderSize;
+	}
+
+	/// <summary>
+	/// Re-arranges the child if the popup (or its placement target) moved or resized since the last check,
+	/// which an ancestor scrolling or re-flowing does without invalidating this panel.
+	/// </summary>
+	/// <remarks>
+	/// The anchor is recorded here rather than in ArrangeOverride, which subclasses replace
+	/// (ContentDialogPopupPanel): like WinUI's cached offsets, a re-arrange that doesn't move it ends the loop.
+	/// </remarks>
+	internal void InvalidateArrangeIfAnchorMoved()
+	{
+		if (Visibility == Visibility.Collapsed)
+		{
+			return;
+		}
+
+		GetAnchor(out var transform, out var size);
+		if (!AreClose(transform, _lastAnchorTransform) || !AreSizesClose(size, _lastAnchorSize))
+		{
+			_lastAnchorTransform = transform;
+			_lastAnchorSize = size;
+			InvalidateArrange();
+		}
+
+		static bool AreClose(Matrix3x2 a, Matrix3x2 b)
+			=> DoubleUtil.AreClose(a.M11, b.M11) && DoubleUtil.AreClose(a.M12, b.M12)
+			&& DoubleUtil.AreClose(a.M21, b.M21) && DoubleUtil.AreClose(a.M22, b.M22)
+			&& DoubleUtil.AreClose(a.M31, b.M31) && DoubleUtil.AreClose(a.M32, b.M32);
+
+		static bool AreSizesClose(Size a, Size b)
+			=> DoubleUtil.AreClose(a.Width, b.Width) && DoubleUtil.AreClose(a.Height, b.Height);
+	}
 
 	protected override Size MeasureOverride(Size availableSize)
 	{
@@ -137,22 +163,6 @@ internal partial class PopupPanel : Panel
 				anchorLocation = Popup.TransformToVisual(null).TransformPoint(default);
 			}
 
-#if __ANDROID__
-			// for android, the above line returns the absolute coordinates of anchor on the screen
-			// because the parent view of this PopupPanel is a PopupWindow and GetLocationInWindow will be (0,0)
-			// therefore, we need to make the relative adjustment
-			if (this.NativeVisualParent is AView view)
-			{
-				var windowLocation = Point.From(view.GetLocationInWindow);
-				var screenLocation = Point.From(view.GetLocationOnScreen);
-
-				if (windowLocation == default)
-				{
-					anchorLocation -= ViewHelper.PhysicalToLogicalPixels(screenLocation);
-				}
-			}
-#endif
-
 			var finalFrame = new Rect(
 				anchorLocation.X + (float)Popup.HorizontalOffset,
 				anchorLocation.Y + (float)Popup.VerticalOffset,
@@ -163,15 +173,9 @@ internal partial class PopupPanel : Panel
 			// against the placement target approach.
 			var isFlyoutManagedDatePicker =
 				(Popup.AssociatedFlyout is DatePickerFlyout || Popup.AssociatedFlyout is TimePickerFlyout)
-#if __ANDROID__ || __IOS__
-				&& (Popup.AssociatedFlyout is not NativeDatePickerFlyout && Popup.AssociatedFlyout is not NativeTimePickerFlyout)
-#endif
 				;
 
 			if ((!isFlyoutManagedDatePicker
-#if __ANDROID__ || __APPLE_UIKIT__
-				 || NativeAnchor is not null
-#endif
 				 || !MathHelpers.DoesRectContainRect(GetVisibleBounds(), finalFrame) // if the finalFrame spills out of the window, always use PlacementArrangeOverride
 				) && Popup.PlacementTarget is not null
 			   )
@@ -184,7 +188,6 @@ internal partial class PopupPanel : Panel
 			// Temporary workaround to avoid layout cycle on iOS. This block was added specifically for a bug on Android's
 			// MenuFlyout so, for now, we restrict to to only Android
 			// This can be re-evaluated and removed after https://github.com/unoplatform/uno/pull/18261 merges
-#if !__APPLE_UIKIT__
 			var updatedFinalFrame = new Rect(
 				anchorLocation.X + (float)Popup.HorizontalOffset,
 				anchorLocation.Y + (float)Popup.VerticalOffset,
@@ -201,7 +204,6 @@ internal partial class PopupPanel : Panel
 				// See MenuFlyoutSubItem_Placement sample.
 				ArrangeElement(child, updatedFinalFrame);
 			}
-#endif
 
 			if (this.Log().IsEnabled(LogLevel.Debug))
 			{

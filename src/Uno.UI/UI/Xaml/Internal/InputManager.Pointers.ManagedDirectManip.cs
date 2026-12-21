@@ -20,7 +20,7 @@ using System.Runtime.InteropServices;
 using Windows.Devices.Input;
 using Uno.UI.Extensions;
 using System.Runtime.CompilerServices;
-using PointerDeviceType = Windows.Devices.Input.PointerDeviceType;
+using PointerDeviceType = Microsoft.UI.Input.PointerDeviceType;
 using System.Reflection;
 using Uno.Extensions;
 using PointerEventArgs = Windows.UI.Core.PointerEventArgs;
@@ -37,7 +37,10 @@ partial class InputManager
 
 			void ProcessDown(Windows.UI.Core.PointerEventArgs args);
 
-			void ProcessMove(Windows.UI.Core.PointerEventArgs args);
+			/// <summary>
+			/// Processes a move once it was routed, with the point the routed args captured before routing it.
+			/// </summary>
+			void ProcessMove(PointerRoutedEventArgs args);
 
 			void ProcessUp(Windows.UI.Core.PointerEventArgs args);
 
@@ -57,7 +60,7 @@ partial class InputManager
 		internal void RegisterDirectManipulationHandler(PointerIdentifier pointer, IDirectManipulationHandler handler)
 			=> RegisterDirectManipulationHandlerCore(pointer, handler);
 
-		internal void RedirectPointer(Windows.UI.Input.PointerPoint pointer, InteractionTracker tracker)
+		internal void RedirectPointer(Microsoft.UI.Input.PointerPoint pointer, InteractionTracker tracker)
 			=> RegisterDirectManipulationHandlerCore(pointer.Pointer, new InteractionTrackerToDirectManipulationHandler(tracker));
 
 		private void RegisterDirectManipulationHandlerCore(PointerIdentifier pointer, IDirectManipulationHandler handler)
@@ -96,9 +99,9 @@ partial class InputManager
 
 		private void RegisterGestureRecognizerCore(PointerIdentifier pointer, IGestureRecognizer recognizer)
 		{
-			if (!_gestureRecognizers.TryGetValue(pointer.Type, out var recognizers))
+			if (!_gestureRecognizers.TryGetValue((PointerDeviceType)pointer.Type, out var recognizers))
 			{
-				recognizers = _gestureRecognizers[pointer.Type] = new();
+				recognizers = _gestureRecognizers[(PointerDeviceType)pointer.Type] = new();
 			}
 
 			recognizers.Enqueue(recognizer);
@@ -263,7 +266,7 @@ partial class InputManager
 			_directManipulations.Scavenge();
 
 			// Search for the first direct-manipulation that is able to handle this new pointer
-			foreach (var manipulation in _directManipulations.OfType(args.CurrentPoint.PointerDeviceType))
+			foreach (var manipulation in _directManipulations.OfType((global::Windows.Devices.Input.PointerDeviceType)args.CurrentPoint.PointerDeviceType))
 			{
 				if (manipulation.TryProcessEnter(args))
 				{
@@ -287,7 +290,7 @@ partial class InputManager
 			_directManipulations.Scavenge();
 
 			// Search for the first direct-manipulation that is able to handle this new pointer
-			foreach (var manipulation in _directManipulations.OfType(args.CurrentPoint.PointerDeviceType))
+			foreach (var manipulation in _directManipulations.OfType((global::Windows.Devices.Input.PointerDeviceType)args.CurrentPoint.PointerDeviceType))
 			{
 				if (manipulation.TryProcessDown(args))
 				{
@@ -326,9 +329,9 @@ partial class InputManager
 		private bool BeforeMoveTryRedirectToManipulations(Windows.UI.Core.PointerEventArgs args)
 			=> _directManipulations.Get(args.CurrentPoint.Pointer)?.TryProcessMove(args) ?? false;
 
-		private void AfterMoveForManipulations(Windows.UI.Core.PointerEventArgs args)
+		private void AfterMoveForManipulations(PointerRoutedEventArgs args)
 		{
-			if (_gestureRecognizers.TryGetValue(args.CurrentPoint.PointerDeviceType, out var recognizers))
+			if (_gestureRecognizers.TryGetValue(args.CoreArgs.CurrentPoint.PointerDeviceType, out var recognizers))
 			{
 				foreach (var recognizer in recognizers)
 				{
@@ -342,7 +345,7 @@ partial class InputManager
 			if (_directManipulations.Get(args.CurrentPoint.Pointer)?.TryProcessUp(args) is true)
 			{
 				// The AfterReleaseForManipulations will **not** be invoked, so make sure to clean-up the recognizers here.
-				_gestureRecognizers.Remove(args.CurrentPoint.Pointer.Type); // This is valid only because currently GestureRecognizer are completing gesture as soon as a pointer is being removed.
+				_gestureRecognizers.Remove((PointerDeviceType)args.CurrentPoint.Pointer.Type); // This is valid only because currently GestureRecognizer are completing gesture as soon as a pointer is being removed.
 
 				return true;
 			}
@@ -370,7 +373,7 @@ partial class InputManager
 			if (_directManipulations.Get(args.CurrentPoint.Pointer)?.TryProcessCancel(args) is true)
 			{
 				// The AfterCancelForManipulations will **not** be invoked, so make sure to clean-up the recognizers here.
-				_gestureRecognizers.Remove(args.CurrentPoint.Pointer.Type); // This is valid only because currently GestureRecognizer are completing gesture as soon as a pointer is being removed.
+				_gestureRecognizers.Remove((PointerDeviceType)args.CurrentPoint.Pointer.Type); // This is valid only because currently GestureRecognizer are completing gesture as soon as a pointer is being removed.
 
 				return true;
 			}
@@ -407,7 +410,13 @@ partial class InputManager
 
 			/// <inheritdoc />
 			public ManipulationModes OnStarting(GestureRecognizer recognizer, ManipulationStartingEventArgs args)
-				=> ManipulationModes.All;
+			{
+				// On the press itself: the manipulation only starts once the finger has travelled the start
+				// threshold, which one held still never does, so waiting for it would keep coasting under the finger.
+				Tracker.InterruptInertia();
+
+				return ManipulationModes.All;
+			}
 
 			/// <inheritdoc />
 			public void OnStarted(GestureRecognizer recognizer, ManipulationStartedEventArgs args, bool isResuming)
@@ -429,6 +438,9 @@ partial class InputManager
 				}
 
 				Tracker.ReceiveInertiaStarting(new Point(args.Velocities.Linear.X * 1000, args.Velocities.Linear.Y * 1000));
+
+				// The tracker runs its own inertia, so the recognizer's would only raise updates nobody applies.
+				recognizer.CompleteGesture();
 				return true;
 			}
 
@@ -447,9 +459,11 @@ partial class InputManager
 			public void ProcessDown(PointerEventArgs args) { } // Currently, to avoid any regression for 6.0 SR1, only the move is processed.
 
 			/// <inheritdoc />
-			public void ProcessMove(PointerEventArgs args)
+			public void ProcessMove(PointerRoutedEventArgs args)
 			{
-				recognizer.ProcessMoveEvents([GetRelativePoint(args)]);
+				// Relative to the location of the element, to be backward compatible with the current behavior, but we should consider to use
+				// only absolute location in the GestureRecognizer and make it relative only in the ManipXXX**Routed**EventArgs.
+				recognizer.ProcessMoveEvents([args.GetCurrentPoint(element)]);
 				if (recognizer.IsDragging)
 				{
 					XamlRoot.GetCoreDragDropManager(element.XamlRoot).ProcessMoved(new PointerRoutedEventArgs(args, element));
@@ -461,19 +475,6 @@ partial class InputManager
 
 			/// <inheritdoc />
 			public void ProcessCancel(PointerEventArgs args) { } // Currently, to avoid any regression for 6.0 SR1, only the move is processed.
-
-			/// <summary>
-			/// Get the PointerPoint relative to the location of the element.
-			/// This is to be backward compatible with the current behavior, but we should consider to use only absolute location in the GestureRecognizer
-			/// and then make the position relative to the UIElement only in the conversion from ManipXXXEventArgs to ManipXXX**Routed**EventArgs.
-			/// </summary>
-			private PointerPoint GetRelativePoint(PointerEventArgs args)
-			{
-				var absolutePoint = args.CurrentPoint;
-				var relativePosition = UIElement.GetTransform(element, null).Inverse().Transform(args.CurrentPoint.Position);
-
-				return absolutePoint.At(relativePosition);
-			}
 
 			/// <inheritdoc />
 			public override string ToString()
@@ -518,7 +519,11 @@ partial class InputManager
 			}
 
 			public void Remove(PointerDeviceType pointer)
-				=> _hasValues[(int)pointer] = false;
+			{
+				var index = (int)pointer;
+				_hasValues[index] = false;
+				_values[index] = default!;
+			}
 
 			/// <inheritdoc />
 			public IEnumerator<KeyValuePair<PointerDeviceType, TValue>> GetEnumerator()

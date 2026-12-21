@@ -68,12 +68,12 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			_implicitPrefixesKey = string.Join("|", _implicitPrefixes.Select(p => p.Prefix + ":" + p.Uri));
 		}
 
-		public ParallelQuery<XamlFileDefinition> ParseFiles(IEnumerable<XamlSource> xamlSourceFiles, string projectDirectory, CancellationToken ct)
+		public ParallelQuery<XamlFileDefinition> ParseFiles(IEnumerable<XamlSource> xamlSourceFiles, string projectDirectory, string? intermediateDirectory, CancellationToken ct)
 		{
 			return xamlSourceFiles
 				.AsParallel()
 				.WithCancellation(ct)
-				.Select(src => ParseFile(src, GetTargetFilePath(src.Item).Replace("\\", "/"), ct))
+				.Select(src => ParseFile(src, GetTargetFilePath(src.Item).Replace("\\", "/"), intermediateDirectory, ct))
 				.Where(fileResult => fileResult is not null)!;
 
 			string GetTargetFilePath(MSBuildItem fileItem)
@@ -103,7 +103,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			_cachedFiles.Remove(kvp => now - kvp.Value.LastTimeUsed > _cacheEntryLifetime);
 		}
 
-		private XamlFileDefinition? ParseFile(XamlSource src, string targetFilePath, CancellationToken ct)
+		private XamlFileDefinition? ParseFile(XamlSource src, string targetFilePath, string? intermediateDirectory, CancellationToken ct)
 		{
 			try
 			{
@@ -139,7 +139,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 				ct.ThrowIfCancellationRequested();
 
-				var xamlFileDefinition = new XamlFileDefinition(sourcePath, sourceLink, targetFilePath, sourceText.ToString(), sourceText.GetChecksum());
+				var xamlFileDefinition = new XamlFileDefinition(sourcePath, sourceLink, targetFilePath, sourceText.ToString(), sourceText.GetChecksum(), intermediateDirectory);
 				var ctx = new XamlFileParserContext(sourcePath);
 				try
 				{
@@ -164,6 +164,11 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 						reader.LineNumber,
 						reader.LinePosition,
 						error);
+				}
+
+				if (ctx.HasNamespaceDeclarations)
+				{
+					ctx.ReportNamespaceDeclarations(XamlNamespaceValidation.GetRootIgnorablePrefixes(xamlFileDefinition.Content));
 				}
 
 				xamlFileDefinition = xamlFileDefinition with
@@ -371,26 +376,6 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			return content.Insert(insertPos, injections.ToString());
 		}
 
-		private static bool IsSkiaNotConditional(string localName, string namespaceUri)
-		{
-			// Not ideal, but we want to avoid breaking changes.
-			// See discussion at https://github.com/unoplatform/uno/issues/17028
-			// For xmlns that are named "skia", there are 3 scenarios:
-			// 1. If project being built is for Skia, we just include that element.
-			// 2. If project being built is not for Skia and namespaceUri is using SkiaSharp, it's not conditional XAML and we should include that element
-			// 3. If project being built is not for Skia and namespaceUri is not using SkiaSharp, this is conditional XAML.
-			// For case 1, IsIncluded will return ForceInclude
-			// For case 2, we'll go through regular rules, as with any xmlns (rely on Ignorable and normal XAML conditional rules).
-			// For case 3, this method will return false and IsIncluded will return ForceExclude.
-			// Above explains the "current" behavior meant by this code.
-			// The ideal behavior is really that we ignore localName completely and just rely on namespaceUris
-			// NOTE: We check StartsWith("using") as well as Contains("SkiaSharp") to avoid breaking scenarios like
-			// xmlns:skia="http://uno.ui/skia#using:SkiaSharp.Views.Windows"
-			return localName == "skia" &&
-				namespaceUri.StartsWith("using:", StringComparison.Ordinal) &&
-				namespaceUri.Contains("SkiaSharp", StringComparison.Ordinal);
-		}
-
 		private __uno::Uno.Xaml.IsIncludedResult IsIncluded(string localName, string namespaceUri)
 		{
 			if (_includeXamlNamespaces.Contains(localName))
@@ -400,7 +385,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 					? result
 					: result.WithUpdatedNamespace(XamlConstants.PresentationXamlXmlNamespace);
 			}
-			else if (_excludeXamlNamespaces.Contains(localName) && !IsSkiaNotConditional(localName, namespaceUri))
+			else if (_excludeXamlNamespaces.Contains(localName))
 			{
 				return __uno::Uno.Xaml.IsIncludedResult.ForceExclude;
 			}
@@ -468,6 +453,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 					case XamlNodeType.NamespaceDeclaration:
 						xamlFile.Namespaces.Add(reader.Namespace);
+						TrackNamespaceDeclaration(reader, ref ctx);
 						break;
 
 					default:
@@ -475,6 +461,22 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				}
 			}
 			while (reader.Read());
+		}
+
+		/// <summary>
+		/// Records a <c>clr-namespace:</c> declaration, or one using a removed conditional prefix or namespace, for later
+		/// validation. Reporting is deferred because the reader yields namespace nodes before the element's
+		/// <c>mc:Ignorable</c> attribute is read.
+		/// </summary>
+		private static void TrackNamespaceDeclaration(XamlXmlReader reader, ref XamlFileParserContext ctx)
+		{
+			if (reader.Namespace is { } declaration
+				&& (XamlNamespaceValidation.IsClrNamespace(declaration.Namespace)
+					|| XamlNamespaceValidation.IsRemovedConditionalPrefix(declaration.Prefix, declaration.Namespace)
+					|| XamlNamespaceValidation.IsRemovedToolkitNamespace(declaration.Namespace)))
+			{
+				ctx.TrackNamespaceDeclaration(declaration.Prefix, declaration.Namespace, reader.LineNumber, reader.LinePosition);
+			}
 		}
 
 		private void WriteState(XamlXmlReader reader)
@@ -619,6 +621,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 						lastWasLiteralInline = false;
 						lastWasTrimSurroundingWhiteSpace = false;
 						(namespaces ??= new List<NamespaceDeclaration>()).Add(reader.Namespace);
+						TrackNamespaceDeclaration(reader, ref ctx);
 						// Skip
 						break;
 

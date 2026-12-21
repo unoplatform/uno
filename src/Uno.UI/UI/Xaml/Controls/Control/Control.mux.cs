@@ -241,17 +241,14 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (Style.GetDefaultStyleForInstance(this, GetDefaultStyleKey()) is { } style)
 			{
-				return style.TryGetPropertyValue(dp, out value, this);
+				return style.TryGetPropertyValue(dp, out value);
 			}
 
 			value = null;
 			return false;
 		}
 
-		private protected void EnsureValidationVisuals()
-		{
-			// TODO Uno: Not supported yet #4839
-		}
+		private protected void EnsureValidationVisuals() => UpdateValidationStates();
 
 		private protected void InvokeValidationCommand(object control, string value)
 		{

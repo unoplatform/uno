@@ -17,7 +17,6 @@ using Uno.Foundation.Logging;
 
 #if __SKIA__
 using System.Runtime.InteropServices;
-using SkiaSharp;
 using System.Runtime.InteropServices.JavaScript;
 #endif
 
@@ -39,6 +38,9 @@ internal static partial class ImageSourceHelpers
 	}
 
 #if __SKIA__
+	// Set once the page turns out not to allow the decoding worker: from then on images skip the round trip to JS.
+	internal static bool BrowserDecodeWorkersUnavailable;
+
 	public static async Task<ImageData> ReadFromStreamAsCompositionSurface(Stream imageStream, CancellationToken ct, bool attemptLoadingWithBrowserCanvasApi = true, int? targetWidth = null, int? targetHeight = null)
 	{
 		var buffer = new byte[imageStream.Length - imageStream.Position];
@@ -46,13 +48,30 @@ internal static partial class ImageSourceHelpers
 
 		bool hasTargetSize = targetWidth is not null || targetHeight is not null;
 
-		if (OperatingSystem.IsBrowser() && attemptLoadingWithBrowserCanvasApi && !hasTargetSize)
+		if (OperatingSystem.IsBrowser() && attemptLoadingWithBrowserCanvasApi && !hasTargetSize && !BrowserDecodeWorkersUnavailable)
 		{
-			var decodedBufferObject = await LoadFromArray(buffer);
+			// The JS object holds the decoded pixels until it is released, and its finalizer only runs when the GC
+			// happens to collect: allocations outside the managed heap don't prompt one.
+			using var decodedBufferObject = await LoadFromArray(buffer);
 
 			if (decodedBufferObject.GetPropertyAsString("error") is { } errorMessage)
 			{
-				typeof(ImageSourceHelpers).LogError()?.Error($"Failed to load image with the browser Canvas API. Falling back to SKCodec-based loading/decoding: {errorMessage}");
+				if (decodedBufferObject.HasProperty("workersUnavailable"))
+				{
+					// The page doesn't allow the decoding worker (e.g. its Content-Security-Policy blocks blob: workers):
+					// every image is decoded on the .NET side from now on, so say it once rather than per image.
+					if (!BrowserDecodeWorkersUnavailable)
+					{
+						BrowserDecodeWorkersUnavailable = true;
+						typeof(ImageSourceHelpers).LogWarn()?.Warn(
+							$"{errorMessage} Images are decoded by .NET instead of in a worker, which can make the app less responsive while they load. "
+							+ "If the page has a Content-Security-Policy, add worker-src 'self' blob: to decode them in workers.");
+					}
+				}
+				else
+				{
+					typeof(ImageSourceHelpers).LogError()?.Error($"Failed to load image with the browser Canvas API. Falling back to SKCodec-based loading/decoding: {errorMessage}");
+				}
 			}
 			else
 			{
@@ -65,35 +84,32 @@ internal static partial class ImageSourceHelpers
 				}
 
 				var bytes = decodedBufferObject.GetPropertyAsByteArray("bytes");
-				SKImage image;
-				unsafe
+				if (bytes is null)
 				{
-					var gcHandle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-					fixed (void* ptr = bytes)
+					return ImageData.Empty;
+				}
+
+				try
+				{
+					// The browser Canvas API returns RGBA; the neutral image surface takes BGRA — swap R/B in place,
+					// as the bytes are already a managed copy of the JS buffer.
+					for (var i = 0; i + 3 < bytes.Length; i += 4)
 					{
-						try
-						{
-							image = SKImage.FromPixels(new SKPixmap(new SKImageInfo(width, height, SKColorType.Rgba8888), new IntPtr(ptr)), static (_, gcHandle) =>
-							{
-								((GCHandle)gcHandle).Free();
-							}, gcHandle);
-							if (image == null)
-							{
-								throw new InvalidOperationException($"{nameof(SKImage)}.{nameof(SKImage.FromPixels)} returned null.");
-							}
-							return ImageData.FromCompositionSurface(new SkiaCompositionSurface(image));
-						}
-						catch (Exception e)
-						{
-							gcHandle.Free();
-							return ImageData.FromError(e);
-						}
+						(bytes[i], bytes[i + 2]) = (bytes[i + 2], bytes[i]);
 					}
+
+					var browserSurface = new CompositionImageSurface();
+					browserSurface.CopyPixels(width, height, bytes);
+					return ImageData.FromCompositionSurface(browserSurface);
+				}
+				catch (Exception e)
+				{
+					return ImageData.FromError(e);
 				}
 			}
 		}
 
-		var surface = new SkiaCompositionSurface();
+		var surface = new CompositionImageSurface();
 		var result = surface.LoadFromStream(targetWidth, targetHeight, new MemoryStream(buffer));
 
 		if (result.success)
@@ -108,7 +124,7 @@ internal static partial class ImageSourceHelpers
 	}
 
 	// https://learn.microsoft.com/en-us/dotnet/core/compatibility/aspnet-core/6.0/byte-array-interop#receive-byte-array-in-javascript-from-net-1
-	[JSImport($"globalThis.Uno.UI.Runtime.Skia.ImageLoader.loadFromArray")]
+	[JSImport($"globalThis.Uno.UI.Runtime.ImageLoader.loadFromArray")]
 	private static partial Task<JSObject> LoadFromArray(byte[] array);
 #endif
 

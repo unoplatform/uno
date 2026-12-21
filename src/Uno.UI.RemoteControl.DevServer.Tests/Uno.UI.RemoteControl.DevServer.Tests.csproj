@@ -24,14 +24,14 @@
 
 	<ItemGroup>
 		<PackageReference Include="AwesomeAssertions" />
-		<PackageReference Include="MessagePack" Version="3.1.7" /> <!-- pin transient dependency -->
+		<PackageReference Include="MessagePack" /> <!-- pin transient dependency -->
 		<PackageReference Include="Microsoft.Extensions.Logging.Console" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" />
 		<PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
-		<PackageReference Include="Microsoft.VisualStudio.SolutionPersistence" Version="1.0.52" />
-		<PackageReference Include="StreamJsonRpc" Version="2.17.11" />
-		<PackageReference Include="ModelContextProtocol" Version="1.1.0" />
-		<PackageReference Include="Uno.DevTools.Telemetry" Version="1.3.0-dev.56">
+		<PackageReference Include="Microsoft.VisualStudio.SolutionPersistence" />
+		<PackageReference Include="StreamJsonRpc" />
+		<PackageReference Include="ModelContextProtocol" />
+		<PackageReference Include="Uno.DevTools.Telemetry">
 		  <PrivateAssets>all</PrivateAssets>
 		  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
@@ -41,6 +41,7 @@
 		<!-- Link sources directly so unit tests can compile without directly referencing the project output -->
 		<Compile Include="..\Uno.UI.RemoteControl.Server\AppLaunch\ApplicationLaunchMonitor.cs" Link="AppLaunch\ApplicationLaunchMonitor.cs" />
 		<Compile Include="..\Uno.UI.RemoteControl.VS\AppLaunch\VsAppLaunchStateService.cs" Link="AppLaunch\VsAppLaunchStateService.cs" />
+		<Compile Include="..\Uno.UI.RemoteControl.VS\Helpers\ActiveFrameworkReloadPolicy.cs" Link="Helpers\ActiveFrameworkReloadPolicy.cs" />
 		<Compile Include="..\Uno.UI.RemoteControl.VS\Helpers\DevServerHostDiscovery.cs" Link="Helpers\DevServerHostDiscovery.cs" />
 		<Compile Include="..\Uno.UI.RemoteControl.VS\Helpers\DiscoveredDevServer.cs" Link="Helpers\DiscoveredDevServer.cs" />
 		<Compile Include="..\Uno.UI.RemoteControl.Host\Helpers\BannerHelper.cs" Link="Helpers\BannerHelper.cs" />
@@ -78,6 +79,9 @@
 
 		<!-- Link host-side assembly resolution helper for unit testing -->
 		<Compile Include="..\Uno.UI.RemoteControl.Host\Helpers\HostAssemblyResolution.cs" Link="Helpers\HostAssemblyResolution.cs" />
+
+		<!-- Link add-in hosted-service quarantine for unit testing -->
+		<Compile Include="..\Uno.UI.RemoteControl.Host\Extensibility\AddInHostedServiceQuarantine.cs" Link="Extensibility\AddInHostedServiceQuarantine.cs" />
 
 		<!-- Link ConfigurationExtensions for add-in value parsing tests -->
 		<Compile Include="..\Uno.UI.RemoteControl.Host\Helpers\ConfigurationExtensions.cs" Link="Helpers\ConfigurationExtensions.cs" />
@@ -117,6 +121,11 @@
 		                  SkipGetTargetFrameworkProperties="true"
 		                  UndefineProperties="TargetFramework"
 		                  Private="false" />
+		<ProjectReference Include="Fixtures\AddInWithFailingHostedService\AddInWithFailingHostedService.csproj"
+		                  ReferenceOutputAssembly="false"
+		                  SkipGetTargetFrameworkProperties="true"
+		                  UndefineProperties="TargetFramework"
+		                  Private="false" />
 		<ProjectReference Include="Fixtures\Uno.Licensing.TestContracts\Uno.Licensing.TestContracts.csproj"
 		                  ReferenceOutputAssembly="false"
 		                  SkipGetTargetFrameworkProperties="true"
@@ -139,8 +148,8 @@
 		<ProjectReference Include="..\Uno.UI.RemoteControl.ServerCore\Uno.UI.RemoteControl.ServerCore.csproj">
 			<Aliases>RemoteServerCore</Aliases>
 		</ProjectReference>
-		<ProjectReference Include="..\Uno.UI.RemoteControl\Uno.UI.RemoteControl.Skia.csproj" />
-		<ProjectReference Include="..\Uno.UWP\Uno.Skia.csproj" />
+		<ProjectReference Include="..\Uno.UI.RemoteControl\Uno.UI.RemoteControl.csproj" />
+		<ProjectReference Include="..\Uno.WinRT\Uno.WinRT.Generic.csproj" />
 	</ItemGroup>
 
 	<!--
@@ -183,6 +192,20 @@
 		</ItemGroup>
 		<Copy SourceFiles="@(_DiFixtureBinFiles)"
 		      DestinationFolder="$(OutDir)Fixtures\AddInWithDiServiceRegistration\%(RecursiveDir)"
+		      SkipUnchangedFiles="true" />
+
+		<!-- AddInWithFailingHostedService: net9.0 fixture whose hosted-service ctor throws (quarantine coverage) -->
+		<MSBuild Projects="Fixtures\AddInWithFailingHostedService\AddInWithFailingHostedService.csproj"
+		         Properties="Configuration=$(Configuration)"
+		         Targets="Build"
+		         RemoveProperties="TargetFramework">
+			<Output TaskParameter="TargetOutputs" ItemName="_FailingHostedFixtureOutput" />
+		</MSBuild>
+		<ItemGroup>
+			<_FailingHostedFixtureBinFiles Include="%(_FailingHostedFixtureOutput.RootDir)%(_FailingHostedFixtureOutput.Directory)**\*" />
+		</ItemGroup>
+		<Copy SourceFiles="@(_FailingHostedFixtureBinFiles)"
+		      DestinationFolder="$(OutDir)Fixtures\AddInWithFailingHostedService\%(RecursiveDir)"
 		      SkipUnchangedFiles="true" />
 
 		<!--

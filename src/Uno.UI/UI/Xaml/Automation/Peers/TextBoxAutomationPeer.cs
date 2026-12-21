@@ -25,6 +25,12 @@ public partial class TextBoxAutomationPeer : FrameworkElementAutomationPeer, Pro
 	protected override AutomationControlType GetAutomationControlTypeCore()
 		=> AutomationControlType.Edit;
 
+	// WinUI exposes a TextBox as a leaf in the UIA tree: its text is surfaced through the Value /
+	// Text patterns, not as child automation elements. The default FrameworkElementAutomationPeer
+	// walk would surface template parts (placeholder presenter, content/scroll presenters, header,
+	// clear button), which WinUI does not. Return no children to match WinUI3.
+	protected override IList<AutomationPeer> GetChildrenCore() => Array.Empty<AutomationPeer>();
+
 	protected override object GetPatternCore(PatternInterface patternInterface)
 	{
 		if (patternInterface == PatternInterface.Value)
@@ -59,7 +65,14 @@ public partial class TextBoxAutomationPeer : FrameworkElementAutomationPeer, Pro
 			throw new InvalidOperationException("Cannot set value on a read-only TextBox.");
 		}
 
-		((TextBox)Owner).Text = value;
+		// Like WinUI's UI Automation Value pattern, refuse a value longer than MaxLength instead of cutting it.
+		var textBox = (TextBox)Owner;
+		if (textBox.MaxLength > 0 && (value?.Length ?? 0) > textBox.MaxLength)
+		{
+			throw new InvalidOperationException("Cannot set a value longer than the TextBox's MaxLength.");
+		}
+
+		textBox.Text = value;
 	}
 
 	/// <summary>

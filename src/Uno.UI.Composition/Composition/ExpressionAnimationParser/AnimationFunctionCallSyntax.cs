@@ -17,8 +17,48 @@ internal class AnimationFunctionCallSyntax : AnimationExpressionSyntax
 		MaxFloatFloatFunctionSpecification.Instance,
 		Vector2FloatFloatFunctionSpecification.Instance,
 		Vector3FloatFloatFloatFunctionSpecification.Instance,
-		ClampFloatFloatFloatFunctionSpecification.Instance
-		);
+		Vector4FloatFloatFloatFloatFunctionSpecification.Instance,
+		ClampFloatFloatFloatFunctionSpecification.Instance,
+		PowFloatFloatFunctionSpecification.Instance,
+		SquareFloatFunctionSpecification.Instance,
+		ColorRgbFunctionSpecification.Instance,
+
+		// Scalar math
+		SqrtFloatFunctionSpecification.Instance,
+		SinFloatFunctionSpecification.Instance,
+		CosFloatFunctionSpecification.Instance,
+		TanFloatFunctionSpecification.Instance,
+		AsinFloatFunctionSpecification.Instance,
+		AcosFloatFunctionSpecification.Instance,
+		AtanFloatFunctionSpecification.Instance,
+		CeilFloatFunctionSpecification.Instance,
+		FloorFloatFunctionSpecification.Instance,
+		RoundFloatFunctionSpecification.Instance,
+		ModFloatFloatFunctionSpecification.Instance,
+		LogFloatFunctionSpecification.Instance,
+		Log10FloatFunctionSpecification.Instance,
+		ExpFloatFunctionSpecification.Instance,
+
+		// Matrix3x2 factories
+		Matrix3x2FunctionSpecification.Instance,
+		Matrix3x2CreateFromScaleVector2FunctionSpecification.Instance,
+		Matrix3x2CreateScaleVector2FunctionSpecification.Instance,
+		Matrix3x2CreateFromTranslationVector2FunctionSpecification.Instance,
+		Matrix3x2CreateTranslationVector2FunctionSpecification.Instance,
+		Matrix3x2CreateRotationFloatFunctionSpecification.Instance,
+		Matrix3x2CreateSkewFloatFloatVector2FunctionSpecification.Instance,
+
+		// Matrix4x4 factories
+		Matrix4x4FunctionSpecification.Instance,
+		Matrix4x4CreateFromScaleVector3FunctionSpecification.Instance,
+		Matrix4x4CreateScaleVector3FunctionSpecification.Instance,
+		Matrix4x4CreateFromTranslationVector3FunctionSpecification.Instance,
+		Matrix4x4CreateTranslationVector3FunctionSpecification.Instance,
+		Matrix4x4CreateFromAxisAngleVector3FloatFunctionSpecification.Instance,
+
+		// Quaternion factories
+		QuaternionCreateFromAxisAngleVector3FloatFunctionSpecification.Instance
+	);
 
 	public AnimationFunctionCallSyntax(AnimationExpressionSyntax identifierOrMemberAccess, ImmutableArray<AnimationExpressionSyntax> arguments)
 	{
@@ -26,7 +66,7 @@ internal class AnimationFunctionCallSyntax : AnimationExpressionSyntax
 		_arguments = arguments;
 	}
 
-	public override object Evaluate(ExpressionAnimation expressionAnimation)
+	public override object Evaluate(CompositionAnimation expressionAnimation)
 	{
 		if (_identifierOrMemberAccess is AnimationIdentifierNameSyntax identifier)
 		{
@@ -40,7 +80,7 @@ internal class AnimationFunctionCallSyntax : AnimationExpressionSyntax
 		throw new InvalidOperationException($"Unexpected type '{_identifierOrMemberAccess.GetType()}'");
 	}
 
-	private object EvaluateSpecification(IAnimationFunctionSpecification specification, ExpressionAnimation expressionAnimation)
+	private object EvaluateSpecification(IAnimationFunctionSpecification specification, CompositionAnimation expressionAnimation)
 	{
 		if (_arguments.Length != specification.ParametersLength)
 		{
@@ -51,7 +91,7 @@ internal class AnimationFunctionCallSyntax : AnimationExpressionSyntax
 		return specification.Evaluate(_arguments.Select(arg => arg.Evaluate(expressionAnimation)).ToArray());
 	}
 
-	private object EvaluateFromIdentifier(AnimationIdentifierNameSyntax identifier, ExpressionAnimation expressionAnimation)
+	private object EvaluateFromIdentifier(AnimationIdentifierNameSyntax identifier, CompositionAnimation expressionAnimation)
 	{
 		var name = (string)identifier.Identifier.Value;
 		foreach (var specification in _specifications)
@@ -69,7 +109,7 @@ internal class AnimationFunctionCallSyntax : AnimationExpressionSyntax
 		throw new NotSupportedException($"Unsupported function call '{name}' with argument length '{_arguments.Length}'.");
 	}
 
-	private object EvaluateFromMemberAccess(AnimationMemberAccessExpressionSyntax memberAccess, ExpressionAnimation expressionAnimation)
+	private object EvaluateFromMemberAccess(AnimationMemberAccessExpressionSyntax memberAccess, CompositionAnimation expressionAnimation)
 	{
 		// From https://learn.microsoft.com/en-us/uwp/api/windows.ui.composition.expressionanimation?view=winrt-22621
 		// Supported calls with member access syntax are:

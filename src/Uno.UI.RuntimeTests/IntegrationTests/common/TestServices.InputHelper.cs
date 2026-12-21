@@ -10,7 +10,7 @@ using Uno.UI.RuntimeTests.Tests.Uno_UI_Xaml_Core;
 using System.Threading;
 using Microsoft.UI.Xaml.Media;
 using Uno.UI.RuntimeTests.Helpers;
-using Uno.UI.Toolkit.DevTools.Input;
+using Uno.UI.DevTools.Input;
 
 #if HAS_UNO
 using Uno.UI.Xaml.Input;
@@ -55,8 +55,7 @@ namespace Private.Infrastructure
 				EnsureInputInjectorSupported();
 				MUXControlsTestApp.Utilities.RunOnUIThread.Execute(() =>
 				{
-					var topLeft = element.TransformToVisual(WindowHelper.XamlRoot.Content).TransformPoint(new Point(0, 0));
-					var center = new Point(topLeft.X + element.RenderSize.Width / 2, topLeft.Y + element.RenderSize.Height / 2);
+					var center = GetCenter(element);
 					var mouse = InputInjector.TryCreate()?.GetMouse() ?? throw new InvalidOperationException("Failed to create mouse");
 					mouse.MoveTo(center);
 				});
@@ -74,8 +73,7 @@ namespace Private.Infrastructure
 				MUXControlsTestApp.Utilities.RunOnUIThread.Execute(() =>
 				{
 					finger = InputInjector.TryCreate()?.GetFinger() ?? throw new InvalidOperationException("Failed to create finger");
-					var topLeft = element.TransformToVisual(WindowHelper.XamlRoot.Content).TransformPoint(new Point(0, 0));
-					var center = new Point(topLeft.X + element.RenderSize.Width / 2, topLeft.Y + element.RenderSize.Height / 2);
+					var center = GetCenter(element);
 					finger.Press(center);
 				});
 
@@ -98,8 +96,8 @@ namespace Private.Infrastructure
 					}
 					// fall back to a tap event on platforms where InputInjector isn't implemented. Ideally tap should be triggered
 					// by GestureRecognizer when a pointer is pressed and released, but here we do a hacky workaround
-					var args = new TappedEventArgs(1, PointerDeviceType.Touch, default, 1);
-					element.SafeRaiseEvent(UIElement.TappedEvent, new TappedRoutedEventArgs(element, args, element));
+					var args = new TappedEventArgs(1, PointerDeviceType.Touch, default, element.TransformToVisual(null).TransformPoint(default), 1);
+					element.SafeRaiseEvent(UIElement.TappedEvent, new TappedRoutedEventArgs(element, args));
 				});
 #endif
 			}
@@ -119,6 +117,25 @@ namespace Private.Infrastructure
 				});
 			}
 
+			// Pans a single touch contact from the center of the element by (relX, relY) pixels,
+			// at a speed proportional to velocityFactor (1.0 = 1px/ms, as in WinUI's test infra).
+			public static void PanFromCenter(FrameworkElement element, int relX, int relY, double velocityFactor)
+			{
+				EnsureInputInjectorSupported();
+				MUXControlsTestApp.Utilities.RunOnUIThread.Execute(() =>
+				{
+					using var finger = InputInjector.TryCreate()?.GetFinger() ?? throw new InvalidOperationException("Failed to create finger");
+					var center = GetCenter(element);
+
+					const uint steps = 10;
+					var durationInMilliseconds = Math.Sqrt((double)relX * relX + (double)relY * relY) / velocityFactor;
+
+					finger.Press(center);
+					finger.MoveTo(new Point(center.X + relX, center.Y + relY), steps, (uint)Math.Max(1, durationInMilliseconds / steps));
+					finger.Release();
+				});
+			}
+
 			public static void ScrollMouseWheel(UIElement cv, int i)
 			{
 				throw new System.NotImplementedException();
@@ -130,8 +147,7 @@ namespace Private.Infrastructure
 				MUXControlsTestApp.Utilities.RunOnUIThread.Execute(() =>
 				{
 					var mouse = InputInjector.TryCreate()?.GetMouse() ?? throw new InvalidOperationException("Failed to create mouse");
-					var topLeft = element.TransformToVisual(WindowHelper.XamlRoot.Content).TransformPoint(new Point(0, 0));
-					var center = new Point(topLeft.X + element.RenderSize.Width / 2, topLeft.Y + element.RenderSize.Height / 2);
+					var center = GetCenter(element);
 					mouse.Press(center);
 					mouse.Release();
 				});
@@ -187,8 +203,7 @@ namespace Private.Infrastructure
 				MUXControlsTestApp.Utilities.RunOnUIThread.Execute(() =>
 				{
 					var mouse = InputInjector.TryCreate()?.GetMouse() ?? throw new InvalidOperationException("Failed to create mouse");
-					var topLeft = element.TransformToVisual(WindowHelper.XamlRoot.Content).TransformPoint(new Point(0, 0));
-					var center = new Point(topLeft.X + element.RenderSize.Width / 2, topLeft.Y + element.RenderSize.Height / 2);
+					var center = GetCenter(element);
 					var target = new Point(center.X + dx, center.Y + dy);
 
 					mouse.MoveTo(target);
@@ -241,12 +256,16 @@ namespace Private.Infrastructure
 				MUXControlsTestApp.Utilities.RunOnUIThread.Execute(() =>
 				{
 					using var pen = InputInjector.TryCreate()?.GetPen() ?? throw new InvalidOperationException("Failed to create pen");
-					var topLeft = element.TransformToVisual(WindowHelper.XamlRoot.Content).TransformPoint(new Point(0, 0));
-					var center = new Point(topLeft.X + element.RenderSize.Width / 2, topLeft.Y + element.RenderSize.Height / 2);
+					var center = GetCenter(element);
 					pen.Tap(center);
 				});
 			}
 #endif
+
+			// Injected input is in the root's coordinates, which differ from the window content's while the content is
+			// moved above the input pane.
+			private static Point GetCenter(UIElement element)
+				=> element.TransformToVisual(null).TransformPoint(new Point(element.RenderSize.Width / 2, element.RenderSize.Height / 2));
 
 			private static void EnsureInputInjectorSupported()
 			{

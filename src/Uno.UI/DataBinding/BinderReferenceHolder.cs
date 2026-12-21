@@ -10,17 +10,7 @@ using System.Diagnostics;
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
 
-#if __APPLE_UIKIT__
-using UIKit;
-using _NativeReference = global::Foundation.NSObject;
-using _NativeView = UIKit.UIView;
-#elif __ANDROID__
-using _NativeReference = Android.Views.View;
-using _NativeView = Android.Views.View;
-#else
 using _NativeReference = Microsoft.UI.Xaml.UIElement;
-using _NativeView = Microsoft.UI.Xaml.UIElement;
-#endif
 
 namespace Uno.UI.DataBinding
 {
@@ -139,30 +129,9 @@ namespace Uno.UI.DataBinding
 		}
 
 		/// <summary>
-		/// Retrieves a list of binders that are native views that 
-		/// aren't attached to the window. These views may be part 
-		/// of a leaked control.
-		/// </summary>
-		public static BinderReferenceHolder[] GetInactiveChildViewBinders()
-		{
-			var q = from r in _holders.Concat(_nativeHolders.Values)
-					let holder = r.Target as BinderReferenceHolder
-					let view = holder?._target.Target as _NativeView
-					where view != null && !IsInactiveView(view) && IsInactiveView(view.GetTopLevelParent())
-					select holder;
-
-			return q.ToArray();
-		}
-
-		/// <summary>
 		/// Retrieves all inactive views of the specified type.
 		/// </summary>
 		public static T[] GetInactiveInstancesOfType<T>() => GetInactiveViewBinders().Select(h => h._target.Target).OfType<T>().ToArray();
-
-		/// <summary>
-		/// Retrieves all children of the specified type whose top-level parent is detached from the window.
-		/// </summary>
-		public static T[] GetInactiveChildInstancesOfType<T>() => GetInactiveChildViewBinders().Select(h => h._target.Target).OfType<T>().ToArray();
 
 		/// <summary>
 		/// Retreives statistics about the live instances.
@@ -331,21 +300,6 @@ namespace Uno.UI.DataBinding
 		{
 			try
 			{
-#if __APPLE_UIKIT__
-				var uiView = target as UIView;
-
-				if (uiView != null && ObjCRuntime.Runtime.TryGetNSObject(uiView.Handle) != null)
-				{
-					return uiView.Superview == null && uiView.Window == null;
-				}
-#elif __ANDROID__
-				var uiView = target as Android.Views.View;
-
-				if (uiView != null)
-				{
-					return uiView.Parent == null && !uiView.IsLoaded();
-				}
-#endif
 			}
 			catch
 			{

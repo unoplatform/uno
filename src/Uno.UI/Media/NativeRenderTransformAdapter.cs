@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Text;
@@ -6,12 +6,9 @@ using Windows.Foundation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 
-#if __ANDROID__
-using _View = Android.Views.View;
-#elif __APPLE_UIKIT__
-using _View = UIKit.UIView;
-#elif UNO_REFERENCE_API
+#if UNO_REFERENCE_API
 using _View = Microsoft.UI.Xaml.UIElement;
+using Uno.Extensions;
 #else
 using _View = System.Object;
 #endif
@@ -32,23 +29,15 @@ namespace Uno.UI.Media
 				? new Size(fwElt.ActualWidth, fwElt.ActualHeight)
 				: new Size(0, 0);
 
-#if __ANDROID__ || __APPLE_UIKIT__
-			// For backward compatibility we set the "View" property on the transform
-			// This is used only by animations
-			if (transform is not null)
-			{
-				transform.View = owner;
-			}
-#endif
-
 			// Partial constructor
 			Initialized();
 
-			if (Transform is not null)
-			{
-				Transform.Changed += UpdateOnTransformPropertyChanged;
-			}
+			// Weak registration: a transform shared through a Style setter outlives the elements it is applied to
+			// and must not root them through this adapter.
+			_changedRegistration = Transform?.RegisterChanged(UpdateOnTransformPropertyChanged);
 		}
+
+		private IDisposable _changedRegistration;
 
 		internal NativeRenderTransformAdapter(_View owner, Transform transform, Point origin, Matrix3x2 flowDirectionTransform)
 			: this(owner, transform, origin)
@@ -97,6 +86,8 @@ namespace Uno.UI.Media
 			Update();
 		}
 
+		internal void UpdateTransitionTarget() => Update();
+
 		private void UpdateOnTransformPropertyChanged(object snd, EventArgs args)
 			=> Update();
 
@@ -118,8 +109,57 @@ namespace Uno.UI.Media
 		/// <inheritdoc />
 		public void Dispose()
 		{
-			Transform.Changed -= UpdateOnTransformPropertyChanged;
+			_changedRegistration?.Dispose();
+			_changedRegistration = null;
 			Cleanup();
+		}
+
+		partial void Initialized()
+		{
+			// Apply the transform as soon as its been declared
+			Update();
+		}
+
+		partial void Apply(bool isSizeChanged, bool isOriginChanged)
+		{
+			FlowDirectionTransform = Owner.GetFlowDirectionTransform();
+
+			// Get base 2D transform (RenderTransform + TransitionTarget + FlowDirection)
+			Matrix3x2 transform2D;
+			if (Owner.TransitionTarget is { CompositeTransform: { } transitionTransform } transitionTarget)
+			{
+				// MUX: components/elements/UIElement.cpp - the TransitionTarget transform applies after RenderTransform, before the RTL flip.
+				transform2D = (Transform?.ToMatrix(CurrentOrigin, CurrentSize) ?? Matrix3x2.Identity)
+					* transitionTransform.ToMatrix(transitionTarget.TransformOrigin, CurrentSize)
+					* FlowDirectionTransform;
+			}
+			else if (Transform is null)
+			{
+				transform2D = FlowDirectionTransform;
+			}
+			else
+			{
+				transform2D = Transform.ToMatrix(CurrentOrigin, CurrentSize) * FlowDirectionTransform;
+			}
+
+			// Convert to 4x4 matrix
+			var finalMatrix = new Matrix4x4(transform2D);
+
+			// Apply projection if set
+			if (Owner is UIElement element && element.GetProjection() is Projection projection)
+			{
+				var projectionMatrix = projection.GetProjectionMatrix(CurrentSize);
+				// Projection is applied after RenderTransform
+				finalMatrix = finalMatrix * projectionMatrix;
+			}
+
+			Owner.Visual.TransformMatrix = finalMatrix;
+		}
+
+		partial void Cleanup()
+		{
+			FlowDirectionTransform = Matrix3x2.Identity;
+			Owner.Visual.TransformMatrix = Matrix4x4.Identity;
 		}
 	}
 }

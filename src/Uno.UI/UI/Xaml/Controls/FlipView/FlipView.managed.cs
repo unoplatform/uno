@@ -1,7 +1,8 @@
-﻿#if __WASM__ || __SKIA__
+﻿#if __SKIA__
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Text;
 using System.Linq;
 using Uno.Extensions;
@@ -47,6 +48,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		// Dispatcher timer to set correct offset values after size changed
 		DispatcherTimer m_tpFixOffsetTimer;
+
+		// Uno-specific: lets tests wait out the offset fix armed by sizing, which a manipulation would otherwise postpone and replay.
+		internal bool IsFixOffsetPending => m_tpFixOffsetTimer?.IsEnabled == true;
 
 		// Stores a reference to the ButtonLayer part.
 		//Panel* m_pButtonLayerPart;
@@ -167,7 +171,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 				strAutomationName = AutomationProperties.GetName(m_tpPreviousButtonHorizontalPart);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.GetCurrentNoCreate().GetLocalizedResourceString(UIA_FLIPVIEW_PREVIOUS);
 					AutomationProperties.SetName(m_tpPreviousButtonHorizontalPart, strAutomationName);
@@ -185,7 +189,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 				strAutomationName = AutomationProperties.GetName(m_tpNextButtonHorizontalPart);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.GetCurrentNoCreate().GetLocalizedResourceString(UIA_FLIPVIEW_NEXT);
 					AutomationProperties.SetName(m_tpNextButtonHorizontalPart, strAutomationName);
@@ -204,7 +208,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 				strAutomationName = AutomationProperties.GetName(m_tpPreviousButtonVerticalPart);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.GetCurrentNoCreate().GetLocalizedResourceString(UIA_FLIPVIEW_PREVIOUS);
 					AutomationProperties.SetName(m_tpPreviousButtonVerticalPart, strAutomationName);
@@ -222,7 +226,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 				strAutomationName = AutomationProperties.GetName(m_tpNextButtonVerticalPart);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.GetCurrentNoCreate().GetLocalizedResourceString(UIA_FLIPVIEW_NEXT);
 					AutomationProperties.SetName(m_tpNextButtonVerticalPart, strAutomationName);
@@ -853,42 +857,39 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-#if false
-		// TODO: This should override a base class method!
-		void NotifyOfSourceChanged(IObservableVector<DependencyObject> pSender, IVectorChangedEventArgs e)
+		// Uno specific: stands in for WinUI's NotifyOfSourceChanged override. WinUI also skips the animation for the other
+		// changes; here those keep going through OnItemsChanged only, so that inserts and removes animate as before.
+		internal override void OnItemsSourceSingleCollectionChanged(object sender, NotifyCollectionChangedEventArgs args, int section)
 		{
-			CollectionChange action = CollectionChange.Reset;
-			int nSelectedIndex = 0;
-			int nPreviousSelectedIndex = 0;
+			if (args.Action != NotifyCollectionChangedAction.Replace)
+			{
+				base.OnItemsSourceSingleCollectionChanged(sender, args, section);
+				return;
+			}
 
 			// If we animate due to change in items, we may end up showing a wrong index due to entering and leaving items.
 			// So we skip animations for index changes resulting from source changes.
 			m_skipAnimationOnce = true;
 
-			nPreviousSelectedIndex = SelectedIndex;
-			if (nPreviousSelectedIndex < 0)
+			try
 			{
-				nPreviousSelectedIndex = 0;
-			}
+				var previousSelectedIndex = Math.Max(SelectedIndex, 0);
 
-			//FlipViewGenerated.NotifyOfSourceChanged(pSender, e);
+				base.OnItemsSourceSingleCollectionChanged(sender, args, section);
 
-			action = e.CollectionChange;
-			if (action == CollectionChange.ItemChanged)
-			{
-				nSelectedIndex = SelectedIndex;
-				if (nSelectedIndex < 0)
+				if (SelectedIndex < 0)
 				{
-					// Reset selected index to 0 if nothing is selected.
-					SelectedIndex = nPreviousSelectedIndex;
+					// The base clears the selection when the selected item is replaced.
+					SelectedIndex = previousSelectedIndex;
 				}
 
 				SetOffsetToSelectedIndex();
 			}
-
-			m_skipAnimationOnce = false;
+			finally
+			{
+				m_skipAnimationOnce = false;
+			}
 		}
-#endif
 
 		// Sets vertical/horizontal offset corresponding to the selected item.
 		// If the panel inside is a virtualizing panel selected index is used since virtualizing panels use item based scrolling
@@ -952,7 +953,7 @@ namespace Microsoft.UI.Xaml.Controls
 			DependencyObject pElement = (DependencyObject)(element);
 			FlipViewItem pFlipViewItem = null;
 			double value = 0.0;
-			Thickness flipViewItemMargin = Thickness.Empty;
+			Thickness flipViewItemMargin = default(Thickness);
 
 			// Cast container to known type
 			pFlipViewItem = (FlipViewItem)(pElement);
@@ -998,7 +999,7 @@ namespace Microsoft.UI.Xaml.Controls
 			double height = 0.0;
 			double value = 0.0;
 			int nCount = 0;
-			Thickness flipViewItemMargin = Thickness.Empty;
+			Thickness flipViewItemMargin = default(Thickness);
 
 			// Get desired container width/height
 			width = GetDesiredItemWidth();

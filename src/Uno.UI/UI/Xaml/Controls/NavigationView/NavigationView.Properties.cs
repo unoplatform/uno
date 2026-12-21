@@ -1,11 +1,12 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX reference NavigationView.properties.cpp, commit 2ec9b1c
+// MUX reference NavigationView.properties.cpp
 
 using System.Collections.Generic;
 using Windows.Foundation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Uno.UI.Helpers.Boxes;
 using Math = System.Math;
 
 namespace Microsoft.UI.Xaml.Controls;
@@ -25,7 +26,7 @@ public partial class NavigationView
 	/// Identifies the AlwaysShowHeader dependency property.
 	/// </summary>
 	public static DependencyProperty AlwaysShowHeaderProperty { get; } =
-		DependencyProperty.Register(nameof(AlwaysShowHeader), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(true, OnPropertyChanged));
+		DependencyProperty.Register(nameof(AlwaysShowHeader), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(BoolBoxes.True, OnPropertyChanged));
 
 	/// <summary>
 	/// Gets or sets an AutoSuggestBox to be displayed in the NavigationView.
@@ -52,7 +53,7 @@ public partial class NavigationView
 		{
 			var coercedValue = value;
 			CoerceToGreaterThanZero(ref coercedValue);
-			SetValue(CompactModeThresholdWidthProperty, coercedValue);
+			SetValue(CompactModeThresholdWidthProperty, Boxer.Box(coercedValue));
 		}
 	}
 
@@ -72,7 +73,7 @@ public partial class NavigationView
 		{
 			var coercedValue = value;
 			CoerceToGreaterThanZero(ref coercedValue);
-			SetValue(CompactPaneLengthProperty, coercedValue);
+			SetValue(CompactPaneLengthProperty, Boxer.Box(coercedValue));
 		}
 	}
 
@@ -118,7 +119,12 @@ public partial class NavigationView
 	public double ExpandedModeThresholdWidth
 	{
 		get => (double)GetValue(ExpandedModeThresholdWidthProperty);
-		set => SetValue(ExpandedModeThresholdWidthProperty, value);
+		set
+		{
+			var coercedValue = value;
+			CoerceToGreaterThanZero(ref coercedValue);
+			SetValue(ExpandedModeThresholdWidthProperty, Boxer.Box(coercedValue));
+		}
 	}
 
 	/// <summary>
@@ -215,7 +221,7 @@ public partial class NavigationView
 	/// Identifies the IsBackEnabled dependency property.
 	/// </summary>
 	public static DependencyProperty IsBackEnabledProperty { get; } =
-		DependencyProperty.Register(nameof(IsBackEnabled), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(false, OnPropertyChanged));
+		DependencyProperty.Register(nameof(IsBackEnabled), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(BoolBoxes.False, OnPropertyChanged));
 
 	/// <summary>
 	/// Gets or sets a value that specifies whether the NavigationView pane is expanded to its full width.
@@ -230,7 +236,7 @@ public partial class NavigationView
 	/// Identifies the IsPaneOpen dependency property.
 	/// </summary>
 	public static DependencyProperty IsPaneOpenProperty { get; } =
-		DependencyProperty.Register(nameof(IsPaneOpen), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(true, OnPropertyChanged));
+		DependencyProperty.Register(nameof(IsPaneOpen), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(BoolBoxes.True, OnPropertyChanged));
 
 	/// <summary>
 	/// Gets or sets a value that indicates whether the menu toggle button is shown.
@@ -245,7 +251,7 @@ public partial class NavigationView
 	/// Identifies the IsPaneToggleButtonVisible dependency property.
 	/// </summary>
 	public static DependencyProperty IsPaneToggleButtonVisibleProperty { get; } =
-		DependencyProperty.Register(nameof(IsPaneToggleButtonVisible), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(true, OnPropertyChanged));
+		DependencyProperty.Register(nameof(IsPaneToggleButtonVisible), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(BoolBoxes.True, OnPropertyChanged));
 
 	/// <summary>
 	/// Gets or sets a value that determines whether the pane is shown.
@@ -260,7 +266,7 @@ public partial class NavigationView
 	/// Identifies the IsPaneVisible dependency property.
 	/// </summary>
 	public static DependencyProperty IsPaneVisibleProperty { get; } =
-		DependencyProperty.Register(nameof(IsPaneVisible), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(true, OnPropertyChanged));
+		DependencyProperty.Register(nameof(IsPaneVisible), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(BoolBoxes.True, OnPropertyChanged));
 
 	/// <summary>
 	/// Gets or sets a value that indicates whether the settings button is shown.
@@ -275,7 +281,7 @@ public partial class NavigationView
 	/// Identifies the IsSettingsVisible dependency property.
 	/// </summary>
 	public static DependencyProperty IsSettingsVisibleProperty { get; } =
-		DependencyProperty.Register(nameof(IsSettingsVisible), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(true, OnPropertyChanged));
+		DependencyProperty.Register(nameof(IsSettingsVisible), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(BoolBoxes.True, OnPropertyChanged));
 
 	/// <summary>
 	/// Gets or sets a value that indicates whether top padding is added to the navigation view's header when used with a custom title bar.
@@ -290,7 +296,7 @@ public partial class NavigationView
 	/// Identifies the IsTitleBarAutoPaddingEnabled dependency property.
 	/// </summary>
 	public static DependencyProperty IsTitleBarAutoPaddingEnabledProperty { get; } =
-		DependencyProperty.Register(nameof(IsTitleBarAutoPaddingEnabled), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(true, OnPropertyChanged));
+		DependencyProperty.Register(nameof(IsTitleBarAutoPaddingEnabled), typeof(bool), typeof(NavigationView), new FrameworkPropertyMetadata(BoolBoxes.True, OnPropertyChanged));
 
 	/// <summary>
 	/// Gets or sets the style that is used when rendering the menu item containers.
@@ -394,7 +400,7 @@ public partial class NavigationView
 		{
 			var coercedValue = value;
 			CoerceToGreaterThanZero(ref coercedValue);
-			SetValue(OpenPaneLengthProperty, coercedValue);
+			SetValue(OpenPaneLengthProperty, Boxer.Box(coercedValue));
 		}
 	}
 
@@ -545,7 +551,7 @@ public partial class NavigationView
 	public object SettingsItem
 	{
 		get => (object)GetValue(SettingsItemProperty);
-		set => SetValue(SettingsItemProperty, value);
+		private set => SetValue(SettingsItemProperty, value);
 	}
 
 	/// <summary>
@@ -575,7 +581,7 @@ public partial class NavigationView
 	public NavigationViewTemplateSettings TemplateSettings
 	{
 		get => (NavigationViewTemplateSettings)GetValue(TemplateSettingsProperty);
-		set => SetValue(TemplateSettingsProperty, value);
+		internal set => SetValue(TemplateSettingsProperty, value);
 	}
 
 	/// <summary>
@@ -599,9 +605,10 @@ public partial class NavigationView
 		var value = (double)args.NewValue;
 		var coercedValue = value;
 		owner.CoerceToGreaterThanZero(ref coercedValue);
-		if (Math.Abs(coercedValue - value) > 0.1)
+		// MUX compares with memcmp for a bit-exact check that also sidesteps NaN; DoubleToInt64Bits mirrors it.
+		if (global::System.BitConverter.DoubleToInt64Bits(coercedValue) != global::System.BitConverter.DoubleToInt64Bits(value))
 		{
-			sender.SetValue(args.Property, coercedValue);
+			sender.SetValue(args.Property, Boxer.Box(coercedValue));
 			return;
 		}
 
@@ -617,9 +624,10 @@ public partial class NavigationView
 		var value = (double)args.NewValue;
 		var coercedValue = value;
 		owner.CoerceToGreaterThanZero(ref coercedValue);
-		if (Math.Abs(coercedValue - value) > 0.1)
+		// MUX compares with memcmp for a bit-exact check that also sidesteps NaN; DoubleToInt64Bits mirrors it.
+		if (global::System.BitConverter.DoubleToInt64Bits(coercedValue) != global::System.BitConverter.DoubleToInt64Bits(value))
 		{
-			sender.SetValue(args.Property, coercedValue);
+			sender.SetValue(args.Property, Boxer.Box(coercedValue));
 			return;
 		}
 
@@ -635,9 +643,10 @@ public partial class NavigationView
 		var value = (double)args.NewValue;
 		var coercedValue = value;
 		owner.CoerceToGreaterThanZero(ref coercedValue);
-		if (Math.Abs(coercedValue - value) > 0.1)
+		// MUX compares with memcmp for a bit-exact check that also sidesteps NaN; DoubleToInt64Bits mirrors it.
+		if (global::System.BitConverter.DoubleToInt64Bits(coercedValue) != global::System.BitConverter.DoubleToInt64Bits(value))
 		{
-			sender.SetValue(args.Property, coercedValue);
+			sender.SetValue(args.Property, Boxer.Box(coercedValue));
 			return;
 		}
 
@@ -653,9 +662,10 @@ public partial class NavigationView
 		var value = (double)args.NewValue;
 		var coercedValue = value;
 		owner.CoerceToGreaterThanZero(ref coercedValue);
-		if (Math.Abs(coercedValue - value) > 0.1)
+		// MUX compares with memcmp for a bit-exact check that also sidesteps NaN; DoubleToInt64Bits mirrors it.
+		if (global::System.BitConverter.DoubleToInt64Bits(coercedValue) != global::System.BitConverter.DoubleToInt64Bits(value))
 		{
-			sender.SetValue(args.Property, coercedValue);
+			sender.SetValue(args.Property, Boxer.Box(coercedValue));
 			return;
 		}
 

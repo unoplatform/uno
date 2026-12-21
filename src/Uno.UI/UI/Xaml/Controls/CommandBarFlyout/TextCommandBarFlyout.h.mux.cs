@@ -25,6 +25,9 @@ internal enum TextControlButtons
 	Undo = 0x0040,
 	Redo = 0x0080,
 	SelectAll = 0x0100,
+
+	// Uno specific: selects the word at the caret. Only offered on the iOS touch selection flyout, as UIKit does.
+	Select = 0x0200,
 }
 
 partial class TextCommandBarFlyout
@@ -44,4 +47,13 @@ partial class TextCommandBarFlyout
 	private DispatcherHelper m_dispatcherHelper;
 
 	private bool m_isSettingToggleButtonState;
+
+	// Uno specific: the show mode captured when the flyout opens, before the CommandBar's Opened
+	// handler flips a Transient flyout to Standard. Used to auto-open the proofing menu only for a
+	// context menu (opened Standard), never for a Transient selection flyout the user expands.
+	private bool m_openedAsContextMenu;
+
+	// Uno specific: whether touch opened the flyout, captured at open time. The proofing auto-open is
+	// only suppressed for a touch-driven selection flyout; pen/mouse keep the WinUI default.
+	private bool m_openedByTouch;
 }

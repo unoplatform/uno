@@ -16,6 +16,12 @@ internal class Program
 	{
 		if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
 		{
+			if (IsAppCommand(args))
+			{
+				Console.WriteLine(AppCommandHandler.HelpText);
+				return 0;
+			}
+
 			Console.WriteLine("Usage: dnx -y uno.devserver [options] [command]");
 			Console.WriteLine();
 			Console.WriteLine("Global options:");
@@ -23,6 +29,7 @@ internal class Program
 			WriteOption("--log-level, -l <level>", "Set the log level (Trace, Debug, Information, Warning, Error, Critical, None). Default is Information.");
 			WriteOption("--file-log, -fl <path>", "Enable file logging to the provided file path (supports {Date} token). Required path argument.");
 			WriteOption("--solution-dir <path>", "Explicit solution root when priming tools without client-provided roots");
+			WriteOption("--solution <path>", "The .sln/.slnx to work with, wherever it is; takes precedence over --solution-dir. start, stop, disco and health use its workspace; MCP mode serves it (uno_app_select_solution can change it)");
 			Console.WriteLine();
 			Console.WriteLine("Disco options:");
 			WriteOption("--json", "Emit JSON output");
@@ -41,6 +48,11 @@ internal class Program
 			WriteCommand("disco", "Discover environment and SDK details");
 			WriteCommand("health", "Report Uno DevServer health for the current workspace");
 			Console.WriteLine();
+			Console.WriteLine("App commands (call one App MCP tool from a shell, with an exit code; starts the DevServer when needed):");
+			WriteCommand("app --help", "Full reference: verbs, parameters, exit codes, examples");
+			WriteCommand("app tools", "List the tools the DevServer offers and their verbs (--json for the parameter schemas)");
+			WriteCommand("app <verb|tool> [--param value]... [--json] [--out <file>] [--no-start]", "Verbs: start, close, restart, info, wait, hot-reload-status, screenshot, tree, find, assert, invoke, action, click, key, type, datacontext, memory, diag");
+			Console.WriteLine();
 			Console.WriteLine("MCP setup commands:");
 			WriteCommand("mcp serve", "Start the MCP STDIO proxy (alias: --mcp-app)");
 			WriteCommand("mcp status", "Report installation state of MCP servers across clients");
@@ -48,7 +60,7 @@ internal class Program
 			WriteCommand("mcp uninstall", "Remove MCP servers from client config files");
 			Console.WriteLine();
 			Console.WriteLine("MCP setup options:");
-			WriteOption("<client>", "Target client (positional, or use --all-ides): copilot-vscode, copilot-vs, copilot-cli, cursor, windsurf, kiro, gemini-antigravity, gemini-cli, junie-rider, claude-code, claude-desktop, codex-cli, jetbrains-air, opencode, unknown");
+			WriteOption("<client>", "Target client (positional, or use --all-ides): copilot-vscode, copilot-vs, copilot-cli, cursor, windsurf, kiro, kimi-code, gemini-antigravity, gemini-cli, junie-rider, claude-code, claude-desktop, codex-cli, jetbrains-air, opencode, unknown");
 			WriteOption("--workspace <path>", "Workspace root (default: current directory)");
 			WriteOption("--channel <stable|prerelease>", "Select the Uno MCP definition channel");
 			WriteOption("--tool-version <ver>", "Pin the Uno MCP tool definition to a specific version");
@@ -81,7 +93,8 @@ internal class Program
 		// structured output (e.g. `disco --json`, `health --json`). The default
 		// LogToStandardErrorThreshold is LogLevel.None, which would send everything
 		// (including errors) to stdout and corrupt JSON output.
-		var isMcpMode = IsMcpMode(args);
+		// `app` prints the tool result on stdout, so its logs go to stderr too.
+		var isMcpMode = IsMcpMode(args) || IsAppCommand(args);
 
 		var services = new ServiceCollection();
 		services.AddLogging(builder =>
@@ -176,6 +189,9 @@ internal class Program
 		}
 		return null;
 	}
+
+	internal static bool IsAppCommand(string[] args)
+		=> AppCommandHandler.AppVerbIndex(args) >= 0;
 
 	internal static bool IsMcpMode(string[] args)
 	{

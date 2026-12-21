@@ -1,6 +1,6 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference FrameworkTheming.h & FrameworkTheming.cpp, commit fc2f82117
+// MUX Reference FrameworkTheming.h & FrameworkTheming.cpp
 
 #nullable enable
 
@@ -250,24 +250,25 @@ internal sealed class FrameworkTheming
 			"SystemListAccentHighColor"
 		};
 
-		// C++: static const xstring_ptr_storage brushKeyStorage[]
+		// C++: static const xstring_ptr_storage brushKeyStorage[].
+		// Uno system XAML uses the *ColorBrush names below; null entries have no local equivalent.
 		string?[] brushKeyStorage =
 		{
 			// System color resources
-			"SystemColorActiveCaptionBrush",
-			"SystemColorBackgroundBrush",
-			"SystemColorButtonFaceBrush",
-			"SystemColorButtonTextBrush",
-			"SystemColorCaptionTextBrush",
-			"SystemColorGrayTextBrush",
-			"SystemColorHighlightBrush",
-			"SystemColorHighlightTextBrush",
-			"SystemColorHotlightBrush",
-			"SystemColorInactiveCaptionBrush",
-			"SystemColorInactiveCaptionTextBrush",
-			"SystemColorWindowBrush",
-			"SystemColorWindowTextBrush",
-			"SystemColorDisabledTextBrush",
+			null,
+			null,
+			"SystemColorButtonFaceColorBrush",
+			"SystemColorButtonTextColorBrush",
+			null,
+			"SystemColorGrayTextColorBrush",
+			"SystemColorHighlightColorBrush",
+			"SystemColorHighlightTextColorBrush",
+			"SystemColorHotlightColorBrush",
+			null,
+			null,
+			"SystemColorWindowColorBrush",
+			"SystemColorWindowTextColorBrush",
+			null,
 
 			// Accent color resources
 			"SystemColorControlAccentBrush",

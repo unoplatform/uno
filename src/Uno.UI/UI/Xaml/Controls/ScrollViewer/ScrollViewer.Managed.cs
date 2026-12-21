@@ -1,5 +1,4 @@
 ﻿#nullable enable
-#if UNO_HAS_MANAGED_SCROLL_PRESENTER
 using Microsoft.UI.Xaml.Controls;
 using System;
 using System.Collections.Generic;
@@ -14,6 +13,7 @@ using Windows.Foundation;
 using Windows.UI;
 using Uno;
 using Uno.UI;
+using Uno.UI.Helpers.Boxes;
 
 namespace Microsoft.UI.Xaml.Controls
 {
@@ -41,7 +41,7 @@ namespace Microsoft.UI.Xaml.Controls
 				nameof(IsScrollInertiaEnabled),
 				typeof(bool),
 				typeof(ScrollViewer),
-				new FrameworkPropertyMetadata(true));
+				new FrameworkPropertyMetadata(BoolBoxes.True));
 		#endregion
 
 		#region IsHorizontalScrollChainingEnabled (Attached DP)
@@ -66,7 +66,7 @@ namespace Microsoft.UI.Xaml.Controls
 				"IsHorizontalScrollChainingEnabled",
 				typeof(bool),
 				typeof(ScrollViewer),
-				new FrameworkPropertyMetadata(true));
+				new FrameworkPropertyMetadata(BoolBoxes.True));
 		#endregion
 
 		#region IsHorizontalRailEnabled (Attached DP)
@@ -91,7 +91,7 @@ namespace Microsoft.UI.Xaml.Controls
 				"IsHorizontalRailEnabled",
 				typeof(bool),
 				typeof(ScrollViewer),
-				new FrameworkPropertyMetadata(true));
+				new FrameworkPropertyMetadata(BoolBoxes.True));
 		#endregion
 
 		#region IsVerticalScrollChainingEnabled (Attached DP)
@@ -117,7 +117,7 @@ namespace Microsoft.UI.Xaml.Controls
 				"IsVerticalScrollChainingEnabled",
 				typeof(bool),
 				typeof(ScrollViewer),
-				new FrameworkPropertyMetadata(true));
+				new FrameworkPropertyMetadata(BoolBoxes.True));
 		#endregion
 
 		#region IsVerticalRailEnabled (Attached DP)
@@ -142,29 +142,30 @@ namespace Microsoft.UI.Xaml.Controls
 				"IsVerticalRailEnabled",
 				typeof(bool),
 				typeof(ScrollViewer),
-				new FrameworkPropertyMetadata(true));
+				new FrameworkPropertyMetadata(BoolBoxes.True));
 		#endregion
 
 		internal Size ScrollBarSize => (_presenter as ScrollContentPresenter)?.ScrollBarSize ?? default;
 
 		private bool ChangeViewNative(double? horizontalOffset, double? verticalOffset, double? zoomFactor, bool disableAnimation)
-			=> (_presenter as ScrollContentPresenter)?.Set(horizontalOffset, verticalOffset, disableAnimation: disableAnimation) ?? true;
+			=> (_presenter as ScrollContentPresenter)?.Set(horizontalOffset, verticalOffset, zoomFactor: (float?)zoomFactor, disableAnimation: disableAnimation) ?? true;
 
 		private partial void OnLoadedPartial() { }
 		private partial void OnUnloadedPartial() { }
 
 		#region Over scroll support
 		/// <summary>
-		/// Trim excess scroll, which can be present if the content size is reduced.
+		/// Trim excess scroll, which can be present if the content size is reduced or zoom level changed.
 		/// </summary>
 		partial void TrimOverscroll(Orientation orientation)
 		{
 			if (_presenter is not null)
 			{
+				// The extent is already scaled by the zoom factor
 				var (contentExtent, presenterViewportSize, offset) = orientation switch
 				{
-					Orientation.Vertical => (ExtentHeight, ViewportHeight, VerticalOffset),
-					_ => (ExtentWidth, ViewportWidth, HorizontalOffset),
+					Orientation.Vertical => (ExtentHeight, ViewportHeight, CurrentPresenterVerticalOffset),
+					_ => (ExtentWidth, ViewportWidth, CurrentPresenterHorizontalOffset),
 				};
 				var viewportEnd = offset + presenterViewportSize;
 				var overscroll = contentExtent - viewportEnd;
@@ -179,14 +180,18 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (orientation == Orientation.Vertical)
 			{
-				ChangeView(null, VerticalOffset + scrollAdjustment, null, disableAnimation: true);
+				ChangeView(null, CurrentPresenterVerticalOffset + scrollAdjustment, null, disableAnimation: true);
 			}
 			else
 			{
-				ChangeView(HorizontalOffset + scrollAdjustment, null, null, disableAnimation: true);
+				ChangeView(CurrentPresenterHorizontalOffset + scrollAdjustment, null, null, disableAnimation: true);
 			}
 		}
+
+		// While touch / inertia updates are deferred (cf. RequestUpdate), the offset DPs lag behind the presenter.
+		private double CurrentPresenterHorizontalOffset => _hasPendingUpdate ? _pendingHorizontalOffset : HorizontalOffset;
+
+		private double CurrentPresenterVerticalOffset => _hasPendingUpdate ? _pendingVerticalOffset : VerticalOffset;
 		#endregion
 	}
 }
-#endif

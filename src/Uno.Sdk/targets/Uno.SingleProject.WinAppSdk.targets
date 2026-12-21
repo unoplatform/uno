@@ -2,7 +2,7 @@
 	<PropertyGroup>
 		<UseWinUI>true</UseWinUI>
 
-		<!-- Follow the Android, iOS, & MacCatalyst SDK's -->
+		<!-- Follow the Android & iOS SDKs -->
 		<!-- Default to 1, if blank -->
 		<ApplicationVersion Condition=" '$(ApplicationVersion)' == '' ">1</ApplicationVersion>
 		<Version Condition=" $([System.Version]::TryParse ('$(ApplicationDisplayVersion)', $([System.Version]::Parse('1.0')))) ">$(ApplicationDisplayVersion)</Version>
@@ -11,8 +11,6 @@
 
 	<PropertyGroup Condition=" '$(IsUnoHead)' == 'true' ">
 		<OutputType>WinExe</OutputType>
-		<!-- Bundles the WinAppSDK binaries -->
-		<WindowsAppSDKSelfContained Condition="$(WindowsAppSDKSelfContained) == ''">true</WindowsAppSDKSelfContained>
 	</PropertyGroup>
 
 	<PropertyGroup>
@@ -31,7 +29,13 @@
 		<WindowsPackageType Condition="'$(WindowsPackageType)'==''">None</WindowsPackageType>
 	</PropertyGroup>
 
+	<!-- An MSIX declares the Windows App Runtime as a framework dependency. An unpackaged head has no such dependency, so it bundles the runtime. -->
+	<PropertyGroup Condition=" '$(IsUnoHead)' == 'true' AND '$(WindowsPackageType)' != 'MSIX' ">
+		<WindowsAppSDKSelfContained Condition="$(WindowsAppSDKSelfContained) == ''">true</WindowsAppSDKSelfContained>
+	</PropertyGroup>
+
 	<PropertyGroup Condition="'$(WindowsPackageType)' == 'MSIX'">
+		<!-- Public: lets an application separate MSIX from unpackaged at compile time. -->
 		<DefineConstants>$(DefineConstants);WINAPPSDK_PACKAGED</DefineConstants>
 	</PropertyGroup>
 

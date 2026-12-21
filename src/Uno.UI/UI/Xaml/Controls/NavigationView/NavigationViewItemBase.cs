@@ -1,22 +1,22 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX reference NavigationViewItemBase.cpp, commit 574e5ed 
+// MUX reference NavigationViewItemBase.cpp 
 
 using Uno.UI.Helpers.WinUI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Uno.Disposables;
 
 namespace Microsoft.UI.Xaml.Controls;
 
 public partial class NavigationViewItemBase : ContentControl
 {
-	protected override void OnApplyTemplate()
-	{
-		base.OnApplyTemplate();
+#if HAS_UNO // Uno: replaces the WinUI attached-DP s_NavigationViewItemBaseRevokersProperty (stored on NavigationView) by holding the revokers directly on the item.
+	internal CompositeDisposable EventRevokers { get; set; }
+#endif
 
-		// TODO Uno specific - unsubscribe Loaded event handler to avoid multiple subscriptions
-		// as OnApplyTemplate will be called repeatedly.
-		Loaded -= OnLoaded;
+	public NavigationViewItemBase()
+	{
 		Loaded += OnLoaded;
 	}
 
@@ -49,7 +49,7 @@ public partial class NavigationViewItemBase : ContentControl
 
 	// TODO: MZ Uno specific: existing Depth property inherited from base class
 	internal
-#if __NETSTD_REFERENCE__ || __SKIA__ || __WASM__
+#if __SKIA__
 		new
 #endif
 		int Depth
@@ -89,18 +89,4 @@ public partial class NavigationViewItemBase : ContentControl
 		}
 	}
 
-#if IS_UNO
-	// TODO: Uno specific: Remove when #4689 is fixed
-
-	protected bool _fullyInitialized = false;
-
-	internal void Reinitialize()
-	{
-		if (!_fullyInitialized)
-		{
-			OnApplyTemplate();
-		}
-		UpdateVisualState(false);
-	}
-#endif
 }

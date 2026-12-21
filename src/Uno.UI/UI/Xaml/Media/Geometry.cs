@@ -1,4 +1,4 @@
-﻿using System.Drawing;
+using System.Drawing;
 using Microsoft.UI.Xaml;
 using System;
 using System.ComponentModel;
@@ -6,14 +6,7 @@ using Uno.Media;
 using Windows.Foundation;
 
 using Rect = Windows.Foundation.Rect;
-
-#if __APPLE_UIKIT__
-using Foundation;
-using UIKit;
-using CoreGraphics;
-#elif __ANDROID__
-using Android.Graphics;
-#endif
+using Uno.UI.Composition.Drawing;
 
 namespace Microsoft.UI.Xaml.Media
 {
@@ -32,11 +25,7 @@ namespace Microsoft.UI.Xaml.Media
 
 		public static implicit operator Geometry(string data)
 		{
-#if __WASM__
-			return new GeometryData(data);
-#else
 			return Parsers.ParseGeometry(data);
-#endif
 		}
 
 		public Rect Bounds => ComputeBounds();
@@ -66,19 +55,16 @@ namespace Microsoft.UI.Xaml.Media
 				new FrameworkPropertyMetadata(default(Transform), propertyChangedCallback: (s, args) => ((Geometry)s).OnTransformChanged(args))
 			);
 
+		private IDisposable _transformChangedRegistration;
+
 		private void OnTransformChanged(DependencyPropertyChangedEventArgs args)
 		{
 			RaiseGeometryChanged();
 
-			if (args.OldValue is Transform oldValue)
-			{
-				oldValue.Changed -= OnTransformSubChanged;
-			}
-
-			if (args.NewValue is Transform newValue)
-			{
-				newValue.Changed += OnTransformSubChanged;
-			}
+			// Weak registration: a transform shared across geometries must not root the discarded ones, and through
+			// their GeometryChanged handlers the paths and clipped elements using them.
+			_transformChangedRegistration?.Dispose();
+			_transformChangedRegistration = (args.NewValue as Transform)?.RegisterChanged(OnTransformSubChanged);
 		}
 
 		private void OnTransformSubChanged(object sender, EventArgs e)
@@ -86,26 +72,43 @@ namespace Microsoft.UI.Xaml.Media
 
 		#endregion
 
-#if __APPLE_UIKIT__
-		public static implicit operator UIImage(Geometry g)
-		{
-			return g.ToNativeImage();
-		}
-
-		public static implicit operator CGPath(Geometry g)
-		{
-			return g.ToCGPath();
-		}
-
-		public virtual UIImage ToNativeImage() { throw new InvalidOperationException(); }
-
-		public virtual UIImage ToNativeImage(CGSize targetSize, UIColor color = default(UIColor), Thickness margin = default(Thickness)) { throw new InvalidOperationException(); }
-
-		public virtual CGPath ToCGPath() { throw new InvalidOperationException(); }
-
-#elif __ANDROID__
-		public virtual Path ToPath() { throw new InvalidOperationException(); }
-#endif
 		public virtual void Dispose() { throw new InvalidOperationException(); }
+
+#nullable enable
+		// TODO: Can we mark Geometry and GetGeometry method as abstract?
+		// While this will diverge from UWP, it doesn't seem to matter whether it's abstract or not because
+		// this class doesn't have public constructors in UWP, which makes it not-inheritable either way.
+		internal virtual IGeometry? GetGeometry() => throw new NotSupportedException($"Geometry {this} is not supported");
+
+		/// <remarks>
+		/// Note: Try not to depend on this. See the note in <see cref="Microsoft.UI.Composition.CompositionSpriteShape.NegativeFillGeometry"/>
+		/// </remarks>
+		internal virtual IGeometry? GetFilledGeometry() => null;
+
+		/// <summary>
+		/// Returns the geometry with the <see cref="Transform"/> applied, if any.
+		/// </summary>
+		internal IGeometry? GetTransformedGeometry() => ApplyTransform(GetGeometry());
+
+		/// <summary>
+		/// Returns the filled geometry with the <see cref="Transform"/> applied, if any.
+		/// </summary>
+		internal IGeometry? GetTransformedFilledGeometry() => ApplyTransform(GetFilledGeometry());
+
+		private IGeometry? ApplyTransform(IGeometry? geometry)
+		{
+			if (geometry is null)
+			{
+				return null;
+			}
+
+			if (Transform is { MatrixCore: var matrix } && !matrix.IsIdentity)
+			{
+				return geometry.Transform(matrix);
+			}
+
+			return geometry;
+		}
+#nullable disable
 	}
 }

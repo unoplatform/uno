@@ -98,9 +98,10 @@ partial class Window
 		InitializeAlcWindowMode();
 
 		UnmarkSecondaryAlcContent(_secondaryAlcContent);
+		// Marked before entering the host's tree, so elements can resolve their owner while loading.
+		MarkContentAsSecondaryAlc(value, OwnerAssemblyLoadContext);
 		host.Content = value;
 		_secondaryAlcContent = value;
-		MarkContentAsSecondaryAlc(value);
 
 		// Pin the owning app's explicit ApplicationTheme (if any) at the host boundary so the
 		// secondary app's theme governs its subtree without touching the shared FrameworkTheming —
@@ -216,7 +217,7 @@ partial class Window
 		}
 
 		state.IsVisible = true;
-		_windowImplementation.RaiseVisibilityChanged(new VisibilityChangedEventArgs { Visible = true });
+		_windowImplementation.RaiseVisibilityChanged(new WindowVisibilityChangedEventArgs(true));
 	}
 
 	/// <summary>
@@ -231,7 +232,7 @@ partial class Window
 		}
 
 		state.IsVisible = false;
-		_windowImplementation.RaiseVisibilityChanged(new VisibilityChangedEventArgs { Visible = false });
+		_windowImplementation.RaiseVisibilityChanged(new WindowVisibilityChangedEventArgs(false));
 	}
 
 	/// <summary>
@@ -275,7 +276,7 @@ partial class Window
 			throw new InvalidOperationException("Cannot activate a closed window.");
 		}
 
-		_windowImplementation.RaiseActivated(new WindowActivatedEventArgs(CoreWindowActivationState.CodeActivated));
+		_windowImplementation.RaiseActivated(new WindowActivatedEventArgs(WindowActivationState.CodeActivated));
 	}
 
 	/// <summary>
@@ -298,6 +299,21 @@ partial class Window
 
 		state.IsClosed = true;
 
+		// Capture the dying ALC BEFORE the content reference is cleared: at window-close time the
+		// secondary app's Unload() has not been initiated yet, so the delegate prune below cannot
+		// discriminate by unload state and needs the ALC identity explicitly. OwnerAssemblyLoadContext
+		// is authoritative — it stays correct even when the secondary app rooted a shared framework
+		// type (Frame, Grid, …) whose own type resolves to the default ALC. Fall back to the content
+		// type's ALC only when the owner was never captured.
+		var dyingAlc = OwnerAssemblyLoadContext;
+		if (dyingAlc is null
+			&& _secondaryAlcContent is { } secondaryContent
+			&& AssemblyLoadContext.GetLoadContext(secondaryContent.GetType().Assembly) is { IsCollectible: true } contentAlc
+			&& contentAlc != AssemblyLoadContext.Default)
+		{
+			dyingAlc = contentAlc;
+		}
+
 		// Clear content from host
 		var host = ContentHostOverride;
 		if (host is not null && ReferenceEquals(host.Content, _secondaryAlcContent))
@@ -312,7 +328,7 @@ partial class Window
 		if (state.IsVisible)
 		{
 			state.IsVisible = false;
-			_windowImplementation.RaiseVisibilityChanged(new VisibilityChangedEventArgs { Visible = false });
+			_windowImplementation.RaiseVisibilityChanged(new WindowVisibilityChangedEventArgs(false));
 		}
 
 		// Cleanup subscriptions
@@ -329,24 +345,67 @@ partial class Window
 		// implementation graph — including window-event subscribers from the secondary ALC
 		// (e.g. a designer client's Closed handler) — for the process lifetime, pinning
 		// the ALC: DisplayInformation → native wrapper → window implementation → Closed → client.
+		//
+		// Each registry is destroyed independently (best-effort): if one DestroyForWindowId throws,
+		// the remaining sibling registries must still be cleared — otherwise a single failing call
+		// would leave the same ALC pin this sweep exists to prevent. Sibling per-WindowId statics
+		// share the "no removal path" leak: each retains the closed window's instance (and its
+		// event subscribers — VisibleBoundsChanged, TargetRequested, AppWindow.Changed/Closing) for
+		// the process lifetime, pinning the collectible ALC of a secondary-app subscriber.
+		var closedWindowId = AppWindow.Id;
+		DestroyForWindowIdSafe(nameof(global::Windows.Graphics.Display.DisplayInformation), () => global::Windows.Graphics.Display.DisplayInformation.DestroyForWindowId(closedWindowId));
+		DestroyForWindowIdSafe(nameof(global::Windows.UI.ViewManagement.ApplicationView), () => global::Windows.UI.ViewManagement.ApplicationView.DestroyForWindowId(closedWindowId));
+		DestroyForWindowIdSafe(nameof(global::Windows.ApplicationModel.DataTransfer.DragDrop.Core.CoreDragDropManager), () => global::Windows.ApplicationModel.DataTransfer.DragDrop.Core.CoreDragDropManager.DestroyForWindowId(closedWindowId));
+		DestroyForWindowIdSafe(nameof(global::Microsoft.UI.Windowing.AppWindow), () => global::Microsoft.UI.Windowing.AppWindow.DestroyForWindowId(closedWindowId));
+		DestroyForWindowIdSafe(nameof(global::Microsoft.UI.Input.InputActivationListener), () => global::Microsoft.UI.Input.InputActivationListener.DestroyForWindowId(closedWindowId));
+
+		// Remove this window's ContentRoot from the process-wide ContentRootCoordinator.
+		// This is the only path that removes a window-owned content root — the teardown sweep
+		// in Application.PruneCollectibleAlcEventSubscriptions deliberately skips window roots —
+		// so an ALC window's content root otherwise stays registered forever, and its
+		// Window.Closed subscribers (e.g. Hot Design's client host) keep the collectible ALC
+		// pinned via the coordinator's list:
+		// CoreServices → ContentRootCoordinator → ContentRoot → XamlIslandRoot → Window →
+		// Closed handlers → per-ALC subscriber → LoaderAllocator.
+		var alcContentRoot = _windowImplementation.XamlRoot?.VisualTree?.ContentRoot;
+		if (alcContentRoot is not null)
+		{
+			Uno.UI.Xaml.Core.CoreServices.Instance.ContentRootCoordinator.RemoveContentRoot(alcContentRoot);
+		}
+
+		// WindowId-keyed statics (DisplayInformation, CoreDragDropManager's map, input managers,
+		// …) can retain the closed window's implementation graph. Rather than chasing every
+		// registry, strip the window-event subscriptions whose targets live in the collectible
+		// ALC (Closed/Activated/SizeChanged/VisibilityChanged on the implementation object).
+		// This window was removed from ApplicationHelper at InitializeAlcWindowMode, so the
+		// ALC-teardown window sweep in Application.CleanupNonDefaultAlcCaches never visits it —
+		// prune here, after RaiseClosed.
 		try
 		{
-			global::Windows.Graphics.Display.DisplayInformation.DestroyForWindowId(AppWindow.Id);
+			Application.PruneCollectibleDelegateFields(this, dyingAlc);
+			Application.PruneCollectibleDelegateFields(_windowImplementation, dyingAlc);
 		}
 		catch (Exception ex)
 		{
 			if (typeof(Window).Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
 			{
-				typeof(Window).Log().Debug($"[ALC-CLEANUP] DisplayInformation.DestroyForWindowId error: {ex.GetType().Name}: {ex.Message}");
+				typeof(Window).Log().Debug($"[ALC-CLEANUP] window delegate prune error: {ex.GetType().Name}: {ex.Message}");
 			}
 		}
 
 		// Purge Type-keyed caches (DependencyProperty registry, Style caches, etc.)
 		// that hold references to types from the ALC being torn down. Without this,
 		// these statics prevent the GC from collecting the ALC after Unload().
+		// The dying ALC captured above scopes the destructive removals (ResourceLoader lookup
+		// assemblies, CompositionTarget.Rendering handlers, user Style overrides) so a live sibling
+		// secondary app's state survives this window's teardown. This is the per-window entry point
+		// (allowUnscopedDestructive: false): if dyingAlc could not be identified above it stays null
+		// and the destructive sweeps are SKIPPED — this window close can NEVER trigger the wide
+		// all-non-default destructive sweep, which is reachable only through the explicit
+		// Application.CleanupAllSecondaryAlcCaches() global-shutdown entry.
 		try
 		{
-			Application.CleanupNonDefaultAlcCaches();
+			Application.CleanupNonDefaultAlcCaches(dyingAlc);
 		}
 		catch (Exception ex)
 		{
@@ -357,6 +416,25 @@ partial class Window
 		}
 
 		return true;
+	}
+
+	/// <summary>
+	/// Runs a single per-WindowId registry teardown, isolating its failure so a throwing registry
+	/// cannot skip the remaining sibling registries (which would leave the ALC pinned).
+	/// </summary>
+	private static void DestroyForWindowIdSafe(string registryName, Action destroy)
+	{
+		try
+		{
+			destroy();
+		}
+		catch (Exception ex)
+		{
+			if (typeof(Window).Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
+			{
+				typeof(Window).Log().Debug($"[ALC-CLEANUP] {registryName}.DestroyForWindowId error: {ex.GetType().Name}: {ex.Message}");
+			}
+		}
 	}
 
 	/// <summary>
@@ -419,6 +497,21 @@ partial class Window
 	internal bool IsAlcWindow => _isWindowFromSecondaryAlc || _alcState is not null;
 
 	/// <summary>
+	/// True for a hosted secondary-ALC window on a platform where it must not get a native window of its own.
+	/// <see cref="Uno.UI.Xaml.Controls.DesktopWindow.Initialize"/> skips native window creation in this case, so the
+	/// window has no native backing — callers that depend on one must skip their work too (the native window itself,
+	/// and the DisplayInformation registration).
+	/// <list type="bullet">
+	/// <item>macOS: a native window would collide with MacOSWindowHost's native-window registration, and the macOS
+	/// DisplayInformation extension subscribes to <c>MacOSWindowNative.NativeWindowReady</c> and would never unsubscribe.</item>
+	/// <item>Android: the activity has a single native window, and binding it to the hosted window detaches the host
+	/// application's window from the screen.</item>
+	/// </list>
+	/// </summary>
+	internal bool IsHostedAlcWindow
+		=> (OperatingSystem.IsMacOS() || OperatingSystem.IsAndroid()) && ContentHostOverride is not null && IsAlcWindow;
+
+	/// <summary>
 	/// Checks if the given content element is from a secondary AssemblyLoadContext.
 	/// When value is null, returns false to allow clearing content.
 	/// </summary>
@@ -441,14 +534,23 @@ partial class Window
 	private static bool IsContentMarkedAsSecondaryAlc(object? value)
 		=> value is not null && _secondaryAlcMarkers.TryGetValue(value, out _);
 
-	private static void MarkContentAsSecondaryAlc(object? value)
+	/// <summary>
+	/// The load context of the guest app whose window has <paramref name="value"/> as its content, or
+	/// null when it is not guest window content.
+	/// </summary>
+	internal static AssemblyLoadContext? GetSecondaryAlcContentOwner(object value)
+		=> _secondaryAlcMarkers.TryGetValue(value, out var marker)
+			&& marker.Owner is { } weak
+			&& weak.TryGetTarget(out var alc) ? alc : null;
+
+	private static void MarkContentAsSecondaryAlc(object? value, AssemblyLoadContext? owner)
 	{
 		if (value is null)
 		{
 			return;
 		}
 
-		_secondaryAlcMarkers.GetValue(value, static _ => new SecondaryAlcMarker());
+		_secondaryAlcMarkers.AddOrUpdate(value, new SecondaryAlcMarker(owner));
 	}
 
 	private static void UnmarkSecondaryAlcContent(object? value)
@@ -485,5 +587,12 @@ partial class Window
 
 	private sealed class SecondaryAlcMarker
 	{
+		public SecondaryAlcMarker(AssemblyLoadContext? owner)
+			=> Owner = owner is null || ReferenceEquals(owner, AssemblyLoadContext.Default)
+				? null
+				: new WeakReference<AssemblyLoadContext>(owner);
+
+		// Weak: the content can outlive its app, and must not keep a collectible ALC alive.
+		public WeakReference<AssemblyLoadContext>? Owner { get; }
 	}
 }

@@ -4,7 +4,6 @@ There are lots of ways to contribute to the Uno Platform, and we appreciate the 
 
 For a full list of topics, visit our [documentation for contributors](https://platform.uno/docs/articles/uno-development/contributing-intro.html).
 
-Contribute to Uno in your browser using [GitPod.io](https://gitpod.io): [![Open Uno in Gitpod](https://gitpod.io/button/open-in-gitpod.svg)](https://gitpod.io/#https://github.com/unoplatform/uno).
 
 ## Code of conduct
 
@@ -72,6 +71,10 @@ If you don't know what a pull request is read this article: https://help.github.
 Pull requests should all be made to the **master** branch.
 
 All commits **must** be in the [Conventional Commits format](doc/articles/uno-development/git-conventional-commits.md). We use this to automatically generate release notes for new releases.
+
+**Using AI tools**
+
+AI tools are welcome, but you must understand and be able to explain every change you submit, and autonomous agents may not open pull requests or issues. Read the [AI contribution policy](AI_POLICY.md) before you contribute.
 
 **Commit/Pull Request Format**
 

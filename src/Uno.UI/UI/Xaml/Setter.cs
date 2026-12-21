@@ -35,8 +35,10 @@ namespace Microsoft.UI.Xaml
 		private DependencyProperty? _property;
 		private TargetPropertyPath? _target;
 
-		// This property is not part of the WinUI API, but is 
-		// required to determine if the value has a binding set
+		// Deliberately not named ValueProperty: the XAML generator treats a "<Name>Property"
+		// member as proof that Name is DP-backed, and would route Setter.Value through
+		// SetValue/SetBinding — but the value lives in _value, so it would be dropped.
+		// WinUI does back Value with a DP; aligning is tracked by uno-private#2292.
 		private static DependencyProperty InternalValueProperty { get; }
 			= DependencyProperty.Register(
 				nameof(Value),
@@ -134,7 +136,7 @@ namespace Microsoft.UI.Xaml
 			Value = value;
 		}
 
-		[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Types manipulated here have been marked earlier")]
+		[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Owner and property types are kept by the generated BindableMetadata")]
 		internal override void ApplyTo(DependencyObject o)
 		{
 			if (Property != null)
@@ -173,8 +175,8 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Types manipulated here have been marked earlier")]
-		internal override bool TryGetSetterValue(out object? value, DependencyObject owner)
+		[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Owner and property types are kept by the generated BindableMetadata")]
+		internal override bool TryGetSetterValue(out object? value)
 		{
 			if (ThemeResourceKey.HasValue)
 			{
@@ -197,7 +199,7 @@ namespace Microsoft.UI.Xaml
 
 		private void RefreshBindingPath()
 			// force binding value to re-evaluate the source and use converters
-			=> GetBindingExpression(InternalValueProperty)?.RefreshTarget();
+			=> GetBindingExpressionInternal(InternalValueProperty)?.RefreshTarget();
 
 		internal BindingPath? TryGetOrCreateBindingPath(IFrameworkElement owner)
 		{
@@ -235,7 +237,7 @@ namespace Microsoft.UI.Xaml
 				this.Log().Debug($"Using Target [{Target.Target}] for Setter [{Target.TargetName}] from [{owner}]");
 			}
 
-			_bindingPath = new BindingPath(path: Target.Path, fallbackValue: null, forAnimations: true, allowPrivateMembers: false);
+			_bindingPath = new BindingPath(path: Target.Path?.Path ?? "", fallbackValue: null, forAnimations: true, allowPrivateMembers: false);
 
 			if (Target.Target is ElementNameSubject subject)
 			{

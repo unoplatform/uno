@@ -6,6 +6,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.Loader;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Uno.Foundation.Logging;
@@ -22,35 +24,35 @@ namespace Microsoft.UI.Xaml
 
 		private readonly static Dictionary<Type, StyleProviderHandler> _lookup = new(Uno.Core.Comparison.FastTypeComparer.Default);
 		private readonly static Dictionary<Type, Style> _defaultStyleCache = new(Uno.Core.Comparison.FastTypeComparer.Default);
-		private readonly static Dictionary<Type, StyleProviderHandler> _nativeLookup = new(Uno.Core.Comparison.FastTypeComparer.Default);
-		private readonly static Dictionary<Type, Style> _nativeDefaultStyleCache = new(Uno.Core.Comparison.FastTypeComparer.Default);
+
+		// Both Generic.xaml caches also hold misses, and are dropped when a dictionary gets registered.
+		private readonly static Dictionary<Assembly, ResourceDictionary?> _genericXamlStylesCache = new();
+		private readonly static Dictionary<Type, Style?> _genericXamlStyleCache = new(Uno.Core.Comparison.FastTypeComparer.Default);
+		private static int _genericXamlCachesVersion;
 
 		/// <summary>
 		/// Removes entries from the style caches whose Type key belongs to a non-default ALC.
+		/// These caches rebuild on demand, so the sweep may safely cover ALL non-default contexts.
 		/// </summary>
 		internal static void ClearCachesForNonDefaultAlc()
 		{
-			RemoveNonDefaultAlcEntries(_lookup);
-			RemoveNonDefaultAlcEntries(_defaultStyleCache);
-			RemoveNonDefaultAlcEntries(_nativeLookup);
-			RemoveNonDefaultAlcEntries(_nativeDefaultStyleCache);
-		}
+			var removed = Uno.UI.Helpers.AlcCacheSweep.RemoveNonDefaultAlcEntries(_lookup)
+				+ Uno.UI.Helpers.AlcCacheSweep.RemoveNonDefaultAlcEntries(_defaultStyleCache)
+				+ Uno.UI.Helpers.AlcCacheSweep.RemoveNonDefaultAlcEntries(_genericXamlStyleCache);
 
-		private static void RemoveNonDefaultAlcEntries<TValue>(Dictionary<Type, TValue> dictionary)
-		{
-			var keysToRemove = new List<Type>();
-			foreach (var key in dictionary.Keys)
+			var nonDefaultAlcAssemblies = _genericXamlStylesCache.Keys
+				.Where(assembly => AssemblyLoadContext.GetLoadContext(assembly) is { } alc && alc != AssemblyLoadContext.Default)
+				.ToArray();
+
+			foreach (var assembly in nonDefaultAlcAssemblies)
 			{
-				var alc = global::System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(key.Assembly);
-				if (alc is not null && alc != global::System.Runtime.Loader.AssemblyLoadContext.Default)
-				{
-					keysToRemove.Add(key);
-				}
+				_genericXamlStylesCache.Remove(assembly);
+				removed++;
 			}
 
-			foreach (var key in keysToRemove)
+			if (removed > 0 && _logger.IsEnabled(LogLevel.Debug))
 			{
-				dictionary.Remove(key);
+				_logger.Debug($"[ALC-CLEANUP] Style caches: removed {removed} non-default-ALC entrie(s).");
 			}
 		}
 
@@ -126,7 +128,7 @@ namespace Microsoft.UI.Xaml
 			// In DependencyObject::EvaluateBaseValue (DependencyObject.cpp file), the value is updated to that returned from GetValueFromStyle
 			// Then, baseValueSource is updated from BaseValueSourceBuiltInStyle to BaseValueSourceStyle
 			// The OverrideLocalPrecedence call below is the equivalent of the baseValueSource update.
-			if (baseValueSource == DependencyPropertyValuePrecedences.ImplicitStyle &&
+			if (baseValueSource == DependencyPropertyValuePrecedences.BuiltInStyle &&
 				dependencyObject is FrameworkElement fe &&
 				fe.GetActiveStyle() is { } activeStyle &&
 				// Make sure to only consider active style if it was explicit.
@@ -150,7 +152,7 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
-			Debug.Assert(precedence is DependencyPropertyValuePrecedences.ImplicitStyle or DependencyPropertyValuePrecedences.ExplicitStyle);
+			Debug.Assert(precedence is DependencyPropertyValuePrecedences.BuiltInStyle or DependencyPropertyValuePrecedences.Style);
 
 			IDisposable? localPrecedenceDisposable = null;
 
@@ -177,7 +179,7 @@ namespace Microsoft.UI.Xaml
 							{
 								if (TryGetAdjustedSetter(precedence, o, _flattenedSetters[i], out var adjustedSetter))
 								{
-									using (o.OverrideLocalPrecedence(DependencyPropertyValuePrecedences.ExplicitStyle))
+									using (o.OverrideLocalPrecedence(DependencyPropertyValuePrecedences.Style))
 									{
 										adjustedSetter.ApplyTo(o);
 									}
@@ -203,7 +205,7 @@ namespace Microsoft.UI.Xaml
 					localPrecedenceDisposable = null;
 
 					// Check tree for resource binding values, since some Setters may have set ThemeResource-backed values
-					(o as IDependencyObjectStoreProvider)!.Store.UpdateResourceBindings(ResourceUpdateReason.ResolvedOnLoading);
+					(o as DependencyObject)!.UpdateResourceBindings(ResourceUpdateReason.ResolvedOnLoading);
 					return localPrecedenceDisposable;
 				}
 
@@ -236,10 +238,9 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		// There shouldn't be a DependencyObject parameter. This can be removed in Uno 6 once we remove `Setter<T>`
-		internal bool TryGetPropertyValue(DependencyProperty dp, out object? value, DependencyObject @do)
+		internal bool TryGetPropertyValue(DependencyProperty dp, out object? value)
 		{
-			if (EnsureSetterMap().TryGetValue(dp, out var setter) && setter.TryGetSetterValue(out value, @do) && value != DependencyProperty.UnsetValue)
+			if (EnsureSetterMap().TryGetValue(dp, out var setter) && setter.TryGetSetterValue(out value) && value != DependencyProperty.UnsetValue)
 			{
 				return true;
 			}
@@ -292,10 +293,6 @@ namespace Microsoft.UI.Xaml
 						}
 						map[s.Property] = setter;
 					}
-					else if (setter is ICSharpPropertySetter propertySetter)
-					{
-						map[propertySetter.Property] = setter;
-					}
 				}
 			}
 		}
@@ -305,19 +302,11 @@ namespace Microsoft.UI.Xaml
 		/// </summary>
 		/// <param name="type">The type to which the style applies</param>
 		/// <param name="dictionaryProvider">Provides the dictionary in which the style is defined.</param>
-		/// <param name="isNative">True if it is the native default style, false if it is the UWP default style.</param>
 		/// <remarks>This is an Uno-specific method, normally only called from Xaml-generated code.</remarks>
 		[EditorBrowsable(EditorBrowsableState.Never)]
-		public static void RegisterDefaultStyleForType(Type type, IXamlResourceDictionaryProvider dictionaryProvider, bool isNative)
+		public static void RegisterDefaultStyleForType(Type type, IXamlResourceDictionaryProvider dictionaryProvider)
 		{
-			if (isNative)
-			{
-				_nativeLookup[type] = ProvideStyle;
-			}
-			else
-			{
-				_lookup[type] = ProvideStyle;
-			}
+			_lookup[type] = ProvideStyle;
 
 			Style ProvideStyle()
 			{
@@ -332,81 +321,143 @@ namespace Microsoft.UI.Xaml
 		}
 
 		/// <summary>
+		/// Binary-compat shim for XAML-generated code in libraries compiled before the native-style
+		/// registry was removed; native registrations are ignored.
+		/// </summary>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static void RegisterDefaultStyleForType(Type type, IXamlResourceDictionaryProvider dictionaryProvider, bool isNative)
+		{
+			if (!isNative)
+			{
+				RegisterDefaultStyleForType(type, dictionaryProvider);
+			}
+		}
+
+		/// <summary>
 		/// Returns the default Style for given type.
 		/// </summary>
-		internal static Style? GetDefaultStyleForType(Type type) => GetDefaultStyleForType(type, null, ShouldUseUWPDefaultStyle(type));
+		internal static Style? GetDefaultStyleForType(Type type) => GetDefaultStyleForType(type, null);
 
-		internal static Style? GetDefaultStyleForInstance(FrameworkElement instance, Type type) => GetDefaultStyleForType(type, instance, ShouldUseUWPDefaultStyle(type));
+		internal static Style? GetDefaultStyleForInstance(FrameworkElement instance, Type type) => GetDefaultStyleForType(type, instance);
 
-		private static Style? GetDefaultStyleForType(Type type, FrameworkElement? instance, bool useUWPDefaultStyles)
+		private static Style? GetDefaultStyleForType(Type type, FrameworkElement? instance)
 		{
 			if (type == null)
 			{
 				return null;
 			}
 
-			var styleCache = useUWPDefaultStyles ? _defaultStyleCache
-				: _nativeDefaultStyleCache;
-			var lookup = useUWPDefaultStyles ? _lookup
-				: _nativeLookup;
-
-			if (!styleCache.TryGetValue(type, out Style? style))
+			if (!_defaultStyleCache.TryGetValue(type, out Style? style))
 			{
-				if (lookup.TryGetValue(type, out var styleProvider))
+				if (_lookup.TryGetValue(type, out var styleProvider))
 				{
 					style = styleProvider();
 
-					styleCache[type] = style;
+					_defaultStyleCache[type] = style;
 
-					lookup.Remove(type); // The lookup won't be used again now that the style itself is cached
+					_lookup.Remove(type); // The lookup won't be used again now that the style itself is cached
 				}
 			}
 
-			if (style is null && instance is Control { DefaultStyleResourceUri: { } defaultStyleResourceUri })
+			if (style is null)
 			{
-				if (ResourceResolver.TryRetrieveDictionaryForSource(defaultStyleResourceUri, out var dictionary))
-				{
-					if (dictionary.TryGetValue(type, out var resolvedItem, shouldCheckSystem: false) && resolvedItem is Style defaultStyle)
-					{
-						style = defaultStyle;
-					}
-				}
-			}
-
-			if (style == null && !useUWPDefaultStyles)
-			{
-				if (_logger.IsEnabled(LogLevel.Debug))
-				{
-					_logger.LogDebug($"No native style found for type {type}, falling back on UWP style");
-				}
-
-				// If no native style found, fall back on UWP style
-				style = GetDefaultStyleForType(type, instance, useUWPDefaultStyles: true);
+				// As in StyleCache::GetStyles (DefaultStyles.cpp), a resolved DefaultStyleResourceUri ends the search,
+				// so it is checked ahead of the per-type Generic.xaml cache.
+				style = TryGetStylesFromResourceUri(instance, out var uriStyles)
+					? ResolveStyle(type, uriStyles)
+					: GetGenericXamlStyle(type);
 			}
 
 			if (_logger.IsEnabled(LogLevel.Debug))
 			{
 				if (style != null)
 				{
-					_logger.LogDebug($"Returning {(useUWPDefaultStyles ? "UWP" : "native")} style {style} for type {type}");
+					_logger.LogDebug($"Returning default style {style} for type {type}");
 				}
 				else
 				{
-					_logger.LogDebug($"No {(useUWPDefaultStyles ? "UWP" : "native")} style found for type {type}");
+					_logger.LogDebug($"No default style found for type {type}");
 				}
 			}
 
 			return style;
 		}
 
-		internal static bool ShouldUseUWPDefaultStyle(Type type)
+		private static Style? ResolveStyle(Type type, ResourceDictionary? styles)
+			=> styles is not null && styles.TryGetValue(type, out var value, shouldCheckSystem: false) ? value as Style : null;
+
+		private static bool TryGetStylesFromResourceUri(FrameworkElement? instance, [NotNullWhen(true)] out ResourceDictionary? styles)
 		{
-			if (type != null && FeatureConfiguration.Style.UseUWPDefaultStylesOverride.TryGetValue(type, out var value))
+			styles = null;
+
+			if (instance is not Control { DefaultStyleResourceUri: { } defaultStyleResourceUri })
 			{
-				return value;
+				return false;
 			}
 
-			return FeatureConfiguration.Style.UseUWPDefaultStyles;
+			if (ResourceResolver.TryRetrieveDictionaryForSource(defaultStyleResourceUri, out styles))
+			{
+				return true;
+			}
+
+			// WinUI fails with AG_E_RUNTIME_STYLE_DEFAULTSTYLERESOURCEURI_NOT_FOUND here, Uno keeps looking in Generic.xaml.
+			if (_logger.IsEnabled(LogLevel.Debug))
+			{
+				_logger.LogDebug($"DefaultStyleResourceUri '{defaultStyleResourceUri}' of {instance.GetType()} doesn't match any registered ResourceDictionary");
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Gets the default style from the Themes/Generic.xaml of the type's library, falling back to the app's own Themes/Generic.xaml.
+		/// </summary>
+		/// <remarks>Port of the library and app-styles steps of StyleCache::GetStyles (DefaultStyles.cpp).</remarks>
+		private static Style? GetGenericXamlStyle(Type type)
+		{
+			var assembly = type.Assembly;
+
+			// Framework types only get styles from the framework styles.
+			if (assembly == typeof(Style).Assembly)
+			{
+				return null;
+			}
+
+			// Unlike WinUI, dictionaries can be registered after the first lookup, which can turn a cached miss into a hit.
+			var version = ResourceResolver.RegisteredDictionariesVersion;
+			if (_genericXamlCachesVersion != version)
+			{
+				_genericXamlStylesCache.Clear();
+				_genericXamlStyleCache.Clear();
+				_genericXamlCachesVersion = version;
+			}
+
+			if (!_genericXamlStyleCache.TryGetValue(type, out var style))
+			{
+				if (!_genericXamlStylesCache.TryGetValue(assembly, out var styles))
+				{
+					_genericXamlStylesCache[assembly] = styles = FindGenericXamlStyles(assembly);
+				}
+
+				_genericXamlStyleCache[type] = style = ResolveStyle(type, styles);
+			}
+
+			return style;
+		}
+
+		private static ResourceDictionary? FindGenericXamlStyles(Assembly assembly)
+		{
+			// A type from a secondary ALC only gets the dictionaries registered from that ALC, never the host app's.
+			var alc = AssemblyLoadContext.GetLoadContext(assembly);
+
+			// look for generic.xaml in the resource map associated with the assembly name
+			if (!ResourceResolver.TryRetrieveDictionaryForSource($"ms-appx:///{assembly.GetName().Name}/Themes/Generic.xaml", alc, out var styles))
+			{
+				// last resort: fall back to app styles
+				ResourceResolver.TryRetrieveDictionaryForSource("ms-appx:///Themes/Generic.xaml", alc, out styles);
+			}
+
+			return styles;
 		}
 	}
 }

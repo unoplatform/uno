@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX reference ButtonAutomationPeer_Partial.cpp, tag winui3/release/1.8.4
+// MUX reference ButtonAutomationPeer_Partial.cpp
 
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -38,9 +38,12 @@ public partial class ButtonAutomationPeer : ButtonBaseAutomationPeer, IInvokePro
 	/// </summary>
 	public void Invoke()
 	{
-		if (IsEnabled())
+		if (!IsEnabled())
 		{
-			(Owner as ButtonBase).ProgrammaticClick();
+			// UIA_E_ELEMENTNOTENABLED — match WinUI: check enabled before acting.
+			throw new ElementNotEnabledException();
 		}
+
+		(Owner as ButtonBase).ProgrammaticClick();
 	}
 }

@@ -1,0 +1,197 @@
+parameters:
+  vmImage: ''
+  vmMacImage: ''
+  vmLinuxImage: ''
+  vmLinuxPool: ''
+  xCodeRootBuild: ''
+  poolName: ''
+  XAML_FLAVOR_BUILD: ''
+
+jobs:
+##
+## Windows
+##
+
+- template: .azure-devops-tests-desktop-windows-snapshots.yml
+  parameters:
+    jobName: Skia_Windows_Screenshot_Tests
+    displayName: 'Snapshot Tests'
+    renderer: Skia
+    platform: skia-windows
+    vmImage: ${{ parameters.vmImage }}
+    XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
+
+- template: .azure-devops-tests-desktop-windows-snapshots.yml
+  parameters:
+    jobName: Skia_Windows_WebGpu_Screenshot_Tests
+    displayName: 'WebGPU Snapshot Tests'
+    renderer: WebGPU
+    platform: webgpu-windows
+    # Matches the WebGPU runtime tests' image, where lavapipe is validated.
+    vmImage: 'windows-2025'
+    XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
+
+- job: Skia_Windows_Runtime_Tests_Build
+  displayName: 'Skia Runtime Tests'
+  timeoutInMinutes: 60
+  cancelTimeoutInMinutes: 0
+
+  pool:
+    vmImage: ${{ parameters.vmImage }}
+
+  variables:
+    SamplesAppArtifactName: samplesapp-desktop-skia
+    SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
+    UnoEnableHRuntimeTests: true
+
+    XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
+
+  steps:
+
+  - task: DownloadPipelineArtifact@2
+    displayName: Downloading $(SamplesAppArtifactName)
+    inputs:
+      artifact: $(SamplesAppArtifactName)
+      path: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
+
+  - task: DownloadPipelineArtifact@2
+    condition: gt(variables['System.JobAttempt'], 1)
+    continueOnError: true
+    displayName: Download previous test runs failed tests
+    inputs:
+      artifact: runtime-tests-desktop-skia-windows-failures
+      path: '$(build.sourcesdirectory)/build/uitests-failure-results'
+
+  - template: ../templates/dotnet-install.yml
+
+  - script: |
+      # Build source generators for hot reload runtime tests
+      # Used to build the hot reload and ALC test secondary app during runtime tests
+      cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.Tasks
+      dotnet build -c Debug
+      cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.SourceGenerators
+      dotnet build -c Debug
+      cd $(build.sourcesdirectory)/src/Uno.UI.RemoteControl.Host
+      dotnet build -c Debug
+    displayName: Build HR dependencies
+
+  - pwsh: build/test-scripts/run-windows-skia-runtime-tests.ps1
+    displayName: Run Skia Runtime Tests
+
+  - task: PublishTestResults@2
+    condition: always()
+    inputs:
+      testRunTitle: 'Windows (JIT) Skia Runtime Tests'
+      testResultsFormat: 'NUnit'
+      testResultsFiles: '$(build.sourcesdirectory)/build/skia-windows-runtime-tests-results.xml'
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
+      failTaskOnMissingResultsFile: true
+
+  - task: PublishBuildArtifacts@1
+    condition: always()
+    displayName: Publish Failed Tests Results
+    retryCountOnTaskFailure: 3
+    inputs:
+      PathtoPublish: $(build.sourcesdirectory)/build/uitests-failure-results
+      ArtifactName: runtime-tests-desktop-skia-windows-failures
+      ArtifactType: Container
+
+  # An out-of-process UIA client: the only coverage of UiaRaiseStructureChangedEvent's native signature.
+  - pwsh: |
+      $results = "$(build.sourcesdirectory)/build/skia-windows-uia-probe-results.xml"
+      dotnet run --project build/test-scripts/Win32UiaEventProbe -- "$(SamplesAppArtifactPath)/SamplesApp.dll" $results
+      if ($LASTEXITCODE -ne 0) {
+        if (Test-Path "$results.log") { Get-Content "$results.log" -Tail 200 }
+        throw "Win32UiaEventProbe failed."
+      }
+    displayName: Run UIA Structure Event Probe
+    condition: succeededOrFailed()
+
+  - task: PublishTestResults@2
+    condition: succeededOrFailed()
+    inputs:
+      testRunTitle: 'Windows UIA Structure Event Probe'
+      testResultsFormat: 'NUnit'
+      testResultsFiles: '$(build.sourcesdirectory)/build/skia-windows-uia-probe-results.xml'
+      failTaskOnFailedTests: true
+      failTaskOnMissingResultsFile: true
+
+# The same artifact and script as the Skia lane, rendering through the WebGPU backend. Hosted agents have no GPU, so
+# wgpu runs on Mesa's lavapipe (llvmpipe behind Vulkan) rather than D3D12 WARP: measured 2.75x faster, which lets the
+# whole suite run in one job (on WARP it took four, about an hour of agent time).
+- job: Skia_Windows_WebGpu_Runtime_Tests
+  displayName: 'WebGPU Runtime Tests'
+  timeoutInMinutes: 60
+  cancelTimeoutInMinutes: 0
+  # Every pull request runs the whole suite here: the other targets' WebGPU lanes run only when it touches WebGPU, and
+  # then only the tests that reach platform code (PlatformTestScope).
+
+  pool:
+    vmImage: 'windows-2025'
+
+  variables:
+    SamplesAppArtifactName: samplesapp-desktop-skia
+    SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
+    UnoEnableHRuntimeTests: true
+    UNO_WEBGPU: 1
+    # wgpu's own warnings and errors: the only account of why a device was lost.
+    UNO_WEBGPU_LOG: warn
+    UNO_TEST_RESULT_LABEL: -webgpu
+    # Vulkan only, so a missing lavapipe fails the run instead of quietly falling back to WARP.
+    UNO_WEBGPU_BACKENDS: vulkan
+
+    XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
+
+  steps:
+
+  - task: DownloadPipelineArtifact@2
+    displayName: Downloading $(SamplesAppArtifactName)
+    inputs:
+      artifact: $(SamplesAppArtifactName)
+      path: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
+
+  - task: DownloadPipelineArtifact@2
+    condition: gt(variables['System.JobAttempt'], 1)
+    continueOnError: true
+    displayName: Download previous test runs failed tests
+    inputs:
+      artifact: runtime-tests-desktop-webgpu-windows-failures
+      path: '$(build.sourcesdirectory)/build/uitests-failure-results'
+
+  - template: ../templates/dotnet-install.yml
+
+  - script: |
+      # Build source generators for hot reload runtime tests
+      # Used to build the hot reload and ALC test secondary app during runtime tests
+      cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.Tasks
+      dotnet build -c Debug
+      cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.SourceGenerators
+      dotnet build -c Debug
+      cd $(build.sourcesdirectory)/src/Uno.UI.RemoteControl.Host
+      dotnet build -c Debug
+    displayName: Build HR dependencies
+
+  - template: ../templates/windows-install-lavapipe.yml
+
+  - pwsh: build/test-scripts/run-windows-skia-runtime-tests.ps1
+    displayName: Run WebGPU Runtime Tests
+
+  - task: PublishTestResults@2
+    condition: always()
+    inputs:
+      testRunTitle: 'Windows (JIT) WebGPU Runtime Tests'
+      testResultsFormat: 'NUnit'
+      testResultsFiles: '$(build.sourcesdirectory)/build/skia-windows-webgpu-runtime-tests-results.xml'
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
+      failTaskOnMissingResultsFile: true
+
+  - task: PublishBuildArtifacts@1
+    condition: always()
+    displayName: Publish Failed Tests Results
+    retryCountOnTaskFailure: 3
+    inputs:
+      PathtoPublish: $(build.sourcesdirectory)/build/uitests-failure-results
+      ArtifactName: runtime-tests-desktop-webgpu-windows-failures
+      ArtifactType: Container

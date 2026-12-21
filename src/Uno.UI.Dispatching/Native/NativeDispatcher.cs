@@ -35,6 +35,57 @@ namespace Uno.UI.Dispatching
 
 		private readonly Dictionary<object, (Action? renderAction, int normalItemsToProcessBeforeNextRenderAction)> _compositionTargets = new();
 
+		/// <summary>
+		/// Removes composition-target render registrations matching the predicate. Nothing else
+		/// ever removes entries, so a closed secondary-app window's CompositionTarget otherwise
+		/// stays registered forever — pinning its visual tree (and its collectible
+		/// AssemblyLoadContext) through this process-lifetime dispatcher.
+		/// </summary>
+		internal void RemoveCompositionTargets(Predicate<object> shouldRemove)
+		{
+			ArgumentNullException.ThrowIfNull(shouldRemove);
+
+			// The predicate is caller-provided: evaluate it OUTSIDE the gate so arbitrary work
+			// (or a predicate that re-enters dispatcher APIs taking the gate) cannot deadlock or
+			// extend the lock's hold time.
+			object[] snapshot;
+			lock (_gate)
+			{
+				snapshot = new object[_compositionTargets.Keys.Count];
+				_compositionTargets.Keys.CopyTo(snapshot, 0);
+			}
+
+			List<object>? toRemove = null;
+			foreach (var key in snapshot)
+			{
+				if (shouldRemove(key))
+				{
+					(toRemove ??= new()).Add(key);
+				}
+			}
+
+			if (toRemove is not null)
+			{
+				lock (_gate)
+				{
+					foreach (var key in toRemove)
+					{
+						// A pending renderAction was counted in _globalCount by EnqueueRender and is
+						// normally decremented when TryGetRenderAction consumes it. Removing the entry
+						// here would skip that decrement, leaving _globalCount permanently elevated and
+						// breaking the 0→1 transition future scheduling relies on — so account for it.
+						if (_compositionTargets.TryGetValue(key, out var details)
+							&& details.renderAction is not null)
+						{
+							Interlocked.Decrement(ref _globalCount);
+						}
+
+						_compositionTargets.Remove(key);
+					}
+				}
+			}
+		}
+
 		private NativeDispatcherPriority _currentPriority;
 
 		private int _globalCount;
@@ -43,6 +94,26 @@ namespace Uno.UI.Dispatching
 		private static bool? _hasThreadAccess;
 
 		private readonly static IEventProvider _trace = Tracing.Get(TraceProvider.Id);
+
+		/// <summary>
+		/// When <c>true</c>, exceptions thrown by work items are reported through <see cref="UnhandledExceptionHandler"/>
+		/// and propagate to the platform message pump unless handled (matching WinUI behavior).
+		/// Wired from <c>FeatureConfiguration.UnhandledExceptionHandling.PropagateDispatcherExceptions</c>.
+		/// </summary>
+		internal static bool PropagateUnhandledExceptions { get; set; }
+
+		/// <summary>
+		/// Raises <c>Application.UnhandledException</c> for a failing work item and returns whether the app
+		/// handled it. Set by Uno.UI, which owns <c>Application</c>.
+		/// </summary>
+		internal static Func<Exception, bool>? UnhandledExceptionHandler { get; set; }
+
+		/// <summary>
+		/// Whether a work item's exception should escape to the platform message pump. Like WinUI, the
+		/// app gets a chance to handle it through <c>Application.UnhandledException</c> first.
+		/// </summary>
+		internal static bool ShouldPropagate(Exception exception)
+			=> PropagateUnhandledExceptions && UnhandledExceptionHandler?.Invoke(exception) != true;
 
 		private NativeDispatcher()
 		{
@@ -74,13 +145,22 @@ namespace Uno.UI.Dispatching
 		}
 
 #if __ANDROID__ || __WASM__ || __SKIA__ || __APPLE_UIKIT__ || IS_UNIT_TESTS
+		// Renders while Low/Idle work waits before one such item runs ahead of the next render. A UI thread that is
+		// busy every frame (rendering plus the per-frame Normal tick) would otherwise never reach those queues.
+		// Counted per composition target, so with several windows it is reached sooner than three frames.
+		private const int MaxRendersBeforeLowPriorityItem = 3;
+
+		private int _rendersWhileLowPriorityWaits;
+
 		private static void DispatchItems()
 		{
 			// Currently, we have a singleton NativeDispatcher.
 			// We want DispatchItems to be static to avoid delegate allocations.
 			var @this = NativeDispatcher.Main;
 
-			Action? action = @this.TryGetRenderAction();
+			Action? action =
+				@this.TryDequeueStarvedLowPriorityItem() ??
+				@this.TryGetRenderAction();
 
 			if (action is null)
 			{
@@ -102,6 +182,11 @@ namespace Uno.UI.Dispatching
 								@this.EnqueueNative(@this._currentPriority);
 							}
 
+							if (p >= (int)NativeDispatcherPriority.Low)
+							{
+								@this._rendersWhileLowPriorityWaits = 0;
+							}
+
 							if (@this._currentPriority == NativeDispatcherPriority.Normal)
 							{
 								foreach (var (compositionTarget, details) in @this._compositionTargets)
@@ -118,11 +203,17 @@ namespace Uno.UI.Dispatching
 				}
 			}
 
-			RunAction(@this, action);
-
-			// Restore the priority to the default for native events
-			// (i.e. not dispatched by this running loop)
-			@this._currentPriority = NativeDispatcherPriority.Normal;
+			try
+			{
+				RunAction(@this, action);
+			}
+			finally
+			{
+				// Restore the priority to the default for native events
+				// (i.e. not dispatched by this running loop), even when the action's
+				// exception propagates (PropagateUnhandledExceptions) and the pump keeps going.
+				@this._currentPriority = NativeDispatcherPriority.Normal;
+			}
 		}
 
 		/// <remarks>
@@ -143,12 +234,62 @@ namespace Uno.UI.Dispatching
 				}
 				catch (Exception exception)
 				{
+					if (PropagateUnhandledExceptions)
+					{
+						if (ShouldPropagate(exception))
+						{
+							throw;
+						}
+
+						return;
+					}
+
 					dispatcher.Log().Error("NativeDispatcher unhandled exception", exception);
 				}
 			}
 			else if (dispatcher.Log().IsEnabled(LogLevel.Debug))
 			{
 				dispatcher.Log().Error("Dispatch queue is empty.");
+			}
+		}
+
+		private Action? TryDequeueStarvedLowPriorityItem()
+		{
+			if (_rendersWhileLowPriorityWaits < MaxRendersBeforeLowPriorityItem)
+			{
+				return null;
+			}
+
+			lock (_gate)
+			{
+				// Only ahead of rendering: High and Normal work (await continuations included) still runs first, as
+				// in WinUI, and in a saturated loop the frame's Normal tick has already run when the next render is due.
+				if (_queues[(int)NativeDispatcherPriority.High].Count > 0 || _queues[(int)NativeDispatcherPriority.Normal].Count > 0)
+				{
+					return null;
+				}
+
+				for (var p = (int)NativeDispatcherPriority.Low; p <= (int)NativeDispatcherPriority.Idle; p++)
+				{
+					if (_queues[p].Count > 0)
+					{
+						var action = Unsafe.As<Action>(_queues[p].Dequeue());
+						_currentPriority = (NativeDispatcherPriority)p;
+						_rendersWhileLowPriorityWaits = 0;
+
+						if (Interlocked.Decrement(ref _globalCount) > 0)
+						{
+							EnqueueNative(_currentPriority);
+						}
+
+						this.LogTrace()?.Trace($"Running starved {_currentPriority} job ahead of rendering: queue states=[{string.Join("] [", _queues.Select(q => q.Count))}]");
+
+						return action;
+					}
+				}
+
+				_rendersWhileLowPriorityWaits = 0;
+				return null;
 			}
 		}
 
@@ -165,6 +306,11 @@ namespace Uno.UI.Dispatching
 							_compositionTargets[compositionTarget] = (renderAction: null, normalItemsToProcessBeforeNextRenderAction: _queues[(int)NativeDispatcherPriority.Normal].Count);
 
 							_currentPriority = NativeDispatcherPriority.High;
+
+							if (_queues[(int)NativeDispatcherPriority.Low].Count + _queues[(int)NativeDispatcherPriority.Idle].Count > 0)
+							{
+								_rendersWhileLowPriorityWaits++;
+							}
 
 							if (Interlocked.Decrement(ref _globalCount) > 0)
 							{
@@ -440,12 +586,18 @@ namespace Uno.UI.Dispatching
 			{
 				EnqueueNative(priority);
 			}
+			else
+			{
+				OnEnqueuedBehindPendingDispatch(priority);
+			}
 		}
 
 		/// <summary>
 		/// Enqueues an operation on the native UI thread.
 		/// </summary>
 		partial void EnqueueNative(NativeDispatcherPriority priority);
+
+		partial void OnEnqueuedBehindPendingDispatch(NativeDispatcherPriority priority);
 
 		partial void Initialize();
 

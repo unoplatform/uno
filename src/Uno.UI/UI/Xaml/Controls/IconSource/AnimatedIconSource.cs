@@ -1,10 +1,11 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-// MUX Reference AnimatedIconSource.cpp & AnimatedIconSource.properties.cpp, tag winui3/release/1.4.2
+// MUX Reference AnimatedIconSource.cpp & AnimatedIconSource.properties.cpp
 
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Uno.UI.Helpers.Boxes;
 
 namespace Microsoft.UI.Xaml.Controls
 {
@@ -26,7 +27,7 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		public static DependencyProperty MirroredWhenRightToLeftProperty { get; } =
-			DependencyProperty.Register(nameof(MirroredWhenRightToLeft), typeof(bool), typeof(AnimatedIconSource), new FrameworkPropertyMetadata(false, OnPropertyChanged));
+			DependencyProperty.Register(nameof(MirroredWhenRightToLeft), typeof(bool), typeof(AnimatedIconSource), new FrameworkPropertyMetadata(BoolBoxes.False, OnPropertyChanged));
 
 		public IAnimatedVisualSource2 Source
 		{

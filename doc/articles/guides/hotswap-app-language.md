@@ -8,6 +8,8 @@ This guide will walk you through the necessary steps for changing app language a
 
 > [!TIP]
 > The complete source code that goes along with this guide is available in the [unoplatform/Uno.Samples](https://github.com/unoplatform/Uno.Samples) GitHub repository - [RuntimeCultureSwitching sample](https://github.com/unoplatform/Uno.Samples/tree/master/UI/LocalizationSamples/RuntimeCultureSwitching)
+>
+> This sample targets Uno Platform 5.1.87, which predates Uno Platform 7.0. See [Migrating to Uno Platform 7.0](xref:Uno.Development.MigratingToUno7) to update it.
 
 ## Prerequisites
 
@@ -30,9 +32,9 @@ Make sure to setup your environment first by [following our instructions](xref:U
         <Page x:Class="UnoLocalization.Page1"
               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-              xmlns:toolkit="using:Uno.UI.Toolkit">
+              xmlns:uub="using:Uno.UI.Behaviors">
 
-            <StackPanel toolkit:VisibleBoundsPadding.PaddingMask="Top">
+            <StackPanel uub:VisibleBoundsPadding.PaddingMask="Top">
                 <TextBlock x:Uid="Page1_Title" Text="Page one" FontSize="30" />
 
                 <Button x:Uid="Page1_GoBack" Content="Go back" Click="GoBack" />
@@ -52,9 +54,9 @@ Make sure to setup your environment first by [following our instructions](xref:U
         <Page x:Class="UnoLocalization.LanguageSettings"
               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-              xmlns:toolkit="using:Uno.UI.Toolkit">
+              xmlns:uub="using:Uno.UI.Behaviors">
 
-            <StackPanel toolkit:VisibleBoundsPadding.PaddingMask="Top">
+            <StackPanel uub:VisibleBoundsPadding.PaddingMask="Top">
                 <TextBlock x:Uid="LanguageSettings_Title" Text="Language Settings" FontSize="30" />
 
                 <Button Content="English" Click="SetAppLanguage" Tag="en" />
@@ -89,11 +91,25 @@ Make sure to setup your environment first by [following our instructions](xref:U
         private void GoBack(object sender, RoutedEventArgs e) => Frame.GoBack();
         ```
 
+    > [!NOTE]
+    > `PrimaryLanguageOverride` drives resource lookup (`x:Uid`, `ResourceLoader`) immediately, but
+    > it does not change `CultureInfo.CurrentCulture` — as on Windows, the culture follows on the
+    > next app start. If number, date, or currency formatting must switch in the same session, set
+    > the culture yourself next to the override:
+    >
+    > ```csharp
+    > Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = tag;
+    >
+    > var culture = new CultureInfo(tag);
+    > CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = culture;
+    > CultureInfo.DefaultThreadCurrentCulture = CultureInfo.DefaultThreadCurrentUICulture = culture;
+    > ```
+
 1. Add two new buttons to `MainPage` for navigation:
     * `MainPage.xaml`:
 
         ```xml
-        <StackPanel toolkit:VisibleBoundsPadding.PaddingMask="Top">
+        <StackPanel uub:VisibleBoundsPadding.PaddingMask="Top">
             <TextBlock x:Uid="MainPage_IntroText" Text="Hello, world!" Margin="20" FontSize="30" />
             <TextBlock x:Name="CodeBehindText" Text="This text will be replaced" />
 

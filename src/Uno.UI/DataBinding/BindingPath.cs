@@ -1,6 +1,5 @@
 ﻿#nullable enable
 
-#if !NETFX_CORE
 using Uno.UI.DataBinding;
 using Uno.Extensions;
 using System;
@@ -19,10 +18,11 @@ using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using Uno.UI.Helpers;
 
 namespace Uno.UI.DataBinding
 {
-	[DebuggerDisplay("Path={_path} DataContext={_dataContextWeakStorage?.Target}")]
+	[DebuggerDisplay("Path={_path} DataContext={_dataContextWeakStorage?.TargetOrNull}")]
 	internal partial class BindingPath : IDisposable
 	{
 		private static List<IPropertyChangedRegistrationHandler> _propertyChangedHandlers = new List<IPropertyChangedRegistrationHandler>(2);
@@ -210,7 +210,11 @@ namespace Uno.UI.DataBinding
 						// Don't get the source value if we're not accessing a dependency property.
 						// WinUI does not read the property value before setting the value for a
 						// non-dependency property source.
-						|| DependencyObjectStore.AreDifferent(value, _value.GetSourceValue())
+						// Animations and VisualState setters always write, like WinUI's SetAnimatedValue: an
+						// equal effective value may come from a lower precedence, and the write must also
+						// retake precedence over a local value set after the animation.
+						|| _value.IsForAnimations
+						|| DependencyObject.AreDifferent(value, _value.GetSourceValue())
 					))
 				{
 					_value.Value = value;
@@ -257,14 +261,73 @@ namespace Uno.UI.DataBinding
 
 		public Type? ValueType => _value?.PropertyType;
 
+		/// <summary>
+		/// Whether a step of the path is known to have nothing to read: its source is null, or reading it failed.
+		/// </summary>
+		/// <param name="hasUnreadableStep">
+		/// Whether a member cannot be found on its runtime type (e.g. its metadata was trimmed) while other steps
+		/// follow it: they are unknown rather than broken, and their changes cannot be observed.
+		/// </param>
+		/// <remarks>
+		/// Only meaningful for an x:Bind, whose compiled selector reads such a member anyway.
+		/// </remarks>
+		internal bool IsKnownBroken(out bool hasUnreadableStep)
+		{
+			hasUnreadableStep = false;
+
+			BindingItem? previous = null;
+
+			for (var item = _chain; item is not null; previous = item, item = item.Next)
+			{
+				if (!item.HasSource)
+				{
+					return true;
+				}
+
+				if (item.IsSourceUnset)
+				{
+					hasUnreadableStep = previous is { IsMemberUnresolved: true };
+
+					return !hasUnreadableStep;
+				}
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Finds the member the path cannot read past, unless it was already reported for its type.
+		/// </summary>
+		internal (Type SourceType, string Member)? ReportUnreadableStep()
+		{
+			for (var item = _chain; item?.Next is not null; item = item.Next)
+			{
+				if (item.IsMemberUnresolved)
+				{
+					return item.ReportUnresolvedMember() is { } sourceType ? (sourceType, item.PropertyName) : null;
+				}
+			}
+
+			return null;
+		}
+
 		internal object? DataItem => _value?.DataContext;
 
 		public object? DataContext
 		{
-			get => _dataContextWeakStorage?.Target;
-			set => SetWeakDataContext(Uno.UI.DataBinding.WeakReferencePool.RentWeakReference(this, value));
+			get => _dataContextWeakStorage?.TargetOrNull;
+			set
+			{
+				// Not rented once disposed: nothing would return it.
+				if (!_disposed)
+				{
+					SetWeakDataContext(Uno.UI.DataBinding.WeakReferencePool.RentWeakReference(this, value));
+				}
+			}
 		}
 
+		// Ownership: whoever rented the reference returns it, after everything sharing it is disposed.
+		// This path and its head item only return the references they rented; one provided by a BindingExpression is returned by it.
 		internal void SetWeakDataContext(ManagedWeakReference weakDataContext)
 		{
 			if (!_disposed)
@@ -299,6 +362,15 @@ namespace Uno.UI.DataBinding
 			Expression?.OnValueChanged(o);
 		}
 
+		private static void DisposeItems(BindingItem? item)
+		{
+			if (item is not null)
+			{
+				using var current = item;
+				DisposeItems(current.Next);
+			}
+		}
+
 		~BindingPath()
 		{
 			Dispose(false);
@@ -306,7 +378,7 @@ namespace Uno.UI.DataBinding
 
 		public bool PrefixOfOrEqualTo(BindingPath? that)
 		{
-			if (that == null || DependencyObjectStore.AreDifferent(this.DataContext, that.DataContext))
+			if (that == null || DependencyObject.AreDifferent(this.DataContext, that.DataContext))
 			{
 				return false;
 			}
@@ -342,8 +414,19 @@ namespace Uno.UI.DataBinding
 
 			if (disposing)
 			{
-				_value.SafeDispose();
-				_chain.SafeDispose();
+				try
+				{
+					// Tail to head: disposing an item pushes UnsetValue to its Next, which must not re-subscribe.
+					DisposeItems(_chain);
+				}
+				finally
+				{
+					// The items no longer use the reference. Return it if this path rented it
+					// (a BindingExpression may have provided its own, which it returns itself).
+					var storage = _dataContextWeakStorage;
+					_dataContextWeakStorage = null;
+					Uno.UI.DataBinding.WeakReferencePool.ReturnWeakReference(this, storage);
+				}
 			}
 		}
 
@@ -448,35 +531,42 @@ namespace Uno.UI.DataBinding
 			tail ??= item;
 		}
 
-		private static IDisposable? SubscribeToNotifyCollectionChanged(BindingItem bindingItem)
+		/// <summary>
+		/// Subscribes an indexer item (the "[0]" of "Items[0]") to the changes of the collection it indexes into, its DataContext.
+		/// </summary>
+		/// <remarks>
+		/// Made by the indexer rather than by the item before it, so that the subscription follows the collection when
+		/// it's replaced: the indexer resubscribes on each DataContext change.
+		/// </remarks>
+		private static IDisposable? SubscribeToNotifyCollectionChanged(BindingItem indexer)
 		{
-			if (!bindingItem.PropertyType.Is(typeof(INotifyCollectionChanged)) ||
-				bindingItem.Next?.PropertyName.StartsWith('[') != true)
+			if (!indexer.PropertyName.StartsWith('[') ||
+				indexer.DataContext is not INotifyCollectionChanged notify)
 			{
 				return null;
 			}
 
-			if ((INotifyCollectionChanged?)bindingItem.Value is not { } notify)
-			{
-				return null;
-			}
-
+			// Uno-specific: a collection that outlives the binding must not keep it alive, so the handler holds the item weakly.
+			var indexerWeak = new WeakReference<BindingItem>(indexer);
 			NotifyCollectionChangedEventHandler handler = (s, args) =>
 			{
-				BindingItem tail = bindingItem;
-				while (tail.Next != null)
+				// The collection raises PropertyChanged for "Item[]", which doesn't match the "Item[0]" the indexer
+				// listens to: re-read the indexer's value, so that it reaches the target (and the rest of the path).
+				if (indexerWeak.TryGetTarget(out var item))
 				{
-					tail = tail.Next;
+					item.OnCollectionChanged();
 				}
-				tail.Path?.OnValueChanged(bindingItem.Value);
 			};
 
 			notify.CollectionChanged += handler;
 
-			return Disposable.Create(() =>
-			{
-				notify.CollectionChanged -= handler;
-			});
+			return new WeakSourceSubscription<INotifyCollectionChanged, NotifyCollectionChangedEventHandler>(
+				notify,
+				handler,
+				static (source, handler) => source.CollectionChanged -= handler,
+				onDisposed: null,
+				typeof(BindingPath),
+				"a binding's CollectionChanged handler");
 		}
 
 		/// <summary>
@@ -502,11 +592,12 @@ namespace Uno.UI.DataBinding
 					{
 						if (typeof(BindingPath).Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
 						{
-							typeof(BindingPath).Log().Debug($"Property changed for {propertyName} on [{dataContextReference.Target?.GetType()}]");
+							var target = dataContextReference.TargetOrNull;
+							typeof(BindingPath).Log().Debug($"Property changed for {propertyName} on [{target?.GetType()}]");
 						}
 
-						if (!newValueActionWeak.IsDisposed
-						&& newValueActionWeak.Target is IPropertyChangedValueHandler handler)
+						// TargetOrNull: this may run off the UI thread while the subscription is being disposed.
+						if (newValueActionWeak.TargetOrNull is IPropertyChangedValueHandler handler)
 						{
 							handler.NewValue();
 						}
@@ -515,20 +606,13 @@ namespace Uno.UI.DataBinding
 
 				notify.PropertyChanged += handler;
 
-				return Disposable.Create(() =>
-				{
-					// This weak reference ensure that the closure will not link
-					// the caller and the callee, in the same way "newValueActionWeak"
-					// does not link the callee to the caller.
-					var that = dataContextReference.Target as System.ComponentModel.INotifyPropertyChanged;
-
-					if (that != null)
-					{
-						that.PropertyChanged -= handler;
-					}
-
-					Uno.UI.DataBinding.WeakReferencePool.ReturnWeakReference(null, newValueActionWeak);
-				});
+				return new WeakSourceSubscription<INotifyPropertyChanged, (PropertyChangedEventHandler Handler, ManagedWeakReference Target)>(
+					notify,
+					(handler, newValueActionWeak),
+					static (source, state) => source.PropertyChanged -= state.Handler,
+					static state => Uno.UI.DataBinding.WeakReferencePool.ReturnWeakReference(null, state.Target),
+					typeof(BindingPath),
+					"a binding's PropertyChanged handler");
 			}
 
 			return null;
@@ -547,4 +631,3 @@ namespace Uno.UI.DataBinding
 		#endregion
 	}
 }
-#endif

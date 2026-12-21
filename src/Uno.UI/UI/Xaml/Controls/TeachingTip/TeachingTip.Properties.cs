@@ -1,10 +1,13 @@
-﻿// MUX Reference TeachingTip.properties.cpp, commit de78834
+﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference controls\dev\Generated\TeachingTip.properties.cpp
 
 #nullable enable
 
 using System.Windows.Input;
 using Windows.Foundation;
 using Microsoft.UI.Xaml;
+using Uno.UI.Helpers.Boxes;
 
 namespace Microsoft.UI.Xaml.Controls;
 
@@ -188,7 +191,7 @@ partial class TeachingTip
 	/// Identifies the IsLightDismissEnabled dependency property.
 	/// </summary>
 	public static DependencyProperty IsLightDismissEnabledProperty { get; } =
-		DependencyProperty.Register(nameof(IsLightDismissEnabled), typeof(bool), typeof(TeachingTip), new FrameworkPropertyMetadata(false, OnPropertyChanged));
+		DependencyProperty.Register(nameof(IsLightDismissEnabled), typeof(bool), typeof(TeachingTip), new FrameworkPropertyMetadata(BoolBoxes.False, OnPropertyChanged));
 
 	/// <summary>
 	/// Gets or sets a value that indicates whether the teaching tip is open.
@@ -203,7 +206,7 @@ partial class TeachingTip
 	/// Identifies the IsOpen dependency property.
 	/// </summary>
 	public static DependencyProperty IsOpenProperty { get; } =
-		DependencyProperty.Register(nameof(IsOpen), typeof(bool), typeof(TeachingTip), new FrameworkPropertyMetadata(false, OnPropertyChanged));
+		DependencyProperty.Register(nameof(IsOpen), typeof(bool), typeof(TeachingTip), new FrameworkPropertyMetadata(BoolBoxes.False, OnPropertyChanged));
 
 	/// <summary>
 	/// Adds a margin between a targeted teaching tip and its target or between a non-targeted teaching tip and the xaml root.
@@ -249,7 +252,7 @@ partial class TeachingTip
 	/// Identifies the ShouldConstrainToRootBounds dependency property.
 	/// </summary>
 	public static DependencyProperty ShouldConstrainToRootBoundsProperty { get; } =
-		DependencyProperty.Register(nameof(ShouldConstrainToRootBounds), typeof(bool), typeof(TeachingTip), new FrameworkPropertyMetadata(true, OnPropertyChanged));
+		DependencyProperty.Register(nameof(ShouldConstrainToRootBounds), typeof(bool), typeof(TeachingTip), new FrameworkPropertyMetadata(BoolBoxes.True, OnPropertyChanged));
 
 	/// <summary>
 	/// Gets or sets a value that indicates whether the teaching tip will constrain to the bounds of its xaml root.
@@ -264,7 +267,7 @@ partial class TeachingTip
 	/// Identifies the Subtitle dependency property.
 	/// </summary>
 	public static DependencyProperty SubtitleProperty { get; } =
-		DependencyProperty.Register(nameof(Subtitle), typeof(string), typeof(TeachingTip), new FrameworkPropertyMetadata(null, OnPropertyChanged));
+		DependencyProperty.Register(nameof(Subtitle), typeof(string), typeof(TeachingTip), new FrameworkPropertyMetadata(string.Empty, OnPropertyChanged));
 
 	/// <summary>
 	/// Toggles collapse of a teaching tip's tail. Can be used to override auto behavior to make a tail visible on a non-targeted teaching tip and hidden on a targeted teaching tip.
@@ -324,7 +327,7 @@ partial class TeachingTip
 	/// Identifies the Title dependency property.
 	/// </summary>
 	public static DependencyProperty TitleProperty { get; } =
-		DependencyProperty.Register(nameof(Title), typeof(string), typeof(TeachingTip), new FrameworkPropertyMetadata(null, OnPropertyChanged));
+		DependencyProperty.Register(nameof(Title), typeof(string), typeof(TeachingTip), new FrameworkPropertyMetadata(string.Empty, OnPropertyChanged));
 
 	// WinUI has a separate property changed method per property, but they all have the same body.
 	// Simplified this as a single method.

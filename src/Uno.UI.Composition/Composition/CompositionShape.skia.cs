@@ -1,6 +1,5 @@
 ﻿#nullable enable
 
-using SkiaSharp;
 using System;
 using System.Numerics;
 using Windows.Foundation;
@@ -26,7 +25,7 @@ public partial class CompositionShape
 		switch (propertyName)
 		{
 			case nameof(TransformMatrix) or nameof(Scale) or nameof(RotationAngle) or nameof(CenterPoint):
-				var transform = TransformMatrix;
+				var transform = Matrix3x2.Identity;
 
 				if (Scale != Vector2.One)
 				{
@@ -38,6 +37,11 @@ public partial class CompositionShape
 					transform *= Matrix3x2.CreateRotation(RotationAngle, CenterPoint);
 				}
 
+				// TransformMatrix is applied last, so Scale and RotationAngle act in the shape's own space.
+				// LottieGen relies on this: it fuses a layer's offset and scale into TransformMatrix and
+				// leaves rotation animated, which only spins in place if rotation precedes the offset.
+				transform *= TransformMatrix;
+
 				CombinedTransformMatrix = transform;
 				break;
 		}
@@ -47,26 +51,29 @@ public partial class CompositionShape
 	{
 		var offset = Offset;
 		var transform = CombinedTransformMatrix;
+		var hasOffset = offset != Vector2.Zero;
+		var hasTransform = !transform.IsIdentity;
 
-		if (offset != Vector2.Zero || transform is not { IsIdentity: true })
+		if (hasOffset || hasTransform)
 		{
-			session.Canvas.Save();
+			session.Session.Save();
 
-			if (offset != Vector2.Zero)
+			if (hasOffset)
 			{
-				session.Canvas.Translate(offset.X, offset.Y);
+				session.Session.Translate(offset.X, offset.Y);
 			}
 
-			// Intentionally not applying transform here.
-			// Derived classes should be responsible to call GetTransform and use it appropriately.
-			// For example, CompositionSpriteShape shouldn't "scale" the stroke thickness.
+			if (hasTransform)
+			{
+				session.Session.Concat(new Matrix4x4(transform));
+			}
 		}
 
 		Paint(in session);
 
-		if (offset != Vector2.Zero || transform is not { IsIdentity: true })
+		if (hasOffset || hasTransform)
 		{
-			session.Canvas.Restore();
+			session.Session.Restore();
 		}
 	}
 

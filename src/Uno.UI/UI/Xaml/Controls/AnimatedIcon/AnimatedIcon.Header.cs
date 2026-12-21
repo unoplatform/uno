@@ -1,10 +1,11 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference AnimatedIcon.cpp, commit 893116c
+// MUX Reference AnimatedIcon.h
 
 using System.Collections.Generic;
 using Uno.Disposables;
 using Microsoft.UI.Composition;
+using Microsoft.UI.Private.Controls;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -19,7 +20,7 @@ namespace Microsoft.UI.Xaml.Controls
 		private string m_currentState = "";
 		private string m_previousState = "";
 		private Queue<string> m_queuedStates = new Queue<string>();
-		private int m_queueLength = 2;
+		private int m_queueLength = 4;
 		private string m_pendingState = "";
 		private string m_lastAnimationSegment = "";
 		private string m_lastAnimationSegmentStart = "";

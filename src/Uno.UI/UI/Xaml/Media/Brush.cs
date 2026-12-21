@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -10,6 +10,9 @@ using Uno.UI.Xaml;
 using Windows.UI.Core;
 
 using Windows.UI;
+using System.Numerics;
+using Microsoft.UI.Xaml.Media;
+using Uno;
 
 namespace Microsoft.UI.Xaml.Media
 {
@@ -30,23 +33,6 @@ namespace Microsoft.UI.Xaml.Media
 		{
 			InitializeBinder();
 		}
-
-#if __ANDROID__ || __APPLE_UIKIT__
-		internal static Color GetFallbackColor(Brush brush)
-		{
-			return brush switch
-			{
-				SolidColorBrush scb => scb.ColorWithOpacity,
-				GradientBrush gb => gb.FallbackColorWithOpacity,
-				XamlCompositionBrushBase xamlCompositionBrushBase => xamlCompositionBrushBase.FallbackColorWithOpacity,
-				_ => SolidColorBrushHelper.Transparent.Color,
-			};
-		}
-#endif
-
-		public static implicit operator Brush(Color uiColor) => new SolidColorBrush(uiColor);
-
-		public static implicit operator Brush(string colorCode) => SolidColorBrushHelper.Parse(colorCode);
 
 		internal static IDisposable? SetupBrushChanged(Brush? newValue, ref Action? onInvalidateRender, Action newOnInvalidateRender, bool initialInvoke = true)
 		{
@@ -77,41 +63,38 @@ namespace Microsoft.UI.Xaml.Media
 #endif
 		}
 
-		internal virtual void OnPropertyChanged2(DependencyPropertyChangedEventArgs args)
+		internal override void OnPropertyChanged2(DependencyPropertyChangedEventArgs args)
 		{
-			if (args.Property == DataContextProperty || args.Property == XamlCompositionBrushBase.CompositionBrushProperty)
+			if (args.Property == XamlCompositionBrushBase.CompositionBrushProperty)
 			{
 				return;
 			}
 
 			OnInvalidateRender();
 
-			if (args.Property == TransformProperty || args.Property == RelativeTransformProperty)
+			// Weak registrations: a transform shared across brushes (e.g. a resource used in a template) must not
+			// root the discarded ones.
+			if (args.Property == TransformProperty)
 			{
-				if (args.NewValue is Transform newTransform)
-				{
-					newTransform.Changed += OnTransformChange;
-				}
-
-				if (args.OldValue is Transform oldTransform)
-				{
-					oldTransform.Changed -= OnTransformChange;
-				}
+				_transformChangedRegistration?.Dispose();
+				_transformChangedRegistration = (args.NewValue as Transform)?.RegisterChanged(OnTransformChange);
+			}
+			else if (args.Property == RelativeTransformProperty)
+			{
+				_relativeTransformChangedRegistration?.Dispose();
+				_relativeTransformChangedRegistration = (args.NewValue as Transform)?.RegisterChanged(OnTransformChange);
 			}
 		}
+
+		private IDisposable? _transformChangedRegistration;
+		private IDisposable? _relativeTransformChangedRegistration;
 
 		private void OnTransformChange(object? sender, EventArgs args) => OnInvalidateRender();
 
 		#region Opacity Dependency Property
 
-		public double Opacity
-		{
-			get => GetOpacityValue();
-			set => SetOpacityValue(value);
-		}
-
 		[GeneratedDependencyProperty(DefaultValue = 1d, ChangedCallback = true)]
-		public static DependencyProperty OpacityProperty { get; } = CreateOpacityProperty();
+		public partial double Opacity { get; set; }
 
 		protected virtual void OnOpacityChanged(double oldValue, double newValue)
 		{
@@ -119,25 +102,15 @@ namespace Microsoft.UI.Xaml.Media
 
 		#endregion
 
-		[global::Uno.NotImplemented("__ANDROID__", "__APPLE_UIKIT__", "IS_UNIT_TESTS", "__WASM__", "__NETSTD_REFERENCE__")]
+		[global::Uno.NotImplemented("__SKIA__")]
+		public static partial DependencyProperty TransformProperty { get; }
+
+		[global::Uno.NotImplemented("__SKIA__")]
 		[GeneratedDependencyProperty(DefaultValue = null)]
-		public static DependencyProperty TransformProperty { get; } = CreateTransformProperty();
-
-		[global::Uno.NotImplemented("__ANDROID__", "__APPLE_UIKIT__", "IS_UNIT_TESTS", "__WASM__", "__NETSTD_REFERENCE__")]
-		public Microsoft.UI.Xaml.Media.Transform Transform
-		{
-			get => GetTransformValue();
-			set => SetTransformValue(value);
-		}
-
-		public Transform RelativeTransform
-		{
-			get => GetRelativeTransformValue();
-			set => SetRelativeTransformValue(value);
-		}
+		public partial Microsoft.UI.Xaml.Media.Transform Transform { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = null, ChangedCallback = true)]
-		public static DependencyProperty RelativeTransformProperty { get; } = CreateRelativeTransformProperty();
+		public partial Transform RelativeTransform { get; set; }
 
 		protected virtual void OnRelativeTransformChanged(Transform oldValue, Transform newValue)
 		{
@@ -171,5 +144,62 @@ namespace Microsoft.UI.Xaml.Media
 					return false;
 			}
 		}
+
+#nullable disable
+		private protected CompositionBrush _compositionBrush;
+
+		internal delegate void BrushSetterHandler(CompositionBrush brush);
+
+		internal virtual CompositionBrush GetOrCreateCompositionBrush(Compositor compositor)
+		{
+			if (_compositionBrush is null)
+			{
+				_compositionBrush = compositor.CreateColorBrush(Colors.Transparent);
+				SynchronizeCompositionBrush();
+			}
+
+			return _compositionBrush;
+		}
+
+		internal virtual void SynchronizeCompositionBrush()
+		{
+		}
+
+		private protected static void ConvertGradientColorStops(Compositor compositor, CompositionGradientBrush compositionBrush, IEnumerable<GradientStop> gradientStops, double opacity)
+		{
+			compositionBrush.ColorStops.Clear();
+
+			foreach (var stop in gradientStops)
+			{
+				compositionBrush.ColorStops.Add(compositor.CreateColorGradientStop((float)stop.Offset, stop.Color.WithOpacity(opacity)));
+			}
+		}
+
+		private protected static CompositionGradientExtendMode ConvertGradientExtendMode(GradientSpreadMethod spreadMethod)
+		{
+			switch (spreadMethod)
+			{
+				case GradientSpreadMethod.Repeat:
+					return CompositionGradientExtendMode.Wrap;
+				case GradientSpreadMethod.Reflect:
+					return CompositionGradientExtendMode.Mirror;
+				case GradientSpreadMethod.Pad:
+				default:
+					return CompositionGradientExtendMode.Clamp;
+			}
+		}
+
+		private protected static CompositionMappingMode ConvertBrushMappingMode(BrushMappingMode mappingMode)
+		{
+			switch (mappingMode)
+			{
+				case BrushMappingMode.Absolute:
+					return CompositionMappingMode.Absolute;
+				case BrushMappingMode.RelativeToBoundingBox:
+				default:
+					return CompositionMappingMode.Relative;
+			}
+		}
+#nullable enable
 	}
 }

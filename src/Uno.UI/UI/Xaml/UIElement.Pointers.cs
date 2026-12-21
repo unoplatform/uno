@@ -23,11 +23,13 @@ using Uno.Foundation.Logging;
 using Uno.UI;
 using Uno.UI.Dispatching;
 using Uno.UI.Extensions;
+using Uno.UI.Helpers.Boxes;
 using Uno.UI.Xaml;
 using Uno.UI.Xaml.Core;
 using PointerDeviceType = Windows.Devices.Input.PointerDeviceType;
 using MuxPointerDeviceType = Microsoft.UI.Input.PointerDeviceType;
 using Microsoft.UI.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace Microsoft.UI.Xaml
 {
@@ -70,9 +72,6 @@ namespace Microsoft.UI.Xaml
 			var uiElement = typeof(UIElement);
 			VisibilityProperty.GetMetadata(uiElement).MergePropertyChangedCallback(ClearPointersStateIfNeeded);
 			Microsoft.UI.Xaml.Controls.Control.IsEnabledProperty.GetMetadata(typeof(Microsoft.UI.Xaml.Controls.Control)).MergePropertyChangedCallback(ClearPointersStateIfNeeded);
-#if UNO_HAS_MANAGED_POINTERS
-			HitTestVisibilityProperty.GetMetadata(uiElement).MergePropertyChangedCallback(ClearPointersStateIfNeeded);
-#endif
 		}
 
 		#region ManipulationMode (DP)
@@ -108,7 +107,7 @@ namespace Microsoft.UI.Xaml
 			nameof(CanDrag),
 			typeof(bool),
 			typeof(UIElement),
-			new FrameworkPropertyMetadata(default(bool), OnCanDragChanged));
+			new FrameworkPropertyMetadata(BoolBoxes.False, OnCanDragChanged));
 
 		private static void OnCanDragChanged(DependencyObject snd, DependencyPropertyChangedEventArgs args)
 		{
@@ -133,7 +132,7 @@ namespace Microsoft.UI.Xaml
 			nameof(AllowDrop),
 			typeof(bool),
 			typeof(UIElement),
-			new FrameworkPropertyMetadata(default(bool)));
+			new FrameworkPropertyMetadata(BoolBoxes.False));
 
 		public bool AllowDrop
 		{
@@ -178,16 +177,6 @@ namespace Microsoft.UI.Xaml
 		#endregion
 
 		private /* readonly but partial */ GestureRecognizer _gestures;
-
-#if __ANDROID__ || __APPLE_UIKIT__
-		/// <summary>
-		/// Validates that this element is able to manage pointer events.
-		/// If this element is only the shadow of a ghost native view that was instantiated for marshalling purposes by Xamarin,
-		/// the _gestures instance will be invalid and trying to interpret a native pointer event might crash the app.
-		/// This flag should be checked when receiving a pointer related event from the native view to prevent this case.
-		/// </summary>
-		private bool ArePointersEnabled { get; set; }
-#endif
 
 		// ctor
 		private void InitializePointers()
@@ -384,12 +373,10 @@ namespace Microsoft.UI.Xaml
 			var that = (UIElement)sender.Owner;
 			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
 
-#if !HAS_NATIVE_IMPLICIT_POINTER_CAPTURE
 			foreach (var pointer in args.Pointers)
 			{
 				that.ReleasePointerCapture(pointer, muteEvent: true, PointerCaptureKind.Implicit);
 			}
-#endif
 
 			that.SafeRaiseEvent(ManipulationCompletedEvent, new ManipulationCompletedRoutedEventArgs(src, that, args));
 
@@ -405,20 +392,36 @@ namespace Microsoft.UI.Xaml
 
 			if (args.TapCount == 1)
 			{
-				that.SafeRaiseEvent(TappedEvent, new TappedRoutedEventArgs(src, args, that));
+				that.RaiseTappedAfterPointerReleased(src, args);
 			}
 			else // i.e. args.TapCount == 2
 			{
-				that.SafeRaiseEvent(DoubleTappedEvent, new DoubleTappedRoutedEventArgs(src, args, that));
+				that.SafeRaiseEvent(DoubleTappedEvent, new DoubleTappedRoutedEventArgs(src, args));
 			}
 		};
+
+		private void RaiseTappedAfterPointerReleased(UIElement src, TappedEventArgs args)
+			=> RaiseAfterPointerReleased(() => SafeRaiseEvent(TappedEvent, new TappedRoutedEventArgs(src, args)));
 
 		private static readonly TypedEventHandler<GestureRecognizer, RightTappedEventArgs> OnRecognizerRightTapped = (sender, args) =>
 		{
 			var that = (UIElement)sender.Owner;
 			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
 
-			var rightTappedArgs = new RightTappedRoutedEventArgs(src, args, that);
+			// Raise ContextRequested for mouse/pen input after RightTapped.
+			// For touch input, ContextRequested is raised via Holding gesture instead.
+			// This matches WinUI behavior where right-click triggers context menu.
+			// Like WinUI, the content root is resolved before the delayed release, whose handlers might remove the element from the tree.
+			var contextRequestRoot = args.PointerDeviceType is MuxPointerDeviceType.Mouse or MuxPointerDeviceType.Pen
+				? VisualTree.GetContentRootForElement(src)
+				: null;
+
+			that.RaiseAfterPointerReleased(() => RaiseRightTapped(that, src, args, contextRequestRoot));
+		};
+
+		private static void RaiseRightTapped(UIElement that, UIElement src, RightTappedEventArgs args, ContentRoot contextRequestRoot)
+		{
+			var rightTappedArgs = new RightTappedRoutedEventArgs(src, args);
 			that.SafeRaiseEvent(RightTappedEvent, rightTappedArgs);
 
 			// After RightTapped, if not handled, invoke OnRightTappedUnhandled on each Control in the tree.
@@ -440,34 +443,30 @@ namespace Microsoft.UI.Xaml
 				}
 			}
 
-			// Raise ContextRequested for mouse/pen input after RightTapped.
-			// For touch input, ContextRequested is raised via Holding gesture instead.
-			// This matches WinUI behavior where right-click triggers context menu.
-			var deviceType = args.PointerDeviceType;
-			if (deviceType == MuxPointerDeviceType.Mouse ||
-				deviceType == MuxPointerDeviceType.Pen)
+			// ContextRequestedEventArgs.TryGetPosition expects the position in the window, where the pointer pressed.
+			contextRequestRoot?.InputManager.ContextMenuProcessor.RaiseContextRequestedEvent(
+				src,
+				args.RawPosition,
+				isTouchInput: false);
+		}
+
+		private void RaiseAfterPointerReleased(Action raiseGesture)
+		{
+#if UNO_HAS_MANAGED_POINTERS
+			if (XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.TryDeferUntilReleaseBubbled(raiseGesture) is true)
 			{
-				var contentRoot = VisualTree.GetContentRootForElement(src);
-				if (contentRoot != null)
-				{
-					// Convert element-relative position to global (app window) coordinates.
-					// args.Position is relative to 'that' (the element with the GestureRecognizer),
-					// but ContextRequestedEventArgs.TryGetPosition expects global coordinates.
-					var globalPosition = that.TransformToVisual(null).TransformPoint(args.Position);
-					contentRoot.InputManager.ContextMenuProcessor.RaiseContextRequestedEvent(
-						src,
-						globalPosition,
-						isTouchInput: false);
-				}
+				return;
 			}
-		};
+#endif
+			raiseGesture();
+		}
 
 		private static readonly TypedEventHandler<GestureRecognizer, HoldingEventArgs> OnRecognizerHolding = (sender, args) =>
 		{
 			var that = (UIElement)sender.Owner;
 			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
 
-			that.SafeRaiseEvent(HoldingEvent, new HoldingRoutedEventArgs(src, args, that));
+			that.SafeRaiseEvent(HoldingEvent, new HoldingRoutedEventArgs(src, args));
 
 			// Handle ContextRequested/ContextCanceled for touch input.
 			// This matches WinUI behavior where touch-and-hold triggers context menu.
@@ -478,11 +477,8 @@ namespace Microsoft.UI.Xaml
 				{
 					if (args.HoldingState == HoldingState.Started)
 					{
-						// Convert element-relative position to global (app window) coordinates.
-						// args.Position is relative to 'that' (the element with the GestureRecognizer),
-						// but ContextRequestedEventArgs.TryGetPosition expects global coordinates.
-						var globalPosition = that.TransformToVisual(null).TransformPoint(args.Position);
-						contentRoot.InputManager.ContextMenuProcessor.SetContextMenuOnHoldingTouchPoint(globalPosition);
+						// ContextRequestedEventArgs.TryGetPosition expects the position in the window, where the pointer pressed.
+						contentRoot.InputManager.ContextMenuProcessor.SetContextMenuOnHoldingTouchPoint(args.RawPosition);
 						contentRoot.InputManager.ContextMenuProcessor.ProcessContextRequestOnHoldingGesture(src);
 					}
 					else if (args.HoldingState == HoldingState.Canceled)
@@ -529,7 +525,9 @@ namespace Microsoft.UI.Xaml
 		{
 			var recognizer = new GestureRecognizer(this)
 			{
-				PatchCases = WinRTFeatureConfiguration.GestureRecognizer.PatchCasesForUiElement
+				PatchCases = WinRTFeatureConfiguration.GestureRecognizer.PatchCasesForUiElement,
+				SuppressesTapOnHold = WinRTFeatureConfiguration.GestureRecognizer.SuppressTapOnHold,
+				MeasuresTapRangeInWindow = true
 			};
 
 			// Allow partial parts to subscribe to pointer events (WASM)
@@ -648,8 +646,6 @@ namespace Microsoft.UI.Xaml
 #endif
 		}
 
-		// Not implemented for native pointers (i.e. !UNO_HAS_MANAGED_POINTERS)
-		[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "IS_UNIT_TESTS", "__NETSTD_REFERENCE__")]
 		public bool CancelDirectManipulations()
 		{
 #if UNO_HAS_MANAGED_POINTERS
@@ -729,14 +725,6 @@ namespace Microsoft.UI.Xaml
 
 		partial void PrepareManagedGestureEventBubbling(RoutedEvent routedEvent, ref RoutedEventArgs args, ref BubblingMode bubblingMode)
 		{
-			if (routedEvent != HoldingEvent && FeatureConfiguration.UIElement.DisablePointersSpecificEventPrevention)
-			{
-				// If the feature flag is set, call CompleteGesture.
-				// This is known to not be correct, but it's there just in case the prevention logic caused regressions.
-				CompleteGesture();
-				return;
-			}
-
 			// When we bubble a gesture event from a child, we make sure to abort any pending gesture/manipulation on the current element
 			if (IsGestureRecognizerCreated)
 			{
@@ -788,9 +776,28 @@ namespace Microsoft.UI.Xaml
 		internal void CompleteGesturesOnTree()
 		{
 			this.CompleteGesture();
-			foreach (var element in this.EnumerateAncestors())
+			foreach (var element in VisualTreeHelper.EnumerateVisualTreeAncestors(this))
 			{
 				(element as UIElement)?.CompleteGesture();
+			}
+		}
+
+		/// <summary>
+		/// Indicates that the last pointer down processed by this element's gesture recognizer is what aborted a
+		/// coasting manipulation of this element (cf. GestureRecognizer.LastDownStoppedInertia).
+		/// </summary>
+		internal bool LastPointerDownStoppedInertia
+			=> IsGestureRecognizerCreated && GestureRecognizer.LastDownStoppedInertia;
+
+		/// <summary>
+		/// Prevents this element from recognizing the given gestures for the given pointer.
+		/// Does nothing if this element has no gesture recognizer, or none for that pointer.
+		/// </summary>
+		internal void PreventGestures(global::Windows.Devices.Input.PointerIdentifier pointer, GestureSettings gestures)
+		{
+			if (IsGestureRecognizerCreated)
+			{
+				GestureRecognizer.PreventEvents(pointer, gestures);
 			}
 		}
 
@@ -881,7 +888,7 @@ namespace Microsoft.UI.Xaml
 		}
 
 		[ThreadStatic]
-		private static uint _lastDragStartFrameId;
+		private static uint? _lastDragStartFrameId; // Null until the first drag: 0 is a valid FrameId.
 
 		private void OnDragStarting(DraggingEventArgs args)
 		{
@@ -910,10 +917,15 @@ namespace Microsoft.UI.Xaml
 		public IAsyncOperation<DataPackageOperation> StartDragAsync(PointerPoint pointerPoint)
 			=> AsyncOperation.FromTask(ct => StartDragAsyncCore(pointerPoint, _pendingRaisedEvent.args, ct));
 
+		// Lets a container undo state it committed in its own DragStarting handler, since DropCompleted is not raised.
+		private protected virtual void OnDragStartCanceled()
+		{
+		}
+
 		private async Task<DataPackageOperation> StartDragAsyncCore(PointerPoint pointer, PointerRoutedEventArgs ptArgs, CancellationToken ct)
 		{
 			ptArgs ??= PointerRoutedEventArgs.LastPointerEvent;
-			if (ptArgs is null || ptArgs.Pointer.PointerDeviceType != pointer.PointerDeviceType)
+			if (ptArgs is null || ptArgs.Pointer.PointerDeviceType != (global::Microsoft.UI.Input.PointerDeviceType)pointer.PointerDeviceType)
 			{
 				// Fairly impossible case ...
 				return DataPackageOperation.None;
@@ -947,8 +959,13 @@ namespace Microsoft.UI.Xaml
 			if (routedArgs.Cancel)
 			{
 				// The completed event is not raised if the starting has been cancelled
+				OnDragStartCanceled();
 				throw new TaskCanceledException();
 			}
+
+			// A drag started from a touch hold supersedes the hold's delayed context menu (in WinUI, the drag takes the pointer capture).
+			// This only runs once DragStarting completed: a menu due before that (e.g. a long deferral) still opens.
+			VisualTree.GetContentRootForElement(this)?.InputManager.ContextMenuProcessor.StopContextMenuTimer();
 
 			var dragInfo = new CoreDragInfo(
 				source: ptArgs,
@@ -966,10 +983,14 @@ namespace Microsoft.UI.Xaml
 			if (RenderTargetBitmap.IsImplemented && routedArgs.DragUI.Content is null)
 			{
 				// Note: Bitmap rendered by the RenderTargetBitmap is in physical pixels,
-				//		 so we provide the ActualSize to request the image to be scaled back in logical pixels. 
+				//		 so we provide the ActualSize to request the image to be scaled back in logical pixels.
 
 				var target = new RenderTargetBitmap();
-				await target.RenderAsync(this, (int)ActualSize.X, (int)ActualSize.Y);
+				// Deliberately not awaited: on Skia the render completes during a later render pass,
+				// and yielding here would break the synchronous DragStarting → DragStarted →
+				// DragEnter/DragOver sequence (matching WinUI). The drag view redraws itself when
+				// the bitmap's pixels arrive (InvalidateSource).
+				_ = target.RenderAsync(this, (int)ActualSize.X, (int)ActualSize.Y);
 
 				routedArgs.DragUI.Content = target;
 				routedArgs.DragUI.Anchor = -ptPosition;
@@ -1056,11 +1077,7 @@ namespace Microsoft.UI.Xaml
 					OnPointerDown(ptArgs, BubblingContext.OnManagedBubbling);
 					break;
 				case RoutedEventFlag.PointerMoved:
-#if __APPLE_UIKIT__ || __ANDROID__
-					OnNativePointerMoveWithOverCheck(ptArgs, ptArgs.IsPointCoordinatesOver(this), BubblingContext.OnManagedBubbling);
-#else
 					OnPointerMove(ptArgs, BubblingContext.OnManagedBubbling);
-#endif
 					break;
 				case RoutedEventFlag.PointerReleased:
 					OnPointerUp(ptArgs, BubblingContext.OnManagedBubbling);
@@ -1076,11 +1093,6 @@ namespace Microsoft.UI.Xaml
 					// Debug.Assert(IsOver(ptArgs.Pointer)); // Fails when fast scrolling samples categories list on Skia
 					OnPointerExited(ptArgs, BubblingContext.OnManagedBubbling);
 #else
-#if __APPLE_UIKIT__
-					// On iOS all pointers are handled just like if they were touches by the platform and there isn't any notion of "over".
-					// So we can consider pointer over as soon as is touching the screen while being within element bounds.
-					var isOver = ptArgs.Pointer.IsInContact && ptArgs.IsPointCoordinatesOver(this);
-#else // __WASM__ || __ANDROID__
 					// On WASM the pointer 'exit' is raise by the platform for all pointer types,
 					// while on Android they are raised only for mouses and pens (i.e. not for touch).
 					// (For touch on Android we are "re-dispatching exit" in managed code only (i.e. we will pass here)
@@ -1096,7 +1108,6 @@ namespace Microsoft.UI.Xaml
 						(global::Microsoft.UI.Input.PointerDeviceType.Touch, false) => false,
 						_ => ptArgs.IsPointCoordinatesOver(this),
 					};
-#endif
 
 					if (isOver)
 					{
@@ -1179,12 +1190,10 @@ namespace Microsoft.UI.Xaml
 
 				recognizer.ProcessDownEvent(point);
 
-#if !HAS_NATIVE_IMPLICIT_POINTER_CAPTURE
 				if (recognizer.PendingManipulation?.IsActive(point.Pointer) ?? false)
 				{
 					Capture(args.Pointer, PointerCaptureKind.Implicit, default, args);
 				}
-#endif
 			}
 
 			// A non-System ManipulationMode means this element claims the gesture; cancel any ancestor DMs
@@ -1378,6 +1387,13 @@ namespace Microsoft.UI.Xaml
 					}
 					catch (Exception e)
 					{
+						if (Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions)
+						{
+							Application.Current.RaiseUnhandledExceptionOrThrow(e, this);
+							// Reached only when an UnhandledException handler set Handled = true.
+							return args.Handled;
+						}
+
 						if (this.Log().IsEnabled(LogLevel.Error))
 						{
 							this.Log().Error($"Failed to raise '{evt.Name}': {e}");
@@ -1467,7 +1483,7 @@ namespace Microsoft.UI.Xaml
 		#endregion
 
 		#region Pointer pressed state (Updated by the partial API OnNative***, should not be updated externaly)
-		private readonly HashSet<uint> _pressedPointers = new();
+		private HashSet<uint> _pressedPointers;
 
 		/// <summary>
 		/// Indicates if a pointer was pressed while over the element (i.e. PressedState).
@@ -1480,7 +1496,7 @@ namespace Microsoft.UI.Xaml
 		/// So it means that this flag will be maintained only if you subscribe at least to one pointer event
 		/// (or override one of the OnPointer*** methods).
 		/// </remarks>
-		internal bool IsPointerPressed => _pressedPointers.Count != 0;
+		internal bool IsPointerPressed => _pressedPointers is { Count: > 0 };
 
 		/// <summary>
 		/// Indicates if a pointer was pressed while over the element (i.e. PressedState)
@@ -1499,9 +1515,9 @@ namespace Microsoft.UI.Xaml
 		/// you will get only one 'PointerPressed' and one 'PointerReleased'.
 		/// Same thing if you release left first (press left => press right => release left => release right), and for the pen's barrel button.
 		/// </remarks>
-		internal bool IsPressed(Pointer pointer) => _pressedPointers.Contains(pointer.PointerId);
+		internal bool IsPressed(Pointer pointer) => _pressedPointers?.Contains(pointer.PointerId) ?? false;
 
-		internal bool IsPressed(uint pointerId) => _pressedPointers.Contains(pointerId);
+		internal bool IsPressed(uint pointerId) => _pressedPointers?.Contains(pointerId) ?? false;
 
 		private bool SetPressed(PointerRoutedEventArgs args, bool isPressed, BubblingContext ctx)
 		{
@@ -1524,7 +1540,7 @@ namespace Microsoft.UI.Xaml
 			{
 				if (hasNotChanged is false)
 				{
-					_pressedPointers.Add(args.Pointer.PointerId);
+					(_pressedPointers ??= new()).Add(args.Pointer.PointerId);
 				}
 
 				return RaisePointerEvent(PointerPressedEvent, args, ctx);
@@ -1533,14 +1549,14 @@ namespace Microsoft.UI.Xaml
 			{
 				if (hasNotChanged is false)
 				{
-					_pressedPointers.Remove(args.Pointer.PointerId);
+					_pressedPointers?.Remove(args.Pointer.PointerId);
 				}
 
 				return RaisePointerEvent(PointerReleasedEvent, args, ctx);
 			}
 		}
 
-		private void ClearPressed() => _pressedPointers.Clear();
+		private void ClearPressed() => _pressedPointers?.Clear();
 		#endregion
 
 		#region Pointer capture state (Updated by the partial API OnNative***, should not be updated externaly)
@@ -1575,11 +1591,7 @@ namespace Microsoft.UI.Xaml
 		/// <summary>
 		/// Indicates if this UIElement has any active ** EXPLICIT ** pointer capture.
 		/// </summary>
-#if __ANDROID__
-		internal new bool HasPointerCapture => (PointerCapturesBackingField?.Count ?? 0) != 0;
-#else
 		internal bool HasPointerCapture => (PointerCapturesBackingField?.Count ?? 0) != 0;
-#endif
 
 		internal bool IsCaptured(Pointer pointer)
 			=> HasPointerCapture
@@ -1621,6 +1633,9 @@ namespace Microsoft.UI.Xaml
 		internal void ReleasePointerCapture(global::Windows.Devices.Input.PointerIdentifier pointer, bool muteEvent = false, PointerCaptureKind kinds = PointerCaptureKind.Explicit)
 		{
 			if (!Release(pointer, kinds, muteEvent: muteEvent)
+				// Release reports whether the CaptureLost event was raised, so it's always false when muted:
+				// don't log the misleading "not captured" trace for a successful muted release.
+				&& !muteEvent
 				&& this.Log().IsEnabled(LogLevel.Information))
 			{
 				this.Log().Info($"{this}: Cannot release pointer {pointer}: not captured by this control.");

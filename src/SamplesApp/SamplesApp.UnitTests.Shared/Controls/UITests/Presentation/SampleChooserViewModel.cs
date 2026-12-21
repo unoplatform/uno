@@ -10,6 +10,7 @@ using System.Diagnostics;
 using SampleControl.Entities;
 using Uno.UI.Samples.Controls;
 using Uno.UI.Samples.Entities;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Globalization;
 using Windows.Storage;
@@ -57,12 +58,10 @@ namespace SampleControl.Presentation
 		private const string TestGroupVariable = "UITEST_RUNTIME_TEST_GROUP";
 		private const string TestGroupCountVariable = "UITEST_RUNTIME_TEST_GROUP_COUNT";
 		private const string TestsFilterRawVariable = "UITEST_RUNTIME_TESTS_FILTER";
+		private const string TestsIterationsVariable = "UITEST_RUNTIME_TESTS_ITERATIONS";
+		private const string TestsAttemptsVariable = "UITEST_RUNTIME_TESTS_ATTEMPTS";
 
-#if DEBUG
-		private const int _numberOfRecentSamplesVisible = 10;
-#else
-		private const int _numberOfRecentSamplesVisible = 0;
-#endif
+		private const int _numberOfRecentSamplesVisible = 20;
 
 #if HAS_UNO
 		private Logger _log = Uno.Foundation.Logging.LogExtensionPoint.Log(typeof(SampleChooserViewModel));
@@ -128,15 +127,22 @@ namespace SampleControl.Presentation
 				ShowFpsIndicator = boolValue;
 			}
 
+			IsAutomationRun = IsAutomationLaunch;
+
 			InitializeCommands();
+			InitializeShellCommands();
 			ObserveChanges();
+			ObserveShellChanges();
 
 			InitializeCategories();
+			RaisePropertyChanged(nameof(IsSampleIndexLoaded));
 
 			if (_log.IsEnabled(LogLevel.Information))
 			{
 				_log.Info($"Found {_categories.SelectMany(c => c.SamplesContent).Distinct().Count()} sample(s) in {_categories.Count} categories.");
 			}
+
+			RestoreShellSettings();
 
 			_ = _dispatcher.RunAsync(
 					async () =>
@@ -150,6 +156,8 @@ namespace SampleControl.Presentation
 						{
 							RecentSamples = await GetRecentSamples(CancellationToken.None);
 						}
+
+						AreSavedSamplesLoaded = true;
 					}
 				);
 		}
@@ -230,6 +238,9 @@ namespace SampleControl.Presentation
 		{
 			CategoryVisibility = section == Section.Library;
 			CategoriesSelected = section == Section.Library || section == Section.Samples;
+			RecentsSelected = section == Section.Recents;
+			FavoritesSelected = section == Section.Favorites;
+			SearchSelected = section == Section.Search;
 
 			RecentsVisibility = section == Section.Recents;
 			FavoritesVisibility = section == Section.Favorites;
@@ -299,6 +310,31 @@ namespace SampleControl.Presentation
 			}
 		}
 
+		// UNO_PERF_CYCLE benchmark sweep: shows every snapshot-eligible sample for a fixed dwell, with
+		// PERF-NAV console markers so an external harness can attribute per-second FPS lines to samples.
+		internal async Task CycleAllSamplesForPerf(int dwellSeconds, CancellationToken ct)
+		{
+			var samples = GetSampleChooserContentsForSnapshotTests().ToArray();
+			Console.WriteLine($"PERF-CYCLE: {samples.Length} samples");
+			foreach (var sample in samples)
+			{
+				try
+				{
+					Console.WriteLine($"PERF-NAV: {sample.ControlName}");
+					ShowNewSection(ct, Section.SamplesContent);
+					SelectedLibrarySample = sample;
+					var (content, _) = await UpdateContent(ct, sample);
+					ContentPhone = content;
+				}
+				catch (Exception e)
+				{
+					Console.WriteLine($"PERF-NAV-FAILED: {sample.ControlName}: {e.Message}");
+				}
+				await Task.Delay(TimeSpan.FromSeconds(dwellSeconds), ct);
+			}
+			Console.WriteLine("PERF-CYCLE: done");
+		}
+
 		private async Task RecordAllTestsInner(string folderName, int totalGroups, int currentGroupIndex, CancellationToken ct, Action doneAction = null)
 		{
 			try
@@ -316,7 +352,11 @@ namespace SampleControl.Presentation
 					_log.Debug($"Generating tests for {tests.Length} test in {folderName}");
 				}
 
-				var target = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+				// Read by Uno.UI.TestComparer, which reports changes to these screenshots as unstable.
+				// Appended as it goes, so a run that times out or crashes still keeps what it found.
+				var unstableCapturesPath = Path.Join(rootFolder.Path, "unstable-captures.txt");
+				File.WriteAllText(unstableCapturesPath, "");
+				var unstableCount = 0;
 
 				for (int i = 0; i < tests.Length; i++)
 				{
@@ -340,8 +380,6 @@ namespace SampleControl.Presentation
 						{
 							Console.WriteLine($"Creating control for {fileName}");
 
-							LogMemoryStatistics();
-
 							if (_log.IsEnabled(LogLevel.Debug))
 							{
 								_log.Debug($"Generating {folderName}\\{fileName}");
@@ -357,7 +395,15 @@ namespace SampleControl.Presentation
 
 							if (control is IWaitableSample waitableSample)
 							{
-								await waitableSample.SamplePreparedTask;
+								// Cap the wait so a sample that never signals readiness can't stall the
+								// whole screenshot run until the CI job timeout. A timeout yields one bad
+								// screenshot for this sample instead of hanging every remaining sample.
+								var timeoutTask = Task.Delay(TimeSpan.FromMinutes(2), ct);
+								if (await Task.WhenAny(waitableSample.SamplePreparedTask, timeoutTask) == timeoutTask)
+								{
+									Console.WriteLine($"Timed out waiting for sample {fileName} to be prepared (IWaitableSample.SamplePreparedTask).");
+									_log.Error($"Timed out waiting for sample {fileName} to be prepared (IWaitableSample.SamplePreparedTask).");
+								}
 							}
 
 #if HAS_UNO
@@ -371,7 +417,11 @@ namespace SampleControl.Presentation
 							var file = await rootFolder.CreateFileAsync(fileName + ".png",
 								CreationCollisionOption.ReplaceExisting
 								).AsTask(ct);
-							await GenerateBitmap(ct, target, file, content);
+							if (!await GenerateStableBitmap(ct, file, content))
+							{
+								File.AppendAllLines(unstableCapturesPath, [file.Name]);
+								unstableCount++;
+							}
 
 							try
 							{
@@ -379,7 +429,11 @@ namespace SampleControl.Presentation
 								file = await rootFolder.CreateFileAsync(fileName + "-dark.png",
 									CreationCollisionOption.ReplaceExisting
 									).AsTask(ct);
-								await GenerateBitmap(ct, target, file, content);
+								if (!await GenerateStableBitmap(ct, file, content))
+								{
+									File.AppendAllLines(unstableCapturesPath, [file.Name]);
+									unstableCount++;
+								}
 							}
 							finally
 							{
@@ -414,6 +468,8 @@ namespace SampleControl.Presentation
 				}
 
 				ContentPhone = null;
+
+				Console.WriteLine($"{unstableCount} screenshots never settled, listed in {unstableCapturesPath}.");
 
 				if (_log.IsEnabled(LogLevel.Debug))
 				{
@@ -459,7 +515,11 @@ namespace SampleControl.Presentation
 #endif
 		}
 
-		internal void SetWindow(Window window) => _window = window;
+		internal void SetWindow(Window window)
+		{
+			_window = window;
+			ApplyMicaBackdrop();
+		}
 
 		internal void OpenPlayground()
 		{
@@ -508,68 +568,121 @@ namespace SampleControl.Presentation
 			ContentPhone = content;
 		}
 
-		internal async Task RunRuntimeTests(CancellationToken ct, string testResultsFilePath, Action doneAction = null)
+		/// <summary>
+		/// Runs the runtime tests and writes the results file, then calls <paramref name="doneAction"/> with the
+		/// process exit code: 0 when the results were written, 1 when the run could not complete.
+		/// </summary>
+		internal async Task RunRuntimeTests(CancellationToken ct, string testResultsFilePath, Action<int> doneAction = null)
+		{
+			var exitCode = await RunRuntimeTestsCore(ct, testResultsFilePath, OpenRuntimeTestsControl);
+			doneAction?.Invoke(exitCode);
+		}
+
+		internal async Task<int> RunRuntimeTestsCore(CancellationToken ct, string testResultsFilePath, Func<CancellationToken, Task<Uno.UI.Samples.Tests.UnitTestsControl>> openRunner)
 		{
 			try
 			{
-				await OpenRuntimeTests(ct);
-
-				if (ContentPhone is FrameworkElement fe
-#if HAS_UNO
-					&& fe.FindName("UnitTestsRootControl") is Uno.UI.Samples.Tests.UnitTestsControl unitTests)
-#else
-					&& fe.FindVisualChildByName("UnitTestsRootControl") is Uno.UI.Samples.Tests.UnitTestsControl unitTests)
-#endif
+				var unitTests = await openRunner(ct);
+				if (unitTests is null)
 				{
-#if IS_CI
-					// Used to disable showing the test output visually
-					unitTests.IsRunningOnCI = true;
-#endif
-					var engineConfig = new UnitTestEngineConfig();
-
-					// Used to perform test grouping on CI to reduce the impact of re-runs
-					if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(TestGroupVariable)))
+					if (_log.IsEnabled(LogLevel.Error))
 					{
-						unitTests.CITestGroup = int.Parse(Environment.GetEnvironmentVariable(TestGroupVariable));
-						unitTests.CITestGroupCount = int.Parse(Environment.GetEnvironmentVariable(TestGroupCountVariable));
+						_log.Error("Runtime tests failed: the runner (UnitTestsRootControl) was not found, no results were written.");
 					}
 
-					// Read the environment variable first
-					var rawFilter = Environment.GetEnvironmentVariable(TestsFilterRawVariable);
+					return 1;
+				}
 
-					// Read the CI set variable, through Uno.UITest, used for Wasm DOM tests.
-					rawFilter = string.IsNullOrWhiteSpace(rawFilter) ? unitTests.CITestFilter : rawFilter;
+#if IS_CI
+				// Used to disable showing the test output visually
+				unitTests.IsRunningOnCI = true;
+#endif
+				var engineConfig = new UnitTestEngineConfig();
 
-					if (!string.IsNullOrWhiteSpace(rawFilter))
+				// Used to perform test grouping on CI to reduce the impact of re-runs
+				if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(TestGroupVariable)))
+				{
+					unitTests.CITestGroup = int.Parse(Environment.GetEnvironmentVariable(TestGroupVariable));
+					unitTests.CITestGroupCount = int.Parse(Environment.GetEnvironmentVariable(TestGroupCountVariable));
+				}
+
+				// Read the environment variable first
+				var rawFilter = Environment.GetEnvironmentVariable(TestsFilterRawVariable);
+
+				// Read the CI set variable, through Uno.UITest, used for Wasm DOM tests.
+				rawFilter = string.IsNullOrWhiteSpace(rawFilter) ? unitTests.CITestFilter : rawFilter;
+
+				if (!string.IsNullOrWhiteSpace(rawFilter))
+				{
+					// Replace the "!" with "==" that can be replaced when the variable
+					// value has been provided through an URL in wasm. (`=` is parsed as a key/value separator)
+					rawFilter = rawFilter.Replace("!", "=");
+
+					// read the filter generated by Uno.NUnitTransformTool with list-failed
+					var filter = Encoding.UTF8.GetString(Convert.FromBase64String(rawFilter));
+
+					engineConfig.Filters = filter
+						.Split("|")
+						.Select(s => s.Trim())
+						.Where(s => !string.IsNullOrEmpty(s) && s != "invalid-test-for-retry") // skip marker from tests scripts
+						.ToArray();
+
+					if (engineConfig.Filters.Contains(Uno.UI.RuntimeTests.PlatformTestScope.FilterToken, StringComparer.OrdinalIgnoreCase))
 					{
-						// Replace the "!" with "==" that can be replaced when the variable
-						// value has been provided through an URL in wasm. (`=` is parsed as a key/value separator)
-						rawFilter = rawFilter.Replace("!", "=");
-
-						// read the filter generated by Uno.NUnitTransformTool with list-failed
-						var filter = Encoding.UTF8.GetString(Convert.FromBase64String(rawFilter));
-
-						engineConfig.Filters = filter
-							.Split("|")
-							.Select(s => s.Trim())
-							.Where(s => !string.IsNullOrEmpty(s) && s != "invalid-test-for-retry") // skip marker from tests scripts
+						engineConfig.IsPlatformScope = true;
+						engineConfig.Filters = engineConfig.Filters
+							.Where(s => !s.Equals(Uno.UI.RuntimeTests.PlatformTestScope.FilterToken, StringComparison.OrdinalIgnoreCase))
 							.ToArray();
 
-						Console.WriteLine($"Using filters: {string.Join(", ", engineConfig.Filters)}");
+						Console.WriteLine("Running only the tests that touch platform code (pull request scope)");
 					}
 
-					await Task.Run(() => unitTests.RunTests(ct, engineConfig));
-
-					await SkiaSamplesAppHelper.SaveFile(testResultsFilePath, unitTests.NUnitTestResultsDocument, ct);
+					Console.WriteLine($"Using filters: {string.Join(", ", engineConfig.Filters)}");
 				}
+
+				// The same knobs the runner's UI offers: run each test several times in a row (it stops at the first
+				// failing iteration), and how many attempts a failing iteration gets before it is reported, 1 being none.
+				if (int.TryParse(Environment.GetEnvironmentVariable(TestsIterationsVariable), out var iterations) && iterations > 0)
+				{
+					engineConfig.Iterations = iterations;
+				}
+
+				if (int.TryParse(Environment.GetEnvironmentVariable(TestsAttemptsVariable), out var attempts) && attempts > 0)
+				{
+					engineConfig.Attempts = attempts;
+				}
+
+				Console.WriteLine($"Running each test {engineConfig.Iterations} time(s), with up to {engineConfig.Attempts} attempt(s) per iteration");
+
+				await Task.Run(() => unitTests.RunTests(ct, engineConfig));
+
+				await SkiaSamplesAppHelper.SaveFile(testResultsFilePath, unitTests.NUnitTestResultsDocument, ct);
+
+				return 0;
 			}
-			finally
+			catch (Exception e)
 			{
-				doneAction?.Invoke();
+				if (_log.IsEnabled(LogLevel.Error))
+				{
+					_log.Error($"Runtime tests failed, results file {testResultsFilePath} may be missing or incomplete.", e);
+				}
+
+				return 1;
 			}
 		}
 
-		partial void LogMemoryStatistics();
+		private async Task<Uno.UI.Samples.Tests.UnitTestsControl> OpenRuntimeTestsControl(CancellationToken ct)
+		{
+			await OpenRuntimeTests(ct);
+
+			return ContentPhone is FrameworkElement fe
+#if HAS_UNO
+				? fe.FindName("UnitTestsRootControl") as Uno.UI.Samples.Tests.UnitTestsControl
+#else
+				? fe.FindVisualChildByName("UnitTestsRootControl") as Uno.UI.Samples.Tests.UnitTestsControl
+#endif
+				: null;
+		}
 
 		private void ObserveChanges()
 		{
@@ -578,7 +691,7 @@ namespace SampleControl.Presentation
 
 				void Update(SampleChooserContent newContent)
 				{
-					if (_isRecordAllTests)
+					if (_isRecordAllTests || _isSyncingBrowserSelection)
 					{
 						return;
 					}
@@ -598,7 +711,7 @@ namespace SampleControl.Presentation
 
 				void UpdateFavorite()
 				{
-					IsFavoritedSample = CurrentSelectedSample != null ? FavoriteSamples.Contains(CurrentSelectedSample) : false;
+					SyncFavoritedSample();
 				}
 
 				switch (e.PropertyName)
@@ -642,60 +755,73 @@ namespace SampleControl.Presentation
 
 		private void TryUpdateSearchResults()
 		{
-			_pendingSearch?.Cancel();
+			CancelPendingSearch();
 
-			var currentSearch = _pendingSearch = new CancellationTokenSource();
+			_pendingSearch = new CancellationTokenSource();
+			var token = _pendingSearch.Token;
 
 			var search = SearchTerm;
+			var categories = _allCategories;
 
+			// The dispatcher takes an Action, so this lambda is async void: nothing may escape it.
 			_ = RunOnUIThreadAsync(
 				async () =>
 				{
-					// Delay the search to allow the user to type more characters
-					await Task.Delay(400);
-
-					if (currentSearch.IsCancellationRequested)
+					try
 					{
-						return;
+						if (!string.IsNullOrWhiteSpace(search))
+						{
+							// Delay the search to allow the user to type more characters
+							await Task.Delay(SearchDebounceDelay, token);
+						}
+
+						var results = await SearchAsync(search, categories, token);
+
+						if (results is null || token.IsCancellationRequested)
+						{
+							return;
+						}
+
+						ApplySearchResults(results);
 					}
-
-					var results = await SearchAsync(search, _allCategories, currentSearch.Token);
-
-					if (results is null || currentSearch.IsCancellationRequested)
+					catch (OperationCanceledException)
 					{
-						return;
 					}
-
-					FilteredSamples = results;
+					catch (Exception e)
+					{
+						if (_log.IsEnabled(LogLevel.Error))
+						{
+							_log.Error($"Search for '{search}' failed: {e}");
+						}
+					}
 				}
 			);
 		}
 
+		private void CancelPendingSearch()
+		{
+			_pendingSearch?.Cancel();
+			_pendingSearch?.Dispose();
+			_pendingSearch = null;
+		}
+
 		private async Task<List<SampleChooserContent>> SearchAsync(string search, List<SampleChooserCategory> categories, CancellationToken cancellationToken)
 		{
-			if (string.IsNullOrEmpty(search))
+			if (string.IsNullOrWhiteSpace(search) || categories is null)
 			{
 				return [];
 			}
 
 			return await Task.Run(() =>
 			{
-				var starts = categories
-					.SelectMany(cat => cat.SamplesContent)
-					.Where(content => content.ControlName.StartsWith(search, StringComparison.OrdinalIgnoreCase));
-
-				if (cancellationToken.IsCancellationRequested)
+				try
+				{
+					return SampleSearch.Rank(search, categories.SelectMany(cat => cat.SamplesContent), cancellationToken);
+				}
+				catch (OperationCanceledException)
 				{
 					return null;
 				}
-
-				var contains = categories
-					.SelectMany(cat => cat.SamplesContent)
-					.Where(content => content.ControlName.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0);
-
-				// Order the results by showing the "start with" results
-				// followed by results that "contain" the search term
-				return starts.Concat(contains).OrderBy(s => s.ControlName).Distinct().ToList();
 			});
 		}
 
@@ -815,7 +941,7 @@ namespace SampleControl.Presentation
 
 			_allCategories = categories.ToList();
 			_visibleCategories = _allCategories.Where(c => !c.Category.StartsWith('_')).ToList();
-			_manualTestsCategories = _allCategories
+			_manualTestsCategories = _visibleCategories
 				.Select(cat => new SampleChooserCategory(cat.Category, cat.SamplesContent.Where(s => s.IsManualTest)))
 				.Where(cat => cat.Count > 0)
 				.ToList();
@@ -885,24 +1011,40 @@ namespace SampleControl.Presentation
 								? favoriteSamples           // Use the parameter if it exists
 								: FavoriteSamples;    // Use the DynamicProperty
 
-			foreach (var sample in samples)
+			// No category is selected until the library is browsed, so there may be no sample list yet.
+			foreach (var sample in samples.Safe())
 			{
 				UpdateFavoriteForSample(sample, favorites.Contains(sample));
 			}
 
-			SampleContents = samples;
+			if (getAllSamples)
+			{
+				// Only the favorite flags changed: the library list keeps showing the selected category, re-sorted.
+				OnSelectedCategoryChanged();
+			}
+			else
+			{
+				SampleContents = samples;
+			}
 		}
 
-		private async Task ToggleFavorite(CancellationToken ct, SampleChooserContent sample)
+		/// <summary>Toggles, or sets <paramref name="isFavorite"/>; false when the stored list already matches and nothing was written.</summary>
+		private async Task<bool> ToggleFavorite(CancellationToken ct, SampleChooserContent sample, bool? isFavorite = null)
 		{
 			if (sample is null)
 			{
-				return;
+				return false;
 			}
 
 			var favorites = await GetFavoriteSamples(ct);
+			var wasFavorite = favorites.Contains(sample);
 
-			if (favorites.Contains(sample))
+			if (isFavorite == wasFavorite)
+			{
+				return false;
+			}
+
+			if (wasFavorite)
 			{
 				favorites.Remove(sample);
 			}
@@ -918,6 +1060,7 @@ namespace SampleControl.Presentation
 
 			OnSelectedCategoryChanged();
 			UpdateFavorites();
+			return true;
 		}
 
 		private async Task LoadPreviousTest(CancellationToken ct)
@@ -956,7 +1099,7 @@ namespace SampleControl.Presentation
 		/// <param name="ct"></param>
 		/// <param name="getAllSamples">If true, will load favorites based on all samples and not just based on selected category</param>
 		/// <returns></returns>
-		private async Task<List<SampleChooserContent>> GetFavoriteSamples(CancellationToken ct, bool getAllSamples = false)
+		internal async Task<List<SampleChooserContent>> GetFavoriteSamples(CancellationToken ct, bool getAllSamples = false)
 		{
 			try
 			{
@@ -1051,6 +1194,14 @@ namespace SampleControl.Presentation
 				container.DataContext = null;
 			}
 
+			IsHomeVisible = false;
+
+			if (!ShouldTrackRecents)
+			{
+				CurrentSelectedSample = newContent;
+				return (container, control);
+			}
+
 			var recents = await GetRecentSamples(ct);
 
 			// Get the selected category, else if null find it using the SampleContent passed in
@@ -1063,13 +1214,20 @@ namespace SampleControl.Presentation
 
 			CurrentSelectedSample = newContent;
 
-			if (!recents.Contains(newContent))
+			// Most recently opened first, so Home and "Last sample" start from it.
+			var recentIndex = recents.IndexOf(newContent);
+			if (recentIndex != 0)
 			{
+				if (recentIndex > 0)
+				{
+					recents.RemoveAt(recentIndex);
+				}
+
 				recents.Insert(0, newContent);
 
 				if (recents.Count > _numberOfRecentSamplesVisible)
 				{
-					recents.RemoveAt(_numberOfRecentSamplesVisible);
+					recents.RemoveRange(_numberOfRecentSamplesVisible, recents.Count - _numberOfRecentSamplesVisible);
 				}
 
 				await SetFile(SampleChooserLRUConstant, recents.Where(s => s?.ControlType != null).Select(s => s.ControlType.FullName).ToArray());
@@ -1125,27 +1283,90 @@ namespace SampleControl.Presentation
 		}
 
 		public void SetSelectedSample(CancellationToken token, string categoryName, string sampleName)
-		{
-			var category = _allCategories.FirstOrDefault(
-				c => c.Category != null &&
-				c.Category.Equals(categoryName, StringComparison.InvariantCultureIgnoreCase));
+			=> TrySetSelectedSample(token, categoryName, sampleName);
 
-			if (category == null)
+		/// <summary>False until sample discovery has populated the categories.</summary>
+		public bool IsSampleIndexLoaded => _allCategories is not null;
+
+		/// <summary>Diagnostic dump of the sample index for launch deep-link troubleshooting.</summary>
+		public string DumpSampleIndexForDiagnostics(string categoryFilter)
+		{
+			if (_allCategories is null)
 			{
-				return;
+				return "categories not loaded";
 			}
 
-			var sample = category.SamplesContent.FirstOrDefault(
-				s => s.ControlName != null && s.ControlName.Equals(sampleName, StringComparison.InvariantCultureIgnoreCase));
+			var categories = string.Join(", ", _allCategories.Select(c => c.Category));
+			var matches = _allCategories
+				.Where(c => c.Category?.IndexOf(categoryFilter, StringComparison.OrdinalIgnoreCase) >= 0)
+				.SelectMany(c => c.SamplesContent.Select(s => $"{c.Category}/{s.ControlName}"));
+			return $"categories: {categories} || matches: {string.Join(", ", matches)}";
+		}
+
+		/// <summary>Navigates to a sample by category + control name; false when the sample isn't (yet)
+		/// known — sample discovery is async, so early callers (launch deep links) should retry.</summary>
+		public bool TrySetSelectedSample(CancellationToken token, string categoryName, string sampleName)
+		{
+			var sample = FindSample(categoryName, sampleName);
 
 			if (sample == null)
 			{
-				return;
+				return false;
 			}
 
 			ShowNewSection(token, Section.SamplesContent);
 
 			SelectedLibrarySample = sample;
+			return true;
+		}
+
+		private SampleChooserContent FindSample(string categoryName, string sampleName)
+			=> _allCategories?
+				.FirstOrDefault(c => c.Category != null && c.Category.Equals(categoryName, StringComparison.InvariantCultureIgnoreCase))
+				?.SamplesContent.FirstOrDefault(s => s.ControlName != null && s.ControlName.Equals(sampleName, StringComparison.InvariantCultureIgnoreCase));
+
+		/// <summary>
+		/// Resolves a sample from a single deep-link identifier and navigates to it. Accepts
+		/// "Category/SampleName" (as produced by the in-app share-link), a bare sample name, or a
+		/// sample's fully-qualified type name. Used for launch-argument navigation (see "sample="
+		/// in <see cref="SamplesApp.App"/>).
+		/// </summary>
+		public bool TrySelectSample(CancellationToken token, string identifier)
+		{
+			if (string.IsNullOrEmpty(identifier) || _allCategories is null)
+			{
+				return false;
+			}
+
+			var parts = identifier.Split('/', StringSplitOptions.RemoveEmptyEntries);
+			var allSamples = _allCategories.SelectMany(c => c.SamplesContent);
+
+			SampleChooserContent sample = parts.Length switch
+			{
+				2 => FindSample(parts[0], parts[1]),
+				1 => allSamples.FirstOrDefault(s =>
+					s.ControlType.FullName.Equals(identifier, StringComparison.InvariantCultureIgnoreCase) ||
+					(s.ControlName != null && s.ControlName.Equals(identifier, StringComparison.InvariantCultureIgnoreCase))),
+				_ => null,
+			};
+
+			if (sample is null)
+			{
+				Console.WriteLine($"[SampleChooser] Could not find a sample matching '{identifier}'. Use 'Category/SampleName', a sample name, or its fully-qualified type name.");
+				return false;
+			}
+
+			DropRestoredThemeForRunner(sample.ControlType?.FullName);
+
+			ShowNewSection(token, Section.SamplesContent);
+			SelectedLibrarySample = sample;
+
+			// Launching straight into a sample is a focused, one-off scenario - start with the
+			// sample list collapsed instead of covering the sample.
+			IsSplitVisible = false;
+
+			Console.WriteLine($"[SampleChooser] Navigated to sample '{sample.ControlType.FullName}'.");
+			return true;
 		}
 
 		public async Task SetSelectedSample(CancellationToken ct, string metadataName)
@@ -1288,27 +1509,42 @@ namespace SampleControl.Presentation
 			}
 		}
 
+		private const int MaxCaptureAttempts = 8;
+		private static readonly TimeSpan BlankCaptureGrace = TimeSpan.FromSeconds(1);
+
+		/// <summary>
+		/// Captures until two consecutive frames are identical, so a half-loaded or animating sample
+		/// does not produce a random screenshot.
+		/// </summary>
+		/// <returns><see langword="false"/> when the capture never settled.</returns>
 		private
 #if !__WASM__
 			async
 #endif
-			Task GenerateBitmap(CancellationToken ct
-			, Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap targetBitmap
-			, StorageFile file
-			, FrameworkElement content)
+			Task<bool> GenerateStableBitmap(CancellationToken ct, StorageFile file, FrameworkElement content)
 		{
 #if __WASM__
-			throw new NotSupportedException($"GenerateBitmap is not supported by this platform");
+			throw new NotSupportedException($"GenerateStableBitmap is not supported by this platform");
 #else
-			var element = Owner.XamlRoot.Content;
-
 			try
 			{
-				targetBitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+				var stopwatch = Stopwatch.StartNew();
+				var (pixels, width, height) = await CapturePixels(ct);
+				var stable = false;
 
-				await targetBitmap.RenderAsync(element).AsTask(ct);
+				for (var attempt = 1; attempt < MaxCaptureAttempts && !stable; attempt++)
+				{
+					// A blank frame usually means the sample has not rendered yet, so it gets more time before it is trusted.
+					var isBlank = IsUniform(pixels);
+#if HAS_UNO
+					await _dispatcher.RunIdleAsync(_ => { });
+#endif
+					await Task.Delay(isBlank ? 200 : 50, ct);
 
-				var pixels = await targetBitmap.GetPixelsAsync().AsTask(ct);
+					var (next, nextWidth, nextHeight) = await CapturePixels(ct);
+					stable = next.AsSpan().SequenceEqual(pixels) && (!isBlank || stopwatch.Elapsed >= BlankCaptureGrace);
+					(pixels, width, height) = (next, nextWidth, nextHeight);
+				}
 
 				using (var fileStream = await file.OpenAsync(FileAccessMode.ReadWrite).AsTask(ct))
 				{
@@ -1317,22 +1553,47 @@ namespace SampleControl.Presentation
 					encoder.SetPixelData(
 						BitmapPixelFormat.Bgra8,
 						BitmapAlphaMode.Ignore,
-						(uint)targetBitmap.PixelWidth,
-						(uint)targetBitmap.PixelHeight,
+						(uint)width,
+						(uint)height,
 						content.XamlRoot.RasterizationScale,
 						content.XamlRoot.RasterizationScale,
-						pixels.ToArray()
+						pixels
 					);
 
 					await encoder.FlushAsync().AsTask(ct);
 				}
+
+				return stable;
+			}
+			catch (OperationCanceledException)
+			{
+				throw;
 			}
 			catch (Exception ex)
 			{
-				_log.Error(ex.Message);
+				// The comparer skips the unreadable file and reports the screenshot as unstable, not removed.
+				Console.WriteLine($"Capturing {file.Name} failed: {ex.Message}");
+				_log.Error($"Capturing {file.Name} failed", ex);
+				return false;
 			}
 #endif
 		}
+
+#if !__WASM__
+		private async Task<(byte[] Pixels, int Width, int Height)> CapturePixels(CancellationToken ct)
+		{
+			var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+			await bitmap.RenderAsync(Owner.XamlRoot.Content).AsTask(ct);
+			var pixels = await bitmap.GetPixelsAsync().AsTask(ct);
+			return (pixels.ToArray(), bitmap.PixelWidth, bitmap.PixelHeight);
+		}
+
+		private static bool IsUniform(byte[] bgra)
+		{
+			var pixels = MemoryMarshal.Cast<byte, uint>(bgra);
+			return pixels.Length == 0 || !pixels.ContainsAnyExcept(pixels[0]);
+		}
+#endif
 
 		private static string GetRepositoryPath([CallerFilePath] string filePath = null)
 		{

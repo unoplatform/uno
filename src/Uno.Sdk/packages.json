@@ -4,43 +4,44 @@
 		"version": "DefaultUnoVersion",
 		"packages": [
 			"Uno.WinUI",
+			"Uno.WinUI.Composition.Skia",
+			"Uno.WinUI.Composition.WebGpu",
 			"Uno.UI.Adapter.Microsoft.Extensions.Logging",
-			"Uno.WinUI.Maps",
 			"Uno.WinUI.GooglePlay",
 			"Uno.WinUI.Foldable",
 			"Uno.WinUI.MSAL",
 			"Uno.WinUI.Svg",
-			"Uno.WinUI.Lottie",
 			"Uno.WinUI.DevServer",
-			"Uno.WinUI.Runtime.Skia.Linux.FrameBuffer",
-			"Uno.WinUI.Runtime.Skia.MacOS",
-			"Uno.WinUI.Runtime.Skia.Win32",
-			"Uno.WinUI.Runtime.Skia.X11",
-			"Uno.WinUI.WebAssembly",
-			"Uno.WinUI.Runtime.Skia.Android",
-			"Uno.WinUI.Runtime.Skia.AppleUIKit",
-			"Uno.WinUI.Runtime.Skia.WebAssembly.Browser",
-			"Uno.WinUI.Runtime.WebAssembly",
-			"Uno.WinUI.MediaPlayer.WebAssembly",
-			"Uno.WinUI.MediaPlayer.Skia.X11",
-			"Uno.WinUI.MediaPlayer.Skia.Win32",
-			"Uno.WinUI.WebView.Skia.X11",
+			"Uno.WinUI.Runtime.Linux.FrameBuffer",
+			"Uno.WinUI.Runtime.MacOS",
+			"Uno.WinUI.Runtime.Win32",
+			"Uno.WinUI.Runtime.Wayland",
+			"Uno.WinUI.Runtime.X11",
+			"Uno.WinUI.Runtime.Android",
+			"Uno.WinUI.Runtime.AppleUIKit",
+			"Uno.WinUI.Runtime.WebAssembly.Browser",
+			"Uno.WinUI.MediaPlayer.X11",
+			"Uno.WinUI.MediaPlayer.Win32",
+			"Uno.WinUI.WebView.X11",
 			"Uno.WinUI.Graphics3DGL",
 			"Uno.WinUI.Graphics2DSK",
+			"Uno.WinUI.Graphics3DWebGpu",
 			"Uno.WinUI.SpellChecking"
 		]
 	},
 	{
 		"group": "WasmBootstrap",
-		"version": "9.0.23",
+		"version": "10.0.98",
 		"packages": [
 			"Uno.Wasm.Bootstrap",
 			"Uno.Wasm.Bootstrap.DevServer",
 			"Uno.Wasm.Bootstrap.Server"
 		],
 		"versionOverride": {
-			"net10.0": "10.1.0-dev.137"
-		}
+			"net10.0": "10.1.1",
+			"net11.0": "11.1.0-dev.5"
+		},
+		"versionProperty": "UnoWasmBootstrapVersion"
 	},
 	{
 		"group": "OSLogging",
@@ -48,318 +49,348 @@
 		"packages": [
 			"Uno.Extensions.Logging.OSLog",
 			"Uno.Extensions.Logging.WebAssembly.Console"
-		]
+		],
+		"versionProperty": "UnoLoggingVersion"
 	},
 	{
 		"group": "CoreLogging",
-		"version": "4.1.1",
+		"version": "5.0.0",
 		"packages": [
 			"Uno.Core.Extensions.Logging.Singleton"
-		]
-	},
-	{
-		"group": "UniversalImageLoading",
-		"version": "1.9.37",
-		"packages": [
-			"Uno.UniversalImageLoader"
-		]
+		],
+		"versionProperty": "UnoCoreLoggingSingletonVersion"
 	},
 	{
 		"group": "Dsp",
 		"version": "1.4.0",
 		"packages": [
 			"Uno.Dsp.Tasks"
-		]
+		],
+		"versionProperty": "UnoDspTasksVersion"
 	},
 	{
 		"group": "Resizetizer",
-		"version": "1.13.0-dev.11",
+		"version": "2.0.1",
 		"packages": [
 			"Uno.Resizetizer"
-		]
+		],
+		"versionProperty": "UnoResizetizerVersion"
 	},
 	{
 		"group": "sdkextras",
-		"version": "6.4.0-dev.7",
+		"version": "6.4.1",
 		"packages": [
 			"Uno.Sdk.Extras"
-		]
+		],
+		"versionProperty": "UnoSdkExtrasVersion"
 	},
 	{
 		"group": "settings",
-		"version": "1.8.0-dev.42",
+		"version": "2.0.6",
 		"packages": [
 			"Uno.Settings.DevServer"
-		]
+		],
+		"versionProperty": "UnoSettingsVersion"
 	},
 	{
 		"group": "hotdesign",
-		"version": "1.18.66",
+		"version": "2.0.1",
 		"packages": [
 			"Uno.UI.HotDesign"
-		]
+		],
+		"versionProperty": "UnoHotDesignVersion"
+	},
+	{
+		"group": "hottesting",
+		"version": "0.1.0-dev.241",
+		"packages": [
+			"Uno.HotTesting",
+			"Uno.HotTesting.Extensions"
+		],
+		"versionProperty": "UnoHotTestingVersion"
 	},
 	{
 		"group": "SkiaSharp",
-		"version": "3.119.2",
+		"version": "4.158.1",
 		"packages": [
 			"SkiaSharp.Skottie",
-			"SkiaSharp.Views.Uno.WinUI",
 			"SkiaSharp.Views.WinUI",
+			"SkiaSharp.NativeAssets.Android",
+			"SkiaSharp.NativeAssets.iOS",
+			"SkiaSharp.NativeAssets.tvOS",
 			"SkiaSharp.NativeAssets.Linux",
 			"SkiaSharp.NativeAssets.macOS",
 			"SkiaSharp.NativeAssets.Win32",
 			"SkiaSharp.NativeAssets.WebAssembly"
-		]
+		],
+		"versionProperty": "SkiaSharpVersion"
+	},
+	{
+		"group": "HarfBuzzSharp",
+		"version": "15.0.0.1",
+		"packages": [
+			"HarfBuzzSharp.NativeAssets.Android",
+			"HarfBuzzSharp.NativeAssets.iOS",
+			"HarfBuzzSharp.NativeAssets.tvOS",
+			"HarfBuzzSharp.NativeAssets.Linux",
+			"HarfBuzzSharp.NativeAssets.macOS",
+			"HarfBuzzSharp.NativeAssets.Win32",
+			"HarfBuzzSharp.NativeAssets.WebAssembly"
+		],
+		"versionProperty": "HarfBuzzSharpVersion"
 	},
 	{
 		"group": "SvgSkia",
-		"version": "3.0.6",
+		"version": "5.2.3",
 		"packages": [
 			"Svg.Skia"
-		]
+		],
+		"versionProperty": "SvgSkiaVersion"
 	},
 	{
 		"group": "WinAppSdk",
-		"version": "1.7.250909003",
+		"version": "2.5.1",
 		"packages": [
 			"Microsoft.WindowsAppSDK"
-		]
+		],
+		"versionProperty": "WinAppSdkVersion"
 	},
 	{
 		"group": "WinAppSdkBuildTools",
-		"version": "10.0.28000.1721",
+		"version": "10.0.28000.2957",
 		"packages": [
 			"Microsoft.Windows.SDK.BuildTools"
-		]
+		],
+		"versionProperty": "WinAppSdkBuildToolsVersion"
 	},
 	{
 		"group": "WinAppSdkBuildToolsWinApp",
-		"version": "0.3.1",
+		"version": "0.8.0",
 		"packages": [
 			"Microsoft.Windows.SDK.BuildTools.WinApp"
-		]
+		],
+		"versionProperty": "WinAppSdkBuildToolsWinAppVersion"
 	},
 	{
 		"group": "MicrosoftLoggingConsole",
-		"version": "9.0.14",
+		"version": "10.0.14",
 		"packages": [
 			"Microsoft.Extensions.Logging.Console"
 		],
 		"versionOverride": {
-			"net10.0": "10.0.5"
-		}
-	},
-	{
-		"group": "WindowsCompatibility",
-		"version": "9.0.14",
-		"packages": [
-			"Microsoft.Windows.Compatibility"
-		],
-		"versionOverride": {
-			"net10.0": "10.0.5"
-		}
+			"net11.0": "11.0.0"
+		},
+		"versionProperty": "MicrosoftLoggingVersion"
 	},
 	{
 		"group": "MsalClient",
-		"version": "4.83.1",
+		"version": "4.92.0",
 		"packages": [
 			"Microsoft.Identity.Client",
 			"Microsoft.Identity.Client.Extensions.Msal"
-		]
+		],
+		"versionProperty": "MicrosoftIdentityClientVersion"
 	},
 	{
 		"group": "Mvvm",
-		"version": "8.4.0",
+		"version": "8.4.2",
 		"packages": [
 			"CommunityToolkit.Mvvm"
-		]
+		],
+		"versionProperty": "CommunityToolkitMvvmVersion"
 	},
 	{
-		"group": "Prism",
-		"version": "9.0.537",
+		"group": "Reactor",
+		"version": "0.1.1",
 		"packages": [
-			"Prism.DryIoc.Uno.WinUI",
-			"Prism.Uno.WinUI",
-			"Prism.Uno.WinUI.Markup"
-		]
+			"Uno.Microsoft.UI.Reactor"
+		],
+		"versionProperty": "UnoReactorVersion"
 	},
 	{
 		"group": "UnoFonts",
-		"version": "2.8.1",
+		"version": "2.10.1",
 		"packages": [
 			"Uno.Fonts.OpenSans",
 			"Uno.Fonts.Fluent",
 			"Uno.Fonts.Roboto"
-		]
+		],
+		"versionProperty": "UnoFontsVersion"
 	},
 	{
 		"group": "AndroidMaterial",
-		"version": "1.12.0.4",
+		"version": "1.14.0.6",
 		"packages": [
 			"Xamarin.Google.Android.Material"
 		],
-		"versionOverride": {
-			"net10.0": "1.12.0.5"
-		}
-	},
-	{
-		"group": "AndroidXLegacySupportV4",
-		"version": "1.0.0.23",
-		"packages": [
-			"Xamarin.AndroidX.Legacy.Support.V4"
-		],
-		"versionOverride": {
-			"net10.0": "1.0.0.33"
-		}
+		"versionProperty": "AndroidMaterialVersion"
 	},
 	{
 		"group": "AndroidXSplashScreen",
-		"version": "1.0.1.14",
+		"version": "1.2.0.3",
 		"packages": [
 			"Xamarin.AndroidX.Core.SplashScreen"
 		],
-		"versionOverride": {
-			"net10.0": "1.0.1.14"
-		}
+		"versionProperty": "AndroidXSplashScreenVersion"
 	},
 	{
 		"group": "AndroidXAppCompat",
-		"version": "1.7.0.7",
+		"version": "1.8.0",
 		"packages": [
 			"Xamarin.AndroidX.AppCompat"
 		],
-		"versionOverride": {
-			"net10.0": "1.7.1.1"
-		}
+		"versionProperty": "AndroidXAppCompatVersion"
 	},
 	{
 		"group": "AndroidXRecyclerView",
-		"version": "1.4.0.2",
+		"version": "1.4.0.6",
 		"packages": [
 			"Xamarin.AndroidX.RecyclerView"
 		],
-		"versionOverride": {
-			"net10.0": "1.4.0.3"
-		}
+		"versionProperty": "AndroidXRecyclerViewVersion"
 	},
 	{
 		"group": "AndroidXActivity",
-		"version": "1.10.1.2",
+		"version": "1.13.0.1",
 		"packages": [
 			"Xamarin.AndroidX.Activity"
 		],
-		"versionOverride": {
-			"net10.0": "1.10.1.3"
-		}
+		"versionProperty": "AndroidXActivityVersion"
 	},
 	{
 		"group": "AndroidXBrowser",
-		"version": "1.8.0.10",
+		"version": "1.10.0.1",
 		"packages": [
 			"Xamarin.AndroidX.Browser"
 		],
-		"versionOverride": {
-			"net10.0": "1.8.0.11"
-		}
+		"versionProperty": "AndroidXBrowserVersion"
 	},
 	{
 		"group": "AndroidXSwipeRefreshLayout",
-		"version": "1.1.0.28",
+		"version": "1.2.0.3",
 		"packages": [
 			"Xamarin.AndroidX.SwipeRefreshLayout"
 		],
-		"versionOverride": {
-			"net10.0": "1.1.0.29"
-		}
+		"versionProperty": "AndroidXSwipeRefreshLayoutVersion"
 	},
 	{
 		"group": "AndroidXLeanback",
-		"version": "1.0.0.30",
+		"version": "1.2.0.4",
 		"packages": [
 			"Xamarin.AndroidX.Leanback"
 		],
-		"versionOverride": {
-			"net10.0": "1.0.0.31"
-		}
+		"versionProperty": "AndroidXLeanbackVersion"
 	},
 	{
 		"group": "AndroidXCarApp",
-		"version": "1.4.0.2",
+		"version": "1.7.0.4",
 		"packages": [
 			"Xamarin.AndroidX.Car.App.App"
 		],
-		"versionOverride": {
-			"net10.0": "1.4.0.3"
-		}
+		"versionProperty": "AndroidXCarAppVersion"
 	},
 	{
 		"group": "AndroidXWear",
-		"version": "1.3.0.16",
+		"version": "1.4.0.2",
 		"packages": [
 			"Xamarin.AndroidX.Wear"
 		],
-		"versionOverride": {
-			"net10.0": "1.4.0.1"
-		}
+		"versionProperty": "AndroidXWearVersion"
 	},
 	{
 		"group": "AndroidXWearTiles",
-		"version": "1.4.0.1",
+		"version": "1.6.2",
 		"packages": [
 			"Xamarin.AndroidX.Wear.Tiles"
 		],
-		"versionOverride": {
-			"net10.0": "1.4.1"
-		}
+		"versionProperty": "AndroidXWearTilesVersion"
 	},
 	{
 		"group": "AndroidXNavigation",
-		"version": "2.8.9.2",
+		"version": "2.9.8.1",
 		"packages": [
 			"Xamarin.AndroidX.Navigation.UI",
 			"Xamarin.AndroidX.Navigation.Fragment",
 			"Xamarin.AndroidX.Navigation.Runtime",
 			"Xamarin.AndroidX.Navigation.Common"
 		],
-		"versionOverride": {
-			"net10.0": "2.9.2.1"
-		}
+		"versionProperty": "AndroidXNavigationVersion"
 	},
 	{
 		"group": "AndroidXCollection",
-		"version": "1.5.0.2",
+		"version": "1.6.0.1",
 		"packages": [
 			"Xamarin.AndroidX.Collection",
 			"Xamarin.AndroidX.Collection.Ktx"
 		],
-		"versionOverride": {
-			"net10.0": "1.5.0.3"
-		}
+		"versionProperty": "AndroidXCollectionVersion"
+	},
+	{
+		"group": "AndroidXFragment",
+		"version": "1.9.0",
+		"packages": [
+			"Xamarin.AndroidX.Fragment",
+			"Xamarin.AndroidX.Fragment.Ktx"
+		],
+		"versionProperty": "AndroidXFragmentVersion"
+	},
+	{
+		"group": "AndroidXLifecycle",
+		"version": "2.11.0.1",
+		"packages": [
+			"Xamarin.AndroidX.Lifecycle.LiveData"
+		],
+		"versionProperty": "AndroidXLifecycleVersion"
 	},
 	{
 		"group": "Maui",
-		"version": "9.0.120",
+		"version": "10.0.120",
 		"packages": [
 			"Microsoft.Maui.Controls",
-			"Microsoft.Maui.Controls.Compatibility",
 			"Microsoft.Maui.Graphics"
 		],
 		"versionOverride": {
-			"net10.0": "10.0.50"
-		}
+			"net11.0": "11.0.0"
+		},
+		"versionProperty": "MauiVersion"
+	},
+	{
+		"group": "UnoMaui",
+		"version": "0.1.0-dev.4",
+		"packages": [
+			"Uno.Maui.Embedding",
+			"Uno.Maui.Handlers"
+		],
+		"versionProperty": "UnoMauiVersion"
+	},
+	{
+		"group": "UnoRetarget",
+		"version": "0.1.0-dev.4",
+		"packages": [
+			"Uno.WinUI.Retarget"
+		],
+		"versionProperty": "UnoRetargetVersion"
+	},
+	{
+		"group": "MauiCompatibility",
+		"version": "10.0.120",
+		"packages": [
+			"Microsoft.Maui.Controls.Compatibility"
+		],
+		"versionProperty": "MauiVersion"
 	},
 	{
 		"group": "CSharpMarkup",
-		"version": "6.6.0-dev.5",
+		"version": "7.0.1",
 		"packages": [
 			"Uno.WinUI.Markup",
 			"Uno.Extensions.Markup.Generators"
-		]
+		],
+		"versionProperty": "UnoCSharpMarkupVersion"
 	},
 	{
 		"group": "Extensions",
-		"version": "7.2.0-dev.44",
+		"version": "8.1.0-dev.225",
 		"packages": [
 			"Uno.Extensions.Authentication.WinUI",
 			"Uno.Extensions.Authentication.MSAL.WinUI",
@@ -370,6 +401,7 @@
 			"Uno.Extensions.Http.WinUI",
 			"Uno.Extensions.Http.Refit",
 			"Uno.Extensions.Http.Kiota",
+			"Uno.Extensions.Aspire",
 			"Uno.Extensions.Localization.WinUI",
 			"Uno.Extensions.Logging.WinUI",
 			"Uno.Extensions.Maui.WinUI",
@@ -384,12 +416,14 @@
 			"Uno.Extensions.Serialization.Http",
 			"Uno.Extensions.Serialization.Refit",
 			"Uno.Extensions.Logging.Serilog",
-			"Uno.Extensions.Storage.WinUI"
-		]
+			"Uno.Extensions.Storage.WinUI",
+			"Uno.HotTesting.Reactive"
+		],
+		"versionProperty": "UnoExtensionsVersion"
 	},
 	{
 		"group": "Toolkit",
-		"version": "8.5.0-dev.37",
+		"version": "11.0.1",
 		"packages": [
 			"Uno.Toolkit.WinUI",
 			"Uno.Toolkit.WinUI.Cupertino",
@@ -398,11 +432,12 @@
 			"Uno.Toolkit.WinUI.Markup",
 			"Uno.Toolkit.Skia.WinUI",
 			"Uno.Toolkit.WinUI.Simple"
-		]
+		],
+		"versionProperty": "UnoToolkitVersion"
 	},
 	{
 		"group": "Themes",
-		"version": "7.0.0-dev.24",
+		"version": "9.0.1",
 		"packages": [
 			"Uno.Material.WinUI",
 			"Uno.Material.WinUI.Markup",
@@ -410,27 +445,31 @@
 			"Uno.Cupertino.WinUI",
 			"Uno.Simple.WinUI",
 			"Uno.Simple.WinUI.Markup"
-		]
+		],
+		"versionProperty": "UnoThemesVersion"
 	},
 	{
 		"group": "VlcNativeWindowsAssets",
-		"version": "3.0.23.1",
+		"version": "3.0.24",
 		"packages": [
 			"VideoLAN.LibVLC.Windows"
-		]
+		],
+		"versionProperty": "VlcNativeWindowsAssetsVersion"
 	},
 	{
 		"group": "MicrosoftWebView2",
-		"version": "1.0.3856.49",
+		"version": "1.0.4314.35",
 		"packages": [
 			"Microsoft.Web.WebView2"
-		]
+		],
+		"versionProperty": "MicrosoftWebView2Version"
 	},
 	{
 		"group": "AppMcp",
-		"version": "1.2.0-dev.41",
+		"version": "2.0.1",
 		"packages": [
 			"Uno.UI.App.Mcp"
-		]
+		],
+		"versionProperty": "UnoAppMcpVersion"
 	}
 ]

@@ -117,6 +117,8 @@
         href: xref:Uno.Workshop.Counter.CSharp.MVUX
       - name: C# Markup + MVVM
         href: xref:Uno.Workshop.Counter.CSharp.MVVM
+      - name: Reactor
+        href: xref:Uno.Workshop.Counter.Reactor
       - name: Hot Design
         href: xref:Uno.HotDesign.GetStarted.CounterTutorial
     - name: Simple Calc
@@ -144,8 +146,6 @@
             href: xref:Uno.Development.CommunityToolkit.v7
       - name: How to manually add a splash screen
         href: xref:Uno.Development.SplashScreen
-      - name: How to use native Frame navigation
-        href: xref:Uno.Tutorials.UseNativeFrameNav
       - name: How to consume a web API
         href: xref:Uno.Development.ConsumeWebApi
       - name: How to localize text resources
@@ -192,12 +192,8 @@
           href: concepts/overview/philosophy-of-uno.md
         - name: How Uno Works
           href: how-uno-works.md
-        - name: UI Renderers
-          items: 
-          - name: Skia Renderer
-            href: xref:uno.features.renderer.skia
-          - name: Native Renderer
-            href: xref:uno.features.renderer.native
+        - name: Skia Renderer
+          href: xref:uno.features.renderer.skia
         - name: Best Practices
           href: best-practices-uno.md
 
@@ -207,6 +203,8 @@
         href: xref:Uno.Features.Uno.Sdk
       - name: UI Markup
         href: xref:uno.development.using.markup
+      - name: Using Reactor
+        href: xref:Uno.Features.Reactor
       - name: Platform-specific C# code
         href: platform-specific-csharp.md
       - name: Implicit XAML Namespaces
@@ -225,12 +223,18 @@
         href: xref:Uno.Guides.AddUnoToExistingSolution
       - name: Using the Skia Desktop
         href: xref:Uno.Skia.Desktop
+      - name: Wayland
+        href: features/using-wayland.md
       - name: Linux Framebuffer
         href: features/using-linux-framebuffer.md
+      - name: Headless (offscreen)
+        href: features/using-skia-headless.md
       - name: Using Skia Desktop (macOS)
         href: xref:Uno.Skia.macOS
       - name: Vulkan Rendering Backend
         href: xref:Uno.Skia.Vulkan
+      - name: WebGPU Rendering Backend
+        href: xref:uno.features.renderer.webgpu
       - name: Getting Started With Tests
         href: xref:Uno.Authoring.Tests
       - name: Logging
@@ -241,6 +245,8 @@
         href: xref:Uno.Guides.UsingTheServerProject
       - name: Hosting a WebAssembly app
         href: xref:Uno.Development.HostWebAssemblyApp
+      - name: WebAssembly Multithreading
+        href: xref:Uno.Features.WasmMultithreading
 
     - name: Debugging
       items:
@@ -270,10 +276,41 @@
         href: migrating-from-previous-releases.md
       - name: Upgrading to Single Project
         href: xref:Uno.Development.MigratingToSingleProject
+      - name: Upgrading to Uno Platform 7.0
+        topicHref: xref:Uno.Development.MigratingToUno7
+        items:
+        - name: Upgrade steps
+          href: xref:Uno.Development.MigratingToUno7
+        - name: Errors, symptoms and code search
+          href: xref:Uno.Development.MigratingToUno7.Lookup
+        - name: Project format, target frameworks and OS versions
+          href: xref:Uno.Development.MigratingToUno7.ProjectSetup
+        - name: Packages and Uno Features
+          href: xref:Uno.Development.MigratingToUno7.Packages
+        - name: Namespace, assembly and host renames
+          href: xref:Uno.Development.MigratingToUno7.Renames
+        - name: App startup, activation and platform state
+          href: xref:Uno.Development.MigratingToUno7.AppStartup
+        - name: Libraries and conditional code
+          href: xref:Uno.Development.MigratingToUno7.Libraries
+        - name: Removed public APIs
+          href: xref:Uno.Development.MigratingToUno7.RemovedApis
+        - name: WinUI API alignment
+          href: xref:Uno.Development.MigratingToUno7.WinUIParity
+        - name: Removed feature flags
+          href: xref:Uno.Development.MigratingToUno7.FeatureFlags
+        - name: XAML and default styles
+          href: xref:Uno.Development.MigratingToUno7.Xaml
+        - name: Behavior changes to re-test
+          href: xref:Uno.Development.MigratingToUno7.Behavior
+        - name: Full checklist
+          href: xref:Uno.Development.MigratingToUno7.Checklist
       - name: Upgrading to Uno 6.0
         href: xref:Uno.Development.MigratingToUno6
       - name: Upgrading to Uno 5.0
         href: xref:Uno.Development.MigratingToUno5
+      - name: Upgrading from .NET 10 to .NET 11
+        href: xref:Uno.Development.MigratingFromNet10ToNet11
       - name: Upgrading from .NET 9 to .NET 10
         href: xref:Uno.Development.MigratingFromNet9ToNet10
       - name: Upgrading from .NET 8 to .NET 9
@@ -287,6 +324,8 @@
 
     - name: Migrating
       items:
+      - name: .NET MAUI apps on the web and desktop
+        href: xref:Uno.Guides.MauiHandlers
       - name: Xamarin Forms
         topicHref: xref:Uno.XamarinFormsMigration.Overview
         href: guides/xf-migration/toc.yml
@@ -355,6 +394,8 @@
           href: guides/profiling-applications.md
         - name: IL Linker for WebAssembly
           href: xref:uno.articles.features.illinker
+        - name: Native AOT Support
+          href: features/native-aot.md
         - name: Skia Native Libraries Trimming
           href: features/skia-libraries-trimming.md
         - name: Working with String Resource Trimming
@@ -370,6 +411,8 @@
         href: uno-development/contributing-intro.md
       - name: Code of Conduct
         href: https://github.com/unoplatform/uno/blob/master/CODE_OF_CONDUCT.md
+      - name: AI contribution policy
+        href: https://github.com/unoplatform/uno/blob/master/AI_POLICY.md
       - name: Ways to contribute
         href: uno-development/ways-to-contribute.md
       - name: How Uno works
@@ -378,16 +421,14 @@
             href: uno-development/uno-internals-overview.md
           - name: Android
             href: uno-development/uno-internals-android.md
-          - name: Layouting in Android
-            href: uno-development/Uno-UI-Layouting-Android.md
           - name: iOS
             href: uno-development/uno-internals-ios.md
-          - name: Layouting in iOS
-            href: uno-development/Uno-UI-Layouting-iOS.md
           - name: WASM
             href: uno-development/uno-internals-wasm.md
           - name: macOS
             href: uno-development/uno-internals-macos.md
+          - name: Wayland protocols
+            href: uno-development/uno-internals-wayland-protocols.md
           - name: DependencyProperty backing generator
             href: uno-development/Internal-DependencyProperty-Generator.md
           - name: x:Bind in Uno Platform
@@ -398,18 +439,20 @@
             href: uno-development/themeresource-internals.md
           - name: InteractionTracker internals
             href: uno-development/interaction-tracker-internals.md
+          - name: TextBox caret and selection
+            href: uno-development/textbox-caret-selection-internals.md
       - name: Building Uno.UI
         href: uno-development/building-uno-ui.md
       - name: Debugging Uno.UI
         href: uno-development/debugging-uno-ui.md
       - name: Using Codespaces
         href: features/working-with-codespaces.md
-      - name: Using Ona
-        href: features/working-with-gitpod.md
       - name: Inspecting the visual tree
         href: uno-development/debugging-inspect-visual-tree.md
       - name: Guidelines for code style
         href: contributing/guidelines/code-style.md
+      - name: Preprocessor symbols
+        href: uno-development/preprocessor-symbols.md
       - name: Using the SamplesApp
         href: uno-development/working-with-the-samples-apps.md
       - name: Guidelines for creating tests
@@ -436,6 +479,8 @@
         href: contributing/guidelines/issue-triage.md
       - name: Guidelines for implementing a new WinUI/WinRT feature
         href: contributing/guidelines/implementing-a-new-winui-winrt-feature.md
+      - name: Porting from WinUI
+        href: contributing/guidelines/porting-from-winui.md
       - name: Adding documentation
         href: uno-development/doc-on-docs.md
       - name: DocFX
@@ -450,8 +495,6 @@
             href: uno-development/api-extensions.md
           - name: The WeakEventHelper class
             href: uno-development/Internal-WeakEventHelper.md
-          - name: Debugging Uno.UI Java code with Android studio
-            href: uno-development/Uno-UI-Debugging-Android-Studio.md
           - name: Troubleshooting Memory Issues
             href: uno-development/troubleshooting-memory-issues.md
           - name: Troubleshooting Source Generation
@@ -472,7 +515,9 @@
     - name: App
       href: external/studio-docs/App/toc.yml
     - name: Agent
-      href: external/studio-docs/Agent/toc.yml
+      href: xref:Uno.PlatformStudio.Agent
+    - name: Agent Plugin
+      href: external/studio/doc/toc.yml
     - name: Uno MCPs
       href: xref:Uno.Features.Uno.MCPs
     - name: Hot Reload
@@ -547,6 +592,8 @@
               href: controls/Frame.md
             - name: GLCanvasElement
               href: xref:Uno.Controls.GLCanvasElement
+            - name: WebGpuCanvasElement
+              href: xref:Uno.Controls.WebGpuCanvasElement
             - name: Image
               href: xref:Uno.Features.Image
             - name: ListView and GridView
@@ -561,8 +608,6 @@
               href: controls/MenuFlyout.md
             - name: NavigationView
               href: controls/NavigationView.md
-            - name: Native control styles
-              href: native-styles.md
             - name: Other features
               href: xref:Uno.Development.AdditionalFeatures
             - name: Pivot
@@ -573,6 +618,8 @@
               href: features/progressring.md
             - name: RefreshContainer (Pull to Refresh)
               href: controls/RefreshContainer.md
+            - name: RichEditBox
+              href: controls/RichEditBox.md
             - name: ScrollViewer
               href: controls/ScrollViewer.md
             - name: SKCanvasElement
@@ -611,10 +658,12 @@
           href: features/working-with-animations.md
         - name: Assets and image display
           href: features/working-with-assets.md
-        - name: Build telemetry
+        - name: Tools telemetry
           href: uno-toolchain-telemetry.md
         - name: Composition API
           href: composition.md
+        - name: Customizing the Application class on Android
+          href: xref:Uno.Features.CustomizingAndroidApplication
         - name: Customizing the UIApplicationDelegate on iOS
           href: xref:Uno.Features.CustomizingUIApplicationDelegate
         - name: Dialogs
@@ -623,12 +672,14 @@
           href: features/fluent-styles.md
         - name: Focus management
           href: features/focus-management.md
+        - name: Foldable devices and TwoPaneView
+          href: xref:Uno.Features.Foldable
         - name: Fonts
           href: features/custom-fonts.md
+        - name: Input validation
+          href: features/input-validation.md
         - name: Markup Extensions
           href: features/windows-ui-markup-extensions.md
-        - name: Native frame navigation
-          href: features/native-frame-nav.md
         - name: Orientation
           href: features/orientation.md
         - name: Routed Events
@@ -671,6 +722,8 @@
         href: features/android-auto.md
       - name: Android TV
         href: features/android-tv.md
+      - name: Apple TV
+        href: features/apple-tv.md
       - name: Wear OS (Android Watch)
         href: features/android-wear.md
       - name: App Actions
@@ -788,6 +841,8 @@
         href: xref:Uno.DevServer
       - name: Diagnostics (disco)
         href: xref:Uno.Features.DevServerDisco
+      - name: Driving the app from a shell (app)
+        href: xref:Uno.Features.DevServerAppCommands
     - name: Xaml Merging
       href: external/uno.xamlmerge.task/doc/toc.yml
     - name: Uno Resizetizer

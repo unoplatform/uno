@@ -360,20 +360,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal Point AutomationGetClickablePoint()
 		{
-			//UNO TODO: Implement AutomationGetClickablePoint on ToggleSwitch
-			return new Point();
-
-			//	auto clickableElement =
-			//		_tpThumb ?
-			//		static_cast<UIElement*>(_tpThumb.Cast<Thumb>()) :
-			//		static_cast<UIElement*>(this);
-
-			//	XPOINTF point;
-			//	static_cast<CUIElement*>(clickableElement.GetHandle()).GetClickablePointRasterizedClient(&point));
-
-			//	*result = { point.x, point.y };
-
-			//	return S_OK;
+			var clickableElement = _tpThumb is not null ? (UIElement)_tpThumb : this;
+			return clickableElement.GetClickablePointRasterizedClient();
 		}
 
 		protected override AutomationPeer OnCreateAutomationPeer() =>
@@ -411,7 +399,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		protected virtual void OnToggled()
+		protected void OnToggled()
 		{
 			var args = new RoutedEventArgs();
 			args.OriginalSource = this;
@@ -428,15 +416,15 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		protected virtual void OnHeaderChanged(object oldContent, object newContent)
+		protected void OnHeaderChanged(object oldContent, object newContent)
 		{
 		}
 
-		protected virtual void OnOffContentChanged(object oldContent, object newContent)
+		protected void OnOffContentChanged(object oldContent, object newContent)
 		{
 		}
 
-		protected virtual void OnOnContentChanged(object oldContent, object newContent)
+		protected void OnOnContentChanged(object oldContent, object newContent)
 		{
 		}
 

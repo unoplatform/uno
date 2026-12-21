@@ -1,9 +1,7 @@
 ﻿#nullable enable
 
 using System;
-using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Data;
-using Uno.Buffers;
 using Uno.UI.DataBinding;
 
 namespace Microsoft.UI.Xaml
@@ -11,100 +9,102 @@ namespace Microsoft.UI.Xaml
 	/// <summary>
 	/// A <see cref="DependencyPropertyDetails"/> collection
 	/// </summary>
-	partial class DependencyPropertyDetailsCollection : IDisposable
+	partial class DependencyPropertyDetailsCollection
 	{
-		private readonly ManagedWeakReference _ownerReference;
-		private object? _hardOwnerReference;
-		private readonly DependencyProperty _dataContextProperty;
+		// The owning DependencyObject is held strongly, which is safe only because this collection never
+		// escapes it: the DO <-> collection cycle is then unreachable as a unit and the tracing GC
+		// collects it whole. Holding it strongly avoids renting a pooled weak self-handle
+		// (ManagedGCHandle) per DependencyObject.
+		// INVARIANT: never store this collection, or a closure capturing it, outside the owning
+		// DependencyObject. Doing so would transitively pin the owner and every object it references.
+		private readonly DependencyObject _owner;
+		// Null when the owner is not a FrameworkElement (DataContext is FrameworkElement-only).
+		private readonly DependencyProperty? _dataContextProperty;
 		private DependencyPropertyDetails? _dataContextPropertyDetails;
 
-		private readonly static ArrayPool<short> _offsetsPool = ArrayPool<short>.Shared;
-		private readonly static LinearArrayPool<DependencyPropertyDetails?> _pool = LinearArrayPool<DependencyPropertyDetails?>.CreateAutomaticallyManaged(BucketSize, 16);
+		// Open-addressed by DependencyProperty.UniqueId with linear probing, kept at most half full so
+		// probe chains stay short. Arrays are allocated, never pooled: there is no disposal path to return
+		// them, and an array that is replaced while GetAllDetails is being enumerated must stay intact.
+		private DependencyPropertyDetails?[] _entries = _noEntries;
+		private int _count;
 
-		private static readonly DependencyPropertyDetails?[] _empty = Array.Empty<DependencyPropertyDetails?>();
+		// The first two details sit in fields until a third arrives: most objects (a segment, a brush, a transform)
+		// set one or two properties, and the table's array would cost more than the details themselves.
+		private DependencyPropertyDetails? _slot0;
+		private DependencyPropertyDetails? _slot1;
 
-		private DependencyPropertyDetails?[] _entries;
-		private short[]? _entryOffsets;
+		// A shared single empty slot rather than an empty array, so a lookup needs no length check. It is never
+		// written to: the first Add always grows.
+		private static readonly DependencyPropertyDetails?[] _noEntries = new DependencyPropertyDetails?[1];
 
-		private const int BucketSize = 16;
+		private const int MinimumCapacity = 4;
 
-		private object? Owner => _hardOwnerReference ?? _ownerReference.Target;
+		private DependencyObject Owner => _owner;
 
 		/// <summary>
 		/// Creates an instance using the specified DependencyObject <see cref="Type"/>
 		/// </summary>
-		public DependencyPropertyDetailsCollection(ManagedWeakReference ownerReference, DependencyProperty dataContextProperty)
+		public DependencyPropertyDetailsCollection(DependencyObject owner, DependencyProperty? dataContextProperty)
 		{
-			_ownerReference = ownerReference;
+			_owner = owner;
 
 			_dataContextProperty = dataContextProperty;
-
-			_entries = _empty;
 		}
 
-		internal void CloneToForHotReload(DependencyPropertyDetailsCollection other, DependencyObjectStore store, DependencyObjectStore otherStore)
+		internal void CloneToForHotReload(DependencyPropertyDetailsCollection other, DependencyObject store, DependencyObject otherStore)
 		{
-			for (int i = 0; i < _entries.Length; i++)
+			// Bindings are re-created only once every value is cloned: a binding reads its DataContext when it is set,
+			// and the cloned values are written without notifying it. Entries are in hash order, so a single pass
+			// would make that depend on the properties' UniqueIds.
+			foreach (var oldDetails in GetAllDetails())
 			{
-				if (_entries[i] is { Property: { } oldDP } oldDetails)
+				if (oldDetails is not null && GetHotReloadTarget(other, oldDetails) is { } newDetails)
 				{
-					var newDP = DependencyProperty.GetProperty(oldDP.OwnerType, oldDP.Name);
-					if (newDP is null)
+					oldDetails.CloneToForHotReload(newDetails);
+				}
+			}
+
+			foreach (var oldDetails in GetAllDetails())
+			{
+				// This may not work well for x:Bind, we will investigate proper support for x:Bind.
+				// Though, anything will be done now for x:Bind will need to be re-worked if we refactored
+				// x:Bind to be fully compiled, as in WinUI.
+				if (oldDetails is not null
+					&& oldDetails.GetBinding() is { ParentBinding: { } binding }
+					&& GetHotReloadTarget(other, oldDetails) is { } newDetails)
+				{
+					var newBinding = new Binding(binding.Path, binding.Converter, binding.ConverterParameter);
+					var newSource = binding.Source;
+					if (newSource is DependencyObject oldStore && oldStore == store)
 					{
-						continue;
+						newSource = otherStore.ActualInstance;
 					}
 
-					if (other.GetPropertyDetails(newDP) is { } newDetails)
+					newBinding.Source = newSource;
+					newBinding.Mode = binding.Mode;
+					newBinding.TargetNullValue = binding.TargetNullValue;
+					newBinding.ElementName = binding.ElementName;
+					newBinding.ElementNameSubject = binding.ElementNameSubject;
+					newBinding.FallbackValue = binding.FallbackValue;
+					if (binding.RelativeSource is { } relativeSource)
 					{
-						oldDetails.CloneToForHotReload(newDetails);
-
-						// This may not work well for x:Bind, we will investigate proper support for x:Bind.
-						// Though, anything will be done now for x:Bind will need to be re-worked if we refactored
-						// x:Bind to be fully compiled, as in WinUI.
-						if (oldDetails.GetBinding() is { ParentBinding: { } binding })
-						{
-							var newBinding = new Binding(binding.Path, binding.Converter, binding.ConverterParameter);
-							var newSource = binding.Source;
-							if (newSource is IDependencyObjectStoreProvider { Store: { } oldStore } && oldStore == store)
-							{
-								newSource = otherStore.ActualInstance;
-							}
-
-							newBinding.Source = newSource;
-							newBinding.Mode = binding.Mode;
-							newBinding.TargetNullValue = binding.TargetNullValue;
-							newBinding.ElementName = binding.ElementName;
-							newBinding.FallbackValue = binding.FallbackValue;
-							if (binding.RelativeSource is { } relativeSource)
-							{
-								newBinding.RelativeSource = new RelativeSource(relativeSource.Mode);
-							}
-
-							otherStore.SetBinding(newDP, newBinding);
-						}
+						newBinding.RelativeSource = new RelativeSource(relativeSource.Mode);
 					}
+
+					otherStore.SetBindingInternal(newDetails.Property, newBinding);
 				}
 			}
 		}
 
-		public void Dispose()
-		{
-			var entries = _entries;
+		private static DependencyPropertyDetails? GetHotReloadTarget(DependencyPropertyDetailsCollection other, DependencyPropertyDetails oldDetails)
+			=> DependencyProperty.GetProperty(oldDetails.Property.OwnerType, oldDetails.Property.Name) is { } newDP
+				? other.GetPropertyDetails(newDP)
+				: null;
 
-			var entriesLength = entries.Length;
-
-			for (var i = 0; i < entriesLength; i++)
-			{
-				entries[i]?.Dispose();
-			}
-
-			ReturnEntriesAndOffsetsToPools();
-
-			_entries = null!;
-		}
-
-		public DependencyPropertyDetails DataContextPropertyDetails
-			=> _dataContextPropertyDetails ??= GetPropertyDetails(_dataContextProperty);
+		public DependencyPropertyDetails? DataContextPropertyDetails
+			=> _dataContextProperty is { } dataContextProperty
+				? _dataContextPropertyDetails ??= GetPropertyDetails(dataContextProperty)
+				: null;
 
 		/// <summary>
 		/// Gets the <see cref="DependencyPropertyDetails"/> for a specific <see cref="DependencyProperty"/>
@@ -124,118 +124,180 @@ namespace Microsoft.UI.Xaml
 
 		private DependencyPropertyDetails? TryGetPropertyDetails(DependencyProperty property, bool forceCreate)
 		{
-			if (_entries is null)
+			var entries = _entries;
+			if (ReferenceEquals(entries, _noEntries))
 			{
-				return null;
+				if (_slot0 is { } slot0 && ReferenceEquals(slot0.Property, property))
+				{
+					return slot0;
+				}
+
+				if (_slot1 is { } slot1 && ReferenceEquals(slot1.Property, property))
+				{
+					return slot1;
+				}
+
+				return forceCreate ? Add(property) : null;
 			}
 
-			if (forceCreate)
+			// The capacity is a power of two, so masking is the modulo.
+			var mask = entries.Length - 1;
+			var index = property.UniqueId & mask;
+
+			while (entries[index] is { } entry)
 			{
-				// Since BucketSize is a power of 2 we can shift and mask to divide and modulo respectively
-				// Both operations(div/mod) are still expensive on modern hardware (~20+ cycles)
-				// This is not a concern for RyuJIT or LLVM backends as they will emit optimized code for it.
-				// The main concern is the Mono interpreter which may or may not do so.
-				// See: libdivide and fastmod projects
-				var bucketIndex = property.UniqueId >> 4;
-				var bucketRemainder = property.UniqueId & 15;
-
-				var entryOffsets = _entryOffsets;
-
-				// Offsets have not been initialized or need to be resized
-				if (entryOffsets == null || bucketIndex >= entryOffsets.Length)
+				if (ReferenceEquals(entry.Property, property))
 				{
-					// Rent the next multiple of BucketSize available : 0 -> 16, 16 -> 32, 32 -> 64 ...
-					var newOffsets = _offsetsPool.Rent((bucketIndex * BucketSize) + 1);
+					return entry;
+				}
 
-					// Since newOffsets is an Int16 array we can memset it with 0xFFs, 0xFFFF is -1, regardless of endianness
-					// This avoids the slow path in Span<T>.Fill()
-					Unsafe.InitBlockUnaligned(ref Unsafe.As<short, byte>(ref newOffsets[0]), 0xFF, (uint)newOffsets.Length * 2);
+				index = (index + 1) & mask;
+			}
 
-					if (entryOffsets != null)
+			return forceCreate ? Add(property) : null;
+		}
+
+		private DependencyPropertyDetails Add(DependencyProperty property)
+		{
+			if (ReferenceEquals(_entries, _noEntries))
+			{
+				if (_slot0 is null)
+				{
+					_count++;
+					return _slot0 = new DependencyPropertyDetails(property, property == _dataContextProperty);
+				}
+
+				if (_slot1 is null)
+				{
+					_count++;
+					return _slot1 = new DependencyPropertyDetails(property, property == _dataContextProperty);
+				}
+
+				// A third property: the slotted details move into the table, which holds every entry from here on.
+				var spilled = new DependencyPropertyDetails?[8];
+				Insert(spilled, _slot0);
+				Insert(spilled, _slot1);
+				_entries = spilled;
+				_slot0 = null;
+				_slot1 = null;
+			}
+
+			if ((_count + 1) * 2 > _entries.Length)
+			{
+				Grow();
+			}
+
+			var entries = _entries;
+			var mask = entries.Length - 1;
+			var index = property.UniqueId & mask;
+
+			while (entries[index] is not null)
+			{
+				index = (index + 1) & mask;
+			}
+
+			_count++;
+
+			return entries[index] = new DependencyPropertyDetails(property, property == _dataContextProperty);
+		}
+
+		private void Grow()
+		{
+			var oldEntries = _entries;
+			var newEntries = new DependencyPropertyDetails?[Math.Max(MinimumCapacity, oldEntries.Length * 2)];
+			var mask = newEntries.Length - 1;
+
+			foreach (var entry in oldEntries)
+			{
+				if (entry is not null)
+				{
+					var index = entry.Property.UniqueId & mask;
+
+					while (newEntries[index] is not null)
 					{
-						entryOffsets.AsSpan().CopyTo(newOffsets);
-
-						_offsetsPool.Return(entryOffsets);
+						index = (index + 1) & mask;
 					}
 
-					_entryOffsets = entryOffsets = newOffsets;
+					newEntries[index] = entry;
+				}
+			}
+
+			_entries = newEntries;
+		}
+
+		private static void Insert(DependencyPropertyDetails?[] entries, DependencyPropertyDetails details)
+		{
+			var mask = entries.Length - 1;
+			var index = details.Property.UniqueId & mask;
+
+			while (entries[index] is not null)
+			{
+				index = (index + 1) & mask;
+			}
+
+			entries[index] = details;
+		}
+
+		/// <summary>
+		/// Returns every entry: sparse (nulls included), in no particular order, and a snapshot that may or may not
+		/// reflect properties added while it is being walked.
+		/// </summary>
+		internal AllDetails GetAllDetails() => new(_slot0, _slot1, _entries);
+
+		internal readonly struct AllDetails
+		{
+			private readonly DependencyPropertyDetails? _slot0;
+			private readonly DependencyPropertyDetails? _slot1;
+			private readonly DependencyPropertyDetails?[] _entries;
+
+			public AllDetails(DependencyPropertyDetails? slot0, DependencyPropertyDetails? slot1, DependencyPropertyDetails?[] entries)
+			{
+				_slot0 = slot0;
+				_slot1 = slot1;
+				_entries = entries;
+			}
+
+			public Enumerator GetEnumerator() => new(this);
+
+			internal struct Enumerator
+			{
+				private readonly AllDetails _all;
+				private int _index;
+
+				public Enumerator(AllDetails all)
+				{
+					_all = all;
+					_index = -1;
 				}
 
-				var entries = _entries;
+				public DependencyPropertyDetails? Current { get; private set; }
 
-				var offset = entryOffsets[bucketIndex];
-
-				// Offset -1 represents an unallocated bucket, -1 was chosen because 0 is a valid offset
-				// We need to resize the entries array to fit a new bucket
-				if (offset == -1)
+				public bool MoveNext()
 				{
-					entryOffsets[bucketIndex] = offset = (short)entries.Length;
-
-					var newEntries = _pool.Rent(entries.Length + BucketSize);
-
-					if (entries != _empty)
+					var entries = _all._entries ?? Array.Empty<DependencyPropertyDetails?>();
+					_index++;
+					if (_index == 0)
 					{
-						entries.AsSpan().CopyTo(newEntries);
-
-						_pool.Return(entries, clearArray: true);
+						Current = _all._slot0;
+						return true;
 					}
 
-					_entries = entries = newEntries;
-				}
-
-				ref var propertyEntry = ref entries[offset + bucketRemainder];
-
-				if (propertyEntry == null)
-				{
-					propertyEntry = new DependencyPropertyDetails(property, property == _dataContextProperty);
-				}
-
-				return propertyEntry;
-			}
-			else
-			{
-				if (_entries != _empty)
-				{
-					// See above
-					var bucketIndex = property.UniqueId >> 4;
-
-					if (bucketIndex < _entryOffsets!.Length)
+					if (_index == 1)
 					{
-						var offset = _entryOffsets[bucketIndex];
-
-						return offset != -1 ? _entries[offset + (property.UniqueId & 15)] : null;
+						Current = _all._slot1;
+						return true;
 					}
+
+					if (_index - 2 < entries.Length)
+					{
+						Current = entries[_index - 2];
+						return true;
+					}
+
+					return false;
 				}
-
-				return null;
 			}
 		}
 
-		private void ReturnEntriesAndOffsetsToPools()
-		{
-			if (_entries != _empty)
-			{
-				_pool.Return(_entries, clearArray: true);
-			}
-
-			if (_entryOffsets != null)
-			{
-				_offsetsPool.Return(_entryOffsets);
-			}
-		}
-
-		internal DependencyPropertyDetails?[] GetAllDetails()
-			// If _entries is null, it means we were already disposed. Gracefully return empty so that the caller doesn't have anything to do.
-			=> _entries ?? _empty;
-
-		internal void TryEnableHardReferences()
-		{
-			_hardOwnerReference = _ownerReference.Target;
-		}
-
-		internal void DisableHardReferences()
-		{
-			_hardOwnerReference = null;
-		}
 	}
 }

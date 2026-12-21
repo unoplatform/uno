@@ -1,0 +1,34 @@
+﻿<!-- Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT License. See LICENSE in the project root for license information. -->
+<!-- MUX Reference src\controls\dev\ProgressBar\ProgressBar_themeresources.xaml -->
+<ResourceDictionary xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Default">
+      <Thickness x:Key="ProgressBarBorderThemeThickness">0</Thickness>
+      <StaticResource x:Key="ProgressBarForeground" ResourceKey="AccentFillColorDefaultBrush" />
+      <StaticResource x:Key="ProgressBarBackground" ResourceKey="ControlStrongStrokeColorDefault" />
+      <StaticResource x:Key="ProgressBarBorderBrush" ResourceKey="ControlStrokeColorDefaultBrush" />
+      <StaticResource x:Key="ProgressBarPausedForegroundColor" ResourceKey="SystemFillColorCaution" />
+      <StaticResource x:Key="ProgressBarErrorForegroundColor" ResourceKey="SystemFillColorCritical" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="HighContrast">
+      <Thickness x:Key="ProgressBarBorderThemeThickness">1</Thickness>
+      <StaticResource x:Key="ProgressBarForeground" ResourceKey="SystemColorHighlightColor" />
+      <StaticResource x:Key="ProgressBarBackground" ResourceKey="SystemColorWindowColor" />
+      <StaticResource x:Key="ProgressBarBorderBrush" ResourceKey="SystemColorWindowTextColor" />
+      <StaticResource x:Key="ProgressBarPausedForegroundColor" ResourceKey="SystemColorWindowTextColor" />
+      <StaticResource x:Key="ProgressBarErrorForegroundColor" ResourceKey="SystemColorHotlightColor" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Light">
+      <Thickness x:Key="ProgressBarBorderThemeThickness">0</Thickness>
+      <StaticResource x:Key="ProgressBarForeground" ResourceKey="AccentFillColorDefaultBrush" />
+      <StaticResource x:Key="ProgressBarBackground" ResourceKey="ControlStrongStrokeColorDefault" />
+      <StaticResource x:Key="ProgressBarBorderBrush" ResourceKey="ControlStrokeColorDefaultBrush" />
+      <StaticResource x:Key="ProgressBarPausedForegroundColor" ResourceKey="SystemFillColorCaution" />
+      <StaticResource x:Key="ProgressBarErrorForegroundColor" ResourceKey="SystemFillColorCritical" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+  <x:Double x:Key="ProgressBarMinHeight">3</x:Double>
+  <x:Double x:Key="ProgressBarTrackHeight">1</x:Double>
+  <CornerRadius x:Key="ProgressBarCornerRadius">1.5</CornerRadius>
+  <CornerRadius x:Key="ProgressBarTrackCornerRadius">0.5</CornerRadius>
+</ResourceDictionary>

@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 using System;
 using System.Collections.Generic;
 using Windows.ApplicationModel.VoiceCommands;
@@ -7,15 +7,29 @@ using Microsoft.UI.Composition.Interactions;
 
 namespace Uno.UI.Composition;
 
-internal interface ICompositionTarget
+internal interface ICompositionTarget : IFrameTickSource
 {
-	void TryRedirectForManipulation(Windows.UI.Input.PointerPoint pointerPoint, InteractionTracker tracker);
+	void TryRedirectForManipulation(global::Microsoft.UI.Input.PointerPoint pointerPoint, InteractionTracker tracker);
 
 	double RasterizationScale { get; }
 
 	event EventHandler? RasterizationScaleChanged;
 
 #if __SKIA__
+	/// <summary>
+	/// The backend this target presents through. Recording and texture creation go through it rather than the
+	/// process-wide <see cref="global::Uno.UI.Composition.Drawing.DrawingFactory.Current"/>, which holds whichever
+	/// window registered LAST -- with two windows open that is the wrong device for one of them.
+	/// </summary>
+	global::Uno.UI.Composition.Drawing.IDrawingFactory? Renderer { get; }
+
 	void RequestNewFrame();
+
+	/// <summary>Marks a rectangular area (root/frame coordinates) dirty so the next frame repaints it, even if no
+	/// visual paints there this frame (e.g. a removed or hidden visual vacating the area).</summary>
+	void AddDamage(Rect bounds);
+
+	/// <summary>Marks an arbitrary region (root/frame coordinates) dirty for the next frame.</summary>
+	void AddDamage(global::Uno.UI.Composition.Drawing.IGeometry region);
 #endif
 }

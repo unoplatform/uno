@@ -1,29 +1,25 @@
 parameters:
   vmImage: ''
-  xCodeRootTest: ''
   xCodeRootBuild: ''
 
 jobs:
 - job: iOS_TestFlight
   displayName: 'Build Samples App - TestFlight'
-  condition: startsWith(variables['Build.SourceBranch'], 'refs/heads/master')
+  condition: and(startsWith(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['NightlyLanesEnabled'], 'true'))
+  # The Release build alone takes 40-50 min, so the 60 min default cancelled it mid-build.
+  timeoutInMinutes: 90
   cancelTimeoutInMinutes: 0
 
   strategy:
     matrix:
-      Native:
-        _BuildFolder: '$(BUILD.SOURCESDIRECTORY)/src/SamplesApp/SamplesApp.netcoremobile'
-        _PackageArtifactName: 'samplesapp-ios-native-testflight'
-        _LogsArtifactName: 'samplesapp-ios-native-testflight-logs'
-        _VariantName: 'Native'
-
       Skia:
-        _BuildFolder: '$(BUILD.SOURCESDIRECTORY)/src/SamplesApp/SamplesApp.Skia.netcoremobile'
+        _BuildFolder: '$(BUILD.SOURCESDIRECTORY)/src/SamplesApp/SamplesApp'
         _PackageArtifactName: 'samplesapp-ios-skia-testflight'
         _LogsArtifactName: 'samplesapp-ios-skia-testflight-logs'
         _VariantName: 'Skia'
 
   pool:
+    name: 'GitHub-hosted Agents'
     vmImage: ${{ parameters.vmImage }}
 
   variables:
@@ -45,12 +41,9 @@ jobs:
       certSecureFile: UnoPlatform-Apple-Distribution.p12
       certPwd: $(appleappstorecertificatepassword)
       keychain: temp
-
-  - task: InstallAppleProvisioningProfile@1
-    displayName: Install Provisioning Profile
-    inputs:
-      provisioningProfileLocation: secureFiles
-      provProfileSecureFile: 'Uno_Dev_Samples.mobileprovision'
+      # The .p12 is encrypted with RC2-40-CBC, which OpenSSL 3 (macOS-26 image) only offers
+      # through the legacy provider. Without this the task cannot read the certificate at all.
+      opensslPkcsArgs: '-legacy'
 
   - task: InstallAppleProvisioningProfile@1
     displayName: Install Provisioning Profile
@@ -64,7 +57,7 @@ jobs:
 
   - template: ../templates/dotnet-mobile-install-mac.yml
     parameters:
-      UnoCheckParameters: '--tfm net10.0-ios'
+      UnoCheckParameters: '--tfm $(netCurrentTargetFramework)-ios'
 
   - template: ../templates/ios-build-select-version.yml
     parameters:
@@ -75,10 +68,10 @@ jobs:
   - bash: |
       cd $(_BuildFolder)
       dotnet publish \
-        -f net10.0-ios \
+        -f $(netCurrentTargetFramework)-ios \
         -c Release \
         -p:BuildForTestFlight=true \
-        -p:UnoTargetFrameworkOverride=net10.0-ios \
+        -p:UnoTargetFrameworkOverride=$(netCurrentTargetFramework)-ios \
         /bl:$(build.artifactstagingdirectory)/ios-netcoremobile-sampleapp-testflight.binlog
 
     displayName: Build for TestFlight
@@ -90,7 +83,7 @@ jobs:
 
   - task: CopyFiles@2
     inputs:
-      SourceFolder: $(_BuildFolder)/bin/Release/net10.0-ios/ios-arm64/publish
+      SourceFolder: $(_BuildFolder)/bin/Release/$(netCurrentTargetFramework)-ios/ios-arm64/publish
       Contents: '**'
       TargetFolder: $(build.artifactstagingdirectory)/TestFlight
       CleanTargetFolder: false
@@ -113,41 +106,11 @@ jobs:
       ArtifactName: $(_LogsArtifactName)
       ArtifactType: Container
 
-- deployment: 'iOS_Publish_Native'
-  displayName: 'Publish iOS Testflight Native'
-  condition: startsWith(variables['Build.SourceBranch'], 'refs/heads/master')
-  environment: 'Uno UI TestFlight'
-  cancelTimeoutInMinutes: 0
-  dependsOn: iOS_TestFlight
-  pool:
-    vmImage: macos-latest
-  strategy:
-    runOnce:
-      deploy:
-        steps:
-        # https://github.com/microsoft/azure-pipelines-tasks/issues/17207
-        - download: none
-
-        - task: DownloadPipelineArtifact@2
-          inputs:
-            artifactName: 'samplesapp-ios-native-testflight'
-            targetPath: '$(Pipeline.Workspace)/drop'
-          displayName: Download artifacts
-
-        - task: ms-vsclient.app-store.app-store-release.AppStoreRelease@1
-          displayName: 'Publish to the App Store TestFlight track'
-          inputs:
-            serviceEndpoint: 'Uno Platform Inc. (App Store)'
-            appIdentifier: 'uno.platform.samplesdev'
-            ipaPath: '$(Pipeline.Workspace)/drop/SamplesApp.ipa'
-            shouldSkipWaitingForProcessing: true
-            appSpecificId: 6466657985
-            teamId: 'Uno Platform Inc.'
-
 - deployment: 'iOS_Publish_Skia'
   displayName: 'Publish iOS Testflight Skia'
   environment: 'Uno UI TestFlight'
-  condition: startsWith(variables['Build.SourceBranch'], 'refs/heads/master')
+  # A custom condition drops the implicit succeeded(); without it a failed build still publishes and misreports a missing artifact.
+  condition: and(succeeded(), startsWith(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['NightlyLanesEnabled'], 'true'))
   cancelTimeoutInMinutes: 0
   dependsOn: iOS_TestFlight
   pool:
@@ -167,6 +130,8 @@ jobs:
 
         - task: ms-vsclient.app-store.app-store-release.AppStoreRelease@1
           displayName: 'Publish to the App Store TestFlight track'
+          # altool's upload to Apple's content delivery drops on hosted agents (-1005/-1009/-1001).
+          retryCountOnTaskFailure: 2
           inputs:
             serviceEndpoint: 'Uno Platform Inc. (App Store)'
             appIdentifier: uno.platform.samplesapp.skia

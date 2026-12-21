@@ -1,0 +1,80 @@
+# Weekly ranking of flaky runtime tests and CI steps across all Uno.UI - CI builds (PRs included),
+# kept in one rolling issue labelled flaky-tests-report. See build/master-health/README.md.
+# No agent runs here; the only inputs are Azure DevOps timelines, logs and test results.
+
+name: Flaky Tests Report
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'How many days of builds to read'
+        required: false
+        type: number
+        default: 7
+      min_branches:
+        description: 'Minimum number of distinct branches a test must fail on'
+        required: false
+        type: number
+        default: 3
+      min_commits:
+        description: 'Minimum number of commits a step must both fail and pass on'
+        required: false
+        type: number
+        default: 1
+      dry_run:
+        description: 'Only write the run summary; do not touch issues'
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: flaky-tests-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Rank flaky tests
+    if: github.repository == 'unoplatform/uno'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Test the tooling
+        shell: pwsh
+        run: ./build/master-health/tests/run.ps1
+
+      - name: Ensure label exists
+        if: ${{ !inputs.dry_run }}
+        continue-on-error: true
+        run: gh label create flaky-tests-report --description "Weekly flaky runtime test ranking" --color FBCA04 2>/dev/null || true
+
+      - name: Report
+        shell: pwsh
+        env:
+          DAYS: ${{ inputs.days || 7 }}
+          MIN_BRANCHES: ${{ inputs.min_branches || 3 }}
+          MIN_COMMITS: ${{ inputs.min_commits || 1 }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: >
+          ./build/master-health/flaky-report.ps1
+          -Days $env:DAYS
+          -MinBranches $env:MIN_BRANCHES
+          -MinCommits $env:MIN_COMMITS
+          -RunUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          -DryRun:([bool]::Parse($env:DRY_RUN))

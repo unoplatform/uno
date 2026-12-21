@@ -1,8 +1,8 @@
-﻿#if !IS_UNIT_TESTS
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using DirectUI;
 using Microsoft.UI.Xaml.Media;
 using Uno;
 using Uno.Extensions;
@@ -12,7 +12,7 @@ using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml.Controls
 {
-	public partial class ItemsStackPanel : Panel, IVirtualizingPanel, IInsertionPanel
+	public partial class ItemsStackPanel : Panel, IVirtualizingPanel, IInsertionPanel, IOrientedPanel
 	{
 		VirtualizingPanelLayout _layout;
 
@@ -27,10 +27,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal override Orientation? PhysicalOrientation => Orientation;
 
-#if __ANDROID__
-		public int FirstCacheIndex => _layout.XamlParent.NativePanel.ViewCache.FirstCacheIndex;
-		public int LastCacheIndex => _layout.XamlParent.NativePanel.ViewCache.LastCacheIndex;
-#endif
+		Orientation IOrientedPanel.LogicalOrientation => Orientation;
+
+		Orientation IOrientedPanel.PhysicalOrientation => Orientation;
 
 		public ItemsStackPanel()
 		{
@@ -60,9 +59,7 @@ namespace Microsoft.UI.Xaml.Controls
 				_layout.BindToEquivalentProperty(this, nameof(AreStickyGroupHeadersEnabled));
 				_layout.BindToEquivalentProperty(this, nameof(GroupHeaderPlacement));
 				_layout.BindToEquivalentProperty(this, nameof(GroupPadding));
-#if !__APPLE_UIKIT__
 				_layout.BindToEquivalentProperty(this, nameof(CacheLength));
-#endif
 			}
 		}
 
@@ -111,4 +108,3 @@ namespace Microsoft.UI.Xaml.Controls
 	}
 }
 
-#endif

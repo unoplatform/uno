@@ -20,7 +20,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 #if !IS_UNIT_TESTS
 	[RuntimeTests.RunsOnUIThread]
 #endif
-	[TestClass]
+	[UITestClass]
 	public class Given_ItemsControl
 	{
 #if __CROSSRUNTIME__
@@ -28,7 +28,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 		public async Task When_EarlyItems()
 		{
 			var style = new Style(typeof(ItemsControl));
-			style.Setters.Add(new Setter<ItemsControl>("Template", x => x.Template = XamlHelper.LoadXaml<ControlTemplate>("""
+			style.Setters.Add(new Setter(Control.TemplateProperty, XamlHelper.LoadXaml<ControlTemplate>("""
 				<ControlTemplate>
 					<ItemsPresenter />
 				</ControlTemplate>
@@ -91,9 +91,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			var style = new Style(typeof(ItemsControl))
 			{
 				Setters =  {
-					new Setter<ItemsControl>("Template", t =>
-						t.Template = new ControlTemplate(() => itemsPresenter)
-					)
+					new Setter(Control.TemplateProperty, new ControlTemplate(null, (_, _) => itemsPresenter))
 				}
 			};
 
@@ -101,7 +99,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 
 			var SUT = new ItemsControl()
 			{
-				ItemsPanel = new ItemsPanelTemplate(() => panel),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				Items = {
 					new Border { Name = "b1" }
 				},
@@ -130,7 +128,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			{
 				ItemsPanelRoot = panel,
 				InternalItemsPanelRoot = panel,
-				ItemTemplate = new DataTemplate(() =>
+				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
 					return new Border();
@@ -142,6 +140,81 @@ namespace Uno.UI.Tests.ItemsControlTests
 			};
 
 			Assert.AreEqual(1, count);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25444")]
+		public void When_ItemTemplateSelector_Never_Receives_Null_Item()
+		{
+			var panel = new StackPanel();
+			var selector = new RecordingTemplateSelector();
+
+			var SUT = new ItemsControl()
+			{
+				ItemsPanelRoot = panel,
+				InternalItemsPanelRoot = panel,
+				ItemTemplateSelector = selector,
+				ItemsSource = new[] { "a", "b", "c" },
+			};
+
+			Assert.AreEqual(0, selector.NullItemCalls);
+			CollectionAssert.AreEquivalent(new[] { "a", "b", "c" }, selector.Items.Distinct().ToArray());
+			Assert.AreEqual(3, panel.Children.Count);
+			Assert.AreEqual(0, selector.DefaultTemplateCalls, "The selector should not run while the container shows an ImplicitTextBlock placeholder.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25444")]
+		public void When_ItemTemplateSelector_Dereferences_Item()
+		{
+			var panel = new StackPanel();
+
+			var SUT = new ItemsControl()
+			{
+				ItemsPanelRoot = panel,
+				InternalItemsPanelRoot = panel,
+				ItemTemplateSelector = new DereferencingTemplateSelector(),
+				ItemsSource = new[] { "a", "b", "c" },
+			};
+
+			Assert.AreEqual(3, panel.Children.Count);
+		}
+
+		private class RecordingTemplateSelector : DataTemplateSelector
+		{
+			private readonly DataTemplate _template = new DataTemplate(null, (_, _) => new Border());
+
+			public int NullItemCalls { get; private set; }
+
+			// Counts calls made while the container already shows an ImplicitTextBlock placeholder.
+			public int DefaultTemplateCalls { get; private set; }
+
+			public List<object> Items { get; } = new();
+
+			protected override DataTemplate SelectTemplateCore(object item, DependencyObject container)
+			{
+				if (item is null)
+				{
+					NullItemCalls++;
+					return null;
+				}
+
+				if (container is ContentPresenter { IsUsingDefaultTemplate: true })
+				{
+					DefaultTemplateCalls++;
+				}
+
+				Items.Add(item);
+				return _template;
+			}
+		}
+
+		private class DereferencingTemplateSelector : DataTemplateSelector
+		{
+			private readonly DataTemplate _template = new DataTemplate(null, (_, _) => new Border());
+
+			protected override DataTemplate SelectTemplateCore(object item, DependencyObject container)
+				=> ((string)item).Length > 0 ? _template : null;
 		}
 
 		[TestMethod]
@@ -225,7 +298,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			{
 				ItemsPanelRoot = panel,
 				InternalItemsPanelRoot = panel,
-				ItemTemplate = new DataTemplate(() => { return new Border(); }),
+				ItemTemplate = new DataTemplate(null, (_, _) => { return new Border(); }),
 				ItemsSource = source
 			};
 
@@ -262,7 +335,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			{
 				ItemsPanelRoot = panel,
 				InternalItemsPanelRoot = panel,
-				ItemTemplate = new DataTemplate(() =>
+				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
 					return new Border();
@@ -299,7 +372,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			{
 				ItemsPanelRoot = panel,
 				InternalItemsPanelRoot = panel,
-				ItemTemplate = new DataTemplate(() =>
+				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
 					return new Border();
@@ -324,7 +397,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			{
 				ItemsPanelRoot = panel,
 				InternalItemsPanelRoot = panel,
-				ItemTemplate = new DataTemplate(() =>
+				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
 					return new Border();
@@ -359,7 +432,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			{
 				ItemsPanelRoot = panel,
 				InternalItemsPanelRoot = panel,
-				ItemTemplate = new DataTemplate(() =>
+				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
 					return new Border();
@@ -394,7 +467,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			{
 				ItemsPanelRoot = panel,
 				InternalItemsPanelRoot = panel,
-				ItemTemplate = new DataTemplate(() =>
+				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
 					return new Border();
@@ -438,7 +511,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 				ItemsPanelRoot = panel,
 				ItemContainerStyle = BuildBasicContainerStyle(),
 				InternalItemsPanelRoot = panel,
-				ItemTemplate = new DataTemplate(() =>
+				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
 					return new Border();
@@ -498,7 +571,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 				ItemsPanelRoot = panel,
 				ItemContainerStyle = BuildBasicContainerStyle(),
 				InternalItemsPanelRoot = panel,
-				ItemTemplate = new DataTemplate(() =>
+				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
 					return new Border();
@@ -541,7 +614,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 				ItemsPanelRoot = panel,
 				ItemContainerStyle = BuildBasicContainerStyle(),
 				InternalItemsPanelRoot = panel,
-				ItemTemplate = new DataTemplate(() =>
+				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
 					return new Border();
@@ -570,25 +643,12 @@ namespace Uno.UI.Tests.ItemsControlTests
 			Assert.AreEqual(4, count);
 		}
 
+		// Empty ItemContainerStyle: these tests assert only item/container generation, not container visuals.
+		// The previous Setter<ListViewItem>("Template", ...) was a type-guarded no-op on the ContentPresenter
+		// containers ItemsControl actually creates, and a real Control.Template setter is invalid there, so no
+		// container Template is applied either way.
 		private Style BuildBasicContainerStyle() =>
-			new Style(typeof(Microsoft.UI.Xaml.Controls.ListViewItem))
-			{
-				Setters = {
-					new Setter<ListViewItem>("Template", t =>
-						t.Template = new ControlTemplate(() =>
-							new Grid
-							{
-								Children = {
-									new ContentPresenter().Apply(p => {
-										p.SetBinding(ContentPresenter.ContentTemplateProperty, new Binding(){ Path = "ContentTemplate", RelativeSource = RelativeSource.TemplatedParent });
-										p.SetBinding(ContentPresenter.ContentProperty, new Binding(){ Path = "Content", RelativeSource = RelativeSource.TemplatedParent });
-									})
-								}
-							}
-						)
-					)
-				}
-			};
+			new Style(typeof(Microsoft.UI.Xaml.Controls.ListViewItem));
 
 	}
 

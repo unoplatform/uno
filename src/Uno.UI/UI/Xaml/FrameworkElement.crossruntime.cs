@@ -1,8 +1,4 @@
-﻿#if __NETSTD_REFERENCE__
-#pragma warning disable IDE0051
-#endif
-
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Uno.Disposables;
@@ -14,7 +10,6 @@ using Uno.Foundation.Logging;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation;
 using View = Microsoft.UI.Xaml.UIElement;
-using System.Collections;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Media;
 using Uno.UI;
@@ -24,7 +19,7 @@ using System.Dynamic;
 
 namespace Microsoft.UI.Xaml
 {
-	public partial class FrameworkElement : IEnumerable
+	public partial class FrameworkElement
 	{
 #pragma warning disable CS0067 // Unused only in reference API.
 		public event SizeChangedEventHandler SizeChanged;
@@ -43,13 +38,7 @@ namespace Microsoft.UI.Xaml
 			, ChangedCallbackName = nameof(OnGenericPropertyUpdated)
 #endif
 		)]
-		public static DependencyProperty HorizontalAlignmentProperty { get; } = CreateHorizontalAlignmentProperty();
-
-		public HorizontalAlignment HorizontalAlignment
-		{
-			get => GetHorizontalAlignmentValue();
-			set => SetHorizontalAlignmentValue(value);
-		}
+		public partial HorizontalAlignment HorizontalAlignment { get; set; }
 		#endregion
 
 		#region VerticalAlignment Dependency Property
@@ -60,13 +49,7 @@ namespace Microsoft.UI.Xaml
 			, ChangedCallbackName = nameof(OnGenericPropertyUpdated)
 #endif
 		)]
-		public static DependencyProperty VerticalAlignmentProperty { get; } = CreateVerticalAlignmentProperty();
-
-		public VerticalAlignment VerticalAlignment
-		{
-			get => GetVerticalAlignmentValue();
-			set => SetVerticalAlignmentValue(value);
-		}
+		public partial VerticalAlignment VerticalAlignment { get; set; }
 		#endregion
 
 		#region Width Dependency Property
@@ -77,13 +60,7 @@ namespace Microsoft.UI.Xaml
 			, ChangedCallbackName = nameof(OnGenericPropertyUpdated)
 #endif
 		)]
-		public static DependencyProperty WidthProperty { get; } = CreateWidthProperty();
-
-		public double Width
-		{
-			get => GetWidthValue();
-			set => SetWidthValue(value);
-		}
+		public partial double Width { get; set; }
 		#endregion
 
 		#region Height Dependency Property
@@ -94,13 +71,7 @@ namespace Microsoft.UI.Xaml
 			, ChangedCallbackName = nameof(OnGenericPropertyUpdated)
 #endif
 		)]
-		public static DependencyProperty HeightProperty { get; } = CreateHeightProperty();
-
-		public double Height
-		{
-			get => GetHeightValue();
-			set => SetHeightValue(value);
-		}
+		public partial double Height { get; set; }
 		#endregion
 
 		#region MinWidth Dependency Property
@@ -111,13 +82,7 @@ namespace Microsoft.UI.Xaml
 			, ChangedCallbackName = nameof(OnGenericPropertyUpdated)
 #endif
 		)]
-		public static DependencyProperty MinWidthProperty { get; } = CreateMinWidthProperty();
-
-		public double MinWidth
-		{
-			get => GetMinWidthValue();
-			set => SetMinWidthValue(value);
-		}
+		public partial double MinWidth { get; set; }
 		#endregion
 
 		#region MinHeight Dependency Property
@@ -129,13 +94,7 @@ namespace Microsoft.UI.Xaml
 			, ChangedCallbackName = nameof(OnGenericPropertyUpdated)
 #endif
 		)]
-		public static DependencyProperty MinHeightProperty { get; } = CreateMinHeightProperty();
-
-		public double MinHeight
-		{
-			get => GetMinHeightValue();
-			set => SetMinHeightValue(value);
-		}
+		public partial double MinHeight { get; set; }
 		#endregion
 
 		#region MaxWidth Dependency Property
@@ -146,13 +105,7 @@ namespace Microsoft.UI.Xaml
 			, ChangedCallbackName = nameof(OnGenericPropertyUpdated)
 #endif
 		)]
-		public static DependencyProperty MaxWidthProperty { get; } = CreateMaxWidthProperty();
-
-		public double MaxWidth
-		{
-			get => GetMaxWidthValue();
-			set => SetMaxWidthValue(value);
-		}
+		public partial double MaxWidth { get; set; }
 		#endregion
 
 		#region MaxHeight Dependency Property
@@ -164,13 +117,7 @@ namespace Microsoft.UI.Xaml
 			, ChangedCallbackName = nameof(OnGenericPropertyUpdated)
 #endif
 		)]
-		public static DependencyProperty MaxHeightProperty { get; } = CreateMaxHeightProperty();
-
-		public double MaxHeight
-		{
-			get => GetMaxHeightValue();
-			set => SetMaxHeightValue(value);
-		}
+		public partial double MaxHeight { get; set; }
 		#endregion
 
 		#region Margin Dependency Property
@@ -180,14 +127,9 @@ namespace Microsoft.UI.Xaml
 			, ChangedCallbackName = nameof(OnGenericPropertyUpdated)
 #endif
 		)]
-		public static DependencyProperty MarginProperty { get; } = CreateMarginProperty();
+		public partial Thickness Margin { get; set; }
 
-		public Thickness Margin
-		{
-			get => GetMarginValue();
-			set => SetMarginValue(value);
-		}
-		private static Thickness GetMarginDefaultValue() => Thickness.Empty;
+		private static Thickness GetMarginDefaultValue() => default(Thickness);
 		#endregion
 
 		public new bool IsLoaded => base.IsLoaded; // The IsLoaded state is managed by the UIElement, FrameworkElement only makes it publicly visible
@@ -239,19 +181,9 @@ namespace Microsoft.UI.Xaml
 
 		private protected virtual void OnUnloaded() { }
 
-#if DEBUG && __NETSTD_REFERENCE__
-		private void OnGenericPropertyUpdated(DependencyPropertyChangedEventArgs args) { }
-#endif
 
 		public override string ToString()
 		{
-#if __WASM__
-			if (FeatureConfiguration.UIElement.RenderToStringWithId && !Name.IsNullOrEmpty())
-			{
-				return $"{base.ToString()}\"{Name}\"";
-			}
-#endif
-
 			return base.ToString();
 		}
 	}

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using DirectUI;
 using Uno.UI;
+using Uno.UI.Helpers.Boxes;
 using Uno.UI.Xaml;
 using Uno.UI.Xaml.Core;
 using Uno.UI.Xaml.Input;
@@ -21,18 +22,13 @@ namespace Microsoft.UI.Xaml.Documents
 {
 	public sealed partial class Hyperlink : Span
 	{
-#if !__WASM__
 		private readonly IFocusable _focusableHelper;
-#endif
 
 		private const string HyperlinkForegroundPressedKey = "HyperlinkForegroundPressed";
 		private const string HyperlinkForegroundPointerOverKey = "HyperlinkForegroundPointerOver";
 		private const string HyperlinkForeground = nameof(HyperlinkForeground);
 
 		public
-#if __WASM__
-			new
-#endif
 			bool Focus(FocusState value)
 		{
 			//If the App tries to call Focus with an Unfocused state, throw:
@@ -76,28 +72,24 @@ namespace Microsoft.UI.Xaml.Documents
 		public event TypedEventHandler<Hyperlink, HyperlinkClickEventArgs> Click;
 
 		public
-#if __WASM__
-			new
-#endif
 			event RoutedEventHandler GotFocus;
 
 		internal void OnGotFocus(RoutedEventArgs args) => GotFocus?.Invoke(this, args);
 
 		public
-#if __WASM__
-			new
-#endif
 			event RoutedEventHandler LostFocus;
 
 		internal void OnLostFocus(RoutedEventArgs args) => LostFocus?.Invoke(this, args);
 
-#if !__WASM__
+		// Hyperlink.cpp CHyperlink::UnderlineVisibleResourceDirective: a missing resource means the underline is visible.
+		internal static bool UnderlineVisibleResourceDirective()
+			=> ResourceResolver.ResolveTopLevelResource(new SpecializedResourceDictionary.ResourceKey("HyperlinkUnderlineVisible"), true) is not false;
+
 		public Hyperlink()
 		{
 			OnUnderlineStyleChanged();
 			_focusableHelper = new FocusableHelper(this);
 		}
-#endif
 
 		#region NavigateUri
 
@@ -130,7 +122,7 @@ namespace Microsoft.UI.Xaml.Documents
 			set => this.SetValue(UnderlineStyleProperty, value);
 		}
 
-		internal static DependencyProperty UnderlineStyleProperty { get; } =
+		public static DependencyProperty UnderlineStyleProperty { get; } =
 			DependencyProperty.Register(
 				"UnderlineStyle",
 				typeof(UnderlineStyle),
@@ -176,6 +168,7 @@ namespace Microsoft.UI.Xaml.Documents
 
 		#region Click
 		private Pointer _pressedPointer;
+		private bool _isLinkNavigationKeyDown;
 		internal void SetPointerPressed(Pointer pointer)
 		{
 			_pressedPointer = pointer;
@@ -186,7 +179,7 @@ namespace Microsoft.UI.Xaml.Documents
 		{
 			if (_pressedPointer?.Equals(pointer) ?? false)
 			{
-				OnClick();
+				Navigate();
 
 				_pressedPointer = null;
 				SetCurrentForeground();
@@ -195,6 +188,30 @@ namespace Microsoft.UI.Xaml.Documents
 			else
 			{
 				return false;
+			}
+		}
+
+		// CHyperlink::IsLinkNavigationKey
+		private static bool IsLinkNavigationKey(VirtualKey key) => key is VirtualKey.Enter or VirtualKey.Space;
+
+		// CHyperlink::KeyDownEventListener - leaves the event unhandled, so it keeps bubbling to the host.
+		internal override void OnKeyDown(VirtualKey key)
+		{
+			if (IsLinkNavigationKey(key))
+			{
+				_isLinkNavigationKeyDown = true;
+				SetCurrentForeground();
+			}
+		}
+
+		// CHyperlink::KeyUpEventListener - only navigate when this link saw a navigation key down.
+		internal override void OnKeyUp(VirtualKey key)
+		{
+			if (_isLinkNavigationKeyDown && IsLinkNavigationKey(key))
+			{
+				_isLinkNavigationKeyDown = false;
+				SetCurrentForeground();
+				Navigate();
 			}
 		}
 
@@ -212,6 +229,9 @@ namespace Microsoft.UI.Xaml.Documents
 			}
 		}
 
+		// Whether a pointer is pressed on or hovering this link.
+		internal bool HasPointerState => _pressedPointer is not null || _hoveredPointer is not null;
+
 		internal void AbortAllPointerState()
 		{
 			_pressedPointer = null;
@@ -219,14 +239,13 @@ namespace Microsoft.UI.Xaml.Documents
 			SetCurrentForeground();
 		}
 
-		internal void OnClick()
+		// CHyperlink::Navigate
+		internal void Navigate()
 		{
+			// Raise Click event.
 			Click?.Invoke(this, new HyperlinkClickEventArgs { OriginalSource = this });
 
-			if (NavigateUri != null)
-			{
-				_ = Launcher.LaunchUriAsync(NavigateUri);
-			}
+			OnClick();
 		}
 		#endregion
 
@@ -237,9 +256,15 @@ namespace Microsoft.UI.Xaml.Documents
 			// element's effective theme, preferring the Hyperlink* keys with the SystemControl*
 			// fallbacks, and apply at Animations precedence (SetAnimatedValue).
 			var core = Uno.UI.Xaml.Core.CoreServices.Instance;
-			var ownerTheme = ThemeResolution.ResolveOwnerTheme(GetContainingFrameworkElement());
 
-			if (_pressedPointer is { })
+			// During a theme walk, resolve in the theme being applied, as CHyperlink::NotifyThemeChangedCore does
+			// (Hyperlink.cpp:712-715): the containing element only persists its theme once its walk completes.
+			var ownerTheme = IsProcessingThemeWalk
+				? WalkTheme
+				: ThemeResolution.ResolveOwnerTheme(GetContainingFrameworkElement());
+
+			// HYPERLINK_PRESSED covers both a held pointer and a held navigation key.
+			if (_pressedPointer is { } || _isLinkNavigationKeyDown)
 			{
 				var pressedBrush = core.LookupThemeResource(ownerTheme, HyperlinkForegroundPressedKey)
 					?? core.LookupThemeResource(ownerTheme, "SystemControlHighlightBaseMediumLowBrush");
@@ -277,15 +302,8 @@ namespace Microsoft.UI.Xaml.Documents
 			}
 		}
 
-#if !__WASM__
-		public FocusState FocusState
-		{
-			get => GetFocusStateValue();
-			set => SetFocusStateValue(value);
-		}
-
 		[GeneratedDependencyProperty(DefaultValue = default(FocusState))]
-		public static DependencyProperty FocusStateProperty { get; } = CreateFocusStateProperty();
+		public partial FocusState FocusState { get; internal set; }
 
 		public bool IsTabStop
 		{
@@ -298,180 +316,34 @@ namespace Microsoft.UI.Xaml.Documents
 				nameof(IsTabStop),
 				typeof(bool),
 				typeof(Hyperlink),
-				new FrameworkPropertyMetadata(defaultValue: (bool)true)
+				new FrameworkPropertyMetadata(defaultValue: BoolBoxes.True)
 			);
 
-		public int TabIndex
-		{
-			get => GetTabIndexValue();
-			set => SetTabIndexValue(value);
-		}
-
 		[GeneratedDependencyProperty(DefaultValue = int.MaxValue)]
-		public static DependencyProperty TabIndexProperty { get; } = CreateTabIndexProperty();
-
-		public DependencyObject XYFocusUp
-		{
-			get => GetXYFocusUpValue();
-			set => SetXYFocusUpValue(value);
-		}
+		public partial int TabIndex { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(DependencyObject))]
-		public static DependencyProperty XYFocusUpProperty { get; } = CreateXYFocusUpProperty();
-
-		public DependencyObject XYFocusDown
-		{
-			get => GetXYFocusDownValue();
-			set => SetXYFocusDownValue(value);
-		}
+		public partial DependencyObject XYFocusUp { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(DependencyObject))]
-		public static DependencyProperty XYFocusDownProperty { get; } = CreateXYFocusDownProperty();
-
-		public DependencyObject XYFocusLeft
-		{
-			get => GetXYFocusLeftValue();
-			set => SetXYFocusLeftValue(value);
-		}
+		public partial DependencyObject XYFocusDown { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(DependencyObject))]
-		public static DependencyProperty XYFocusLeftProperty { get; } = CreateXYFocusLeftProperty();
-
-		public DependencyObject XYFocusRight
-		{
-			get => GetXYFocusRightValue();
-			set => SetXYFocusRightValue(value);
-		}
+		public partial DependencyObject XYFocusLeft { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(DependencyObject))]
-		public static DependencyProperty XYFocusRightProperty { get; } = CreateXYFocusRightProperty();
-
-		public XYFocusNavigationStrategy XYFocusDownNavigationStrategy
-		{
-			get => GetXYFocusDownNavigationStrategyValue();
-			set => SetXYFocusDownNavigationStrategyValue(value);
-		}
+		public partial DependencyObject XYFocusRight { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusDownNavigationStrategyProperty { get; } = CreateXYFocusDownNavigationStrategyProperty();
-
-		public XYFocusNavigationStrategy XYFocusLeftNavigationStrategy
-		{
-			get => GetXYFocusLeftNavigationStrategyValue();
-			set => SetXYFocusLeftNavigationStrategyValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusDownNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusLeftNavigationStrategyProperty { get; } = CreateXYFocusLeftNavigationStrategyProperty();
-
-		public XYFocusNavigationStrategy XYFocusRightNavigationStrategy
-		{
-			get => GetXYFocusRightNavigationStrategyValue();
-			set => SetXYFocusRightNavigationStrategyValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusLeftNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusRightNavigationStrategyProperty { get; } = CreateXYFocusRightNavigationStrategyProperty();
-
-		public XYFocusNavigationStrategy XYFocusUpNavigationStrategy
-		{
-			get => GetXYFocusUpNavigationStrategyValue();
-			set => SetXYFocusUpNavigationStrategyValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusRightNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusUpNavigationStrategyProperty { get; } = CreateXYFocusUpNavigationStrategyProperty();
-#else
-		// The properties below have moved to UIElement in WinUI, but Hyperlink does not inherit from UIElement and does in Wasm.
-		// This makes the properties move down incorrectly.
-		// This section places those properties at the same location as the reference implementation.
-		public new FocusState FocusState
-		{
-			get => base.FocusState;
-			set => base.FocusState = value;
-		}
-
-		public static new DependencyProperty FocusStateProperty { get; } = UIElement.FocusStateProperty;
-
-		public new bool IsTabStop
-		{
-			get => base.IsTabStop;
-			set => base.IsTabStop = value;
-		}
-
-		public static new DependencyProperty IsTabStopProperty { get; } = UIElement.IsTabStopProperty;
-
-		public new int TabIndex
-		{
-			get => base.TabIndex;
-			set => base.TabIndex = value;
-		}
-
-		public new static DependencyProperty TabIndexProperty { get; } = UIElement.TabIndexProperty;
-
-		public new DependencyObject XYFocusUp
-		{
-			get => base.XYFocusUp;
-			set => base.XYFocusUp = value;
-		}
-
-		public new static DependencyProperty XYFocusUpProperty { get; } = UIElement.XYFocusUpProperty;
-
-		public new DependencyObject XYFocusDown
-		{
-			get => base.XYFocusDown;
-			set => base.XYFocusDown = value;
-		}
-
-		public new static DependencyProperty XYFocusDownProperty { get; } = UIElement.XYFocusDownProperty;
-
-		public new DependencyObject XYFocusLeft
-		{
-			get => base.XYFocusLeft;
-			set => base.XYFocusLeft = value;
-		}
-
-		public new static DependencyProperty XYFocusLeftProperty { get; } = UIElement.XYFocusLeftProperty;
-
-		public new DependencyObject XYFocusRight
-		{
-			get => base.XYFocusRight;
-			set => base.XYFocusRight = value;
-		}
-
-		public new static DependencyProperty XYFocusRightProperty { get; } = UIElement.XYFocusRightProperty;
-
-		public new XYFocusNavigationStrategy XYFocusDownNavigationStrategy
-		{
-			get => base.XYFocusDownNavigationStrategy;
-			set => base.XYFocusDownNavigationStrategy = value;
-		}
-
-		public new static DependencyProperty XYFocusDownNavigationStrategyProperty { get; } = UIElement.XYFocusDownNavigationStrategyProperty;
-
-		public new XYFocusNavigationStrategy XYFocusLeftNavigationStrategy
-		{
-			get => base.XYFocusLeftNavigationStrategy;
-			set => base.XYFocusLeftNavigationStrategy = value;
-		}
-
-		public new static DependencyProperty XYFocusLeftNavigationStrategyProperty { get; } = UIElement.XYFocusLeftNavigationStrategyProperty;
-
-		public new XYFocusNavigationStrategy XYFocusRightNavigationStrategy
-		{
-			get => base.XYFocusRightNavigationStrategy;
-			set => base.XYFocusRightNavigationStrategy = value;
-		}
-
-		public new static DependencyProperty XYFocusRightNavigationStrategyProperty { get; } = UIElement.XYFocusRightNavigationStrategyProperty;
-
-		public new XYFocusNavigationStrategy XYFocusUpNavigationStrategy
-		{
-			get => base.XYFocusUpNavigationStrategy;
-			set => base.XYFocusUpNavigationStrategy = value;
-		}
-
-		public new static DependencyProperty XYFocusUpNavigationStrategyProperty { get; } = UIElement.XYFocusUpNavigationStrategyProperty;
-#endif
+		public partial XYFocusNavigationStrategy XYFocusUpNavigationStrategy { get; set; }
 	}
 }

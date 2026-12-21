@@ -22,7 +22,7 @@ AI coding tools can generate code quickly, but for enterprises, generating code 
 
 - **Uno Platform Studio App:** lets you go from a prompt to a working, cross-platform, Uno Platform app in minutes. Start from a description (or one of the curated samples in the Gallery), watch the app build live thanks to Hot Reload, refine it through the conversation panel, then export to your preferred IDE or CLI to keep building. [Get started](xref:Uno.PlatformStudio.GetStarted)
 
-- **Uno Platform Studio Agent:** the orchestration layer that connects AI models to the Uno Platform development workflow. It contributes deep, cross-platform .NET domain knowledge, manages context, scaffolds apps from best practices, grounds responses in the latest Uno Platform documentation, and invokes MCP tools to verify its own work. It ships with 70+ Uno Platform-specific skills (spanning themes, Material Design, MVUX state management, navigation, toolkit controls, and UI test automation), delivered through the single `uno-platform-studio` plugin for Claude Code, GitHub Copilot, and OpenAI Codex, all inside a human-in-the-loop workflow. [Learn more](xref:Uno.PlatformStudio.Skills)
+- **Uno Platform Studio Agent:** the orchestration layer that connects AI models to the Uno Platform development workflow. It contributes deep, cross-platform .NET domain knowledge, manages context, scaffolds apps from best practices, grounds responses in the latest Uno Platform documentation, and invokes MCP tools to verify its own work. It ships with Uno Platform-specific skills (spanning themes, Material Design, MVUX state management, navigation, toolkit controls, and UI test automation), delivered through the single `uno-platform-studio` plugin for Claude Code, GitHub Copilot, and OpenAI Codex, all inside a human-in-the-loop workflow. [Learn more](xref:Uno.PlatformStudio.Plugin.Overview)
 
 ## Productivity tools
 
@@ -32,7 +32,7 @@ AI coding tools can generate code quickly, but for enterprises, generating code 
   Describe what you want and generate a working, well-structured Uno Platform app in the browser, then continue building in your IDE.
 
 - **[Hot Design<sup>®</sup>](xref:Uno.HotDesign.Overview)**
-  The industry-first, patented runtime visual designer for cross-platform .NET applications. Hot Design<sup>®</sup> transforms your running app into a Designer, from any IDE, on any OS, to create polished interfaces with ease. Pair it with the **[Hot Design<sup>®</sup> Agent](xref:Uno.HotDesign.Agent)** for AI-powered UX/UI creation that leverages your data contexts and live previews. [Get started](xref:Uno.HotDesign.GetStarted.Guide)
+  The industry-first, patented runtime visual designer for cross-platform .NET applications. Hot Design<sup>®</sup> transforms your running app into a Designer, from any IDE, on any OS, to create polished interfaces with ease. [Get started](xref:Uno.HotDesign.GetStarted.Guide)
 
 - **[Hot Reload](xref:Uno.Features.HotReload)**
   Reliably update any code in your app and get instant confirmation your changes were applied, with a Hot Reload Indicator to monitor changes while you develop.
@@ -55,7 +55,7 @@ AI coding tools can generate code quickly, but for enterprises, generating code 
 
 ## What's the difference between Uno.Sdk and Uno Platform Studio?
 
-**Uno.Sdk** is the core SDK that powers the Uno Platform, enabling you to build cross-platform applications using C# and XAML from a single project. **Uno Platform Studio** is the AI-native suite of productivity tools that enhance your development experience, including the Uno Platform Studio App and Agent, Hot Design<sup>®</sup>, the Hot Design<sup>®</sup> Agent, the Uno MCP and App MCP, Hot Reload, and Design-to-Code.
+**Uno.Sdk** is the core SDK that powers the Uno Platform, enabling you to build cross-platform applications using C# and XAML from a single project. **Uno Platform Studio** is the AI-native suite of productivity tools that enhance your development experience, including the Uno Platform Studio App and Agent, Hot Design<sup>®</sup>, the Uno MCP and App MCP, Hot Reload, and Design-to-Code.
 
 As the **Uno Platform Studio** is built on top of **Uno.Sdk**, it's only available to applications that have been created, or updated, to use the **Uno.Sdk**. If you haven't updated your project to use the **Uno.Sdk**, you can do so by following the [migration guide](xref:Uno.Development.MigratingFromPreviousReleases).
 

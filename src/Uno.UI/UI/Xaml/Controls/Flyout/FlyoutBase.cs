@@ -10,6 +10,7 @@ using Uno.Disposables;
 using Uno.Extensions;
 using Uno.Foundation.Logging;
 using Uno.UI;
+using Uno.UI.Helpers.Boxes;
 using Uno.UI.Xaml;
 using Uno.UI.Xaml.Input;
 using Windows.Foundation;
@@ -23,13 +24,7 @@ using WinUICoreServices = Uno.UI.Xaml.Core.CoreServices;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Dispatching;
 using Windows.System;
-#if __APPLE_UIKIT__
-using View = UIKit.UIView;
-#elif __ANDROID__
-using View = Android.Views.View;
-#else
 using View = Microsoft.UI.Xaml.UIElement;
-#endif
 
 namespace Microsoft.UI.Xaml.Controls.Primitives
 {
@@ -50,18 +45,26 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private bool _isLightDismissEnabled = true;
 		private readonly SerialDisposable _sizeChangedDisposable = new SerialDisposable();
 
-#if UNO_HAS_ENHANCED_LIFECYCLE
 		// MUX Reference: FlyoutBase_partial.h:359 — m_isFlyoutPresenterRequestedThemeOverridden.
 		// Element-level theme forwarding is a Skia/WASM-only feature (native flyouts follow the
 		// application/OS theme), so this flag is gated alongside ForwardThemeToPresenter.
 		private bool m_isFlyoutPresenterRequestedThemeOverridden;
-#endif
 
 		private bool m_hasPlacementOverride;
 		private FlyoutPlacementMode m_placementOverride;
 
 		private bool m_isTargetPositionSet;
 		private Point m_targetPoint;
+
+		// TODO Uno: the presenter is sized after its PopupPanel placed it, then placed again. This goes away once FlyoutBase
+		// places the presenter itself, as in WinUI (see PopupPanel.Placement.cs).
+		private bool m_isPresenterWidthResized;
+		private bool m_isPresenterHeightResized;
+		private Size m_presenterSizeBeforeResize;
+		private Size? m_lastPresenterRectSize;
+		private (Size PlacementSize, Size PresenterRectSize)? m_pendingPlacement;
+		private Control m_pendingPlacementPresenter;
+		private bool m_allowPresenterResizing = true;
 
 		internal bool IsTargetPositionSet => m_isTargetPositionSet;
 
@@ -70,8 +73,28 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private bool m_openingCanceled;
 
 		private bool m_shouldTakeFocus = true;
+		private bool m_shouldOverlayPassThroughAllInput;
+		private bool m_shouldHideIfPointerMovesAway;
+		private bool m_ownsOverlayInputPassThroughElement;
+		private (uint PointerId, ulong Timestamp)? m_passedThroughDismissingPress;
+
+		// MUX Reference: FlyoutBase_partial.h m_wrRootVisual, the placement target's public root visual while open.
+		private WeakReference<UIElement> m_wrRootVisual;
+
+		// Uno-specific: stands in for WinUI's m_rootVisualPointerMovedToken.
+		private Input.PointerEventHandler m_rootVisualPointerMovedHandler;
+		private bool m_isRootVisualPointerMovedHandlerAttached;
+
+		// Uno-specific: until the presenter is laid out for this opening it keeps the previous opening's bounds (or none
+		// the first time), so the move-away check would measure against the wrong place.
+		private bool m_isPresenterLaidOutForOpening;
 
 		private InputDeviceType m_inputDeviceTypeUsedToOpen;
+
+		/// <summary>
+		/// Whether touch was the input device that opened this flyout. Set before <see cref="Opening"/> fires.
+		/// </summary>
+		private protected bool WasOpenedByTouch => m_inputDeviceTypeUsedToOpen == InputDeviceType.Touch;
 
 		internal FlyoutPlacementMode EffectivePlacement => m_hasPlacementOverride ? m_placementOverride : Placement;
 
@@ -83,7 +106,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// Propagates Enter to the flyout's content for keyboard accelerator registration.
 		/// Subclasses (Flyout, MenuFlyout) override to propagate to their specific content.
 		/// </summary>
-		internal virtual void Enter(DependencyObject pNamescopeOwner, EnterParams @params)
+		internal new virtual void Enter(DependencyObject pNamescopeOwner, EnterParams @params)
 		{
 		}
 
@@ -91,7 +114,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// Propagates Leave to the flyout's content for keyboard accelerator unregistration.
 		/// Subclasses (Flyout, MenuFlyout) override to propagate to their specific content.
 		/// </summary>
-		internal virtual void Leave(DependencyObject pNamescopeOwner, LeaveParams @params)
+		internal new virtual void Leave(DependencyObject pNamescopeOwner, LeaveParams @params)
 		{
 		}
 
@@ -128,9 +151,11 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 				InitializePopupPanel();
 
-				SynchronizePropertyToPopup(Popup.DataContextProperty, DataContext);
-				SynchronizePropertyToPopup(Popup.AllowFocusOnInteractionProperty, AllowFocusOnInteraction);
-				SynchronizePropertyToPopup(Popup.AllowFocusWhenDisabledProperty, AllowFocusWhenDisabled);
+				// The popup deliberately carries no DataContext (WinUI parity): a flyout has none, and forwarding the
+				// owner's DataContext onto the kept-alive popup leaks it. The placement target's DataContext is set on
+				// the presenter at show-time (ForwardTargetPropertiesToPresenter) and cleared on close instead.
+				SynchronizePropertyToPopup(Popup.AllowFocusOnInteractionProperty, Boxer.Box(AllowFocusOnInteraction));
+				SynchronizePropertyToPopup(Popup.AllowFocusWhenDisabledProperty, Boxer.Box(AllowFocusWhenDisabled));
 			}
 		}
 
@@ -165,12 +190,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			OnOpened();
 		}
-
-		/// <summary>
-		/// Controls the appeareance of <see cref="MenuFlyout"/>, when true the native popups and appearance
-		/// is used, otherwise the UWP appeareance is used. The default value is provided by <see cref="FeatureConfiguration.Style.UseUWPDefaultStyles"/>.
-		/// </summary>
-		public bool UseNativePopup { get; set; } = !FeatureConfiguration.Style.UseUWPDefaultStyles;
 
 		protected virtual void InitializePopupPanel()
 		{
@@ -215,7 +234,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			DependencyProperty.Register(
 				nameof(IsOpen), typeof(bool),
 				typeof(FlyoutBase),
-				new FrameworkPropertyMetadata(default(bool)));
+				new FrameworkPropertyMetadata(BoolBoxes.False));
 
 		#region Placement
 
@@ -288,40 +307,30 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		}
 
 		public static DependencyProperty OverlayInputPassThroughElementProperty { get; } =
-			DependencyProperty.Register(nameof(OverlayInputPassThroughElement), typeof(DependencyObject), typeof(FlyoutBase), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.ValueDoesNotInheritDataContext));
+			DependencyProperty.Register(
+				nameof(OverlayInputPassThroughElement),
+				typeof(DependencyObject),
+				typeof(FlyoutBase),
+				new FrameworkPropertyMetadata(
+					null,
+					FrameworkPropertyMetadataOptions.ValueDoesNotInheritDataContext,
+					// MUX Reference: FlyoutBase_partial.cpp OnPropertyChanged2, FlyoutBase_OverlayInputPassThroughElement.
+					propertyChangedCallback: (s, e) => ((FlyoutBase)s).m_ownsOverlayInputPassThroughElement = false));
 
 		/// <summary>
 		/// Gets or sets whether a disabled control can receive focus.
 		/// </summary>
-		public bool AllowFocusWhenDisabled
-		{
-			get => GetAllowFocusWhenDisabledValue();
-			set => SetAllowFocusWhenDisabledValue(value);
-		}
-
-		/// <summary>
-		/// Identifies the AllowFocusWhenDisabled  dependency property.
-		/// </summary>
 		[GeneratedDependencyProperty(DefaultValue = false, Options = FrameworkPropertyMetadataOptions.Inherits, ChangedCallback = true)]
-		public static DependencyProperty AllowFocusWhenDisabledProperty { get; } = CreateAllowFocusWhenDisabledProperty();
+		public partial bool AllowFocusWhenDisabled { get; set; }
 
 		private void OnAllowFocusWhenDisabledChanged(bool oldValue, bool newValue) =>
-			SynchronizePropertyToPopup(Popup.AllowFocusWhenDisabledProperty, AllowFocusWhenDisabled);
+			SynchronizePropertyToPopup(Popup.AllowFocusWhenDisabledProperty, Boxer.Box(AllowFocusWhenDisabled));
 
 		/// <summary>
 		/// Gets or sets a value that indicates whether the element automatically gets focus when the user interacts with it.
 		/// </summary>
-		public bool AllowFocusOnInteraction
-		{
-			get => GetAllowFocusOnInteractionValue();
-			set => SetAllowFocusOnInteractionValue(value);
-		}
-
-		/// <summary>
-		/// Identifies for the AllowFocusOnInteraction dependency property.
-		/// </summary>
 		[GeneratedDependencyProperty(DefaultValue = true, Options = FrameworkPropertyMetadataOptions.Inherits, ChangedCallback = true)]
-		public static DependencyProperty AllowFocusOnInteractionProperty { get; } = CreateAllowFocusOnInteractionProperty();
+		public partial bool AllowFocusOnInteraction { get; set; }
 
 		/// <summary>
 		/// Gets or sets a value that indicates how a flyout behaves when shown.
@@ -370,10 +379,10 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				nameof(InputDevicePrefersPrimaryCommands),
 				typeof(bool),
 				typeof(FlyoutBase),
-				new FrameworkPropertyMetadata(false));
+				new FrameworkPropertyMetadata(BoolBoxes.False));
 
 		private void OnAllowFocusOnInteractionChanged(bool oldValue, bool newValue) =>
-			SynchronizePropertyToPopup(Popup.AllowFocusOnInteractionProperty, AllowFocusOnInteraction);
+			SynchronizePropertyToPopup(Popup.AllowFocusOnInteractionProperty, Boxer.Box(AllowFocusOnInteraction));
 
 		// In WinUI, Target is declared as a back-reference (weak reference) in
 		// IsDependencyPropertyBackReference(). Using ManagedWeakReference (via WeakReferencePool)
@@ -387,27 +396,23 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			private set
 			{
 				// MUX Reference: FlyoutBase_Partial.cpp SetPlacementTarget (lines 2973-3008)
-#if UNO_HAS_ENHANCED_LIFECYCLE
 				// Detach ActualThemeChanged from old target on reassignment
 				if (_targetWeakRef?.IsAlive == true && _targetWeakRef.Target is FrameworkElement oldTarget)
 				{
 					oldTarget.ActualThemeChanged -= OnPlacementTargetActualThemeChanged;
 				}
-#endif
 
 				WeakReferencePool.ReturnWeakReference(this, _targetWeakRef);
 				_targetWeakRef = value is not null ? WeakReferencePool.RentWeakReference(this, value) : null;
 			}
 		}
 
-#if UNO_HAS_ENHANCED_LIFECYCLE
 		// Hook up an event handler that will forward any theme changes to the flyout.
 		// MUX Reference: FlyoutBase_Partial.cpp SetPlacementTarget (lines 3000-3005)
 		private void OnPlacementTargetActualThemeChanged(FrameworkElement sender, object args)
 		{
 			ForwardThemeToPresenter();
 		}
-#endif
 
 		/// <summary>
 		/// Defines an optional position of the popup in the <see cref="Target"/> element.
@@ -435,15 +440,29 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			if (!cancel)
 			{
-#if UNO_HAS_ENHANCED_LIFECYCLE
 				// Detach ActualThemeChanged on close to avoid holding the flyout alive
 				if (_targetWeakRef?.IsAlive == true && _targetWeakRef.Target is FrameworkElement closingTarget)
 				{
 					closingTarget.ActualThemeChanged -= OnPlacementTargetActualThemeChanged;
 				}
-#endif
 
 				m_openingCanceled = true;
+
+				RemoveRootVisualPointerMovedHandler();
+
+				if (_popup?.Child is FrameworkElement closingPresenter)
+				{
+					closingPresenter.LayoutUpdated -= OnPresenterLaidOutForOpening;
+				}
+
+				m_wrRootVisual = null;
+
+				// Uno-specific: WinUI keeps the root it set until the next Standard show. Letting go of it on close keeps a
+				// flyout that outlives its window from holding that window's tree.
+				if (m_ownsOverlayInputPassThroughElement)
+				{
+					OverlayInputPassThroughElement = null;
+				}
 
 				if (_popup != null)
 				{
@@ -521,6 +540,9 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		{
 			EnsurePopupCreated();
 
+			// Not on Hide: the dismissing press closes the flyout before it reaches the element under it.
+			m_passedThroughDismissingPress = null;
+
 			m_hasPlacementOverride = false;
 
 			if (_isClosedPending)
@@ -543,15 +565,14 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			Target = placementTarget;
 
-#if UNO_HAS_ENHANCED_LIFECYCLE
 			// Attach ActualThemeChanged while open so flyout tracks target's theme
 			if (placementTarget is not null)
 			{
 				placementTarget.ActualThemeChanged += OnPlacementTargetActualThemeChanged;
 			}
-#endif
 
 			ForwardTargetPropertiesToPresenter();
+			ForwardPopupFlowDirection();
 
 			// Capture the input device that triggered this flyout (mirrors WinUI ValidateAndSetParameters)
 			var contentRoot = VisualTree.GetContentRootForElement(placementTarget);
@@ -576,12 +597,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 						// Uno TODO: Calling TransformToVisual(null) on an element within the main visual tree will include the status bar height, which we don't
 						// want because the status bar is otherwise excluded from layout calculations. We get the transform relative to the managed root view instead.
 						UIElement reference =
-#if __ANDROID__
-							// TODO: Adjust for multiwindow #13827
-							Window.CurrentSafe?.Content;
-#else
 							null;
-#endif
 
 						var transformToRoot = placementTarget.TransformToVisual(reference);
 						positionValue = transformToRoot.TransformPoint(positionValue);
@@ -627,11 +643,48 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			UpdateStateToShowMode(showOptions?.ShowMode ?? FlyoutShowMode.Standard);
 
-			OnOpening();
+			// MUX Reference: FlyoutBase_partial.cpp Open, which keeps the placement target's public root visual
+			// and sets the light dismiss behavior before raising Opening.
+			m_wrRootVisual = VisualTree.GetForElement(placementTarget)?.PublicRootVisual is { } rootVisual
+				? new WeakReference<UIElement>(rootVisual)
+				: null;
+
+			SetPopupLightDismissBehavior();
+
+			// Reset forced resizing of width/height to get content's auto dimensions.
+			ResetPresenterSize();
+
+			try
+			{
+				OnOpening();
+			}
+			catch
+			{
+				// Uno-specific: an Opening handler that throws leaves the flyout closed; don't keep the window's root.
+				m_wrRootVisual = null;
+				if (m_ownsOverlayInputPassThroughElement)
+				{
+					OverlayInputPassThroughElement = null;
+				}
+
+				throw;
+			}
 
 			if (m_openingCanceled)
 			{
 				return;
+			}
+
+			if (m_shouldHideIfPointerMovesAway)
+			{
+				AddRootVisualPointerMovedHandler();
+			}
+
+			m_isPresenterLaidOutForOpening = false;
+			if (_popup.Child is FrameworkElement openingPresenter)
+			{
+				openingPresenter.LayoutUpdated -= OnPresenterLaidOutForOpening;
+				openingPresenter.LayoutUpdated += OnPresenterLaidOutForOpening;
 			}
 
 			Open();
@@ -671,8 +724,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		private void UpdateStateToShowMode(FlyoutShowMode showMode)
 		{
-			// TODO Uno: m_shouldHideIfPointerMovesAway and m_shouldOverlayPassThroughAllInput not handled yet.
-
 			if (showMode == FlyoutShowMode.Auto)
 			{
 				showMode = FlyoutShowMode.Standard;
@@ -680,15 +731,187 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			ShowMode = showMode;
 
+			var oldShouldHideIfPointerMovesAway = m_shouldHideIfPointerMovesAway;
+
 			switch (showMode)
 			{
 				case FlyoutShowMode.Standard:
 					m_shouldTakeFocus = true;
+					m_shouldHideIfPointerMovesAway = false;
+					m_shouldOverlayPassThroughAllInput = false;
 					break;
 				case FlyoutShowMode.Transient:
+					m_shouldTakeFocus = false;
+					m_shouldHideIfPointerMovesAway = false;
+					m_shouldOverlayPassThroughAllInput = true;
+					break;
 				case FlyoutShowMode.TransientWithDismissOnPointerMoveAway:
 					m_shouldTakeFocus = false;
+					m_shouldHideIfPointerMovesAway = true;
+					m_shouldOverlayPassThroughAllInput = true;
 					break;
+			}
+
+			if (_popup is { IsOpen: true })
+			{
+				SetPopupLightDismissBehavior();
+
+				if (m_shouldHideIfPointerMovesAway && !oldShouldHideIfPointerMovesAway)
+				{
+					AddRootVisualPointerMovedHandler();
+				}
+				else if (!m_shouldHideIfPointerMovesAway && oldShouldHideIfPointerMovesAway)
+				{
+					RemoveRootVisualPointerMovedHandler();
+				}
+			}
+		}
+
+		// MUX Reference: FlyoutBase_partial.cpp AddRootVisualPointerMovedHandler.
+		// Uno-specific: the handler also goes on the flyout's light-dismiss panel. It covers the window while the flyout is
+		// open and receives the moves, where WinUI's light-dismiss layer lets them through to the root visual.
+		private void AddRootVisualPointerMovedHandler()
+		{
+			if (!m_isRootVisualPointerMovedHandlerAttached)
+			{
+				m_rootVisualPointerMovedHandler ??= OnRootVisualPointerMoved;
+
+				if (m_wrRootVisual is not null && m_wrRootVisual.TryGetTarget(out var rootVisual))
+				{
+					rootVisual.PointerMoved += m_rootVisualPointerMovedHandler;
+				}
+
+				if (_popup?.PopupPanel is { } popupPanel)
+				{
+					popupPanel.PointerMoved += m_rootVisualPointerMovedHandler;
+				}
+
+				m_isRootVisualPointerMovedHandlerAttached = true;
+			}
+		}
+
+		// MUX Reference: FlyoutBase_partial.cpp RemoveRootVisualPointerMovedHandler.
+		private void RemoveRootVisualPointerMovedHandler()
+		{
+			if (m_isRootVisualPointerMovedHandlerAttached)
+			{
+				if (m_wrRootVisual is not null && m_wrRootVisual.TryGetTarget(out var rootVisual))
+				{
+					rootVisual.PointerMoved -= m_rootVisualPointerMovedHandler;
+				}
+
+				if (_popup?.PopupPanel is { } popupPanel)
+				{
+					popupPanel.PointerMoved -= m_rootVisualPointerMovedHandler;
+				}
+
+				m_isRootVisualPointerMovedHandlerAttached = false;
+			}
+		}
+
+		private void OnPresenterLaidOutForOpening(object sender, object args)
+		{
+			m_isPresenterLaidOutForOpening = true;
+
+			if (_popup?.Child is FrameworkElement presenter)
+			{
+				presenter.LayoutUpdated -= OnPresenterLaidOutForOpening;
+			}
+		}
+
+		// MUX Reference: FlyoutBase_partial.cpp OnRootVisualPointerMoved.
+		// Hides the flyout in TransientWithDismissOnPointerMoveAway mode when the pointer moves more than 80 pixels away.
+		private void OnRootVisualPointerMoved(object sender, Input.PointerRoutedEventArgs args)
+		{
+			// The flyout is hidden when the pointer is moved more than 80 pixels
+			// away from its bounds. This is the square of that threshold distance.
+			const double hidingThreshold = 6400;
+
+			if (_popup?.Child is not FrameworkElement presenter || !m_isPresenterLaidOutForOpening)
+			{
+				return;
+			}
+
+			// Uno-specific: moves of a pointer captured inside the flyout bubble up to its light-dismiss panel. In WinUI
+			// they reach the popup root, not the root visual, so they never hide the flyout.
+			if (PointerCapture.TryGet(args.Pointer, out var capture) && capture.ExplicitTarget is { } captureTarget)
+			{
+				for (DependencyObject element = captureTarget; element is not null; element = VisualTreeHelper.GetParent(element))
+				{
+					if (element == presenter)
+					{
+						return;
+					}
+				}
+			}
+
+			var pointerPosition = args.GetCurrentPoint(null).Position;
+
+			var presenterBounds = new Rect(0, 0, presenter.ActualWidth, presenter.ActualHeight);
+			var rootPresenterBounds = presenter.TransformToVisual(null).TransformBounds(presenterBounds);
+
+			var left = rootPresenterBounds.X;
+			var top = rootPresenterBounds.Y;
+			var right = left + rootPresenterBounds.Width;
+			var bottom = top + rootPresenterBounds.Height;
+			double xDistance = 0;
+			double yDistance = 0;
+
+			if (pointerPosition.X < left)
+			{
+				xDistance = left - pointerPosition.X;
+			}
+			else if (pointerPosition.X > right)
+			{
+				xDistance = pointerPosition.X - right;
+			}
+
+			if (pointerPosition.Y < top)
+			{
+				yDistance = top - pointerPosition.Y;
+			}
+			else if (pointerPosition.Y > bottom)
+			{
+				yDistance = pointerPosition.Y - bottom;
+			}
+
+			if (xDistance * xDistance + yDistance * yDistance > hidingThreshold)
+			{
+				Hide();
+			}
+		}
+
+		// Uno-specific: the press that dismissed this flyout and was passed on to the element under it. That element
+		// receives it once the flyout has closed, and can use this to tell the flyout was open when the press began.
+		internal void OnDismissingPressPassedThrough(Input.PointerRoutedEventArgs args)
+			=> m_passedThroughDismissingPress = GetPressKey(args);
+
+		internal bool WasDismissedBy(Input.PointerRoutedEventArgs args)
+			=> m_passedThroughDismissingPress is { } press && press == GetPressKey(args);
+
+		private static (uint PointerId, ulong Timestamp) GetPressKey(Input.PointerRoutedEventArgs args)
+		{
+			var point = args.GetCurrentPoint(null);
+			return (point.PointerId, point.Timestamp);
+		}
+
+		// MUX Reference: FlyoutBase_partial.cpp SetPopupLightDismissBehavior. The popup's IsLightDismissEnabled is kept in
+		// sync by IsLightDismissOverlayEnabled instead.
+		private void SetPopupLightDismissBehavior()
+		{
+			if (m_shouldOverlayPassThroughAllInput)
+			{
+				if (OverlayInputPassThroughElement is null
+					&& m_wrRootVisual is not null
+					&& m_wrRootVisual.TryGetTarget(out var rootVisual))
+				{
+					OverlayInputPassThroughElement = rootVisual;
+					m_ownsOverlayInputPassThroughElement = true;
+				}
+			}
+			else if (m_ownsOverlayInputPassThroughElement)
+			{
+				OverlayInputPassThroughElement = null;
 			}
 		}
 
@@ -740,17 +963,37 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 					presenter.ClearValue(FrameworkElement.DataContextProperty);
 				}
 			}
+
 		}
 
 		/// <summary>
-		/// Forwards DataContext and theme from the placement target to the presenter.
+		/// Forwards the placement target's flow direction to the popup so that the flyout content is laid out (and mirrored) like the target.
+		/// Ported from WinUI: FlyoutBase_partial.cpp ForwardPopupFlowDirection.
+		/// </summary>
+		private void ForwardPopupFlowDirection()
+		{
+			if (_popup is not null)
+			{
+				// The popup is reused across openings, so a missing target resets the direction rather than keeping the previous target's.
+				_popup.FlowDirection = Target?.FlowDirection ?? FlowDirection.LeftToRight;
+			}
+		}
+
+		/// <summary>
+		/// Forwards DataContext, flow direction and theme from the placement target to the presenter.
 		/// Ported from WinUI: FlyoutBase_partial.cpp ForwardTargetPropertiesToPresenter.
 		/// </summary>
 		private void ForwardTargetPropertiesToPresenter()
 		{
-			if (_popup?.Child is FrameworkElement presenter && Target is { } target)
+			if (_popup?.Child is FrameworkElement presenter)
 			{
-				presenter.DataContext = target.DataContext;
+				if (Target is { } target)
+				{
+					presenter.DataContext = target.DataContext;
+				}
+
+				// The presenter is reused across openings, so a missing target resets the direction rather than keeping the previous target's.
+				presenter.FlowDirection = Target?.FlowDirection ?? FlowDirection.LeftToRight;
 			}
 
 			ForwardThemeToPresenter();
@@ -762,7 +1005,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		// OS + application theme, so on native this is a no-op and the flyout follows the app/OS theme.
 		private void ForwardThemeToPresenter()
 		{
-#if UNO_HAS_ENHANCED_LIFECYCLE
 			if (_popup?.Child is not Control presenter)
 			{
 				return;
@@ -817,11 +1059,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				// popup itself rather than the presenter set as the popup's child.
 				_popup.RequestedTheme = requestedTheme;
 			}
-#else
-			// Native: OS + application theme only. We intentionally do not forward any element-level theme;
-			// the presenter keeps its inherited theme, so the flyout content follows the application/OS theme
-			// via the normal {ThemeResource} resolution and the Popup.UpdateThemeBindings propagation path.
-#endif
 		}
 
 		private protected virtual void OnOpened() { }
@@ -884,14 +1121,13 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			}
 		}
 
-		protected internal virtual void Close()
-		{
-			Hide(canCancel: true);
-		}
-
-		protected internal virtual void Open()
+		internal virtual void Open()
 		{
 			EnsurePopupCreated();
+
+			// Forward the target's DataContext (and theme) to the presenter, as ShowAtCore does — the popup no
+			// longer carries the DataContext.
+			ForwardTargetPropertiesToPresenter();
 
 			SetPopupPosition(Target, PopupPositionInTarget);
 			ApplyTargetPosition();
@@ -927,9 +1163,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			}
 		}
 
-		partial void OnDataContextChangedPartial(DependencyPropertyChangedEventArgs e) =>
-			SynchronizePropertyToPopup(Popup.DataContextProperty, DataContext);
-
 		private void SynchronizePropertyToPopup(DependencyProperty property, object value)
 		{
 			// This is present to force properties to be propagated to the popup of the flyout
@@ -962,24 +1195,189 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		{
 			var flyout = GetAttachedFlyout(flyoutOwner);
 
-			flyout?.SetValue(
-				FlyoutBase.DataContextProperty,
-				flyoutOwner.DataContext,
-				precedence: DependencyPropertyValuePrecedences.Inheritance
-			);
-
+			// FlyoutBase has no DataContext of its own (it is a DependencyObject, not a FrameworkElement — WinUI parity).
+			// ShowAt → ShowAtCore → ForwardTargetPropertiesToPresenter forwards the owner's DataContext to the presenter;
+			// content and items then resolve their {Binding}s through normal visual-tree inheritance from the presenter.
 			flyout?.ShowAt(flyoutOwner);
 		}
 
 		internal static Rect CalculateAvailableWindowRect(bool isMenuFlyout, Popup popup, object placementTarget, bool hasTargetPosition, Point positionPoint, bool isFull)
 		{
 #if HAS_UNO // This is a significantly simplified version of the WinUI logic.
-			// UNO TODO: UWP also uses values coming from the input pane and app bars, if any.
-			// Make sure of migrate to XamlRoot: https://docs.microsoft.com/en-us/uwp/api/windows.ui.xaml.xamlroot
-			var xamlRoot = XamlRoot.GetImplementationForElement(popup);
-			return xamlRoot.VisualTree.VisibleBounds;
+			// UNO TODO: UWP also uses values coming from the app bars, if any.
+			var availableRect = XamlRoot.GetImplementationForElement(popup)?.VisualTree.VisibleBounds ?? default;
+
+			var intersectionRect = RectHelper.Intersect(availableRect, InputPane.GetForCurrentView().OccludedRect);
+			if (intersectionRect.Height > 0)
+			{
+				availableRect.Height -= intersectionRect.Height;
+			}
+
+			return availableRect;
 #endif
 		}
+
+		/// <summary>
+		/// Places the open flyout again once the input pane shows or hides, so it stays above the pane.
+		/// </summary>
+		internal void NotifyInputPaneStateChange(bool isInputPaneVisible)
+		{
+			if (!isInputPaneVisible)
+			{
+				// The presenter's size was reduced by us to fit it on screen.
+				// Now that the IHM is going away, let it size itself again.
+				ResetPresenterSize();
+			}
+
+			// Uno places the presenter when its popup panel arranges, which resizes it again if needed (OnPresenterPlaced).
+			_popup?.PopupPanel?.InvalidateArrange();
+		}
+
+		/// <summary>
+		/// Whether the presenter can be shrunk to fit next to its target, as WinUI's ResizeToFit does.
+		/// </summary>
+		/// <remarks>
+		/// Uno leaves out the flyouts shown at a point and the full ones: their popup panel places them from their own size.
+		/// </remarks>
+		internal bool CanResizePresenter => m_allowPresenterResizing && !m_isTargetPositionSet && EffectivePlacement != FlyoutPlacementMode.Full;
+
+		/// <summary>
+		/// The size the presenter is placed from: its size before being shrunk on each axis it was shrunk on, so it keeps the
+		/// side and the size it was given, and its desired size on the other axis, so it can still grow there.
+		/// </summary>
+		internal Size GetPresenterPlacementSize(Size desiredSize) => new(
+			m_isPresenterWidthResized ? m_presenterSizeBeforeResize.Width : desiredSize.Width,
+			m_isPresenterHeightResized ? m_presenterSizeBeforeResize.Height : desiredSize.Height);
+
+		/// <summary>
+		/// Called once the popup panel placed the presenter. When that place doesn't match the presenter's size, the presenter
+		/// is sized to it after the layout pass, as WinUI does in PerformPlacement when the presenter, its target or the input
+		/// pane change.
+		/// </summary>
+		internal void OnPresenterPlaced(Size placementSize, Size presenterRectSize, Size desiredSize)
+		{
+			if (!CanResizePresenter || AreClose(presenterRectSize, desiredSize))
+			{
+				return;
+			}
+
+			// The last size given to the presenter ends the loop when the presenter can't take it (e.g. its MaxHeight).
+			// An empty place (no window yet, or an input pane covering it all) would latch a zero-size presenter.
+			var skipReason =
+				m_lastPresenterRectSize is { } lastPresenterRectSize && AreClose(presenterRectSize, lastPresenterRectSize) ? "it was already given that size"
+				: presenterRectSize.Width <= 0 || presenterRectSize.Height <= 0 ? "the place is empty"
+				: null;
+			if (skipReason is not null)
+			{
+				if (this.Log().IsEnabled(LogLevel.Debug))
+				{
+					this.Log().LogDebug($"Presenter not resized to {presenterRectSize} (desired {desiredSize}): {skipReason}.");
+				}
+
+				return;
+			}
+
+			m_pendingPlacement = (placementSize, presenterRectSize);
+
+			if (m_pendingPlacementPresenter is null && GetPresenter() is { } presenter)
+			{
+				m_pendingPlacementPresenter = presenter;
+				presenter.LayoutUpdated += OnPresenterLayoutUpdated;
+			}
+		}
+
+		private void OnPresenterLayoutUpdated(object sender, object args)
+		{
+			// LayoutUpdated has no sender, as in WinUI: unsubscribe from the presenter it was added to, which may since have been replaced.
+			if (m_pendingPlacementPresenter is { } presenter)
+			{
+				presenter.LayoutUpdated -= OnPresenterLayoutUpdated;
+				m_pendingPlacementPresenter = null;
+			}
+
+			if (m_pendingPlacement is { } pendingPlacement)
+			{
+				m_pendingPlacement = null;
+				PerformPlacement(pendingPlacement.PlacementSize, pendingPlacement.PresenterRectSize);
+			}
+		}
+
+		// MUX Reference FlyoutBase_partial.cpp (PerformPlacement), commit b9fa30e549de859f15fb84f153cc6136b981d10a: only the
+		// presenter sizing is ported, as Uno computes the presenter's place when its popup panel arranges.
+		private void PerformPlacement(Size presenterSize, Size presenterRectSize)
+		{
+			if (!CanResizePresenter
+				|| _popup is not { IsOpen: true }
+				|| GetPresenter() is not { } presenter)
+			{
+				if (this.Log().IsEnabled(LogLevel.Debug))
+				{
+					this.Log().LogDebug($"Presenter sizing skipped: {(CanResizePresenter ? "the flyout is closed" : "resizing is not allowed")}.");
+				}
+
+				return;
+			}
+
+			var margin = presenter.Margin;
+			m_isPresenterWidthResized = SetPresenterLength(presenter, FrameworkElement.WidthProperty, m_isPresenterWidthResized, presenterSize.Width, presenterRectSize.Width, margin.Left + margin.Right);
+			m_isPresenterHeightResized = SetPresenterLength(presenter, FrameworkElement.HeightProperty, m_isPresenterHeightResized, presenterSize.Height, presenterRectSize.Height, margin.Top + margin.Bottom);
+			m_presenterSizeBeforeResize = presenterSize;
+			m_lastPresenterRectSize = presenterRectSize;
+
+			if (this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().LogDebug(m_isPresenterWidthResized || m_isPresenterHeightResized
+					? $"Presenter resized from {presenterSize} to {presenterRectSize} (width {m_isPresenterWidthResized}, height {m_isPresenterHeightResized})."
+					: $"Presenter back to its own size {presenterSize}.");
+			}
+
+			static bool SetPresenterLength(Control presenter, DependencyProperty property, bool wasResized, double length, double placedLength, double margins)
+			{
+				if (AreClose(placedLength, length))
+				{
+					if (wasResized)
+					{
+						presenter.ClearValue(property);
+					}
+
+					return false;
+				}
+
+				presenter.SetValue(property, Boxer.Box(Math.Max(0, placedLength - margins)));
+				return true;
+			}
+		}
+
+		private void ResetPresenterSize()
+		{
+			if ((m_isPresenterWidthResized || m_isPresenterHeightResized) && this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().LogDebug($"Presenter size reset (was resized from {m_presenterSizeBeforeResize}).");
+			}
+
+			if (GetPresenter() is { } presenter)
+			{
+				// Uno clears the forced size instead of setting NaN, so a FlyoutPresenterStyle Width or Height still applies.
+				if (m_isPresenterWidthResized)
+				{
+					presenter.ClearValue(FrameworkElement.WidthProperty);
+				}
+
+				if (m_isPresenterHeightResized)
+				{
+					presenter.ClearValue(FrameworkElement.HeightProperty);
+				}
+			}
+
+			m_isPresenterWidthResized = false;
+			m_isPresenterHeightResized = false;
+			m_lastPresenterRectSize = null;
+			m_pendingPlacement = null;
+		}
+
+		private static bool AreClose(double value1, double value2) => Math.Abs(value1 - value2) < 0.5;
+
+		private static bool AreClose(Size size1, Size size2) => AreClose(size1.Width, size2.Width) && AreClose(size1.Height, size2.Height);
 
 		internal void SetPresenterStyle(
 			Control pPresenter,

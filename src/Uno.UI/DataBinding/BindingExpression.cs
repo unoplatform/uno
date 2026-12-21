@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Controls;
@@ -27,6 +26,7 @@ namespace Microsoft.UI.Xaml.Data
 		private ManagedWeakReference _explicitSourceStore;
 		private readonly bool _isCompiledSource;
 		private readonly bool _isElementNameSource;
+		private readonly ElementNameSubject _elementNameSubject;
 		private bool _isBindingSuspended;
 		private ValueGetterHandler _valueGetter;
 		private ValueSetterHandler _valueSetter;
@@ -39,10 +39,39 @@ namespace Microsoft.UI.Xaml.Data
 
 		internal DependencyPropertyDetails TargetPropertyDetails { get; }
 
+		/// <summary>
+		/// Set when this expression targets the validation property of its owner, so that
+		/// <see cref="OnValueChanged"/> re-resolves the validation source on every path resolution.
+		/// </summary>
+		internal bool IsValidationSource { get; set; }
+
+		/// <summary>
+		/// The owner of the bound property: an expression offers no other way back to it.
+		/// </summary>
+		internal ManagedWeakReference ViewReference => _view;
+
 		private object ExplicitSource
 		{
-			get => _explicitSourceStore?.Target;
-			set => _explicitSourceStore = WeakReferencePool.RentWeakReference(this, value);
+			get => _explicitSourceStore?.TargetOrNull;
+			set
+			{
+				if (value is null)
+				{
+					// Nothing to reference: renting would still take a handle for the owner.
+					_explicitSourceStore = null;
+					return;
+				}
+
+				// ElementName bindings set the same element again on every Loaded: keep the reference rather than
+				// renting a new one each time (the replaced one isn't returned, since a path may still hold it).
+				if (_explicitSourceStore is { IsDisposed: false } current
+					&& ReferenceEquals(current.TargetOrNull, value))
+				{
+					return;
+				}
+
+				_explicitSourceStore = WeakReferencePool.RentWeakReference(this, value);
+			}
 		}
 
 		private BindingPath[] _updateSources;
@@ -55,21 +84,21 @@ namespace Microsoft.UI.Xaml.Data
 			{
 				if (ParentBinding.IsTemplateBinding)
 				{
-					return (_view?.Target as IDependencyObjectStoreProvider)?.Store.GetTemplatedParent2();
+					return (_view?.Target as DependencyObject)?.GetTemplatedParent();
 				}
 				if (_isElementNameSource || ExplicitSource != null)
 				{
 					return ExplicitSource;
 				}
 
-				return _dataContext?.Target;
+				return _dataContext?.TargetOrNull;
 			}
 			set
 			{
 				if (!_disposed &&
 					!ParentBinding.IsTemplateBinding &&
 					ExplicitSource == null &&
-					DependencyObjectStore.AreDifferent(_dataContext?.Target, value))
+					DependencyObject.AreDifferent(_dataContext?.TargetOrNull, value))
 				{
 					var previousContext = _dataContext;
 
@@ -85,6 +114,35 @@ namespace Microsoft.UI.Xaml.Data
 		}
 
 		public object DataItem => _bindingPath.DataItem;
+
+		/// <summary>
+		/// The object and property name at the leaf of the binding path, i.e. what may implement
+		/// <see cref="System.ComponentModel.INotifyDataErrorInfo"/>.
+		/// </summary>
+		/// <remarks>
+		/// A compiled binding resolves through its update sources and leaves <see cref="_bindingPath"/> empty,
+		/// so <see cref="DataItem"/> alone would silently never validate an x:Bind. Several update sources have
+		/// no single leaf.
+		/// </remarks>
+		internal (object Source, string PropertyName) GetValidationLeaf()
+		{
+			BindingPath path;
+
+			if (_updateSources is null)
+			{
+				path = _bindingPath;
+			}
+			else if (_updateSources.Length == 1)
+			{
+				path = _updateSources[0];
+			}
+			else
+			{
+				return default;
+			}
+
+			return (path.DataItem, path.LeafPropertyName);
+		}
 
 		internal bool IsExplicitlySourced => _isElementNameSource || (_explicitSourceStore?.IsAlive ?? false);
 
@@ -112,7 +170,7 @@ namespace Microsoft.UI.Xaml.Data
 			_targetOwnerType = targetPropertyDetails.Property.OwnerType;
 			TargetPropertyDetails = targetPropertyDetails;
 			_bindingPath = new BindingPath(
-				path: ParentBinding.Path,
+				path: ParentBinding.Path?.Path ?? "",
 				fallbackValue: ParentBinding.FallbackValue,
 				forAnimations: false,
 				allowPrivateMembers: ParentBinding.IsXBind
@@ -137,10 +195,13 @@ namespace Microsoft.UI.Xaml.Data
 					.ToArray();
 			}
 
-			if (ParentBinding.ElementName != null)
-			{
-				_isElementNameSource = true;
-			}
+			// A Binding created in code only carries the name, so it is resolved like a name the XAML generator
+			// couldn't find in the file: through the namescopes, when the target loads. An explicit source wins, as on WinUI.
+			_elementNameSubject = ParentBinding.ElementNameSubject
+				?? (ParentBinding is { ElementName: { } elementName, Source: null, RelativeSource: null }
+					? new ElementNameSubject(isRuntimeBound: true, elementName)
+					: null);
+			_isElementNameSource = _elementNameSubject is not null;
 
 			if (!(GetWeakDataContext()?.IsAlive ?? false))
 			{
@@ -154,7 +215,7 @@ namespace Microsoft.UI.Xaml.Data
 
 		private ManagedWeakReference GetWeakTemplatedParent()
 		{
-			return (_view?.Target as IDependencyObjectStoreProvider)?.Store.GetTemplatedParentWeakRef();
+			return (_view?.Target as DependencyObject)?.GetTemplatedParentWeakRef();
 		}
 
 		private ManagedWeakReference GetWeakDataContext()
@@ -212,12 +273,12 @@ namespace Microsoft.UI.Xaml.Data
 				{
 					value = ConvertBack();
 
-					[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Types manipulated here have been marked earlier")]
+					[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Owner and property types are kept by the generated BindableMetadata")]
 					object ConvertBack() => ParentBinding.Converter.ConvertBack(
 						value,
-						_bindingPath.ValueType,
+						ParentBinding.XBindSourceType ?? _bindingPath.ValueType,
 						ParentBinding.ConverterParameter,
-						GetCurrentCulture()
+						ParentBinding.ConverterLanguage
 					);
 				}
 
@@ -364,13 +425,26 @@ namespace Microsoft.UI.Xaml.Data
 
 		internal void ApplyElementName()
 		{
-			if (ParentBinding.ElementName is ElementNameSubject elementNameSubject)
+			if (_disposed)
+			{
+				// Would rent a reference that nothing returns any more.
+				return;
+			}
+
+			if (_elementNameSubject is { } elementNameSubject)
 			{
 
 				if (elementNameSubject.IsLoadTimeBound)
 				{
 					// ElementName references in outer scopes will be resolvable on loading
 					var target = NameScope.FindInNamescopes(_view?.Target as DependencyObject, elementNameSubject.Name);
+					if (target is null
+						&& _view?.Target is UIElement { IsActiveInVisualTree: true } bindingTarget
+						&& this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
+					{
+						this.Log().Debug($"ElementName [{elementNameSubject.Name}] was not found in the namescopes of [{bindingTarget}] for [{TargetPropertyDetails}].");
+					}
+
 					ExplicitSource = target;
 					ApplyExplicitSource();
 				}
@@ -378,6 +452,11 @@ namespace Microsoft.UI.Xaml.Data
 				{
 					void applySource()
 					{
+						if (_disposed)
+						{
+							return;
+						}
+
 						ExplicitSource = elementNameSubject.ElementInstance;
 						ApplyExplicitSource();
 					}
@@ -469,6 +548,11 @@ namespace Microsoft.UI.Xaml.Data
 			{
 				void applySource()
 				{
+					if (_disposed)
+					{
+						return;
+					}
+
 					ExplicitSource = sourceSubject.ElementInstance;
 					ApplyExplicitSource();
 				}
@@ -566,6 +650,14 @@ namespace Microsoft.UI.Xaml.Data
 
 		private void ApplyBinding()
 		{
+			if (_disposed)
+			{
+				// A disposed expression stays in its store's binding list, which still resumes and re-themes it.
+				// Its references are returned, so applying it now would write the fallback (or the default) into a
+				// target that another binding or a local value owns.
+				return;
+			}
+
 			var weakDataContext = GetWeakDataContext();
 			if (weakDataContext?.IsAlive ?? false)
 			{
@@ -636,6 +728,11 @@ namespace Microsoft.UI.Xaml.Data
 
 		internal void OnValueChanged(object o)
 		{
+			if (IsValidationSource)
+			{
+				Microsoft.UI.Xaml.Controls.Control.OnValidationSourceChanged(this);
+			}
+
 			if (ParentBinding.XBindSelector != null)
 			{
 				SetTargetValueForXBindSelector();
@@ -663,8 +760,7 @@ namespace Microsoft.UI.Xaml.Data
 					return;
 				}
 
-				var canSetTarget = _updateSources?.None(s => s.ValueType == null) ?? true;
-				if (canSetTarget)
+				if (CanReadXBindSources())
 				{
 					var (isResolved, value) = ParentBinding.XBindSelector(DataContext);
 					if (isResolved)
@@ -721,6 +817,34 @@ namespace Microsoft.UI.Xaml.Data
 			{
 				SetTargetValue();
 			}
+		}
+
+		/// <summary>
+		/// Whether no source path of the x:Bind is known to be broken.
+		/// </summary>
+		private bool CanReadXBindSources()
+		{
+			if (_updateSources is { } sources)
+			{
+				foreach (var source in sources)
+				{
+					if (source.IsKnownBroken(out var hasUnreadableStep))
+					{
+						return false;
+					}
+
+					if (hasUnreadableStep
+						&& this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug)
+						&& source.ReportUnreadableStep() is { } step)
+					{
+						this.Log().Debug(
+							$"x:Bind [{source.Path}] on [{TargetName}] of [{_view.Target?.GetType() ?? _targetOwnerType}]: the member [{step.Member}] cannot be found on [{step.SourceType}] at runtime, " +
+							"so changes made past it in the path are not observed.");
+					}
+				}
+			}
+
+			return true;
 		}
 
 		private void SetTargetValueSafe(object v)
@@ -846,13 +970,11 @@ namespace Microsoft.UI.Xaml.Data
 			}
 		}
 
-		private string GetCurrentCulture() => CultureInfo.CurrentCulture.ToString();
-
 		private object ConvertValue(object value)
 		{
 			if (ParentBinding.Converter != null)
 			{
-				return ParentBinding.Converter.Convert(value, _boundPropertyType, ParentBinding.ConverterParameter, GetCurrentCulture());
+				return ParentBinding.Converter.Convert(value, _boundPropertyType, ParentBinding.ConverterParameter, ParentBinding.ConverterLanguage);
 			}
 			else
 			{
@@ -860,7 +982,7 @@ namespace Microsoft.UI.Xaml.Data
 			}
 		}
 
-		[UnconditionalSuppressMessage("Trimming", "IL2077", Justification = "Types manipulated here have been marked earlier")]
+		[UnconditionalSuppressMessage("Trimming", "IL2077", Justification = "Owner and property types are kept by the generated BindableMetadata")]
 		private object ConvertToBoundPropertyType(object value)
 		{
 			// _boundPropertyType can be null for properties not bound for the actual instance (no matching properties found)
@@ -878,9 +1000,32 @@ namespace Microsoft.UI.Xaml.Data
 
 		public void Dispose()
 		{
-			_subscription.Dispose();
-			_bindingPath.Dispose();
+			// First: callbacks raised while disposing must not re-apply this expression.
 			_disposed = true;
+
+			try
+			{
+				_subscription.Dispose();
+				_bindingPath.Dispose();
+				if (_updateSources is not null)
+				{
+					foreach (var updateSource in _updateSources)
+					{
+						updateSource.Dispose();
+					}
+				}
+			}
+			finally
+			{
+				// The paths, which may have shared these references, have released them.
+				var dataContext = _dataContext;
+				_dataContext = null;
+				WeakReferencePool.ReturnWeakReference(this, dataContext);
+
+				var explicitSource = _explicitSourceStore;
+				_explicitSourceStore = null;
+				WeakReferencePool.ReturnWeakReference(this, explicitSource);
+			}
 		}
 	}
 }

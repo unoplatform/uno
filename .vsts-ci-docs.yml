@@ -2,6 +2,7 @@ trigger:
   branches:
     include:
       - master
+      - servicing/*
       - release/beta/*
       - release/stable/*
       - feature/*
@@ -10,11 +11,15 @@ trigger:
     include:
       - doc/**
       - '**/*.md'
+    exclude:
+      # WinUI port sync reports are not part of the docs
+      - build/winui-sync/
 
 pr: 
   branches:
     include:
       - master
+      - servicing/*
       - release/beta/*
       - release/stable/*
       - feature/*
@@ -23,15 +28,30 @@ pr:
     include:
       - doc/**
       - '**/*.md'
+    exclude:
+      # WinUI port sync reports are not part of the docs
+      - build/winui-sync/
+
+schedules:
+  - cron: '0 */6 * * *'
+    displayName: Refresh dev docs
+    branches:
+      include:
+        - master
+    # External docs can change without a commit in this repository.
+    always: true
 
 variables:
-  windowsScaledPool: 'Windows2025-20260406-1'
+  windowsScaledPool: 'Windows2025-20260622-1'
   linuxVMImage: 'ubuntu-22.04'
 
   enable_dotnet_cache: true
   enable_emsdk_cache: true
-  GlobalUnoCheckVersion: '1.33.0-dev.26'
-  DotNetSdkVersion: '10.0.105'
+  GlobalUnoCheckVersion: '1.35.0-dev.119'
+  DotNetSdkVersion: '11.0.100'
+
+  netCurrentTargetFramework: 'net11.0'
+  netPreviousTargetFramework: 'net10.0'
 
 stages:
 - template: build/ci/.azure-devops-stages-docs.yml

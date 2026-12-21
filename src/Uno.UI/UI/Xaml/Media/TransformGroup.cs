@@ -9,12 +9,6 @@ using Microsoft.UI.Xaml.Markup;
 using Uno.Extensions;
 using Uno.Foundation.Logging;
 
-#if __ANDROID__
-using _View = Android.Views.View;
-#elif __APPLE_UIKIT__
-using _View = UIKit.UIView;
-#endif
-
 namespace Microsoft.UI.Xaml.Media
 {
 	[ContentProperty(Name = nameof(Children))]
@@ -92,25 +86,46 @@ namespace Microsoft.UI.Xaml.Media
 						}
 					}
 					break;
+
+				case NotifyCollectionChangedAction.Reset:
+					// Clear() does not report the removed items: drop every registration and register what is left.
+					foreach (var (_, registration) in _childRegistrations)
+					{
+						registration.Dispose();
+					}
+
+					_childRegistrations.Clear();
+
+					if (sender is TransformCollection items)
+					{
+						foreach (var item in items)
+						{
+							OnChildAdded(item);
+						}
+					}
+					break;
 			}
 
 			NotifyChanged();
 		}
 
+		// One entry per child occurrence, so a child added twice keeps a registration until its last removal.
+		private readonly List<(Transform Child, IDisposable Registration)> _childRegistrations = new();
+
 		private void OnChildAdded(Transform transform)
 		{
-#if __ANDROID__ || __APPLE_UIKIT__
-			transform.View = View; // Animation support
-#endif
-			transform.Changed += OnChildTransformChanged;
+			// Weak registration: a child transform shared across groups must not root the discarded ones.
+			_childRegistrations.Add((transform, transform.RegisterChanged(OnChildTransformChanged)));
 		}
 
 		private void OnChildRemoved(Transform transform)
 		{
-#if __ANDROID__ || __APPLE_UIKIT__
-			transform.View = null; // Animation support
-#endif
-			transform.Changed -= OnChildTransformChanged;
+			var index = _childRegistrations.FindIndex(r => ReferenceEquals(r.Child, transform));
+			if (index >= 0)
+			{
+				_childRegistrations[index].Registration.Dispose();
+				_childRegistrations.RemoveAt(index);
+			}
 		}
 
 		private void OnChildTransformChanged(object sender, EventArgs e)
@@ -139,30 +154,6 @@ namespace Microsoft.UI.Xaml.Media
 		 * All those can be safely removed once animation will not assume that a given Transform
 		 * can be used only for a single element at a time!
 		 */
-#if __APPLE_UIKIT__
-		internal override bool IsAnimating => Children.Any(child => child.IsAnimating);
-#elif __ANDROID__
-		internal override bool IsAnimating
-		{
-			get => Children.Any(child => child.IsAnimating);
-			set => this.Log().Error("Nothing is animatable on a TransformGroup.");
-		}
-#endif
-
-#if __ANDROID__ || __APPLE_UIKIT__
-		internal override _View View
-		{
-			get => base.View;
-			set
-			{
-				base.View = value;
-				foreach (var child in Children)
-				{
-					child.View = value;
-				}
-			}
-		}
-#endif
 		#endregion
 	}
 }

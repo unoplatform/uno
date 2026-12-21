@@ -25,7 +25,7 @@ The Dev Server is the local development companion that enables productive inner-
 > [!NOTE]
 > The Dev Server won't start until NuGet package restore has completed successfully (a failed or pending restore prevents startup).
 
-1. Open the solution: the IDE reserves a free TCP port and writes it to each project's .csproj.user file under the UnoRemoteControlPort property.
+1. Open the solution (or, for solution-less workspaces, the folder containing your project): the IDE reserves a free TCP port and writes it to each project's .csproj.user file under the UnoRemoteControlPort property.
 2. Build/run in Debug: the app is built with the Dev Server connection information.
 3. Launch the app (Debug): the app connects back to the Dev Server.
 4. Develop: the IDE and app exchange development-time messages (e.g., Hot Reload updates).
@@ -38,6 +38,7 @@ You can manage the Dev Server from the command line using the dotnet tool `Uno.D
 - `uno-devserver stop`: Stop the Dev Server attached to the current directory
 - `uno-devserver list`: List running Dev Server instances
 - `uno-devserver disco`: Inspect the environment — see [Diagnostics (disco)](xref:Uno.Features.DevServerDisco)
+- `uno-devserver app <verb>`: Call one App MCP tool from a shell, with an exit code (start the app, find elements, click, screenshot, Hot Reload status) — see [Driving the app from a shell](xref:Uno.Features.DevServerAppCommands)
 - `uno-devserver cleanup`: Terminate stale Dev Server processes
 - `uno-devserver login`: Open the Uno Platform settings application
 - `uno-devserver mcp status [<client>]`: Inspect Uno MCP registration state across supported clients
@@ -50,7 +51,17 @@ You can manage the Dev Server from the command line using the dotnet tool `Uno.D
 - `--mcp-wait-tools-list`: Wait for the upstream Uno App tools to become available before responding to clients. Use this when working with MCP agents that do not react to `tools/list_changed` (for example, Codex or Claude Code).
 - `--force-roots-fallback`: Legacy explicit override. The DevServer auto-detects when the client does not advertise the MCP roots capability and exposes the `uno_app_initialize` tool automatically, so this flag is rarely needed.
 - `--force-generate-tool-cache`: Deprecated (no-op). Kept for backward compatibility.
-- `--solution-dir <path>`: Explicit solution directory Uno.DevServer should monitor. Useful when starting the DevServer manually (e.g., CI agents). Defaults to the current working directory when omitted.
+- `--solution-dir <path>`: Explicit workspace directory Uno.DevServer should monitor. Useful when starting the DevServer manually (e.g., CI agents), or for solution-less workspaces where no `.sln`/`.slnx` can be discovered. Defaults to the current working directory when omitted.
+- `--solution <path>`: In MCP mode (`--mcp-app`, `mcp serve`), the `.sln`/`.slnx` the DevServer serves, wherever it is on a local drive. It is selected explicitly, as with the `uno_app_select_solution` tool, stays selected across file changes and MCP roots, and takes precedence over `--solution-dir`. A relative path is resolved against the current working directory. An unusable value (missing, repeated, not a `.sln`/`.slnx`, not found, or on a network share) stops the command with exit code 2; a solution whose nearest `global.json` does not declare the Uno SDK stays selected, and the DevServer starts once it does (`uno_health` reports why it waits).
+
+  `start`, `stop`, `disco` and `health` also take `--solution`, which Visual Studio and VS Code pass with the solution they opened. These commands use the workspace of that solution, even when `--solution-dir` names another folder, so a folder that holds several solutions sharing one `global.json` is not ambiguous. If the value cannot be used (missing, repeated, not a `.sln`/`.slnx`, or on a network share), or the solution's nearest `global.json` does not declare the Uno SDK, the workspace is discovered from the folder as usual and a warning says why: `disco` and `health` report it in their output. `start` still passes an existing solution to the Dev Server.
+
+### Solution-less workspaces
+
+A solution file is not required to use the Dev Server. When no `.sln` or `.slnx` file is present, the workspace is resolved from the `global.json` file that declares your `Uno.Sdk` version — run `uno-devserver start` from the project directory, or pass `--solution-dir <path>` to select it explicitly.
+
+> [!NOTE]
+> Solution-less workspaces are supported starting with **Uno.Sdk 6.6**. On earlier versions the Dev Server starts, but Uno Platform Studio add-ins are not loaded.
 
 For more information about Uno MCP registration, native-client alternatives, and supported MCP workflows, see [The Uno Platform MCPs](xref:Uno.Features.Uno.MCPs).
 
@@ -130,6 +141,7 @@ The Dev Server enables Hot Reload for a faster inner loop:
 
 - [The Uno Platform MCPs](xref:Uno.Features.Uno.MCPs) — how to register, inspect, and uninstall Uno MCP entries across supported agents.
 - [Diagnostics (disco)](xref:Uno.Features.DevServerDisco) — inspect your environment and tool resolution.
+- [Driving the app from a shell (`app`)](xref:Uno.Features.DevServerAppCommands) — call the App MCP tools from scripts, CI, and agent hooks.
 - [Supported agents and features](xref:Uno.GetStarted#supported-agents-features) — per-agent capability summary.
 - Per-agent setup guides: [Claude Code](xref:Uno.GetStarted.AI.Claude), [Codex CLI](xref:Uno.GetStarted.AI.Codex), [Cursor](xref:Uno.GetStarted.AI.Cursor), [GitHub Copilot CLI](xref:Uno.GetStarted.AI.CopilotCLI), [Google Antigravity](xref:Uno.GetStarted.AI.GoogleAntigravity).
 - [Troubleshooting AI Agents](xref:Uno.UI.CommonIssues.AIAgents).

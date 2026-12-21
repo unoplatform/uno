@@ -1,0 +1,27 @@
+﻿namespace Windows.Networking.Connectivity {
+
+	export class NetworkInformation {
+		private static dispatchStatusChanged: () => number;
+
+		public static startStatusChanged() {
+			window.addEventListener("online", NetworkInformation.networkStatusChanged);
+			window.addEventListener("offline", NetworkInformation.networkStatusChanged);
+		}
+
+		public static stopStatusChanged() {
+			window.removeEventListener("online", NetworkInformation.networkStatusChanged);
+			window.removeEventListener("offline", NetworkInformation.networkStatusChanged);
+		}
+
+		public static networkStatusChanged() {
+			if (NetworkInformation.dispatchStatusChanged == null) {
+				if ((<any>globalThis).Uno.UI.Runtime.WebAssemblyThreading.isThreadingEnabled()) {
+					NetworkInformation.dispatchStatusChanged = (<any>globalThis).DotnetExports.Uno.Windows.Networking.Connectivity.NetworkInformation.DispatchStatusChangedAsync;
+				} else {
+					NetworkInformation.dispatchStatusChanged = (<any>globalThis).DotnetExports.Uno.Windows.Networking.Connectivity.NetworkInformation.DispatchStatusChanged;
+				}
+			}
+			NetworkInformation.dispatchStatusChanged();
+		}
+	}
+}

@@ -11,17 +11,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Uno.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 
-#if __ANDROID__
-using Android.Widget;
-using Android.Views;
-using _ViewGroup = Android.Views.ViewGroup;
-#elif __APPLE_UIKIT__
-using Microsoft.UI.Xaml.Media;
-using UIKit;
-using _ViewGroup = UIKit.UIView;
-#else
 using _ViewGroup = Microsoft.UI.Xaml.UIElement;
-#endif
 
 namespace Microsoft.UI.Xaml.Controls
 {
@@ -29,32 +19,19 @@ namespace Microsoft.UI.Xaml.Controls
 	{
 		// TODO: support for Header/Footer when inside a ListViewBase
 		private bool HeaderFooterEnabled =>
-#if __ANDROID__ || __APPLE_UIKIT__
-			GetTemplatedParent() is not ListViewBase;
-#else
 			true;
-#endif
 
 		internal ContentControl FooterContentControl { get; private set; }
 
 		internal ContentControl HeaderContentControl { get; private set; }
 
 		private Orientation Orientation =>
-#if __ANDROID__ || __APPLE_UIKIT__
-			_itemsPanel is NativeListViewBase nlvb ? nlvb.NativeLayout.Orientation :
-#endif
 				(Panel as Panel)?.PhysicalOrientation ?? Orientation.Horizontal;
 
-		public object Header
-		{
-			get => GetHeaderValue();
-			set => SetHeaderValue(value);
-		}
+		[GeneratedDependencyProperty(ChangedCallback = true)]
+		public partial object Header { get; set; }
 
 		private static object GetHeaderDefaultValue() => null;
-
-		[GeneratedDependencyProperty(ChangedCallback = true)]
-		public static DependencyProperty HeaderProperty { get; } = CreateHeaderProperty();
 
 		private void OnHeaderChanged(DependencyPropertyChangedEventArgs args)
 		{
@@ -64,16 +41,10 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		public object Footer
-		{
-			get => GetFooterValue();
-			set => SetFooterValue(value);
-		}
+		[GeneratedDependencyProperty(ChangedCallback = true)]
+		public partial object Footer { get; set; }
 
 		private static object GetFooterDefaultValue() => null;
-
-		[GeneratedDependencyProperty(ChangedCallback = true)]
-		public static DependencyProperty FooterProperty { get; } = CreateFooterProperty();
 
 		private void OnFooterChanged(DependencyPropertyChangedEventArgs args)
 		{
@@ -85,14 +56,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private static DataTemplate GetHeaderTemplateDefaultValue() => null;
 
-		public DataTemplate HeaderTemplate
-		{
-			get => GetHeaderTemplateValue();
-			set => SetHeaderTemplateValue(value);
-		}
-
 		[GeneratedDependencyProperty(ChangedCallback = true)]
-		public static DependencyProperty HeaderTemplateProperty { get; } = CreateHeaderTemplateProperty();
+		public partial DataTemplate HeaderTemplate { get; set; }
 
 		private void OnHeaderTemplateChanged(DependencyPropertyChangedEventArgs args)
 		{
@@ -102,16 +67,10 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		public DataTemplate FooterTemplate
-		{
-			get => GetFooterTemplateValue();
-			set => SetFooterTemplateValue(value);
-		}
+		[GeneratedDependencyProperty(ChangedCallback = true)]
+		public partial DataTemplate FooterTemplate { get; set; }
 
 		private static DataTemplate GetFooterTemplateDefaultValue() => null;
-
-		[GeneratedDependencyProperty(ChangedCallback = true)]
-		public static DependencyProperty FooterTemplateProperty { get; } = CreateFooterTemplateProperty();
 
 		private void OnFooterTemplateChanged(DependencyPropertyChangedEventArgs args)
 		{
@@ -121,16 +80,10 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		public TransitionCollection HeaderTransitions
-		{
-			get => GetHeaderTransitionsValue();
-			set => SetHeaderTransitionsValue(value);
-		}
+		[GeneratedDependencyProperty(ChangedCallback = true)]
+		public partial TransitionCollection HeaderTransitions { get; set; }
 
 		private static TransitionCollection GetHeaderTransitionsDefaultValue() => new TransitionCollection();
-
-		[GeneratedDependencyProperty(ChangedCallback = true)]
-		public static DependencyProperty HeaderTransitionsProperty { get; } = CreateHeaderTransitionsProperty();
 
 		private void OnHeaderTransitionsChanged(DependencyPropertyChangedEventArgs args)
 		{
@@ -140,16 +93,10 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		public TransitionCollection FooterTransitions
-		{
-			get => GetFooterTransitionsValue();
-			set => SetFooterTransitionsValue(value);
-		}
+		[GeneratedDependencyProperty(ChangedCallback = true)]
+		public partial TransitionCollection FooterTransitions { get; set; }
 
 		private static TransitionCollection GetFooterTransitionsDefaultValue() => new TransitionCollection();
-
-		[GeneratedDependencyProperty(ChangedCallback = true)]
-		public static DependencyProperty FooterTransitionsProperty { get; } = CreateFooterTransitionsProperty();
 
 		private void OnFooterTransitionsChanged(DependencyPropertyChangedEventArgs args)
 		{
@@ -193,7 +140,7 @@ namespace Microsoft.UI.Xaml.Controls
 				typeof(Thickness),
 				typeof(ItemsPresenter),
 				new FrameworkPropertyMetadata(
-					(Thickness)Thickness.Empty,
+					default(Thickness),
 					FrameworkPropertyMetadataOptions.AffectsMeasure,
 					(s, e) => ((ItemsPresenter)s)?.OnPaddingChanged((Thickness)e.OldValue, (Thickness)e.NewValue)
 				)
@@ -223,18 +170,12 @@ namespace Microsoft.UI.Xaml.Controls
 		/// for controls which delegate to a native implementation (eg <see cref="ListViewBase"/>).
 		/// </summary>
 		private bool IsWithinScrollableArea =>
-#if __ANDROID__ || __APPLE_UIKIT__
-			!(_itemsPanel is NativeListViewBase);
-#else
 			true;
-#endif
 
 		private Thickness AppliedPadding =>
 			IsWithinScrollableArea ?
 				Padding :
-				Thickness.Empty;
-
-		protected override bool IsSimpleLayout => true;
+				default(Thickness);
 
 		private _ViewGroup _itemsPanel;
 
@@ -318,15 +259,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void PropagateLayoutValues()
 		{
-#if __ANDROID__ || __APPLE_UIKIT__
-			var asListViewBase = _itemsPanel as NativeListViewBase;
-			if (asListViewBase != null)
-			{
-				asListViewBase.Padding = Padding;
-				asListViewBase.ItemsPresenterMinWidth = MinWidth;
-				asListViewBase.ItemsPresenterMinHeight = MinHeight;
-			}
-#endif
 		}
 
 		internal override bool WantsScrollViewerToObscureAvailableSizeBasedOnScrollBarVisibility(Orientation orientation)

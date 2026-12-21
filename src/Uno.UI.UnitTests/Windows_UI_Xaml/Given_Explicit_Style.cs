@@ -7,14 +7,16 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.Tests.App.Xaml;
 using Uno.UI.Tests.Helpers;
 using Windows.Foundation;
+using Microsoft.UI;
 using Windows.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Uno.UI.Extensions;
 
 namespace Uno.UI.Tests.Windows_UI_Xaml
 {
-	[TestClass]
+	[UITestClass]
 	public class Given_Explicit_Style
 	{
 		internal static readonly Thickness DefaultButtonPadding = new Thickness(8, 4, 8, 5);
@@ -106,7 +108,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 
 			button1.Measure(new Size(1000, 1000));
 
-			var text1 = button1.FindFirstChild<TextBlock>();
+			var text1 = button1.FindFirstDescendant<TextBlock>();
 			Assert.IsNotNull(text1);
 			Assert.AreEqual("RadioButtonText1", text1.Text);
 
@@ -116,7 +118,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 
 			button2.Measure(new Size(1000, 1000));
 
-			var text2 = button2.FindFirstChild<TextBlock>();
+			var text2 = button2.FindFirstDescendant<TextBlock>();
 			Assert.IsNotNull(text2);
 			Assert.AreEqual("RadioButtonText2", text2.Text);
 
@@ -126,7 +128,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 
 			button3.Measure(new Size(1000, 1000));
 
-			var text3 = button3.FindFirstChild<TextBlock>();
+			var text3 = button3.FindFirstDescendant<TextBlock>();
 			Assert.IsNotNull(text3);
 			Assert.AreEqual("RadioButtonText3", text3.Text);
 		}

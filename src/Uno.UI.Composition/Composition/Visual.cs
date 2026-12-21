@@ -41,8 +41,17 @@ namespace Microsoft.UI.Composition
 		public Matrix4x4 TransformMatrix
 		{
 			get => _transformMatrix;
-			set => SetProperty(ref _transformMatrix, value);
+			set
+			{
+				var oldValue = _transformMatrix;
+				if (SetProperty(ref _transformMatrix, value))
+				{
+					OnTransformMatrixChanged(oldValue, value);
+				}
+			}
 		}
+
+		partial void OnTransformMatrixChanged(Matrix4x4 oldValue, Matrix4x4 newValue);
 
 		public Vector3 Offset
 		{
@@ -95,7 +104,13 @@ namespace Microsoft.UI.Composition
 		public Vector3 CenterPoint
 		{
 			get => _centerPoint;
-			set { SetProperty(ref _centerPoint, value); OnCenterPointChanged(value); }
+			set
+			{
+				if (SetProperty(ref _centerPoint, value))
+				{
+					OnCenterPointChanged(value);
+				}
+			}
 		}
 
 		partial void OnCenterPointChanged(Vector3 value);
@@ -103,7 +118,13 @@ namespace Microsoft.UI.Composition
 		public Vector3 Scale
 		{
 			get => _scale;
-			set { SetProperty(ref _scale, value); OnScaleChanged(value); }
+			set
+			{
+				if (SetProperty(ref _scale, value))
+				{
+					OnScaleChanged(value);
+				}
+			}
 		}
 
 		partial void OnScaleChanged(Vector3 value);
@@ -111,7 +132,14 @@ namespace Microsoft.UI.Composition
 		public Quaternion Orientation
 		{
 			get => _orientation;
-			set { SetProperty(ref _orientation, value); OnOrientationChanged(value); }
+			set
+			{
+				if (!_orientation.Equals(value))
+				{
+					SetProperty(ref _orientation, value);
+					OnOrientationChanged(value);
+				}
+			}
 		}
 
 		partial void OnOrientationChanged(Quaternion value);
@@ -125,7 +153,14 @@ namespace Microsoft.UI.Composition
 		public float RotationAngle
 		{
 			get => _rotationAngle;
-			set { SetProperty(ref _rotationAngle, value); OnRotationAngleChanged(value); }
+			set
+			{
+				if (!_rotationAngle.Equals(value))
+				{
+					SetProperty(ref _rotationAngle, value);
+					OnRotationAngleChanged(value);
+				}
+			}
 		}
 
 		partial void OnRotationAngleChanged(float value);
@@ -150,10 +185,18 @@ namespace Microsoft.UI.Composition
 			set => SetProperty(ref _opacity, value);
 		}
 
+		internal bool IsHighContrastOpacityOverrideActive { get; set; }
+
 		public Vector3 RotationAxis
 		{
 			get => _rotationAxis;
-			set { SetProperty(ref _rotationAxis, value); OnRotationAxisChanged(value); }
+			set
+			{
+				if (SetProperty(ref _rotationAxis, value))
+				{
+					OnRotationAxisChanged(value);
+				}
+			}
 		}
 
 		partial void OnRotationAxisChanged(Vector3 value);
@@ -161,11 +204,18 @@ namespace Microsoft.UI.Composition
 		public ContainerVisual? Parent
 		{
 			get => _parent;
-			set
+			internal set
 			{
 				if (!ReferenceEquals(_parent, value))
 				{
-					StopAllAnimations();
+					// Stop tracked animations only when the visual is being detached from a
+					// parent (becoming an orphan). Stopping on attach would tear down animations
+					// that were configured before the visual was inserted into the tree (a common
+					// pattern with composition-driven animated visual sources, e.g. LottieGen).
+					if (value is null)
+					{
+						StopAllAnimations();
+					}
 				}
 
 				_parent = value;
@@ -184,21 +234,27 @@ namespace Microsoft.UI.Composition
 
 		private protected override void OnPropertyChangedCore(string? propertyName, bool isSubPropertyChange)
 		{
-			Compositor.InvalidateRender(this);
+			Compositor.InvalidateRender(this, translationOnly: propertyName is nameof(Offset) or nameof(ArrangeOffset) or nameof(AnchorPoint));
 #if __SKIA__
 			if (propertyName == nameof(Opacity))
 			{
-				RecursiveInvalidate(this);
-			}
+				InvalidateSubtreePaint();
 
-			void RecursiveInvalidate(Visual visual)
-			{
-				visual.InvalidatePaint();
-				var children = visual.GetChildrenInRenderOrder();
-				foreach (var child in children)
+				// Render() early-returns when Opacity is 0, so PaintStep never runs to damage the vacated
+				// region. Mirror OnIsVisibleChanged and damage the last-rendered region (recursively).
+				if (Opacity == 0 && CompositionTarget is { } target)
 				{
-					RecursiveInvalidate(child);
+					ContributeRemovalDamage(target);
 				}
+			}
+			else if (propertyName is nameof(Clip) or LayoutClipPropertyName or nameof(TransitionClip))
+			{
+				// The clip reveals or hides part of this subtree while descendants keep their content and
+				// transform, so they would report no damage on their own. Raise the signal Render carries down
+				// to them, and drop this visual's own cached children picture — otherwise the subtree is not
+				// walked at all, and no descendant gets the chance to report it.
+				_clipChangedSincePaint = true;
+				InvalidateParentChildrenPicture(includeSelf: true);
 			}
 #endif
 		}
@@ -229,6 +285,10 @@ namespace Microsoft.UI.Composition
 			{
 				return RotationAngle;
 			}
+			else if (propertyName.Equals(nameof(RotationAngleInDegrees), StringComparison.OrdinalIgnoreCase))
+			{
+				return RotationAngleInDegrees;
+			}
 			else if (propertyName.Equals(nameof(RotationAxis), StringComparison.OrdinalIgnoreCase))
 			{
 				return GetVector3(subPropertyName, RotationAxis);
@@ -244,6 +304,15 @@ namespace Microsoft.UI.Composition
 			else if (propertyName.Equals(nameof(Scale), StringComparison.OrdinalIgnoreCase))
 			{
 				return GetVector3(subPropertyName, Scale);
+			}
+			else if (propertyName.Equals(nameof(IsVisible), StringComparison.OrdinalIgnoreCase))
+			{
+				return IsVisible;
+			}
+			else if (IsTranslationEnabled && propertyName.Equals("Translation", StringComparison.OrdinalIgnoreCase))
+			{
+				_ = Properties.TryGetVector3("Translation", out var translation);
+				return GetVector3(subPropertyName, translation);
 			}
 			else
 			{
@@ -277,6 +346,10 @@ namespace Microsoft.UI.Composition
 			{
 				RotationAngle = ValidateValue<float>(propertyValue);
 			}
+			else if (propertyName.Equals(nameof(RotationAngleInDegrees), StringComparison.OrdinalIgnoreCase))
+			{
+				RotationAngleInDegrees = ValidateValue<float>(propertyValue);
+			}
 			else if (propertyName.Equals(nameof(RotationAxis), StringComparison.OrdinalIgnoreCase))
 			{
 				RotationAxis = UpdateVector3(subPropertyName, RotationAxis, propertyValue);
@@ -293,11 +366,15 @@ namespace Microsoft.UI.Composition
 			{
 				Scale = UpdateVector3(subPropertyName, Scale, propertyValue);
 			}
+			else if (propertyName.Equals(nameof(IsVisible), StringComparison.OrdinalIgnoreCase))
+			{
+				IsVisible = ValidateValue<bool>(propertyValue);
+			}
 			else if (IsTranslationEnabled && propertyName.Equals("Translation", StringComparison.OrdinalIgnoreCase))
 			{
 				_ = Properties.TryGetVector3("Translation", out var translation);
 				Properties.InsertVector3("Translation", UpdateVector3(subPropertyName, translation, propertyValue));
-				Compositor.InvalidateRender(this);
+				Compositor.InvalidateRender(this, translationOnly: true);
 			}
 			else
 			{

@@ -3,6 +3,18 @@ using Windows.Foundation;
 using Uno.UI;
 using Uno;
 using Uno.UI.Controls;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Text;
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Uno.Extensions;
+using Uno.Foundation.Extensibility;
+using Uno.Foundation.Logging;
+using Uno.UI.Extensions;
 
 namespace Windows.UI.ViewManagement;
 
@@ -53,9 +65,6 @@ public partial class InputPane
 
 	public static InputPane GetForCurrentView() => _instance;
 
-#if __APPLE_UIKIT__
-	[NotImplemented]
-#endif
 	public bool TryShow()
 	{
 		if (Visible)
@@ -89,15 +98,98 @@ public partial class InputPane
 			Hiding?.Invoke(this, args);
 		}
 
-		if (!args.EnsuredFocusedElementInView)
+		var ensureFocusedElementInView = !args.EnsuredFocusedElementInView;
+
+		UpdateRootViewport(ensureFocusedElementInView);
+
+		if (ensureFocusedElementInView && Visible)
 		{
 			// Wait for proper element to be focused
 			_ = UI.Core.CoreDispatcher.Main.RunAsync(
 				UI.Core.CoreDispatcherPriority.Normal,
-				() => EnsureFocusedElementInViewPartial()
+				EnsureFocusedElementInView
 			);
 		}
 	}
 
-	partial void EnsureFocusedElementInViewPartial();
+#nullable enable
+	// WinUI's ExtraPixelsForBringIntoView: the margin kept between the focused element and the input pane.
+	private const double ExtraPixelsForBringIntoView = 20;
+
+	private Lazy<IInputPaneExtension?>? _inputPaneExtension;
+
+	// WinUI's m_bHandledFocusElementInView: whether the framework adjusted for a Showing, which Hiding then undoes.
+	private bool _handledFocusedElementInView;
+
+	partial void InitializePlatform()
+	{
+		_inputPaneExtension = new(() =>
+		{
+			ApiExtensibility.CreateInstance<IInputPaneExtension>(this, out var extension);
+			return extension;
+		});
+	}
+
+	private bool TryShowPlatform() => _inputPaneExtension?.Value?.TryShow() ?? false;
+
+	private bool TryHidePlatform() => _inputPaneExtension?.Value?.TryHide() ?? false;
+
+	// From the window's root, not its content: the window keeps its root while the app swaps or clears the content.
+	private static XamlRoot? GetXamlRoot() => Window.InitialWindow?.RootElement?.XamlRoot;
+
+	// Like WinUI's RootScrollViewer, the root viewport ends at the top of the input pane and the open flyouts are placed
+	// again, unless the app handled the occlusion itself. Like WinUI's InputPaneHandler, Hiding only undoes a Showing
+	// the framework handled.
+	private void UpdateRootViewport(bool ensureFocusedElementInView)
+	{
+		if (GetXamlRoot()?.VisualTree.RootElement is not { } rootElement
+			|| rootElement is not Uno.UI.Xaml.Core.IRootElement { RootElementLogic: { } rootElementLogic })
+		{
+			if (this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().LogDebug($"Input pane {(Visible ? "shown" : "hidden")} ({OccludedRect}): no root to adjust.");
+			}
+
+			return;
+		}
+
+		if (ensureFocusedElementInView && (Visible || _handledFocusedElementInView))
+		{
+			_handledFocusedElementInView |= Visible;
+			rootElementLogic.NotifyInputPaneStateChange(Visible, Visible ? Math.Clamp(OccludedRect.Y, 0, rootElement.ActualSize.Y) : null);
+		}
+		else
+		{
+			if (this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().LogDebug($"Input pane {(Visible ? "shown" : "hidden")} ({OccludedRect}): the app handles it, so the open flyouts are not placed again.");
+			}
+
+			rootElementLogic.SetInputPaneViewportHeight(null);
+		}
+	}
+
+	private void EnsureFocusedElementInView()
+	{
+		if (!Visible
+			|| GetXamlRoot() is not { } xamlRoot
+			|| FocusManager.GetFocusedElement(xamlRoot) is not UIElement focusedElement)
+		{
+			return;
+		}
+
+		var size = focusedElement.RenderSize;
+		var targetRect = new Rect(0, 0, size.Width, size.Height);
+		if (size.Height + (2 * ExtraPixelsForBringIntoView) <= OccludedRect.Y)
+		{
+			targetRect = new Rect(0, -ExtraPixelsForBringIntoView, size.Width, size.Height + (2 * ExtraPixelsForBringIntoView));
+		}
+
+		focusedElement.StartBringIntoView(new BringIntoViewOptions
+		{
+			AnimationDesired = false,
+			TargetRect = targetRect,
+		});
+	}
+#nullable disable
 }

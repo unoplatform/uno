@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
@@ -18,11 +19,13 @@ namespace Microsoft.UI.Composition
 	{
 		private CompositionPropertySet? _properties;
 		private Dictionary<string, CompositionAnimation>? _animations;
+		private bool _isFinalizable = true;
 
 		internal CompositionObject()
 		{
 			ApiInformation.TryRaiseNotImplemented(GetType().FullName!, "The compositor constructor is not available, as the type is not implemented");
 			Compositor = new Compositor();
+			SetFinalizable(false);
 		}
 
 		~CompositionObject()
@@ -33,6 +36,7 @@ namespace Microsoft.UI.Composition
 		internal CompositionObject(Compositor compositor)
 		{
 			Compositor = compositor;
+			SetFinalizable(false);
 		}
 
 		public CompositionPropertySet Properties => _properties ??= GetProperties();
@@ -50,7 +54,7 @@ namespace Microsoft.UI.Composition
 				return @this;
 			}
 
-			return new CompositionPropertySet(Compositor);
+			return new CompositionPropertySet(Compositor) { Owner = this };
 		}
 
 		// Overrides are based on:
@@ -65,12 +69,10 @@ namespace Microsoft.UI.Composition
 
 		public void StartAnimation(string propertyName, CompositionAnimation animation)
 		{
-#if __APPLE_UIKIT__
-			if (StartAnimationCore(propertyName, animation))
-			{
-				return;
-			}
-#endif
+			// Snapshot the animation for this target (WinUI semantics). ExpressionAnimation clones so a
+			// reusable instance reconfigured per target (LottieGen's _reusableExpressionAnimation) stays
+			// bound to the reference parameters it had when started here; other animations share.
+			animation = animation.CloneAnimation();
 
 			ReadOnlySpan<char> firstPropertyName;
 			ReadOnlySpan<char> subPropertyName;
@@ -93,6 +95,7 @@ namespace Microsoft.UI.Composition
 
 			_animations ??= new();
 			_animations[propertyName] = animation;
+			SetFinalizable(true);
 			animation.AnimationFrame += ReEvaluateAnimation;
 			var animationValue = animation.Start(firstPropertyName, subPropertyName, this);
 
@@ -128,11 +131,34 @@ namespace Microsoft.UI.Composition
 				return;
 			}
 
-			foreach (var (key, value) in _animations)
+			// Snapshot keys before iterating: SetAnimatableProperty downstream can mutate
+			// _animations (e.g. when an AnimationController completes and removes the entry,
+			// or when an expression starts a new animation reentrantly), so iterating directly
+			// throws "Collection was modified". Rent the snapshot buffer to avoid a per-frame
+			// allocation; reentrant calls each rent their own.
+			var count = _animations.Count;
+			if (count == 0)
 			{
-				if (value == animation)
+				return;
+			}
+
+			var keys = ArrayPool<string>.Shared.Rent(count);
+			try
+			{
+				var i = 0;
+				foreach (var key in _animations.Keys)
 				{
-					var propertyName = key;
+					keys[i++] = key;
+				}
+
+				for (i = 0; i < count; i++)
+				{
+					if (_animations is null || !_animations.TryGetValue(keys[i], out var value) || value != animation)
+					{
+						continue;
+					}
+
+					var propertyName = keys[i];
 					ReadOnlySpan<char> firstPropertyName;
 					ReadOnlySpan<char> subPropertyName;
 					var firstDotIndex = propertyName.IndexOf('.');
@@ -148,7 +174,12 @@ namespace Microsoft.UI.Composition
 					}
 
 					this.SetAnimatableProperty(firstPropertyName, subPropertyName, animation.Evaluate());
+					animation.OnEvaluatedValueApplied();
 				}
+			}
+			finally
+			{
+				ArrayPool<string>.Shared.Return(keys, clearArray: true);
 			}
 		}
 
@@ -159,11 +190,30 @@ namespace Microsoft.UI.Composition
 				return;
 			}
 
-			foreach (var (key, value) in _animations)
+			// Snapshot keys before iterating: see the no-progress overload above for details.
+			var count = _animations.Count;
+			if (count == 0)
 			{
-				if (value == animation)
+				return;
+			}
+
+			var keys = ArrayPool<string>.Shared.Rent(count);
+			try
+			{
+				var i = 0;
+				foreach (var key in _animations.Keys)
 				{
-					var propertyName = key;
+					keys[i++] = key;
+				}
+
+				for (i = 0; i < count; i++)
+				{
+					if (_animations is null || !_animations.TryGetValue(keys[i], out var value) || value != animation)
+					{
+						continue;
+					}
+
+					var propertyName = keys[i];
 					ReadOnlySpan<char> firstPropertyName;
 					ReadOnlySpan<char> subPropertyName;
 					var firstDotIndex = propertyName.IndexOf('.');
@@ -181,6 +231,10 @@ namespace Microsoft.UI.Composition
 					this.SetAnimatableProperty(firstPropertyName, subPropertyName, animation.Evaluate(progress));
 				}
 			}
+			finally
+			{
+				ArrayPool<string>.Shared.Return(keys, clearArray: true);
+			}
 		}
 
 		public void StopAnimation(string propertyName)
@@ -190,6 +244,11 @@ namespace Microsoft.UI.Composition
 				animation.AnimationFrame -= ReEvaluateAnimation;
 				animation.Stop();
 				_animations.Remove(propertyName);
+
+				if (_animations.Count == 0)
+				{
+					SetFinalizable(false);
+				}
 			}
 		}
 
@@ -205,6 +264,8 @@ namespace Microsoft.UI.Composition
 
 				_animations.Clear();
 			}
+
+			SetFinalizable(false);
 		}
 
 		public AnimationController? TryGetAnimationController(string propertyName)
@@ -221,19 +282,44 @@ namespace Microsoft.UI.Composition
 		// AnimationController only supports KeyFrameAnimations
 		internal void PauseAnimation(KeyFrameAnimation animation)
 		{
+			if (animation.IsPaused)
+			{
+				return;
+			}
+
 			animation.AnimationFrame -= ReEvaluateAnimation;
 			animation.Pause();
+#if __SKIA__
+			Compositor.UnregisterAnimation(animation, this);
+#endif
 		}
 
 		internal void ResumeAnimation(KeyFrameAnimation animation)
 		{
+			if (!animation.IsPaused)
+			{
+				return;
+			}
+
 			animation.Resume();
 			animation.AnimationFrame += ReEvaluateAnimation;
+#if __SKIA__
+			Compositor.RegisterAnimation(animation, this);
+#endif
 		}
 
 		internal void SeekAnimation(KeyFrameAnimation animation, float progress)
 		{
-			PauseAnimation(animation);
+			animation.Seek(progress);
+			ReEvaluateAnimation(animation, progress);
+		}
+
+		// Re-positions a running animation without pausing it, so clock-driven playback (e.g. reverse
+		// PlaybackRate) continues from the new position. Used for AnimationController.Progress on a
+		// controller that has NOT been explicitly paused.
+		internal void SeekAnimationProgress(KeyFrameAnimation animation, float progress)
+		{
+			animation.SeekTo(progress);
 			ReEvaluateAnimation(animation, progress);
 		}
 
@@ -251,6 +337,12 @@ namespace Microsoft.UI.Composition
 
 		private protected virtual void DisposeInternal()
 		{
+			if (_animations is not { Count: > 0 })
+			{
+				// Nothing to stop, so don't hand the UI thread a no-op that keeps this object alive until it runs.
+				return;
+			}
+
 			if (Dispatching.DispatcherQueue.Main.HasThreadAccess)
 			{
 				StopAllAnimations();
@@ -262,10 +354,32 @@ namespace Microsoft.UI.Composition
 			}
 		}
 
-#if __APPLE_UIKIT__
-		internal virtual bool StartAnimationCore(string propertyName, CompositionAnimation animation)
-			=> false;
-#endif
+		/// <summary>
+		/// Whether a subclass declares its own finalizer, which must not be suppressed along with the animation one.
+		/// </summary>
+		private protected virtual bool HasOwnFinalizer => false;
+
+		// The finalizer only has work to do while animations are attached. Suppressing it otherwise keeps
+		// dead visuals from being promoted and retained until the UI thread drains a no-op callback.
+		// Only toggle on a state change: re-registering an already registered object queues its finalizer twice.
+		private void SetFinalizable(bool value)
+		{
+			if (_isFinalizable == value || HasOwnFinalizer)
+			{
+				return;
+			}
+
+			_isFinalizable = value;
+
+			if (value)
+			{
+				GC.ReRegisterForFinalize(this);
+			}
+			else
+			{
+				GC.SuppressFinalize(this);
+			}
+		}
 
 		private protected bool SetProperty(ref bool field, bool value, [CallerMemberName] string? propertyName = null)
 		{
@@ -316,16 +430,17 @@ namespace Microsoft.UI.Composition
 			OnPropertyChanged(propertyName, false);
 		}
 
-		private protected void SetProperty(ref Matrix4x4 field, Matrix4x4 value, [CallerMemberName] string? propertyName = null)
+		private protected bool SetProperty(ref Matrix4x4 field, Matrix4x4 value, [CallerMemberName] string? propertyName = null)
 		{
 			if (field.Equals(value))
 			{
-				return;
+				return false;
 			}
 
 			field = value;
 
 			OnPropertyChanged(propertyName, false);
+			return true;
 		}
 
 		private protected bool SetProperty(ref Vector2 field, Vector2 value, [CallerMemberName] string? propertyName = null)

@@ -1,18 +1,23 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX reference NavigationViewItemHeader.cpp, commit f2df41d
+// MUX reference NavigationViewItemHeader.cpp
 
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
+using Uno.Disposables;
 using Uno.UI.Helpers.WinUI;
 
 namespace Microsoft.UI.Xaml.Controls;
 
 public partial class NavigationViewItemHeader : NavigationViewItemBase
 {
-	private Grid m_rootGrid = null;
 	private bool m_isClosedCompact = false;
+
+	private readonly SerialDisposable m_splitViewIsPaneOpenChangedRevoker = new SerialDisposable();
+	private readonly SerialDisposable m_splitViewDisplayModeChangedRevoker = new SerialDisposable();
+
+	private Grid m_rootGrid = null;
 	private const string c_rootGrid = "NavigationViewItemHeaderRootGrid";
 
 	public NavigationViewItemHeader()
@@ -22,23 +27,17 @@ public partial class NavigationViewItemHeader : NavigationViewItemBase
 
 	protected override void OnApplyTemplate()
 	{
-		// TODO: Uno specific: NavigationView may not be set yet, wait for later #4689
-		if (GetNavigationView() is null)
-		{
-			// Postpone template application for later
-			return;
-		}
 
 		var splitView = GetSplitView();
 		if (splitView != null)
 		{
-			//TODO: MZ: Probably should be unsubscribed
-			splitView.RegisterPropertyChangedCallback(
+			// Uno specific: registered weakly, as WinUI's handler doesn't own the header, so the SplitView doesn't root it once removed.
+			m_splitViewIsPaneOpenChangedRevoker.Disposable = splitView.RegisterDisposablePropertyChangedCallback(
 				SplitView.IsPaneOpenProperty,
-				OnSplitViewPropertyChanged);
-			splitView.RegisterPropertyChangedCallback(
+				(s, e) => OnSplitViewPropertyChanged(s, e.Property));
+			m_splitViewDisplayModeChangedRevoker.Disposable = splitView.RegisterDisposablePropertyChangedCallback(
 				SplitView.DisplayModeProperty,
-				OnSplitViewPropertyChanged);
+				(s, e) => OnSplitViewPropertyChanged(s, e.Property));
 
 			UpdateIsClosedCompact();
 		}
@@ -55,7 +54,6 @@ public partial class NavigationViewItemHeader : NavigationViewItemBase
 		var visual = ElementCompositionPreview.GetElementVisual(this);
 		NavigationView.CreateAndAttachHeaderAnimation(visual);
 
-		_fullyInitialized = true;
 	}
 
 	private void OnSplitViewPropertyChanged(DependencyObject sender, DependencyProperty args)

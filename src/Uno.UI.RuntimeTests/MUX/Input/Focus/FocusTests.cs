@@ -3,8 +3,7 @@
 // FocusTests.cs
 
 // Do not run on UWP because the event tester does not work there
-// Do not run on WASM because the tests are very slow for some reason
-#if !WINAPPSDK && !__WASM__
+#if !WINAPPSDK
 
 using System;
 using System.Collections.Generic;
@@ -550,7 +549,7 @@ namespace Uno.UI.RuntimeTests.MUX.Input.Focus
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		[TestProperty("Hosting:Mode", "UAP")]   // Bug 24196441: Focus engagement bugs in lifted islands
 		public async Task VerifyShiftTabWhenOnceTabFocusNavigationSet()
 		{

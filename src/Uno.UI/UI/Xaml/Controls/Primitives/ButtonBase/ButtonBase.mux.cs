@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// ButtonBase_Partial.h, ButtonBase_Partial.cpp, tag winui3/release/1.4.2
+// ButtonBase_Partial.h, ButtonBase_Partial.cpp
 
 #nullable enable
 
@@ -47,6 +47,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// <summary>
 		/// Event registration token corresponding to subscription for ICommand.CanExecuteChanged event.
 		/// </summary>
+		/// <remarks>Weak, like WinUI's WeakEventPtr: the command must not keep the button alive.</remarks>
 		private readonly SerialDisposable _canExecuteChangedHandler = new SerialDisposable();
 
 		// Previously we released the capture from the pointer that we extracted from pointer released args. However, righttapped args
@@ -63,10 +64,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			SetAcceptsReturn(true);
 
 			Loaded += OnLoaded;
-#if !UNO_HAS_ENHANCED_LIFECYCLE
-			//TODO Uno specific: Call LeaveImpl to simulate leaving visual tree
-			Unloaded += (s, e) => LeaveImpl();
-#endif
 		}
 
 		internal override void OnPropertyChanged2(DependencyPropertyChangedEventArgs args)
@@ -149,31 +146,16 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// <summary>
 		/// Called when the element enters the tree. Attaches event handler to Command.CanExecuteChanged.
 		/// </summary>
-#if UNO_HAS_ENHANCED_LIFECYCLE
 		private protected override void EnterImpl(bool live)
-#else
-		private void EnterImpl()
-#endif
 		{
-#if UNO_HAS_ENHANCED_LIFECYCLE
 			base.EnterImpl(live);
-#endif
 			if (_canExecuteChangedHandler.Disposable == null)
 			{
 				var command = Command;
 
 				if (command != null)
 				{
-					void CanExecuteChangedHandler(object? sender, object args)
-					{
-						UpdateCanExecute();
-					}
-
-					command.CanExecuteChanged += CanExecuteChangedHandler;
-					_canExecuteChangedHandler.Disposable = Disposable.Create(() =>
-					{
-						command.CanExecuteChanged -= CanExecuteChangedHandler;
-					});
+					_canExecuteChangedHandler.Disposable = WeakCanExecuteChangedSubscription.Create(command, this, static button => button.UpdateCanExecute());
 				}
 
 				// In case we missed an update to CanExecute while the CanExecuteChanged handler was unhooked,
@@ -185,15 +167,9 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// <summary>
 		/// Called when the element leaves the tree. Detaches event handler from Command.CanExecuteChanged.
 		/// </summary>
-#if UNO_HAS_ENHANCED_LIFECYCLE
 		private protected override void LeaveImpl(bool live)
-#else
-		private void LeaveImpl()
-#endif
 		{
-#if UNO_HAS_ENHANCED_LIFECYCLE
 			base.LeaveImpl(live);
-#endif
 			if (_canExecuteChangedHandler.Disposable != null)
 			{
 				_canExecuteChangedHandler.Disposable = null;
@@ -248,18 +224,9 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			{
 				var newCommand = newValue as ICommand;
 
-				void CanExecuteChangedHandler(object? sender, object args)
-				{
-					UpdateCanExecute();
-				}
-
 				if (newCommand != null)
 				{
-					newCommand.CanExecuteChanged += CanExecuteChangedHandler;
-					_canExecuteChangedHandler.Disposable = Disposable.Create(() =>
-					{
-						newCommand.CanExecuteChanged -= CanExecuteChangedHandler;
-					});
+					_canExecuteChangedHandler.Disposable = WeakCanExecuteChangedSubscription.Create(newCommand, this, static button => button.UpdateCanExecute());
 				}
 
 				var newCommandAsUICommand = newCommand as XamlUICommand;
@@ -344,10 +311,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private void OnLoaded(object sender, RoutedEventArgs args)
 		{
 			UpdateVisualState(false);
-#if !UNO_HAS_ENHANCED_LIFECYCLE
-			// TODO Uno specific: Call EnterImpl to simulate entering visual tree
-			EnterImpl();
-#endif
 		}
 
 		/// <summary>

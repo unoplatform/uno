@@ -20,10 +20,6 @@ using Uno.UI.Xaml.Core;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
-#if __APPLE_UIKIT__
-using UIKit;
-#endif
-
 namespace Microsoft.UI.Xaml
 {
 	/*
@@ -150,7 +146,7 @@ namespace Microsoft.UI.Xaml
 		/* ** */
 		internal /* ** */  static RoutedEvent DropCompletedEvent { get; } = new RoutedEvent(RoutedEventFlag.DropCompleted);
 
-#if __WASM__ || __SKIA__
+#if __SKIA__
 		public static RoutedEvent PreviewKeyDownEvent { get; } = new RoutedEvent(RoutedEventFlag.PreviewKeyDown);
 
 		public static RoutedEvent PreviewKeyUpEvent { get; } = new RoutedEvent(RoutedEventFlag.PreviewKeyUp);
@@ -158,6 +154,11 @@ namespace Microsoft.UI.Xaml
 		public static RoutedEvent KeyDownEvent { get; } = new RoutedEvent(RoutedEventFlag.KeyDown);
 
 		public static RoutedEvent KeyUpEvent { get; } = new RoutedEvent(RoutedEventFlag.KeyUp);
+
+		/// <summary>
+		/// Gets the identifier for the CharacterReceived routed event.
+		/// </summary>
+		public static RoutedEvent CharacterReceivedEvent { get; } = new RoutedEvent(RoutedEventFlag.CharacterReceived);
 
 		internal static RoutedEvent GotFocusEvent { get; } = new RoutedEvent(RoutedEventFlag.GotFocus);
 
@@ -197,56 +198,9 @@ namespace Microsoft.UI.Xaml
 			internal bool HandledEventsToo { get; }
 		}
 
-		#region EventsBubblingInManagedCode DependencyProperty
-
-		public static DependencyProperty EventsBubblingInManagedCodeProperty { get; } = DependencyProperty.Register(
-			"EventsBubblingInManagedCode",
-			typeof(RoutedEventFlag),
-			typeof(UIElement),
-			new FrameworkPropertyMetadata(
-				RoutedEventFlag.None,
-				FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.KeepCoercedWhenEquals)
-			{
-				CoerceValueCallback = CoerceRoutedEventFlag
-			}
-		);
-
-		public RoutedEventFlag EventsBubblingInManagedCode
-		{
-			get => (RoutedEventFlag)GetValue(EventsBubblingInManagedCodeProperty);
-			set => SetValue(EventsBubblingInManagedCodeProperty, value);
-		}
-
-		#endregion
-
-		private static object CoerceRoutedEventFlag(DependencyObject dependencyObject, object baseValue, DependencyPropertyValuePrecedences precedence)
-		{
-			var @this = (UIElement)dependencyObject;
-
-			// ReadLocalValue will read an outdated value for the precedence currently being set
-			var localValue = precedence is DependencyPropertyValuePrecedences.Local ?
-				baseValue :
-				@this.ReadLocalValue(EventsBubblingInManagedCodeProperty);
-
-			var inheritedValue = precedence is DependencyPropertyValuePrecedences.Inheritance ?
-				baseValue :
-				((IDependencyObjectStoreProvider)@this).Store.ReadInheritedValueOrDefaultValue(EventsBubblingInManagedCodeProperty);
-
-			var combinedFlag = RoutedEventFlag.None;
-			if (localValue is RoutedEventFlag local)
-			{
-				combinedFlag |= local;
-			}
-			if (inheritedValue is RoutedEventFlag inherited)
-			{
-				combinedFlag |= inherited;
-			}
-
-			return combinedFlag;
-		}
-
-		private readonly Dictionary<RoutedEvent, List<RoutedEventHandlerInfo>> _eventHandlerStore
-			= new Dictionary<RoutedEvent, List<RoutedEventHandlerInfo>>();
+		// Created on first subscription: most elements never add a routed-event handler, and an absent
+		// store reads identically to an empty one at every consumer.
+		private Dictionary<RoutedEvent, List<RoutedEventHandlerInfo>> _eventHandlerStore;
 
 		public event RoutedEventHandler LostFocus
 		{
@@ -446,7 +400,7 @@ namespace Microsoft.UI.Xaml
 			remove => RemoveHandler(DropCompletedEvent, value);
 		}
 
-#if __WASM__ || __SKIA__
+#if __SKIA__
 		public event KeyEventHandler PreviewKeyDown
 		{
 			add => AddHandler(PreviewKeyDownEvent, value, false);
@@ -466,6 +420,15 @@ namespace Microsoft.UI.Xaml
 			remove => RemoveHandler(KeyDownEvent, value);
 		}
 
+		/// <summary>
+		/// Occurs when a single, composed character is received by the input queue.
+		/// </summary>
+		public event TypedEventHandler<UIElement, CharacterReceivedRoutedEventArgs> CharacterReceived
+		{
+			add => AddHandler(CharacterReceivedEvent, value, false);
+			remove => RemoveHandler(CharacterReceivedEvent, value);
+		}
+
 		internal event KeyEventHandler PostKeyDown;
 
 		public event KeyEventHandler KeyUp
@@ -481,7 +444,7 @@ namespace Microsoft.UI.Xaml
 		/// </summary>
 		private protected void InsertHandler(RoutedEvent routedEvent, object handler, bool handledEventsToo = false)
 		{
-			var handlers = _eventHandlerStore.FindOrCreate(routedEvent, () => new List<RoutedEventHandlerInfo>());
+			var handlers = (_eventHandlerStore ??= new()).FindOrCreate(routedEvent, () => new List<RoutedEventHandlerInfo>());
 			if (handlers.Count > 0)
 			{
 				handlers.Insert(0, new RoutedEventHandlerInfo(handler, handledEventsToo));
@@ -496,7 +459,7 @@ namespace Microsoft.UI.Xaml
 
 		public void AddHandler(RoutedEvent routedEvent, object handler, bool handledEventsToo)
 		{
-			var handlers = _eventHandlerStore.FindOrCreate(routedEvent, () => new List<RoutedEventHandlerInfo>());
+			var handlers = (_eventHandlerStore ??= new()).FindOrCreate(routedEvent, () => new List<RoutedEventHandlerInfo>());
 			handlers.Add(new RoutedEventHandlerInfo(handler, handledEventsToo));
 
 			AddHandler(routedEvent, handlers.Count, handler, handledEventsToo);
@@ -544,7 +507,7 @@ namespace Microsoft.UI.Xaml
 
 		public void RemoveHandler(RoutedEvent routedEvent, object handler)
 		{
-			if (_eventHandlerStore.TryGetValue(routedEvent, out var handlers))
+			if (_eventHandlerStore is { } store && store.TryGetValue(routedEvent, out var handlers))
 			{
 				var matchingHandler = handlers.FirstOrDefault(handlerInfo => (handlerInfo.Handler as Delegate).Equals(handler as Delegate));
 
@@ -602,7 +565,7 @@ namespace Microsoft.UI.Xaml
 		partial void RemoveContextMenuHandler(RoutedEvent routedEvent, int remainingHandlersCount, object handler);
 
 		private int CountHandler(RoutedEvent routedEvent)
-			=> _eventHandlerStore.TryGetValue(routedEvent, out var handlers)
+			=> _eventHandlerStore is { } store && store.TryGetValue(routedEvent, out var handlers)
 				? handlers.Count
 				: 0;
 
@@ -614,6 +577,13 @@ namespace Microsoft.UI.Xaml
 			}
 			catch (Exception e)
 			{
+				if (Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions)
+				{
+					Application.Current.RaiseUnhandledExceptionOrThrow(e, this);
+					// Reached only when an UnhandledException handler set Handled = true.
+					return false;
+				}
+
 				if (this.Log().IsEnabled(LogLevel.Error))
 				{
 					this.Log().Error($"Failed to raise '{routedEvent.Name}': {e}");
@@ -632,6 +602,13 @@ namespace Microsoft.UI.Xaml
 			}
 			catch (Exception e)
 			{
+				if (Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions)
+				{
+					Application.Current.RaiseUnhandledExceptionOrThrow(e, this);
+					// Reached only when an UnhandledException handler set Handled = true.
+					return false;
+				}
+
 				if (this.Log().IsEnabled(LogLevel.Error))
 				{
 					this.Log().Error($"Failed to raise '{routedEvent.Name}': {e}");
@@ -653,9 +630,7 @@ namespace Microsoft.UI.Xaml
 #endif
 			global::System.Diagnostics.Debug.Assert(routedEvent.Flag is not RoutedEventFlag.None, $"Flag not defined for routed event {routedEvent.Name}.");
 
-#if !__WASM__
 			global::System.Diagnostics.Debug.Assert(!routedEvent.IsTunnelingEvent, $"Tunneling event {routedEvent.Name} should be raised through {nameof(RaiseTunnelingEvent)}");
-#endif
 
 			// TODO: This is just temporary workaround before proper
 			// keyboard event infrastructure is implemented everywhere
@@ -679,7 +654,7 @@ namespace Microsoft.UI.Xaml
 			if (!ctx.ModeHasFlag(BubblingMode.IgnoreElement)
 				&& !ctx.IsInternal
 				&& !ctx.IsCleanup
-				&& _eventHandlerStore.TryGetValue(routedEvent, out var handlers)
+				&& _eventHandlerStore is { } store && store.TryGetValue(routedEvent, out var handlers)
 				&& handlers is { Count: > 0 })
 			{
 				// [4] Invoke local handlers
@@ -707,8 +682,8 @@ namespace Microsoft.UI.Xaml
 				return isHandled;
 			}
 
-			// [6] & [7] Will the event bubbling natively or in managed code?
-			var isBubblingInManagedCode = IsBubblingInManagedCode(routedEvent, args);
+			// [6] Will the event bubbling natively or in managed code?
+			var isBubblingInManagedCode = IsBubblingInManagedCode(args);
 			if (!isBubblingInManagedCode)
 			{
 				return false; // [8] Return for native bubbling
@@ -728,12 +703,6 @@ namespace Microsoft.UI.Xaml
 				// Sometimes, a PopupPanel will be a parent of an element's template (e.g. ComboBox)
 				// and the parent will not be PopupRoot. In that case, we shouldn't propagate to the element
 				parent = this.GetParent() as UIElement;
-
-#if __APPLE_UIKIT__ || __ANDROID__
-				// This is for safety (legacy support) and should be removed.
-				// A common issue is the managed parent being cleared before unload event raised.
-				parent ??= this.FindFirstParent<UIElement>();
-#endif
 			}
 			else
 			{
@@ -778,13 +747,13 @@ namespace Microsoft.UI.Xaml
 					break;
 				}
 
-				if (parent._eventHandlerStore.TryGetValue(routedEvent, out var handlers))
+				if (parent._eventHandlerStore is { } parentStore && parentStore.TryGetValue(routedEvent, out var handlers))
 				{
 					foreach (var handler in handlers.ToArray())
 					{
 						if (!IsHandled(args) || handler.HandledEventsToo)
 						{
-							parent.InvokeHandler(handler.Handler, args);
+							parent.InvokeAppHandler(handler.Handler, args);
 						}
 					}
 				}
@@ -796,7 +765,7 @@ namespace Microsoft.UI.Xaml
 			if (args is KeyRoutedEventArgs keyArgs)
 			{
 				if (routedEvent == KeyDownEvent
-#if __WASM__ || __SKIA__
+#if __SKIA__
 					|| routedEvent == PreviewKeyDownEvent
 #endif
 					)
@@ -804,7 +773,7 @@ namespace Microsoft.UI.Xaml
 					KeyboardStateTracker.OnKeyDown(keyArgs.OriginalKey);
 				}
 				else if (routedEvent == KeyUpEvent
-#if __WASM__ || __SKIA__
+#if __SKIA__
 					|| routedEvent == PreviewKeyUpEvent
 #endif
 					)
@@ -964,21 +933,10 @@ namespace Microsoft.UI.Xaml
 		private static bool IsHandled(RoutedEventArgs args)
 			=> args is IHandleableRoutedEventArgs { Handled: true };
 
-		private bool IsBubblingInManagedCode(RoutedEvent routedEvent, RoutedEventArgs args)
-		{
-			if (args == null || !args.CanBubbleNatively) // [6] From platform?
-			{
-				// Not from platform
-
-				return true; // -> [10] bubble in managed to parents
-			}
-
-			// [7] Event set to bubble in managed code?
-			var eventsBubblingInManagedCode = EventsBubblingInManagedCode;
-			var flag = routedEvent.Flag;
-
-			return eventsBubblingInManagedCode.HasFlag(flag);
-		}
+		// [6] Events that didn't originate from the platform always bubble in managed code to parents ([10]);
+		// events still flagged as bubbling natively are returned for native bubbling ([8]).
+		private static bool IsBubblingInManagedCode(RoutedEventArgs args)
+			=> args is null || !args.CanBubbleNatively;
 
 #pragma warning disable IDE0055 // Fix formatting: Current formatting is readable and rule expectation is unclear
 		private void InvokeHandlers(IList<RoutedEventHandlerInfo> handlers, RoutedEventArgs args, ref bool isHandled)
@@ -993,7 +951,7 @@ namespace Microsoft.UI.Xaml
 					var handler = handlers[0];
 					if (!isHandled || handler.HandledEventsToo)
 					{
-						InvokeHandler(handler.Handler, args);
+						InvokeAppHandler(handler.Handler, args);
 						isHandled = IsHandled(args);
 					}
 
@@ -1006,7 +964,7 @@ namespace Microsoft.UI.Xaml
 					{
 						if (!isHandled || handler.HandledEventsToo)
 						{
-							InvokeHandler(handler.Handler, args);
+							InvokeAppHandler(handler.Handler, args);
 							isHandled = IsHandled(args);
 						}
 					}
@@ -1016,6 +974,39 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 #pragma warning restore IDE0055 // Fix formatting
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		private void InvokeAppHandler(object handler, RoutedEventArgs args)
+		{
+			if (Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions)
+			{
+				InvokeAppHandlerReportingErrors(handler, args);
+			}
+			else
+			{
+				InvokeHandler(handler, args);
+			}
+		}
+
+		/// <summary>
+		/// Reports a failing handler through <see cref="Application.UnhandledException"/>, and keeps raising the
+		/// event if the app handles it, like WinUI (DXamlCore::FireEvent reports, CEventManager keeps routing).
+		/// </summary>
+		/// <remarks>
+		/// Kept apart from <see cref="InvokeHandler"/>: methods with a try/catch are significantly slower on
+		/// WebAssembly (https://github.com/dotnet/runtime/issues/56309).
+		/// </remarks>
+		private void InvokeAppHandlerReportingErrors(object handler, RoutedEventArgs args)
+		{
+			try
+			{
+				InvokeHandler(handler, args);
+			}
+			catch (Exception e)
+			{
+				Application.Current.RaiseUnhandledExceptionOrThrow(e, this);
+			}
+		}
 
 		private void InvokeHandler(object handler, RoutedEventArgs args)
 		{
@@ -1079,6 +1070,9 @@ namespace Microsoft.UI.Xaml
 					break;
 				case TypedEventHandler<UIElement, ContextRequestedEventArgs> contextRequestedHandler:
 					contextRequestedHandler(this, (ContextRequestedEventArgs)args);
+					break;
+				case TypedEventHandler<UIElement, CharacterReceivedRoutedEventArgs> characterReceivedHandler:
+					characterReceivedHandler(this, (CharacterReceivedRoutedEventArgs)args);
 					break;
 				case TypedEventHandler<UIElement, RoutedEventArgs> typedRoutedEventHandler:
 					typedRoutedEventHandler(this, args);

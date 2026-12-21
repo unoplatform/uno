@@ -22,6 +22,10 @@ internal partial class PopupRoot : Canvas
 
 	private readonly SerialDisposable _subscriptions = new();
 
+	// The window whose Activated event is subscribed to, and the size the XamlRoot was last seen at.
+	private Window _activatedWindow;
+	private Size _xamlRootSize;
+
 	public PopupRoot()
 	{
 		KeyDown += OnKeyDown;
@@ -37,30 +41,66 @@ internal partial class PopupRoot : Canvas
 	{
 		if (XamlRoot is { } xamlRoot)
 		{
-			void OnChanged(object sender, object args) => CloseLightDismissablePopups();
+			// Let go of an earlier subscription first, as its disposal clears _activatedWindow.
+			_subscriptions.Disposable = null;
 
 			CompositeDisposable disposables = new();
-			xamlRoot.Changed += OnChanged;
-			disposables.Add(() => xamlRoot.Changed -= OnChanged);
+
+			_xamlRootSize = xamlRoot.Size;
+			xamlRoot.Changed += OnXamlRootChanged;
+			disposables.Add(() => xamlRoot.Changed -= OnXamlRootChanged);
 
 			if (xamlRoot.HostWindow is { } window)
 			{
+				_activatedWindow = window;
 				window.Activated += OnWindowActivated;
-				disposables.Add(() => window.Activated -= OnWindowActivated);
+				disposables.Add(() =>
+				{
+					window.Activated -= OnWindowActivated;
+					_activatedWindow = null;
+				});
 			}
 
 			_subscriptions.Disposable = disposables;
 		}
 	}
 
+	// As in WinUI (Popup_Partial.cpp OnXamlRootChanged), only a change of size dismisses. The event is also raised
+	// when the scale or the visibility of the host changes.
+	private void OnXamlRootChanged(object sender, object args)
+	{
+		if (XamlRoot is { } xamlRoot && xamlRoot.Size != _xamlRootSize)
+		{
+			_xamlRootSize = xamlRoot.Size;
+			CloseLightDismissablePopups();
+		}
+	}
+
 	private void OnWindowActivated(object sender, _WindowActivatedEventArgs e)
 	{
-		if (FeatureConfiguration.Popup.PreventLightDismissOnWindowDeactivated)
+		// As in WinUI (Popup_Partial.cpp OnWindowActivated), only the deactivation of the window dismisses.
+		// A popup that was opened, or kept open, while the window was inactive stays when it is activated.
+		if (e.WindowActivationState != WindowActivationState.Deactivated
+			|| FeatureConfiguration.Popup.PreventLightDismissOnWindowDeactivated)
 		{
 			return;
 		}
 
-		CloseLightDismissablePopups();
+		// As in WinUI (Popup_Partial.cpp OnXamlLostFocus), a popup without a child stays open, for compatibility with
+		// Windows 8 applications.
+		CloseLightDismissablePopups(keepPopupsWithoutChild: true);
+	}
+
+	// In WinUI a popup registers for the activation of its window when it opens (Popup_Partial.cpp
+	// RegisterForWindowActivatedEvents), so the handlers the application added before that are raised first and
+	// find the popup still open. Subscribing again when a popup opens gives the same order.
+	private void MoveWindowActivatedHandlerLast()
+	{
+		if (_activatedWindow is { } window)
+		{
+			window.Activated -= OnWindowActivated;
+			window.Activated += OnWindowActivated;
+		}
 	}
 
 	private void OnRootUnloaded(object sender, RoutedEventArgs args)
@@ -68,13 +108,15 @@ internal partial class PopupRoot : Canvas
 		_subscriptions.Disposable = null;
 	}
 
-	internal void CloseLightDismissablePopups()
+	internal void CloseLightDismissablePopups(bool keepPopupsWithoutChild = false)
 	{
 		var node = _openPopups.First;
 		while (node != null)
 		{
 			var next = node.Next;
-			if (node.Value.TryGetTarget<Popup>(out var popup) && popup.IsLightDismissEnabled)
+			if (node.Value.TryGetTarget<Popup>(out var popup)
+				&& popup.IsLightDismissEnabled
+				&& !(keepPopupsWithoutChild && popup.Child is null))
 			{
 				if (popup.AssociatedFlyout is { } flyout)
 				{
@@ -89,7 +131,6 @@ internal partial class PopupRoot : Canvas
 		}
 	}
 
-#if UNO_HAS_ENHANCED_LIFECYCLE
 	// MUX Reference: Popup.cpp CPopupRoot::NotifyThemeChanged (lines 5451-5485)
 	// PopupRoot should NEVER store a theme. Its GetTheme() must always return
 	// Theme.None so that popup content entering the visual tree under PopupRoot
@@ -126,7 +167,6 @@ internal partial class PopupRoot : Canvas
 			node = next;
 		}
 	}
-#endif
 
 	protected override void OnChildrenChanged()
 	{
@@ -176,7 +216,6 @@ internal partial class PopupRoot : Canvas
 		Children.Add(popupPanel);
 		var disposable = RegisterOpenPopup(popup);
 
-#if UNO_HAS_ENHANCED_LIFECYCLE
 		// MUX Reference: CPopupRoot::CompleteAdditionToOpenPopupList (lines 4366-4400)
 		// If app's theme has changed, notify popup (:4375-4379) — a non-parented popup missed the
 		// theme walks while it was closed; parented popups (ShouldPopupRootNotifyThemeChange == false)
@@ -192,7 +231,6 @@ internal partial class PopupRoot : Canvas
 			// MUX: popup.cpp:4378 — pPopup->NotifyThemeChanged(GetContext()->GetFrameworkTheming()->GetTheme())
 			popup.NotifyThemeChanged(WinUICoreServices.Instance.Theming.GetTheme());
 		}
-#endif
 
 		return Disposable.Create(() =>
 		{
@@ -207,7 +245,6 @@ internal partial class PopupRoot : Canvas
 		});
 	}
 
-#if UNO_HAS_ENHANCED_LIFECYCLE
 	// Should PopupRoot notify this popup of app's theme change?
 	// MUX Reference: CPopup::ShouldPopupRootNotifyThemeChange (lines 3628-3640)
 	// An AppBar gets theme change notification from its owner page.
@@ -216,7 +253,6 @@ internal partial class PopupRoot : Canvas
 	// non-parented, matching WinUI where only Popup.Child — never the Popup — parents to PopupRoot.)
 	private static bool ShouldPopupRootNotifyThemeChange(Popup popup)
 		=> VisualTreeHelper.GetParent(popup) is null or PopupRoot;
-#endif
 
 	internal IDisposable RegisterOpenPopup(IPopup popup)
 	{
@@ -231,6 +267,8 @@ internal partial class PopupRoot : Canvas
 
 			// Insert at head so the most recently opened popup is first
 			_openPopups.AddFirst(popupRegistration);
+
+			MoveWindowActivatedHandlerLast();
 		}
 
 		return Disposable.Create(() => _openPopups.Remove(popupRegistration));

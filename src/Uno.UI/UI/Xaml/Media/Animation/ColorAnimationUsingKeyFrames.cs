@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,6 +9,7 @@ using Uno.Disposables;
 using Uno.Extensions;
 using Uno.Foundation.Logging;
 using System.Diagnostics;
+using Uno.UI.Helpers.Boxes;
 
 namespace Microsoft.UI.Xaml.Media.Animation
 {
@@ -31,7 +32,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			"EnableDependentAnimation",
 			typeof(bool),
 			typeof(ColorAnimationUsingKeyFrames),
-			new FrameworkPropertyMetadata(false));
+			new FrameworkPropertyMetadata(BoolBoxes.False));
 		public bool EnableDependentAnimation
 		{
 			get => (bool)GetValue(EnableDependentAnimationProperty);
@@ -46,7 +47,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		public ColorKeyFrameCollection KeyFrames
 		{
 			get => (ColorKeyFrameCollection)GetValue(KeyFramesProperty);
-			set => SetValue(KeyFramesProperty, value);
+			internal set => SetValue(KeyFramesProperty, value);
 		}
 		private static void OnKeyFramesChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
 		{
@@ -75,8 +76,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 			if (KeyFrames.Any())
 			{
-				var lastKeyTime = KeyFrames.Max(kf => kf.KeyTime);
-				return lastKeyTime.TimeSpan;
+				return KeyFrameOrdering.MaxKeyTime(KeyFrames, k => k.KeyTime.TimeSpan)!.Value;
 			}
 
 			return base.GetCalculatedDuration();
@@ -98,13 +98,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 				_wasBeginScheduled = true;
 
-#if !IS_UNIT_TESTS
-#if __ANDROID__
-				_ = Dispatcher.RunAnimation(() =>
-#else
 				_ = Dispatcher.RunAsync(CoreDispatcherPriority.High, () =>
-#endif
-#endif
 				{
 					_wasBeginScheduled = false;
 
@@ -123,9 +117,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 					//Start the animation
 					Play();
 				}
-#if !IS_UNIT_TESTS
 				);
-#endif
 			}
 		}
 
@@ -274,7 +266,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			_animators = new List<IValueAnimator>(KeyFrames.Count);
 
 			var index = 0;
-			foreach (var keyFrame in KeyFrames.OrderBy(k => k.KeyTime.TimeSpan))
+			foreach (var keyFrame in KeyFrameOrdering.ByKeyTime(KeyFrames, k => k.KeyTime.TimeSpan))
 			{
 				toValue = (ColorOffset)keyFrame.Value;
 				if (index + 1 == KeyFrames.Count)
@@ -302,13 +294,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				}
 
 				var i = index;
-
-#if __ANDROID__
-				if (ABuild.VERSION.SdkInt >= ABuildVersionCodes.Kitkat)
-				{
-					animator.AnimationPause += (a, _) => OnFrame((IValueAnimator)a);
-				}
-#endif
 
 				animator.AnimationEnd += (a, _) =>
 				{
@@ -365,7 +350,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		private ColorOffset? FindFinalValue()
 		{
-			return (ColorOffset?)KeyFrames.OrderBy(x => x.KeyTime)?.LastOrDefault()?.Value;
+			return (ColorOffset?)KeyFrameOrdering.LastAtMaxKeyTime(KeyFrames, k => k.KeyTime.TimeSpan)?.Value;
 		}
 
 		/// <summary>
@@ -432,10 +417,14 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		partial void UseHardware();
 		partial void HoldValue();
 
-#if IS_UNIT_TESTS
-		private bool ReportEachFrame() => true;
-#endif
 
 		IEnumerable IKeyFramesProvider.GetKeyFrames() => KeyFrames;
+
+		private bool ReportEachFrame() => true;
+
+		partial void OnFrame(IValueAnimator currentAnimator)
+		{
+			SetValue(currentAnimator.AnimatedValue);
+		}
 	}
 }

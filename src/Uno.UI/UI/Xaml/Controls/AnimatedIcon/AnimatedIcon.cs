@@ -1,8 +1,9 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference AnimatedIcon.cpp, commit 1b9db23
+// MUX Reference AnimatedIcon.cpp
 
 using System;
+using Microsoft.UI.Private.Controls;
 using System.Globalization;
 using System.Numerics;
 using Uno.Disposables;
@@ -28,15 +29,13 @@ namespace Microsoft.UI.Xaml.Controls
 		public AnimatedIcon()
 		{
 			//__RP_Marker_ClassById(RuntimeProfiler.ProfId_AnimatedIcon);
-
-#if !HAS_UNO
-			m_progressPropertySet = Microsoft.UI.Xaml.Window.Current.Compositor.CreatePropertySet();
+			var compositor = CompositionTarget.GetCompositorForCurrentThread();
+			m_progressPropertySet = compositor.CreatePropertySet();
 			m_progressPropertySet.InsertScalar(s_progressPropertyName, 0);
-#else
-			m_progressPropertySet = new CompositionPropertySet(null);
-#endif
 			Loaded += OnLoaded;
+#if HAS_UNO
 			Unloaded += OnIconUnloaded;
+#endif
 
 			this.RegisterPropertyChangedCallback(ForegroundProperty, OnForegroundPropertyChanged);
 			this.RegisterPropertyChangedCallback(FlowDirectionProperty, OnFlowDirectionPropertyChanged);
@@ -45,10 +44,11 @@ namespace Microsoft.UI.Xaml.Controls
 		protected override void OnApplyTemplate()
 		{
 			base.OnApplyTemplate();
-
 			// Construct the visual from the Source property in on apply template so that it participates
 			// in the initial measure for the object.
-			ConstructAndInsertVisual();
+			var visual = m_animatedVisual is { } animatedVisual ? animatedVisual.RootVisual : ConstructVisual();
+			InsertVisual(visual);
+
 			var panel = VisualTreeHelper.GetChild(this, 0) as Panel;
 			m_rootPanel = panel;
 			m_currentState = GetState(this);
@@ -67,10 +67,7 @@ namespace Microsoft.UI.Xaml.Controls
 						path.Visibility = Visibility.Collapsed;
 					}
 				}
-				if (m_animatedVisual is { } visual)
-				{
-					ElementCompositionPreview.SetElementChildVisual(panel, visual.RootVisual);
-				}
+				ElementCompositionPreview.SetElementChildVisual(panel, visual);
 
 				TrySetForegroundProperty();
 			}
@@ -79,8 +76,17 @@ namespace Microsoft.UI.Xaml.Controls
 		private void OnLoaded(object sender, RoutedEventArgs args)
 		{
 #if HAS_UNO
-			// Uno specific: Called to ensure OnApplyTemplate runs and Foreground is subscribed
-			EnsureInitialized();
+			// TODO Uno specific: Uno's compositor only ticks animations on a property set owned by a Visual.
+			if (m_progressPropertySet?.Owner is null)
+			{
+				m_progressPropertySet!.Owner = ElementCompositionPreview.GetElementVisual(this);
+			}
+
+			// TODO Uno specific: re-subscribe to the Foreground brush dropped by OnIconUnloaded.
+			if (m_foregroundColorPropertyChangedRevoker.Disposable is null)
+			{
+				OnForegroundPropertyChanged(this, null);
+			}
 #endif
 
 			// AnimatedIcon might get added to a UI which has already set the State property on an ancestor.
@@ -113,11 +119,10 @@ namespace Microsoft.UI.Xaml.Controls
 			if (ancestorWithState != null)
 			{
 				m_ancestorStatePropertyChangedRevoker.Disposable = null;
-				var token = ancestorWithState.RegisterPropertyChangedCallback(property, OnAncestorAnimatedIconStatePropertyChanged);
-				m_ancestorStatePropertyChangedRevoker.Disposable = Disposable.Create(() =>
-				{
-					ancestorWithState.UnregisterPropertyChangedCallback(property, token);
-				});
+				// TODO Uno specific: registered weakly, like the Foreground brush, so a long-lived ancestor doesn't root the icon.
+				m_ancestorStatePropertyChangedRevoker.Disposable = ancestorWithState.RegisterDisposablePropertyChangedCallback(
+					property,
+					(s, e) => OnAncestorAnimatedIconStatePropertyChanged(s, e.Property));
 			}
 
 			// Wait until loaded to apply the fallback icon source property because we need the icon source
@@ -130,6 +135,12 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (m_animatedVisual is { } visual)
 			{
+#if HAS_UNO
+				// TODO Uno specific: Uno only renders a child visual hosted on an element that went through layout,
+				// so the root Grid holding the animated visual is measured and arranged too.
+				base.MeasureOverride(availableSize);
+#endif
+
 				// Animated Icon scales using the Uniform strategy, meaning that it scales the horizonal and vertical
 				// dimensions equally by the maximum amount that doesn't exceed the available size in either dimension.
 				// If the available size is infinite in both dimensions then we don't scale the visual. Otherwise, we
@@ -173,6 +184,11 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (m_animatedVisual is { } visual)
 			{
+#if HAS_UNO
+				// TODO Uno specific: see MeasureOverride.
+				base.ArrangeOverride(finalSize);
+#endif
+
 				var visualSize = visual.Size;
 
 				Vector2 GetScale(Size finalSize, Vector2 visualSize)
@@ -258,7 +274,7 @@ namespace Microsoft.UI.Xaml.Controls
 				case AnimatedIconAnimationQueueBehavior.QueueOne:
 					if (m_isPlaying)
 					{
-						/// If we already have too many queued states, cancel the current animation with the previously queued transition
+						// If we already have too many queued states, cancel the current animation with the previously queued transition
 						// then Queue this new transition.
 						if (m_queuedStates.Count >= m_queueLength)
 						{
@@ -320,12 +336,14 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void TransitionAndUpdateStates(string fromState, string toState, float playbackMultiplier = 1.0f)
 		{
-			// TODO Uno specific - adjust for multithreaded access according to MUX source code.
+			// std::call_once equivalent: the cleanup body runs at most once, whether PlaySegment or the tail call
+			// below gets to it first.
 			bool cleanedUpFlag = false;
 			Action cleanupAction = () =>
 			{
 				if (!cleanedUpFlag)
 				{
+					cleanedUpFlag = true;
 					m_previousState = fromState;
 					m_currentState = toState;
 					if (m_queuedStates.Count > 0)
@@ -419,10 +437,10 @@ namespace Microsoft.UI.Xaml.Controls
 							// provided string doesn't parse to a float we can't distinguish between the string "0.0" and
 							// the string "a" (for example) from the parse output alone. Instead we use the wcstof's second
 							// parameter to determine if the 0.0 return value came from a valid parse or from the default return.
-							string strEnd = null;
-							var parsedFloat = Wcstof(toState, ref strEnd);
+							// TODO Uno specific: Wcstof returns whether wcstof's strEnd reached the end of the string.
+							var parsedWholeString = Wcstof(toState, out var parsedFloat);
 
-							if (strEnd == toState)
+							if (parsedWholeString)
 							{
 								PlaySegment(float.NaN, parsedFloat, cleanupAction, playbackMultiplier);
 								m_lastAnimationSegmentStart = "";
@@ -442,28 +460,6 @@ namespace Microsoft.UI.Xaml.Controls
 					AnimatedIconTestHooks.NotifyLastAnimationSegmentChanged(this);
 				}
 			}
-		}
-
-		private float Wcstof(string input, ref string strEnd)
-		{
-			for (int currentLength = input.Length; currentLength > 0; currentLength--)
-			{
-				var shortenedInput = input.Substring(0, currentLength);
-				if (float.TryParse(shortenedInput, NumberStyles.Float, NumberFormatInfo.InvariantInfo, out var parsed))
-				{
-					if (input.Length - currentLength == 0)
-					{
-						strEnd = null;
-					}
-					else
-					{
-						strEnd = input.Substring(currentLength, input.Length - currentLength);
-					}
-					return parsed;
-				}
-			}
-			strEnd = input;
-			return 0.0f;
 		}
 
 		void PlaySegment(float from, float to, Action cleanupAction, float playbackMultiplier = 1.0f)
@@ -486,6 +482,10 @@ namespace Microsoft.UI.Xaml.Controls
 			if (duration < TimeSpan.FromMilliseconds(20) || !SharedHelpers.IsAnimationsEnabled())
 			{
 				m_progressPropertySet.InsertScalar(s_progressPropertyName, to);
+				if (cleanupAction != null)
+				{
+					cleanupAction();
+				}
 				OnAnimationCompleted(null, null);
 			}
 			else
@@ -522,20 +522,18 @@ namespace Microsoft.UI.Xaml.Controls
 
 				m_isPlaying = true;
 				m_progressPropertySet.StartAnimation(s_progressPropertyName, animation);
-				if (cleanupAction != null)
-				{
-					cleanupAction();
-				}
 				m_batch.End();
 			}
 		}
 
 		private void OnSourcePropertyChanged(DependencyPropertyChangedEventArgs args)
 		{
-			if (!ConstructAndInsertVisual())
+			var visual = ConstructVisual();
+			if (!InsertVisual(visual))
 			{
 				SetRootPanelChildToFallbackIcon();
 			}
+			InvalidateMeasure();
 		}
 
 		private void UpdateMirrorTransform()
@@ -570,38 +568,31 @@ namespace Microsoft.UI.Xaml.Controls
 			UpdateMirrorTransform();
 		}
 
-		private bool ConstructAndInsertVisual()
+		private Visual ConstructVisual()
 		{
-			Visual GetVisual()
+			if (Source is { } source)
 			{
-				if (Source is { } source)
-				{
-					TrySetForegroundProperty(source);
+				TrySetForegroundProperty(source);
 
-					//object diagnostics{ };
-#if HAS_UNO
-					// TODO Uno - TryCreateAnimatedVisual method does not currently exist on IAnimatedVisualSource
-					IAnimatedVisual visual = null;
-#else
-					var visual = source.TryCreateAnimatedVisual(Window.Current.Compositor, diagnostics);
-#endif
-					m_animatedVisual = visual;
-					return visual != null ? visual.RootVisual : null;
-				}
-
-				else
-				{
-					m_animatedVisual = null;
-					return (Visual)(null);
-				}
+				var visual = source.TryCreateAnimatedVisual(CompositionTarget.GetCompositorForCurrentThread(), out _);
+				m_animatedVisual = visual;
+				return visual != null ? visual.RootVisual : null;
 			}
+			else
+			{
+				m_animatedVisual = null;
+				return (Visual)(null);
+			}
+		}
 
-			var visual = GetVisual();
-
+		private bool InsertVisual(Visual visual)
+		{
 			if (m_rootPanel is { } rootPanel)
 			{
 				ElementCompositionPreview.SetElementChildVisual(rootPanel, visual);
 			}
+
+			UpdateMirrorTransform();
 
 			if (visual != null)
 			{
@@ -631,9 +622,6 @@ namespace Microsoft.UI.Xaml.Controls
 				m_canDisplayPrimaryContent = false;
 				return false;
 			}
-
-			// This seems to be a bug in WinUI - this code cannot be reached.
-			// UpdateMirrorTransform();
 		}
 
 		private void OnFallbackIconSourcePropertyChanged(DependencyPropertyChangedEventArgs args)
@@ -667,11 +655,11 @@ namespace Microsoft.UI.Xaml.Controls
 			m_foregroundColorPropertyChangedRevoker.Disposable = null;
 			if (Foreground is SolidColorBrush foregroundSolidColorBrush)
 			{
-				var token = foregroundSolidColorBrush.RegisterPropertyChangedCallback(SolidColorBrush.ColorProperty, OnForegroundBrushColorPropertyChanged);
-				m_foregroundColorPropertyChangedRevoker.Disposable = Disposable.Create(() =>
-				{
-					foregroundSolidColorBrush.UnregisterPropertyChangedCallback(SolidColorBrush.ColorProperty, token);
-				});
+				// TODO Uno specific: WinUI's handler doesn't own the icon. Register weakly so an app-lifetime brush
+				// (e.g. a ThemeResource) doesn't root the icon and its DataContext.
+				m_foregroundColorPropertyChangedRevoker.Disposable = foregroundSolidColorBrush.RegisterDisposablePropertyChangedCallback(
+					SolidColorBrush.ColorProperty,
+					(s, e) => OnForegroundBrushColorPropertyChanged(s, e.Property));
 				TrySetForegroundProperty(foregroundSolidColorBrush.Color);
 			}
 		}

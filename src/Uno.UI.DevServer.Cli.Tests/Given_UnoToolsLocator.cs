@@ -2,6 +2,9 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.Versioning;
+using System.Xml.Linq;
 using AwesomeAssertions;
 using Uno.UI.DevServer.Cli.Helpers;
 
@@ -179,12 +182,12 @@ public class Given_UnoToolsLocator
 		{
 			var hostDir = Path.Combine(pkg, "tools", "rc", "host", "net10.0");
 			Directory.CreateDirectory(hostDir);
-			File.WriteAllText(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.exe"), "stub");
+			File.WriteAllText(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.dll"), "stub");
 
 			var plan = UnoToolsLocator.TryResolveHostLaunchPlan(pkg, "net10.0");
 
 			plan.Should().NotBeNull();
-			plan!.HostPath.Should().Be(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.exe"));
+			plan!.HostPath.Should().Be(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.dll"));
 			plan.RequiresMajorRollForward.Should().BeFalse();
 		}
 		finally
@@ -214,7 +217,8 @@ public class Given_UnoToolsLocator
 			var plan = UnoToolsLocator.TryResolveHostLaunchPlan(pkg, "net10.0");
 
 			plan.Should().NotBeNull();
-			plan!.HostPath.Should().EndWith(".exe");
+			// The .exe is a Windows PE, so other platforms launch the managed .dll
+			plan!.HostPath.Should().EndWith(OperatingSystem.IsWindows() ? ".exe" : ".dll");
 			plan.RequiresMajorRollForward.Should().BeTrue();
 		}
 		finally
@@ -356,5 +360,19 @@ public class Given_UnoToolsLocator
 				Directory.Delete(root, recursive: true);
 			}
 		}
+	}
+
+	[TestMethod]
+	[Description("The cold-cache Uno.Sdk installer project must target the same TFM as the tool " +
+		"itself: the tool promises to run on its lowest supported SDK, and that SDK cannot restore " +
+		"a project targeting a newer major (NETSDK1045), leaving the Uno.Sdk lookup null.")]
+	public void When_Building_Installer_Project_Then_Tfm_Matches_Tool_Floor()
+	{
+		var frameworkName = typeof(UnoToolsLocator).Assembly.GetCustomAttribute<TargetFrameworkAttribute>()!.FrameworkName;
+		var toolTfm = $"net{new FrameworkName(frameworkName).Version.ToString(2)}";
+
+		var project = XDocument.Parse(UnoToolsLocator.GetInstallerProjectContents("Uno.Sdk", "1.0.0"));
+
+		project.Descendants("TargetFramework").Single().Value.Should().Be(toolTfm);
 	}
 }

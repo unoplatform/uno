@@ -3,6 +3,7 @@
 using System;
 using System.Globalization;
 using System.Numerics;
+using Uno.Foundation.Logging;
 using Windows.UI;
 
 namespace Microsoft.UI.Composition;
@@ -11,17 +12,45 @@ internal static class SubPropertyHelpers
 {
 	internal static T ValidateValue<T>(object? value)
 	{
-		if (value is not T t)
+		if (value is T t)
 		{
-			if (Convert.ChangeType(value, typeof(T), CultureInfo.InvariantCulture) is T changed)
-			{
-				return changed;
-			}
-
-			throw new ArgumentException($"Cannot convert value of type '{value?.GetType()}' to {typeof(T)}");
+			return t;
 		}
 
-		return t;
+		// Only attempt Convert.ChangeType for values that implement IConvertible — vector and
+		// matrix structs explicitly do not, and feeding them to Convert.ChangeType throws an
+		// InvalidCastException that surfaces as a confusing top-level handler crash. A value that is
+		// neither already T nor cleanly convertible (typically a vector evaluation racing through a
+		// scalar property setter during a source switch) falls through to default(T) below — the
+		// setter then writes that default rather than crashing.
+		if (value is IConvertible)
+		{
+			try
+			{
+				if (Convert.ChangeType(value, typeof(T), CultureInfo.InvariantCulture) is T changed)
+				{
+					return changed;
+				}
+			}
+			catch (InvalidCastException)
+			{
+				// fall through to default
+			}
+			catch (FormatException)
+			{
+				// fall through to default
+			}
+		}
+
+		// The value is dropped and the caller's property is written with default(T) (0 / false /
+		// zero-vector), not its previous value. Log so this mismatch is diagnosable instead of
+		// silently zeroing an animated property.
+		if (typeof(SubPropertyHelpers).Log().IsEnabled(LogLevel.Warning))
+		{
+			typeof(SubPropertyHelpers).Log().Warn($"Cannot convert value '{value}' of type '{value?.GetType()}' to '{typeof(T)}'; using default('{typeof(T)}') instead.");
+		}
+
+		return default!;
 	}
 
 	internal static Color UpdateColor(ReadOnlySpan<char> subPropertyName, Color existingValue, object? propertyValue)
@@ -208,6 +237,13 @@ internal static class SubPropertyHelpers
 	{
 		if (subPropertyName.Length == 0)
 		{
+			// A scalar assigned to a whole vector broadcasts to every component (WinUI semantics).
+			// LottieGen animates e.g. a shape's Scale with a single scalar keyframe for uniform show/hide.
+			if (propertyValue is float scalar)
+			{
+				return new Vector2(scalar);
+			}
+
 			return ValidateValue<Vector2>(propertyValue);
 		}
 
@@ -231,6 +267,11 @@ internal static class SubPropertyHelpers
 	{
 		if (subPropertyName.Length == 0)
 		{
+			if (propertyValue is float scalar)
+			{
+				return new Vector3(scalar);
+			}
+
 			return ValidateValue<Vector3>(propertyValue);
 		}
 
@@ -264,6 +305,11 @@ internal static class SubPropertyHelpers
 	{
 		if (subPropertyName.Length == 0)
 		{
+			if (propertyValue is float scalar)
+			{
+				return new Vector4(scalar);
+			}
+
 			return ValidateValue<Vector4>(propertyValue);
 		}
 
@@ -549,39 +595,39 @@ internal static class SubPropertyHelpers
 			var propertyNameString = propertyName.ToString();
 			if (properties.TryGetBoolean(propertyNameString, out _) == CompositionGetValueStatus.Succeeded)
 			{
-				properties.InsertBoolean(propertyNameString, ValidateValue<bool>(propertyValue));
+				properties.SetValueFromAnimation(propertyNameString, ValidateValue<bool>(propertyValue));
 			}
 			else if (properties.TryGetColor(propertyNameString, out var color) == CompositionGetValueStatus.Succeeded)
 			{
-				properties.InsertColor(propertyNameString, UpdateColor(subPropertyName, color, propertyValue));
+				properties.SetValueFromAnimation(propertyNameString, UpdateColor(subPropertyName, color, propertyValue));
 			}
 			else if (properties.TryGetMatrix3x2(propertyNameString, out var matrix3x2) == CompositionGetValueStatus.Succeeded)
 			{
-				properties.InsertMatrix3x2(propertyNameString, UpdateMatrix3x2(subPropertyName, matrix3x2, propertyValue));
+				properties.SetValueFromAnimation(propertyNameString, UpdateMatrix3x2(subPropertyName, matrix3x2, propertyValue));
 			}
 			else if (properties.TryGetMatrix4x4(propertyNameString, out var matrix4x4) == CompositionGetValueStatus.Succeeded)
 			{
-				properties.InsertMatrix4x4(propertyNameString, UpdateMatrix4x4(subPropertyName, matrix4x4, propertyValue));
+				properties.SetValueFromAnimation(propertyNameString, UpdateMatrix4x4(subPropertyName, matrix4x4, propertyValue));
 			}
 			else if (properties.TryGetQuaternion(propertyNameString, out var quaternion) == CompositionGetValueStatus.Succeeded)
 			{
-				properties.InsertQuaternion(propertyNameString, UpdateQuaternion(subPropertyName, quaternion, propertyValue));
+				properties.SetValueFromAnimation(propertyNameString, UpdateQuaternion(subPropertyName, quaternion, propertyValue));
 			}
 			else if (properties.TryGetScalar(propertyNameString, out _) == CompositionGetValueStatus.Succeeded)
 			{
-				properties.InsertScalar(propertyNameString, ValidateValue<float>(propertyValue));
+				properties.SetValueFromAnimation(propertyNameString, ValidateValue<float>(propertyValue));
 			}
 			else if (properties.TryGetVector2(propertyNameString, out var vector2) == CompositionGetValueStatus.Succeeded)
 			{
-				properties.InsertVector2(propertyNameString, UpdateVector2(subPropertyName, vector2, propertyValue));
+				properties.SetValueFromAnimation(propertyNameString, UpdateVector2(subPropertyName, vector2, propertyValue));
 			}
 			else if (properties.TryGetVector3(propertyNameString, out var vector3) == CompositionGetValueStatus.Succeeded)
 			{
-				properties.InsertVector3(propertyNameString, UpdateVector3(subPropertyName, vector3, propertyValue));
+				properties.SetValueFromAnimation(propertyNameString, UpdateVector3(subPropertyName, vector3, propertyValue));
 			}
 			else if (properties.TryGetVector4(propertyNameString, out var vector4) == CompositionGetValueStatus.Succeeded)
 			{
-				properties.InsertVector4(propertyNameString, UpdateVector4(subPropertyName, vector4, propertyValue));
+				properties.SetValueFromAnimation(propertyNameString, UpdateVector4(subPropertyName, vector4, propertyValue));
 			}
 			else
 			{

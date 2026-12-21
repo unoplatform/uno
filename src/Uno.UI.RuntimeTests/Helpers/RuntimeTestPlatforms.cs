@@ -7,36 +7,24 @@ public enum RuntimeTestPlatforms
 {
 	None = 0,
 
-	// Native platforms
-	NativeWinUI = 1 << 0,
-	NativeWasm = 1 << 1,
-	NativeAndroid = 1 << 2,
-	NativeIOS = 1 << 3,
-	NativeMacCatalyst = 1 << 4,
-	NativeTvOS = 1 << 5,
+	// Rendered by WinUI itself rather than by Uno Platform
+	WinAppSDK = 1 << 0,
 
-	// Skia platforms
-	SkiaWin32 = 1 << 7,
-	SkiaX11 = 1 << 8,
-	SkiaMacOS = 1 << 9,
-	SkiaIslands = 1 << 10,
-	SkiaWasm = 1 << 11,
-	SkiaAndroid = 1 << 12,
-	SkiaIOS = 1 << 13,
-	SkiaMacCatalyst = 1 << 14,
-	SkiaTvOS = 1 << 15,
-	SkiaFrameBuffer = 1 << 16,
+	// Uno Platform targets; each runs under any drawing backend, see RuntimeTestBackends
+	Win32 = 1 << 7,
+	X11 = 1 << 8,
+	MacOS = 1 << 9,
+	Islands = 1 << 10,
+	Wasm = 1 << 11,
+	Android = 1 << 12,
+	IOS = 1 << 13,
+	TvOS = 1 << 15,
+	FrameBuffer = 1 << 16,
+	Wayland = 1 << 17,
 
 	// Combined platforms
-	NativeUIKit = NativeIOS | NativeTvOS | NativeMacCatalyst,
-	SkiaUIKit = SkiaIOS | SkiaTvOS | SkiaMacCatalyst,
-	NativeMobile = NativeAndroid | NativeUIKit,
-	SkiaMobile = SkiaAndroid | SkiaUIKit,
-	SkiaDesktop = SkiaWin32 | SkiaX11 | SkiaMacOS | SkiaIslands | SkiaFrameBuffer,
-	Skia = SkiaDesktop | SkiaWasm | SkiaMobile,
-	Native = NativeWasm | NativeAndroid | NativeIOS | NativeMacCatalyst | NativeTvOS | NativeWinUI,
-
-	Wasm = NativeWasm | SkiaWasm,
-	Android = NativeAndroid | SkiaAndroid,
-	IOS = NativeIOS | SkiaIOS,
+	UIKit = IOS | TvOS,
+	Mobile = Android | UIKit,
+	Desktop = Win32 | X11 | MacOS | Islands | FrameBuffer | Wayland,
+	UnoPlatform = Desktop | Wasm | Mobile,
 }

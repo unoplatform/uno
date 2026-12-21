@@ -28,8 +28,6 @@ To create an Uno Platform app:
 
     > [!TIP]
     > For a detailed overview of the Uno Platform project template wizard and all its options, see [this](xref:Uno.GettingStarted.UsingWizard).
-    > [!NOTE]
-    > Starting with Uno.Sdk 6.0, [Skia rendering](xref:Uno.Development.HowItWorks) is now the default rendering engine in Uno Platform templates for iOS/Android/WebAssembly. If you prefer native rendering instead, you can switch this setting in the `Features` tab under `Renderer`.
 
 1. Click the create button
 
@@ -93,15 +91,15 @@ To run the ASP.NET Hosted **WebAssembly** (Server) head, if you've selected the 
 
 To run the **Windows** (WinAppSDK) head:
 
-- In the debugger toolbar, click the down arrow to select **MyApp (WinAppSDK Packaged)** or **MyApp (WinAppSDK Unpackaged)**
+- In the debugger toolbar, click the down arrow to select **MyApp (WinAppSDK Packaged)**
 
     ![Visual Studio - Select the WinappSDK profile](getting-started/wizard/assets/winappsdk-debugger-dropdown.png)
 
-- Press the `MyApp (WinAppSDK Packaged)` or `MyApp (WinAppSDK Unpackaged)` button to deploy the app
+- Press the `MyApp (WinAppSDK Packaged)` button to deploy the app
 - If you have not enabled Developer Mode, the Settings app should open to the appropriate page. Turn on Developer Mode and accept the disclaimer.
 
 > [!NOTE]
-> If you're not able or willing to turn on the Windows developer mode, [read about this common issue](xref:Uno.UI.CommonIssues.vs2022#unable-to-select-the-myapp-unpackaged-winappsdk-profile).
+> If you're not able or willing to turn on the Windows developer mode, use the **MyApp (WinAppSDK Unpackaged)** profile instead. It starts the app without a package, which requires `<WindowsPackageType>None</WindowsPackageType>` in the project, as described in [Un-packaged application support](xref:Uno.Features.WinAppSDK#un-packaged-application-support). If you can't select that profile, [read about this common issue](xref:Uno.UI.CommonIssues.vs2022#unable-to-select-the-myapp-unpackaged-winappsdk-profile).
 
 ### [**iOS**](#tab/iOS)
 
@@ -114,14 +112,10 @@ To debug for **iOS**:
 
     ![Visual Studio - "Debug toolbar" drop-down selecting the "net10.0-ios" framework](Assets/quick-start/ios-debug.png)
 
-- Select:
-  - An active device, if your IDE is connected to a macOS Host
-  - A [local device using Hot Restart](https://learn.microsoft.com/xamarin/xamarin-forms/deploy-test/hot-restart), to debug your application without connecting to a mac
+- Select an active device. Your IDE must be connected to a macOS host: iOS Hot Restart, which deployed to a device connected to the Windows PC, is not available in Visual Studio 2026 and is not supported by Uno Platform 7.0.
 
     > [!NOTE]
     > If no iOS devices are available, a Visual Studio 17.7+ issue may require unloading/reloading the project. Right-click on the `MyApp` project and select **Unload Project** then **Load project**.
-    > [!IMPORTANT]
-    > When using a device connected to a Windows PC, the Release build configuration is not supported. An actual macOS machine is required.
 
 ### [**Android**](#tab/Android)
 

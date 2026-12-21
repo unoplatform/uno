@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference NavigationViewItemsFactory.cpp, commit f6b2101
+// MUX Reference NavigationViewItemsFactory.cpp
 
 using System;
 using System.Collections.Generic;
@@ -11,26 +11,31 @@ namespace Microsoft.UI.Xaml.Controls;
 
 internal class NavigationViewItemsFactory : ElementFactory
 {
-	private IElementFactoryShim m_itemTemplateWrapper = null;
+	private IElementFactory m_itemTemplateWrapper = null;
 	private NavigationViewItemBase m_settingsItem = null;
-	private List<NavigationViewItem> navigationViewItemPool;
+	private List<NavigationViewItem> navigationViewItemPool = new List<NavigationViewItem>();
 
 	internal void UserElementFactory(object newValue)
 	{
-		m_itemTemplateWrapper = newValue as IElementFactoryShim;
-		if (m_itemTemplateWrapper == null)
+		if (newValue is DataTemplate dataTemplate)
 		{
-			// ItemTemplate set does not implement IElementFactoryShim. We also 
-			// want to support DataTemplate and DataTemplateSelectors automagically.
-			if (newValue is DataTemplate dataTemplate)
-			{
-				m_itemTemplateWrapper = new ItemTemplateWrapper(dataTemplate);
-			}
-			else if (newValue is DataTemplateSelector selector)
-			{
-				m_itemTemplateWrapper = new ItemTemplateWrapper(selector);
-			}
+			m_itemTemplateWrapper = new ItemTemplateWrapper(dataTemplate);
 		}
+		else if (newValue is DataTemplateSelector selector)
+		{
+			m_itemTemplateWrapper = new ItemTemplateWrapper(selector);
+		}
+		else if (newValue is IElementFactory customElementFactory)
+		{
+			m_itemTemplateWrapper = customElementFactory;
+		}
+#if HAS_UNO
+		// TODO Uno: remove with IElementFactoryShim.
+		else if (newValue is IElementFactoryShim shim)
+		{
+			m_itemTemplateWrapper = new ElementFactoryShimAdapter(shim);
+		}
+#endif
 
 		navigationViewItemPool = new List<NavigationViewItem>();
 	}
@@ -42,9 +47,9 @@ internal class NavigationViewItemsFactory : ElementFactory
 
 	// Retrieve the element that will be displayed for a specific data item.
 	// If the resolved element is not derived from NavigationViewItemBase, wrap in a NavigationViewItem before returning.
-	protected override UIElement GetElementCore(ElementFactoryGetArgs args)
+	private protected override UIElement GetElementCore(global::Microsoft.UI.Xaml.ElementFactoryGetArgs args)
 	{
-		object GetNewContent(IElementFactoryShim itemTemplateWrapper, NavigationViewItemBase settingsItem)
+		object GetNewContent(IElementFactory itemTemplateWrapper, NavigationViewItemBase settingsItem)
 		{
 			// Do not template SettingsItem
 			if (settingsItem != null && settingsItem == args.Data)
@@ -88,10 +93,9 @@ internal class NavigationViewItemsFactory : ElementFactory
 			if (m_itemTemplateWrapper is ItemTemplateWrapper itemTemplateWrapper)
 			{
 				// Recycle newContent
-				var tempArgs = new ElementFactoryRecycleArgs();
+				var tempArgs = new global::Microsoft.UI.Xaml.ElementFactoryRecycleArgs();
 				tempArgs.Element = newContent as UIElement;
 				m_itemTemplateWrapper.RecycleElement(tempArgs);
-
 
 				nviImpl.Content = args.Data;
 				nviImpl.ContentTemplate = itemTemplateWrapper.Template;
@@ -104,7 +108,7 @@ internal class NavigationViewItemsFactory : ElementFactory
 		return nviImpl;
 	}
 
-	protected override void RecycleElementCore(ElementFactoryRecycleArgs args)
+	private protected override void RecycleElementCore(global::Microsoft.UI.Xaml.ElementFactoryRecycleArgs args)
 	{
 		var element = args.Element;
 		if (element != null)
@@ -142,17 +146,22 @@ internal class NavigationViewItemsFactory : ElementFactory
 		}
 	}
 
-	private void UnlinkElementFromParent(ElementFactoryRecycleArgs args)
+	private void UnlinkElementFromParent(global::Microsoft.UI.Xaml.ElementFactoryRecycleArgs args)
 	{
 		// We want to unlink the containers from the parent repeater
 		// in case we are required to move it to a different repeater.
-		if (args.Parent is Panel panel)
+		// WinUI uses try_as<Panel>() here — an interface query that succeeds on an ItemsRepeater because its
+		// implementation derives from DeriveFromPanelHelper_base (public base is still FrameworkElement). Uno
+		// models that split as `FrameworkElement, IPanel`, so the faithful equivalent is `is IPanel`, not the
+		// class check `is Panel` (Panel implements IPanel too, so real panels are still covered).
+		if (args.Parent is IPanel panel)
 		{
 			var children = panel.Children;
 			var childIndex = children.IndexOf(args.Element);
 			if (childIndex >= 0)
 			{
 				children.RemoveAt(childIndex);
+				args.Parent = null;
 			}
 		}
 	}

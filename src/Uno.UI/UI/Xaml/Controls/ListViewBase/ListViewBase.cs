@@ -1,15 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Text;
-using System.Windows.Input;
-#if __ANDROID__
-using _View = Android.Views.View;
-#elif __APPLE_UIKIT__
-using _View = UIKit.UIView;
-#else
 using View = Microsoft.UI.Xaml.FrameworkElement;
-#endif
 using Uno;
 using Uno.Extensions;
 using Microsoft.UI.Xaml.Data;
@@ -27,6 +19,7 @@ using System.Threading.Tasks;
 using System.Threading;
 using Windows.Foundation;
 using Uno.UI;
+using Uno.UI.Helpers.Boxes;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
@@ -44,7 +37,30 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal override bool IsSingleSelection => SelectionMode == ListViewSelectionMode.Single;
 		internal bool IsSelectionMultiple => SelectionMode == ListViewSelectionMode.Multiple || SelectionMode == ListViewSelectionMode.Extended;
+
+		internal override IList<object> MultiSelectionItems => IsSelectionMultiple ? SelectedItems : null;
+
+		private protected override bool ScrollsSelectionIntoView => true;
+
+		private protected override void ScrollItemIntoView(object item, ScrollIntoViewAlignment alignment, bool animateIfBringIntoView)
+			=> ScrollIntoView(item, alignment);
 		private bool _modifyingSelectionInternally;
+
+		// The automation peer falls back to this for its name when AutomationProperties.Name isn't set (WinUI's
+		// ListViewBase::GetPlainText returns the Header).
+		internal override string GetPlainText()
+		{
+			if (Header is not null)
+			{
+				var plainText = GetStringFromObject(Header);
+				if (!string.IsNullOrEmpty(plainText))
+				{
+					return plainText;
+				}
+			}
+
+			return string.Empty;
+		}
 		private readonly List<object> _oldSelectedItems = new List<object>();
 
 		/// <summary>
@@ -103,12 +119,11 @@ namespace Microsoft.UI.Xaml.Controls
 				// Invoke focused
 				if (focusedContainer != null)
 				{
-					OnItemClicked(focusedContainer, args.KeyboardModifiers);
+					// MUX Reference ListViewBase_Partial_Interaction.cpp, tag winui3/release/2.7.2, commit 1b5b1a0cc:
+					// OnKeyDown calls OnItemPrimaryInteractionGesture with isKeyboardInput = TRUE.
+					OnItemClicked(IndexFromContainer(focusedContainer), args.KeyboardModifiers, isKeyboardInput: true);
 				}
 
-#if __WASM__
-				((IHtmlHandleableRoutedEventArgs)args).HandledResult &= ~HtmlEventDispatchResult.PreventDefault;
-#endif
 				return true;
 			}
 			else
@@ -357,6 +372,11 @@ namespace Microsoft.UI.Xaml.Controls
 								SelectedIndex = -1;
 							}
 						}
+						else if (SelectedIndex == index && !Equals(SelectedItem, item))
+						{
+							// The selected item was replaced by one that arrives selected: the index stays, the item changes.
+							SelectedItem = item;
+						}
 						else
 						{
 							SelectedIndex = index;
@@ -498,37 +518,6 @@ namespace Microsoft.UI.Xaml.Controls
 			SelectionChanged += OnSelectionChanged;
 		}
 
-
-		private ICommand _itemClickCommand;
-		//TODO: Remove this as it doesn't exist on Windows
-		public ICommand ItemClickCommand
-		{
-			get { return _itemClickCommand; }
-			set
-			{
-				_itemClickCommand = value;
-				OnItemClickCommandChangedPartial(value);
-			}
-		}
-
-		partial void OnItemClickCommandChangedPartial(ICommand value);
-
-		//Note: by a hackishly convenient coincidence, the binding u:ListViewBaseCommand.Command="{Binding [DoSomething]}" will bind to this property on Uno,
-		// because the xaml source generation fails to find ListViewBaseCommand and ignores that part entirely. So...when this property is removed, port ListViewBaseCommand
-		// to Xamarin, and all will be well.
-		/// <summary>
-		/// Deprecated, use ItemClickCommand instead.
-		/// </summary>
-		[EditorBrowsable(EditorBrowsableState.Never)]
-		public ICommand Command
-		{
-			get { return ItemClickCommand; }
-			set
-			{
-				ItemClickCommand = value;
-			}
-		}
-
 		public IList<object> SelectedItems { get; }
 
 		internal (int index, SelectorItem container, object item) FocusedIndexContainerItem { get; set; } = (-1, null, null);
@@ -562,17 +551,428 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 			SelectedItems.Clear();
 
-			foreach (var item in GetItemsPanelChildren().OfType<SelectorItem>())
-			{
-				item.UpdateMultiSelectStates(useTransitions: item.IsLoaded);
-			}
+			// MUX Reference ListViewBase_Partial.cpp, line 161: UpdateVisibleAndCachedItemsSelectionAndVisualState(false /* updateIsSelected */)
+			UpdateItemsMultiSelectVisualState();
 
 			ApplyMultiSelectStateToCachedItems();
 		}
 
 		partial void ApplyMultiSelectStateToCachedItems();
 
-		internal override void OnItemClicked(int clickedIndex, VirtualKeyModifiers modifiers)
+		// MUX Reference ListViewBase_Partial_Selection.cpp, commit 8463f45
+		// Called after the Selector has changed the selected item.  We determine
+		// whether or not we want to call the base implementation which will focus the
+		// newSelectedIndex for us.
+		private protected override void OnSelectionChanged(
+			int oldSelectedIndex,
+			int newSelectedIndex,
+			object pOldSelectedItem,
+			object pNewSelectedItem,
+			bool animateIfBringIntoView = false,
+			FocusNavigationDirection focusNavigationDirection = FocusNavigationDirection.None)
+		{
+			// Don't focus any new item during a reorder.
+			if (!_isProcessingReorder)
+			{
+				var mode = SelectionMode;
+
+				// Prevent selection from changing when SelectionMode is None
+				if (mode != ListViewSelectionMode.None)
+				{
+					var movedExistingSelection = (newSelectedIndex != -1) && (oldSelectedIndex == -1);
+					var selectionChanged = oldSelectedIndex != newSelectedIndex;
+
+					// Only call base to focus the item if we actually moved
+					// the selection or if there was a change when SelectionMode is Single
+					if (movedExistingSelection ||
+						(selectionChanged && (mode == ListViewSelectionMode.Single)))
+					{
+						// Focus the item.
+						base.OnSelectionChanged(
+							oldSelectedIndex,
+							newSelectedIndex,
+							pOldSelectedItem,
+							pNewSelectedItem,
+							animateIfBringIntoView,
+							focusNavigationDirection);
+					}
+				}
+			}
+		}
+
+		// MUX Reference ListViewBase_Partial_Interaction.cpp, commit 58b6a55
+		// The primary scenario is touch narrator mocking a tap, so this takes the non-keyboard interaction path.
+		internal void AutomationItemClick(SelectorItem item) => OnItemClicked(item, VirtualKeyModifiers.None);
+
+#nullable enable
+		// MUX Reference ListViewBase_Partial_Interaction.cpp, tag winui3/release/2.7.2, commit 1b5b1a0cc
+		// (AutomationHeaderItemClick, OnGroupHeaderKeyDown, OnGroupHeaderKeyUp, OnHeaderItemTap, ToggleSemanticZoomActiveView,
+		// FindFirstSelectableItemInGroup, GetGroupInformation, GetGroupCount, FocusItem and IsItemFocusable).
+
+		// Automation Helper for HeaderItemClick
+		internal void AutomationHeaderItemClick(ListViewBaseHeaderItem headerItem)
+		{
+			bool isHandled = false;
+
+			ToggleSemanticZoomActiveView(headerItem, out isHandled);
+		}
+
+		// Handles a key press on a group header.
+		internal void OnGroupHeaderKeyDown(
+			object? pItem,
+			VirtualKey originalKey,
+			VirtualKey key,
+			out bool pHandled)
+		{
+			pHandled = false;
+
+			// Ignore already handled events
+			if (IsInExclusiveInteraction())
+			{
+				// During an exclusive interaction (drag/drop), disable all keyboard interaction.
+				// Handle the event, since other controls don't have the necessary context around drag/drop interactions.
+				pHandled = true;
+			}
+			else
+			{
+				switch (key)
+				{
+					// Enter, Space (gamepad 'A' maps to space)
+					case VirtualKey.Enter:
+					case VirtualKey.Space:
+						ToggleSemanticZoomActiveView(pItem, out pHandled);
+						break;
+				}
+			}
+		}
+
+		// Handles a key press on a group header.
+		internal void OnGroupHeaderKeyUp(
+			object? pItem,
+			VirtualKey originalKey,
+			VirtualKey key,
+			out bool pHandled)
+		{
+			pHandled = false;
+
+			// Ignore already handled events
+			if (IsInExclusiveInteraction())
+			{
+				// During an exclusive interaction (drag/drop), disable all  interaction.
+				// Handle the event, since other controls don't have the necessary context around drag/drop interactions.
+				pHandled = true;
+			}
+			else
+			{
+				switch (key)
+				{
+					// Enter, Space (gamepad 'A' maps to space)
+					case VirtualKey.Enter:
+					case VirtualKey.Space:
+						ToggleSemanticZoomActiveView(pItem, out pHandled);
+						break;
+				}
+			}
+		}
+
+		// Handles the tap gesture for a ListViewHeaderBaseItem
+		internal void OnHeaderItemTap(
+			object? pItem,
+			out bool pIsHandled) =>
+			ToggleSemanticZoomActiveView(pItem, out pIsHandled);
+
+		// Toggles the SemanticZoom active view
+		// Can be called either through KeyDown (Enter) or Tap
+		private void ToggleSemanticZoomActiveView(
+			object? pItem,
+			out bool pHandled)
+		{
+			bool canChangeViews = true;
+			SemanticZoom? spSemanticZoom;
+
+			pHandled = false;
+
+			// Get the SemanticZoom owner
+			spSemanticZoom = SemanticZoomOwner;
+
+			if (spSemanticZoom is not null)
+			{
+				// If we cannot change views, doing a view change will
+				// result in an IFCEXPECT - When doing keydown or Tap we
+				// do not want to crash the app, so we just don't change views
+				// in that case.
+				canChangeViews = spSemanticZoom.CanChangeViews;
+				if (canChangeViews)
+				{
+					bool isZoomedInView = false;
+					isZoomedInView = IsZoomedInView;
+					if (spSemanticZoom is not null && isZoomedInView)
+					{
+						SemanticZoom spSemanticZoomConcrete;
+
+						m_tpSZRequestingItem = pItem;
+
+						// Call ToggleActiveViewFromHeaderItem
+						spSemanticZoomConcrete = spSemanticZoom;
+						pHandled = spSemanticZoomConcrete.ToggleActiveViewFromHeaderItem();
+					}
+				}
+			}
+		}
+
+		// Gets the first selectable item within the given group.
+		// Can start from the end or the beginning of the group.
+		private void FindFirstSelectableItemInGroup(
+			uint groupIndex,
+			bool fromBeginning,
+			int startIndexInCollection,
+			out int pFirstSelectableItemIndexInCollection,
+			out bool pFoundSelectableItem)
+		{
+			IItemContainerMapping? spMapping = null;
+			ItemCollection spItems;
+			uint nCount = 0;
+			uint groupStartIndex = 0;
+			uint groupSize = 0;
+			bool isGroupValid = false;
+			bool isFocusable = false;
+			int startIndex = -1;
+
+			pFoundSelectableItem = false;
+			pFirstSelectableItemIndexInCollection = -1;
+
+			GetGroupInformation(
+				groupIndex,
+				out groupStartIndex,
+				out groupSize,
+				out isGroupValid);
+			if (!isGroupValid)
+			{
+				// IFCEXPECT(isGroupValid)
+				throw new InvalidOperationException("Invalid group index.");
+			}
+
+			spItems = Items;
+			nCount = (uint)spItems.Count;
+
+			if (startIndexInCollection >= 0)
+			{
+				startIndex = startIndexInCollection;
+			}
+			else
+			{
+				startIndex = (int)groupStartIndex;
+				if (!fromBeginning)
+				{
+					startIndex += (int)groupSize - 1;
+				}
+			}
+
+			for (int currentItemIndex = startIndex;
+				currentItemIndex < (int)nCount && currentItemIndex >= (int)groupStartIndex && currentItemIndex < (int)(groupStartIndex + groupSize) && currentItemIndex >= 0;
+				currentItemIndex += (fromBeginning ? 1 : -1))
+			{
+				object? spItem = null;
+				spItem = spItems[currentItemIndex];
+#if !HAS_UNO
+				// TODO Uno: ItemsControl has no IsFocusableHelper; Selector.IsSelectableHelper is its Uno port.
+				ItemsControl.IsFocusableHelper(spItem, out isFocusable);
+#else
+				isFocusable = IsSelectableHelper(spItem);
+#endif
+				if (isFocusable)
+				{
+					if (spMapping is null)
+					{
+#if !HAS_UNO
+						// TODO Uno: ItemsControl has no GetItemContainerMapping; Uno panels do not implement IItemContainerMapping.
+						GetItemContainerMapping(out spMapping);
+#else
+						// TODO Uno specific: The ItemsControl itself is the mapping, as WinUI uses for panels that are not modern panels.
+						spMapping = this;
+#endif
+					}
+
+					IsItemFocusable(spMapping, (uint)currentItemIndex, true /*unrealizedItemsAssumedFocusable*/, out isFocusable);
+					if (isFocusable)
+					{
+						pFoundSelectableItem = true;
+						pFirstSelectableItemIndexInCollection = currentItemIndex;
+						break;
+					}
+				}
+			}
+		}
+
+		// Fetches group details, given a group index.
+		private void GetGroupInformation(
+			uint groupIndex,
+			out uint pGroupStartIndex,
+			out uint pGroupSize,
+			out bool pIsValid)
+		{
+			ICollectionView spCollectionView;
+			IObservableVector<object> spCollectionGroups;
+			uint groupCount = 0;
+
+			pGroupStartIndex = 0;
+			pGroupSize = 0;
+			pIsValid = false;
+
+			spCollectionView = (ICollectionView)GetItems();
+			spCollectionGroups = spCollectionView.CollectionGroups;
+
+			groupCount = (uint)spCollectionGroups.Count;
+
+			if (groupCount > groupIndex)
+			{
+				uint i = 0;
+
+				for (i = 0; i <= groupIndex && i < groupCount; i++)
+				{
+					var spCurrentGroup = (ICollectionViewGroup)spCollectionGroups[(int)i];
+					pGroupSize = (uint)spCurrentGroup.GroupItems.Count;
+
+					if (i != groupIndex)
+					{
+						pGroupStartIndex += pGroupSize;
+					}
+				}
+				pIsValid = true;
+			}
+		}
+
+		// Gets the number of groups we have.
+		private void GetGroupCount(
+			out int pGroupCount)
+		{
+			uint groupCount = 0;
+
+			ICollectionView spCollectionView;
+			IObservableVector<object> spCollectionGroups;
+
+			spCollectionView = (ICollectionView)GetItems();
+			spCollectionGroups = spCollectionView.CollectionGroups;
+
+			groupCount = (uint)spCollectionGroups.Count;
+
+			pGroupCount = (int)groupCount;
+		}
+
+		// Focus a ListViewBaseItem.
+		private void FocusItem(
+			FocusState focusState,
+			ListViewBaseItem pItem)
+		{
+			int index = -1;
+			bool focused = false;
+
+			// TODO: Cleanup the mechanics around SetFocusedItem because it's currently
+			// kind of complicated.  We've also got several methods with similar names
+			// that do kind of the same things in different ways.  I'm waiting until we
+			// get to InteractionManager before deciding how to split things up.
+			//
+			// This FocusItem(item) does the following:
+			//  1. This method
+			//    a. Gets and optionally stores the to-be-focused item's index as last
+			//    b. Calls Focus(...) on the item
+			//  3. The item handles OnGotFocus and calls its FocusChanged
+			//  4. The item's FocusChanged will invoke Selector.ItemFocused
+			//  5. Selector.ItemFocused stores the currently focused index
+			//  6. (in parallel with 3) Any unfocused item will call
+			//     Selector.ItemUnfocused
+			//  7. If the caller of this SetFocusedItem also changes selection, then
+			//     Selector.OnSelectionChanged will call SetFocusedItem as well.  The
+			//     danger of just skipping 1a is that we may be called via ItemClick
+			//     scenarios where no additional selection will take place.4
+			//
+			// The other SetFocusedItem(index, scroll) does the following:
+			//  1. Optionally stores the to-be-focused item's index as last
+			//  2. Calls Selector.SetSelectedItem which will
+			//    a. Ensure the bounds of the index
+			//    b. Optionally scroll the item into view (if it's desired and it can)
+			//    c. Optionally lookup the container from the index and focus it
+			//  3. The item handles OnGotFocus and calls its FocusChanged
+			//  4. The item's FocusChanged will invoke Selector.ItemFocused
+			//  5. Selector.ItemFocused stores the currently focused index
+			//  6. (in parallel with 3) Any unfocused item will call
+			//     Selector.ItemUnfocused
+
+			// Get the index of the item
+			index = IndexFromContainer(pItem);
+
+#if !HAS_UNO
+			// TODO Uno: LVB_DEBUG tracing is not available.
+			// IGNOREHR(gps->DebugTrace(XCP_TRACE_OUTPUT_MSG /*traceType*/, L"LVB(%s)[0x%p]: FocusItem. focusState=%d, index=%d",
+			//     ctl::is<xaml_controls::IGridView>(this) ? L"GV" : L"LV", this, focusState, index));
+#endif
+
+			// Store the index of the last focused item so we can jump back to this item
+			// if ListViewBase loses and regains focus
+			if (index >= 0)
+			{
+				SetLastFocusedIndex(index);
+			}
+
+			// Focus the item
+			pItem.FocusSelfOrChild(focusState, false /*animateIfBringIntoView*/, out focused, FocusNavigationDirection.None, InputActivationBehavior.RequestActivation);
+		}
+
+		// Checks whether the item container returned for the given index
+		// by pGenerator is focusable.
+		private void IsItemFocusable(
+			IItemContainerMapping pMapping,
+			uint itemIndex,
+			bool unrealizedItemsAssumedFocusable,
+			out bool pIsFocusable)
+		{
+			DependencyObject? spContainerAsIDO;
+
+			pIsFocusable = false;
+
+			spContainerAsIDO = pMapping.ContainerFromIndex((int)itemIndex);
+
+			if (spContainerAsIDO is not null)
+			{
+				object? spContainerAsI;
+				bool isFocusable = false;
+
+				spContainerAsI = spContainerAsIDO;
+#if !HAS_UNO
+				// TODO Uno: ItemsControl has no IsFocusableHelper; Selector.IsSelectableHelper is its Uno port.
+				ItemsControl.IsFocusableHelper(spContainerAsI, out isFocusable);
+#else
+				isFocusable = IsSelectableHelper(spContainerAsI);
+#endif
+				pIsFocusable = isFocusable;
+			}
+			else if (unrealizedItemsAssumedFocusable)
+			{
+				pIsFocusable = true;
+			}
+		}
+#nullable restore
+
+		// Uno-specific: stands in for Selector.UpdateVisibleAndCachedItemsSelectionAndVisualState(false), which is not ported.
+		// Recycled containers are refreshed by PrepareContainerForItemOverride.
+		private void UpdateItemsMultiSelectVisualState()
+		{
+			foreach (var item in GetItemsPanelChildren().OfType<SelectorItem>())
+			{
+				if (item is ListViewBaseItem)
+				{
+					item.UpdateVisualState(useTransitions: true);
+				}
+				else
+				{
+					item.UpdateMultiSelectStates(useTransitions: item.IsLoaded);
+				}
+			}
+		}
+
+		internal override void OnItemClicked(int clickedIndex, VirtualKeyModifiers modifiers) => OnItemClicked(clickedIndex, modifiers, isKeyboardInput: false);
+
+		private void OnItemClicked(int clickedIndex, VirtualKeyModifiers modifiers, bool isKeyboardInput)
 		{
 			// Note: don't call base.OnItemClicked(), because we override the default single-selection-only handling
 
@@ -582,12 +982,41 @@ namespace Microsoft.UI.Xaml.Controls
 			var (focusedIndex, focusedContainer, focusedItem) = FocusedIndexContainerItem;
 			FocusedIndexContainerItem = (clickedIndex, clickedContainer, clickedItem);
 
+			// MUX Reference ListViewBase_Partial_Interaction.cpp (OnItemPrimaryInteractionGesture), tag winui3/release/2.7.2, commit 1b5b1a0cc
+			// Get the SemanticZoom owner
+			var spSemanticZoom = SemanticZoomOwner;
+
+			var isZoomedInView = IsZoomedInView;
+
+			// If we're in a SemanticZoom, the primary interaction gesture in the ZoomedOutView
+			// should be used to jump back into the ZoomedInView
+			if (spSemanticZoom is not null && !isZoomedInView)
+			{
+				if (clickedContainer is ListViewBaseItem pItem)
+				{
+					var focusedIndexInZoomedOutView = -1;
+
+					// Make the item the target of our jump
+					FocusItem(isKeyboardInput ? FocusState.Keyboard : FocusState.Pointer, pItem);
+					focusedIndexInZoomedOutView = IndexFromContainer(pItem);
+					SetFocusedIndex(focusedIndexInZoomedOutView);
+
+					// Jump to this item
+					spSemanticZoom.ToggleActiveViewWithFocusState(
+						isKeyboardInput ? FocusState.Keyboard : FocusState.Pointer);
+				}
+
+				return;
+			}
+
+			// If we're not the ZoomedOutView of a SemanticZoom,
+			// do a regular primary interaction.
+
 			if (IsItemClickEnabled)
 			{
 				// This is required for the NavigationView which references a non-public issue (#17546992 in NavigationViewList)
 				IsItemItsOwnContainerOverride(clickedItem);
 
-				ItemClickCommand.ExecuteIfPossible(clickedItem);
 				ItemClick?.Invoke(this, new ItemClickEventArgs { ClickedItem = clickedItem });
 			}
 
@@ -832,6 +1261,7 @@ namespace Microsoft.UI.Xaml.Controls
 					}
 
 					ReplaceItems(args.NewStartingIndex, args.NewItems.Count, section);
+					UnselectReplacedItems(args.OldItems);
 
 					break;
 				case NotifyCollectionChangedAction.Move:
@@ -919,7 +1349,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 				if (currentIndex < firstRemainingIndex)
 				{
-					_containersForIndexRepair.Add(container, -1);
+					_containersForIndexRepair.Add(container, IntBoxes.NegativeOne);
 				}
 				else
 				{
@@ -1125,11 +1555,28 @@ namespace Microsoft.UI.Xaml.Controls
 			// Index will be repaired by virtue of ItemsControl
 			_containersForIndexRepair.Remove(element);
 
-			base.PrepareContainerForItemOverride(element, item);
-
-			if (element is SelectorItem selectorItem)
+			// MUX Reference ListViewBase_Partial.cpp, lines 238-266
+			if (element is ListViewBaseItem listViewBaseItem)
 			{
-				selectorItem.UpdateMultiSelectStates(useTransitions: selectorItem.IsLoaded);
+				// Update all states at once whichever changes are made by bases classes
+				// Suspends the VisualState changes in order to "batch" them at the end of the preparation
+				using (new StateChangeSuspender(listViewBaseItem))
+				{
+					listViewBaseItem.ClearInteractionState();
+
+					// Will call UpdateVisualState for us.
+					base.PrepareContainerForItemOverride(element, item);
+				}
+			}
+			else
+			{
+				// Uno-specific: WinUI does nothing for non-ListViewBaseItem containers.
+				base.PrepareContainerForItemOverride(element, item);
+
+				if (element is SelectorItem selectorItem)
+				{
+					selectorItem.UpdateMultiSelectStates(useTransitions: selectorItem.IsLoaded);
+				}
 			}
 		}
 
@@ -1139,11 +1586,35 @@ namespace Microsoft.UI.Xaml.Controls
 
 			PrepareContainerForDragDrop(itemContainer);
 
-			ContainerContentChanging?.Invoke(this, new ContainerContentChangingEventArgs(item, itemContainer, itemIndex));
+			// WinUI raises ContainerContentChanging once the container has its template, so handlers can
+			// use ContentTemplateRoot. A new container only gets its template on its first measure, after
+			// it is added to the panel: hold the event until its template root is reported (SelectorItem).
+			// A collapsed container is never measured: like WinUI, raise it now, without a template root.
+			if (itemContainer is { TemplatedRoot: null, Visibility: not Visibility.Collapsed })
+			{
+				itemContainer.PendingContainerContentChanging = (item, itemIndex);
+			}
+			else
+			{
+				if (itemContainer is not null)
+				{
+					itemContainer.PendingContainerContentChanging = null;
+				}
+
+				RaiseContainerContentChanging(item, itemContainer, itemIndex);
+			}
 		}
+
+		internal void RaiseContainerContentChanging(object item, SelectorItem itemContainer, int itemIndex)
+			=> ContainerContentChanging?.Invoke(this, new ContainerContentChangingEventArgs(item, itemContainer, itemIndex));
 
 		internal override void ContainerClearedForItem(object item, SelectorItem itemContainer)
 		{
+			if (itemContainer is not null)
+			{
+				itemContainer.PendingContainerContentChanging = null;
+			}
+
 			ClearContainerForDragDrop(itemContainer);
 
 			base.ContainerClearedForItem(item, itemContainer);
@@ -1160,6 +1631,45 @@ namespace Microsoft.UI.Xaml.Controls
 		partial void RemoveGroupItems(int groupIndex, int groupCount);
 
 		/// <summary>
+		/// In a multi-selection, unselects the replaced items, which are no longer in the list, and keeps the rest selected.
+		/// </summary>
+		private void UnselectReplacedItems(IList oldItems)
+		{
+			if (!IsSelectionMultiple || oldItems is null)
+			{
+				return;
+			}
+
+			var removed = oldItems.Cast<object>().Where(SelectedItems.Contains).ToObjectArray();
+			if (removed.Length == 0)
+			{
+				return;
+			}
+
+			var items = GetItems();
+			try
+			{
+				_modifyingSelectionInternally = true;
+				_isUpdatingSelection = true;
+				foreach (var item in removed)
+				{
+					SelectedItems.Remove(item);
+				}
+
+				var itemIndex = SelectedItems.Select(item => (int?)items.IndexOf(item)).FirstOrDefault(index => index > -1);
+				SelectedItem = itemIndex is { } index ? items.ElementAt(index) : null;
+				SelectedIndex = itemIndex ?? -1;
+			}
+			finally
+			{
+				_modifyingSelectionInternally = false;
+				_isUpdatingSelection = false;
+			}
+
+			InvokeSelectionChanged(removed, Array.Empty<object>());
+		}
+
+		/// <summary>
 		/// Carry out collection Replace action. We just rebind the existing item, rather than calling the native replace method, to minimize 'flicker' when the item is nearly the same. 
 		/// </summary>
 		private void ReplaceItems(int firstItem, int count, int section)
@@ -1168,22 +1678,19 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				var unoIndexPath = Uno.UI.IndexPath.FromRowSection(firstItem + i, section);
 				var flatIndex = GetIndexFromIndexPath(unoIndexPath);
-				var container = ContainerFromIndex(flatIndex);
-				if (container != null)
+				var container = MaterializedContainers.FirstOrDefault(c => (int)c.GetValue(IndexForItemContainerProperty) == flatIndex);
+				if (container is UIElement { IsGeneratedContainer: false } || (container != null && IsItemItsOwnContainer(ItemFromIndex(flatIndex))))
 				{
-#if __APPLE_UIKIT__ || __ANDROID__ // TODO: The managed ListView should similarly go through the recycling to use the proper container matching the new template
-					var item = GetDisplayItemFromIndexPath(unoIndexPath);
-					if (HasTemplateChanged(((FrameworkElement)container).DataContext, item))
-					{
-						// If items are using different templates, we should go through the native replace operation, to use a container
-						// with the right template.
-						NativeReplaceItems(i, 1, section);
-					}
-					else
-#endif
-					{
-						PrepareContainerForIndex(container, flatIndex);
-					}
+					// The old or the new item is its own container, so the element in the panel changes: swap it like a
+					// remove and an insert, rather than re-preparing the old element for the new item.
+					container.SetValue(IndexForItemContainerProperty, IntBoxes.NegativeOne);
+					RemoveItems(unoIndexPath.Row, 1, section);
+					AddItems(unoIndexPath.Row, 1, section);
+					CleanUpContainer(container);
+				}
+				else if (container != null)
+				{
+					PrepareContainerForIndex(container, flatIndex);
 				}
 				else
 				{
@@ -1193,21 +1700,6 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 			}
 		}
-
-#if __APPLE_UIKIT__ || __ANDROID__
-		/// <summary>
-		/// Does <paramref name="newItem"/> resolve to a different template than <paramref name="oldItem"/>?
-		/// </summary>
-		private bool HasTemplateChanged(object oldItem, object newItem)
-		{
-			if (ItemTemplateSelector == null)
-			{
-				return false;
-			}
-
-			return ResolveItemTemplate(oldItem) != ResolveItemTemplate(newItem);
-		}
-#endif
 
 		partial void NativeReplaceItems(int firstItem, int count, int section);
 

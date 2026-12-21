@@ -668,7 +668,9 @@ Begin.
         '--output-last-message', $ToolsFile,
         '--sandbox','danger-full-access',
         '-c','model_reasoning_effort="low"',
-        '-c',("mcp_servers.unoapp.startup_timeout_sec={0}" -f $startupTimeoutSeconds)
+        '-c',("mcp_servers.unoapp.startup_timeout_sec={0}" -f $startupTimeoutSeconds),
+        # Since Codex 0.174, exec cancels MCP calls that need approval, and the unoapp tools that change state do.
+        '-c','mcp_servers.unoapp.default_tools_approval_mode="approve"'
     )
 
     $codexInvocation = Get-CodexProcessInvocation
@@ -1525,7 +1527,9 @@ Begin now.
         '--output-last-message', $resultFile,
         '--sandbox','danger-full-access',
         '-c','model_reasoning_effort="medium"',
-        '-c',("mcp_servers.unoapp.startup_timeout_sec={0}" -f $startupTimeoutSeconds)
+        '-c',("mcp_servers.unoapp.startup_timeout_sec={0}" -f $startupTimeoutSeconds),
+        # Since Codex 0.174, exec cancels MCP calls that need approval, and the unoapp tools that change state do.
+        '-c','mcp_servers.unoapp.default_tools_approval_mode="approve"'
     )
 
     $codexInvocation = Get-CodexProcessInvocation
@@ -1642,13 +1646,22 @@ function Install-DevserverCliTool {
 
     Write-Log "Installing devserver CLI tool into isolated tool path $toolDirectory"
 
-    if (-not [string]::IsNullOrWhiteSpace($PackagesDir) -and (Get-ChildItem -Path $PackagesDir -Filter "Uno.DevServer.*.nupkg" -ErrorAction SilentlyContinue | Select-Object -First 1)) {
-        Write-Log "Installing devserver CLI tool from local package artifacts in $PackagesDir"
-        & dotnet tool install --tool-path $toolDirectory uno.devserver --add-source $PackagesDir --ignore-failed-sources --prerelease
+    $localPackage = if (-not [string]::IsNullOrWhiteSpace($PackagesDir)) {
+        Get-ChildItem -Path $PackagesDir -Filter "Uno.DevServer.*.nupkg" -ErrorAction SilentlyContinue | Select-Object -First 1
+    }
+
+    if ($localPackage) {
+        # Pin the exact built version and install only from the local artifacts with the HTTP
+        # cache bypassed. On reused CI agents an unpinned '--prerelease' install could resolve or
+        # serve a different/partially-cached package from ambient feeds, intermittently failing
+        # with "DotnetToolSettings.xml was not found in the package".
+        $localVersion = $localPackage.Name -replace '^Uno\.DevServer\.', '' -replace '\.nupkg$', ''
+        Write-Log "Installing devserver CLI tool $localVersion from local package artifacts in $PackagesDir"
+        & dotnet tool install --tool-path $toolDirectory uno.devserver --version $localVersion --add-source $PackagesDir --no-http-cache --ignore-failed-sources
     }
     else {
         Write-Log "Installing devserver CLI tool from configured feeds (version $env:NBGV_SemVer2)"
-        & dotnet tool install --tool-path $toolDirectory uno.devserver --version $env:NBGV_SemVer2
+        & dotnet tool install --tool-path $toolDirectory uno.devserver --version $env:NBGV_SemVer2 --no-http-cache
     }
 
     if ($LASTEXITCODE -ne 0) {
@@ -1823,7 +1836,7 @@ function Test-PackageContent {
     Expand-Archive -Path $devServerPkg.FullName -DestinationPath $extractDir
 
     # Verify both TFM Host binaries are present
-    foreach ($tfm in @('net9.0', 'net10.0')) {
+    foreach ($tfm in @('net10.0', 'net11.0')) {
         $hostDll = Join-Path $extractDir "tools/rc/host/$tfm/Uno.UI.RemoteControl.Host.dll"
         if (-not (Test-Path $hostDll)) {
             throw "Package missing Host binary for $tfm at tools/rc/host/$tfm/"

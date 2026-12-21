@@ -9,6 +9,8 @@ This guide will walk you through the necessary steps to localize an Uno Platform
 > [!TIP]
 > The complete source code that goes along with this guide is available in the [unoplatform/Uno.Samples](https://github.com/unoplatform/Uno.Samples) GitHub repository - [Localization](https://github.com/unoplatform/Uno.Samples/tree/master/UI/LocalizationSamples/Localization)
 >
+> This sample targets Uno Platform 5.1.87, which predates Uno Platform 7.0. See [Migrating to Uno Platform 7.0](xref:Uno.Development.MigratingToUno7) to update it.
+>
 > [!TIP]
 > For a step-by-step guide to installing the prerequisites for your preferred IDE and environment, consult the [Get Started guide](../get-started.md).
 
@@ -23,9 +25,9 @@ This guide will walk you through the necessary steps to localize an Uno Platform
         <Page x:Class="UnoLocalization.MainPage"
               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-              xmlns:toolkit="using:Uno.UI.Toolkit">
+              xmlns:uub="using:Uno.UI.Behaviors">
 
-            <StackPanel toolkit:VisibleBoundsPadding.PaddingMask="Top">
+            <StackPanel uub:VisibleBoundsPadding.PaddingMask="Top">
                 <TextBlock x:Uid="MainPage_IntroText" Text="Hello, world!" Margin="20" FontSize="30" />
                 <TextBlock x:Name="CodeBehindText" Text="This text will be replaced" />
             </StackPanel>
@@ -85,7 +87,6 @@ This guide will walk you through the necessary steps to localize an Uno Platform
             ChangeStartingLanguage();
 
             this.InitializeComponent();
-            this.Suspending += OnSuspending;
         }
 
         private void ChangeStartingLanguage()

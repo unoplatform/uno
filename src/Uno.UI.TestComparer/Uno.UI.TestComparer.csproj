@@ -2,35 +2,24 @@
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
-		<TargetFramework>$(NetPrevious)-windows</TargetFramework>
+		<TargetFramework>$(NetPrevious)</TargetFramework>
 		<RollForward>Major</RollForward>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
 		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-		<UseWPF>true</UseWPF>
-		<NoWarn>SYSLIB0014;MSB3277</NoWarn>
+		<IsPackable>false</IsPackable>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<None Remove="Properties\launchSettings.json" />
+		<PackageReference Include="SkiaSharp" />
+		<PackageReference Include="SkiaSharp.NativeAssets.Linux" />
+		<PackageReference Include="SkiaSharp.NativeAssets.Win32" />
+		<PackageReference Include="SkiaSharp.NativeAssets.macOS" />
+		<PackageReference Include="Mono.Options" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Microsoft.AppCenter" Version="5.0.3" />
-		<PackageReference Include="Microsoft.VisualStudio.Services.InteractiveClient" Version="16.153.0" />
-		<PackageReference Include="Microsoft.TeamFoundationServer.Client" Version="16.153.0" />
-		<PackageReference Include="Refit" Version="8.0.0" />
-		<PackageReference Include="Mono.Options" Version="6.6.0.161" />
-
-		<!-- BEGIN WORKAROUND: These dependencies already come transitively, but the version that comes transitively has security vulnerabilities reported by NuGet -->
-		<PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.0.1" />
-		<PackageReference Include="System.Data.SqlClient" Version="4.8.6" />
-		<PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.0.1" />
-		<PackageReference Include="System.Text.Json" Version="8.0.5" />
-		<PackageReference Include="System.Text.RegularExpressions" Version="4.3.1" />
-		<!-- END WORKAROUND -->
-	</ItemGroup>
-
-	<ItemGroup>
-		<Folder Include="Properties\" />
+		<InternalsVisibleTo Include="Uno.UI.TestComparer.Tests" />
 	</ItemGroup>
 
 </Project>

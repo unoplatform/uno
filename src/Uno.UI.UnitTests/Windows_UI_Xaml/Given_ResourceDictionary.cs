@@ -16,12 +16,14 @@ using Windows.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Uno.UI;
+using Uno.UI.Xaml.Core;
 
 using Colors = Microsoft.UI.Colors;
 
 namespace Uno.UI.Tests.Windows_UI_Xaml
 {
-	[TestClass]
+	[UITestClass]
 	public class Given_ResourceDictionary
 	{
 		[TestInitialize]
@@ -29,6 +31,9 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 		{
 			UnitTestsApp.App.EnsureApplication();
 		}
+
+		[TestCleanup]
+		public void Cleanup() => ResourceResolver.ResetHighContrastResourceStates();
 
 		[TestMethod]
 		public void When_CreateWithCapacity_NegativeCapacity_Throws()
@@ -52,6 +57,221 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 
 			rd.TryGetValue("Grin", out var retrieved2);
 			Assert.AreEqual(Colors.DarkOliveGreen, ((SolidColorBrush)retrieved2).Color);
+		}
+
+		[TestMethod]
+		public void When_HighContrast_System_Resources_Are_Updated_In_Place()
+		{
+			const string colorKey = "SystemColorWindowColor";
+			const string brushKey = "SystemColorWindowColorBrush";
+			var brush = new SolidColorBrush(Colors.Red);
+			var highContrastDictionary = new ResourceDictionary
+			{
+				[colorKey] = Colors.Red,
+				[brushKey] = brush,
+			};
+			var root = new ResourceDictionary
+			{
+				ThemeDictionaries =
+				{
+					["HighContrast"] = highContrastDictionary,
+				},
+			};
+			var resources = new[]
+			{
+				new ColorAndBrushResourceInfo
+				{
+					ColorKey = colorKey,
+					BrushKey = brushKey,
+					RgbValue = 0x00010203,
+					OverrideAlpha = true,
+				},
+			};
+
+			ResourceResolver.UpdateSystemColorAndBrushResources(
+				root,
+				resources);
+
+			var expected = Color.FromArgb(255, 1, 2, 3);
+			Assert.AreEqual(expected, highContrastDictionary[colorKey]);
+			Assert.AreSame(brush, highContrastDictionary[brushKey]);
+			Assert.AreEqual(expected, brush.Color);
+
+			ResourceResolver.UpdateSystemColorAndBrushResources(
+				root,
+				resources,
+				restoreDefaults: true);
+
+			Assert.AreEqual(Colors.Red, highContrastDictionary[colorKey]);
+			Assert.AreSame(brush, highContrastDictionary[brushKey]);
+			Assert.AreEqual(Colors.Red, brush.Color);
+		}
+
+		[TestMethod]
+		public void When_HighContrast_System_Resources_Are_Missing_They_Are_Not_Added()
+		{
+			const string colorKey = "SystemColorWindowColor";
+			const string brushKey = "SystemColorWindowBrush";
+			var highContrastDictionary = new ResourceDictionary();
+			var root = new ResourceDictionary
+			{
+				ThemeDictionaries =
+				{
+					["HighContrast"] = highContrastDictionary,
+				},
+			};
+
+			ResourceResolver.UpdateSystemColorAndBrushResources(
+				root,
+				new[]
+				{
+					new ColorAndBrushResourceInfo
+					{
+						ColorKey = colorKey,
+						BrushKey = brushKey,
+						RgbValue = 0xFF010203,
+						OverrideAlpha = true,
+					},
+				});
+
+			Assert.IsFalse(highContrastDictionary.ContainsKey(colorKey, shouldCheckSystem: false));
+			Assert.IsFalse(highContrastDictionary.ContainsKey(brushKey, shouldCheckSystem: false));
+		}
+
+		[TestMethod]
+		public void When_HighContrast_System_Resources_Are_In_Merged_Dictionary_They_Are_Updated()
+		{
+			const string colorKey = "SystemColorWindowColor";
+			var nestedDictionary = new ResourceDictionary
+			{
+				[colorKey] = Colors.Red,
+			};
+			var highContrastDictionary = new ResourceDictionary
+			{
+				MergedDictionaries = { nestedDictionary },
+			};
+			var root = new ResourceDictionary
+			{
+				ThemeDictionaries =
+				{
+					["HighContrast"] = highContrastDictionary,
+				},
+			};
+
+			ResourceResolver.UpdateSystemColorAndBrushResources(
+				root,
+				new[]
+				{
+					new ColorAndBrushResourceInfo
+					{
+						ColorKey = colorKey,
+						RgbValue = 0xFF010203,
+						OverrideAlpha = true,
+					},
+				});
+
+			Assert.AreEqual(Color.FromArgb(255, 1, 2, 3), nestedDictionary[colorKey]);
+		}
+
+		[TestMethod]
+		public void When_HighContrast_Restore_Without_Override_Theme_Dictionaries_Stay_Lazy()
+		{
+			const string colorKey = "SystemColorWindowColor";
+			var resources = new[]
+			{
+				new ColorAndBrushResourceInfo
+				{
+					ColorKey = colorKey,
+					RgbValue = 0xFF010203,
+					OverrideAlpha = true,
+				},
+			};
+			var materializations = 0;
+			var root = new ResourceDictionary();
+			root.ThemeDictionaries.Add("HighContrast", new ResourceDictionary.ResourceInitializer(() =>
+			{
+				materializations++;
+				return new ResourceDictionary
+				{
+					[colorKey] = Colors.Red,
+				};
+			}));
+
+			ResourceResolver.UpdateSystemColorAndBrushResources(
+				root,
+				resources,
+				restoreDefaults: true);
+
+			Assert.AreEqual(0, materializations);
+
+			var overriddenDictionary = new ResourceDictionary
+			{
+				[colorKey] = Colors.Red,
+			};
+			ResourceResolver.UpdateSystemColorAndBrushResources(
+				new ResourceDictionary
+				{
+					ThemeDictionaries =
+					{
+						["HighContrast"] = overriddenDictionary,
+					},
+				},
+				resources);
+
+			ResourceResolver.UpdateSystemColorAndBrushResources(
+				root,
+				resources,
+				restoreDefaults: true);
+
+			Assert.AreEqual(1, materializations);
+		}
+
+		[TestMethod]
+		public void When_HighContrast_Overrides_Restored_Theme_Dictionaries_Stay_Lazy()
+		{
+			const string colorKey = "SystemColorWindowColor";
+			var resources = new[]
+			{
+				new ColorAndBrushResourceInfo
+				{
+					ColorKey = colorKey,
+					RgbValue = 0xFF010203,
+					OverrideAlpha = true,
+				},
+			};
+			var overriddenRoot = new ResourceDictionary
+			{
+				ThemeDictionaries =
+				{
+					["HighContrast"] = new ResourceDictionary
+					{
+						[colorKey] = Colors.Red,
+					},
+				},
+			};
+			ResourceResolver.UpdateSystemColorAndBrushResources(overriddenRoot, resources);
+			ResourceResolver.UpdateSystemColorAndBrushResources(
+				overriddenRoot,
+				resources,
+				restoreDefaults: true);
+
+			var materializations = 0;
+			var root = new ResourceDictionary();
+			root.ThemeDictionaries.Add("HighContrast", new ResourceDictionary.ResourceInitializer(() =>
+			{
+				materializations++;
+				return new ResourceDictionary
+				{
+					[colorKey] = Colors.Red,
+				};
+			}));
+
+			ResourceResolver.UpdateSystemColorAndBrushResources(
+				root,
+				resources,
+				restoreDefaults: true);
+
+			Assert.AreEqual(0, materializations);
 		}
 
 		[TestMethod]
@@ -1023,5 +1243,68 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 			Assert.AreEqual(Colors.Blue, ((SolidColorBrush)SUT.border02.Background).Color);
 			Assert.AreEqual(Colors.Green, ((SolidColorBrush)SUT.border03.Background).Color);
 		}
+
+		[TestMethod]
+		public void When_GetLazyInitializerMethods_Then_Lists_Own_Merged_And_Theme_Initializers()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+			var merged = new ResourceDictionary { ["MergedKey"] = new WeakResourceInitializer(app, CreateMergedResource) };
+			var theme = new ResourceDictionary { ["ThemeKey"] = new WeakResourceInitializer(app, CreateThemeResource) };
+			var dictionary = new ResourceDictionary { ["OwnKey"] = new WeakResourceInitializer(app, CreateOwnResource) };
+			dictionary.MergedDictionaries.Add(merged);
+			dictionary.ThemeDictionaries.Add("Light", theme);
+
+			var methods = dictionary.GetLazyInitializerMethods();
+
+			CollectionAssert.AreEquivalent(
+				new[] { nameof(CreateOwnResource), nameof(CreateMergedResource), nameof(CreateThemeResource) },
+				methods.Select(m => m.Name).ToArray());
+		}
+
+		[TestMethod]
+		public void When_GetLazyInitializerMethods_Then_No_Initializer_Runs()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+			var created = 0;
+			var dictionary = new ResourceDictionary
+			{
+				["WeakKey"] = new WeakResourceInitializer(app, _ => created++),
+				["PlainKey"] = new ResourceDictionary.ResourceInitializer(() => created++),
+			};
+
+			var methods = dictionary.GetLazyInitializerMethods();
+
+			Assert.AreEqual(2, methods.Count);
+			Assert.AreEqual(0, created);
+		}
+
+		[TestMethod]
+		public void When_GetLazyInitializerMethods_And_Theme_And_Nested_Dictionaries_Are_Lazy_Then_Only_Their_Own_Initializers_Are_Listed()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+			var dictionary = new ResourceDictionary
+			{
+				["NestedKey"] = new WeakResourceInitializer(app, CreateLazyNestedDictionary),
+			};
+			dictionary.ThemeDictionaries["Dark"] = new WeakResourceInitializer(app, CreateLazyThemeDictionary);
+
+			var methods = dictionary.GetLazyInitializerMethods();
+
+			CollectionAssert.AreEquivalent(
+				new[] { nameof(CreateLazyNestedDictionary), nameof(CreateLazyThemeDictionary) },
+				methods.Select(m => m.Name).ToArray());
+		}
+
+		private static object CreateLazyNestedDictionary(object owner)
+			=> new ResourceDictionary { ["InNestedKey"] = new WeakResourceInitializer(owner, CreateOwnResource) };
+
+		private static object CreateLazyThemeDictionary(object owner)
+			=> new ResourceDictionary { ["InThemeKey"] = new WeakResourceInitializer(owner, CreateThemeResource) };
+
+		private static object CreateOwnResource(object owner) => new SolidColorBrush(Colors.Red);
+
+		private static object CreateMergedResource(object owner) => new SolidColorBrush(Colors.Green);
+
+		private static object CreateThemeResource(object owner) => new SolidColorBrush(Colors.Blue);
 	}
 }

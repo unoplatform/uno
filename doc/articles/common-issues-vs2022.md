@@ -8,11 +8,7 @@ uid: Uno.UI.CommonIssues.vs2022
 
 A [Visual Studio issue](https://developercommunity.visualstudio.com/t/WinAppSDK-Unpackaged-profile-cannot-be-s/10643735) is preventing the Unpackaged profile if iOS/Android target frameworks are present in the project. In order for the unpackaged profile to be selected, you'll need to edit the `Properties/launchSettings.json` file to remove the `MyApp (Packaged WinAppSDK)` entry. Once it is removed, select the `MyApp (Unpackaged WinAppSDK)` then start the debugging of your app.
 
-## An iOS fails to run with `No class inheriting from a valid Application Delegate found`
-
-When using iOS Hot Restart on Visual Studio 2022/2026, a [limitation of the environment](https://developercommunity.visualstudio.com/t/iOS-Hot-Restart-does-not-work-for-non-MA/10714660) prevents an Uno Platform app from starting properly when MAUI Embedding is referenced.
-
-A workaround is to disable MAUI Embedding in the [`UnoFeatures` of your project](xref:Uno.Features.Uno.Sdk#uno-platform-features).
+The unpackaged profile also requires `<WindowsPackageType>None</WindowsPackageType>` in the project, as described in [Un-packaged application support](xref:Uno.Features.WinAppSDK#un-packaged-application-support).
 
 ## App builds in Visual Studio 2022/2026 are taking a long time
 

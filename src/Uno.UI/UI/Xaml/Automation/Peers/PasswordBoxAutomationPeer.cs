@@ -28,6 +28,12 @@ namespace Microsoft.UI.Xaml.Automation.Peers
 			return AutomationControlType.Edit;
 		}
 
+		// WinUI exposes a PasswordBox as a leaf in the UIA tree: its (masked) content is surfaced
+		// through the Value / Text patterns, not as child automation elements. The default walk would
+		// surface template parts (placeholder presenter, content presenter, reveal button), which WinUI
+		// does not. Return no children to match WinUI3.
+		protected override IList<AutomationPeer> GetChildrenCore() => Array.Empty<AutomationPeer>();
+
 		protected override bool IsPasswordCore()
 		{
 			return true;
@@ -75,6 +81,12 @@ namespace Microsoft.UI.Xaml.Automation.Peers
 		{
 			if (Owner is PasswordBox passwordBox)
 			{
+				// Like WinUI's UI Automation Value pattern, refuse a value longer than MaxLength instead of cutting it.
+				if (passwordBox.MaxLength > 0 && (value?.Length ?? 0) > passwordBox.MaxLength)
+				{
+					throw new InvalidOperationException("Cannot set a value longer than the PasswordBox's MaxLength.");
+				}
+
 				passwordBox.Password = value ?? string.Empty;
 			}
 		}

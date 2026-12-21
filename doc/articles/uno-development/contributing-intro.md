@@ -20,7 +20,7 @@ Get an [in-depth introduction to how Uno works](uno-internals-overview.md), or j
 
 For the prerequisites you'll need, as well as useful tips like using [solution filters](https://learn.microsoft.com/visualstudio/ide/filtered-solutions) and cross-targeting overrides to quickly load and build Uno for a single platform, start with the guide to [Building Uno.UI](building-uno-ui.md). The guide to [Debugging Uno.UI](debugging-uno-ui.md) will show you how to debug Uno.UI code either in the included UI samples or in an application outside the Uno.UI solution.
 
-You can contribute to Uno directly from your browser using Ona, [find out how](xref:Uno.Features.Gitpod).
+You can contribute to Uno directly from your browser using [GitHub Codespaces](xref:Uno.Features.Codespaces).
 
 Whether you're fixing a bug or working on a new feature, [inspecting the visual tree of a running app](xref:Uno.Contributing.InspectVisualTree) is often a key step.
 
@@ -31,6 +31,8 @@ See [Uno's code conventions and common patterns here](../contributing/guidelines
 ## Implementing a new feature
 
 See how to implement a new [feature here](xref:Uno.Contributing.ImplementWinUIWinRTAPI).
+
+If WinUI has the source for it, port it: see [Porting from WinUI](xref:Uno.Contributing.PortingFromWinUI). The same guide applies when you fix a bug in code ported from WinUI.
 
 ## Experimenting with Samples App
 
@@ -59,6 +61,8 @@ Uno uses [Git](https://git-scm.com/) for version control, and GitHub to host the
 > Before you commit your code, take a minute to familiarize yourself with the [Conventional Commits format](git-conventional-commits.md) Uno uses.
 
 Read the [Guidelines for pull requests](../contributing/guidelines/pull-requests.md) in Uno.
+
+AI tools are welcome, but you are responsible for every line you submit. Read the [AI contribution policy](https://github.com/unoplatform/uno/blob/master/AI_POLICY.md) before opening a pull request.
 
 Uno's CI process [runs a tool to guard against inadvertent binary breaking changes](../contributing/guidelines/breaking-changes.md).
 

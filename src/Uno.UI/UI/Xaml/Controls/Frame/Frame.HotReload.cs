@@ -1,6 +1,7 @@
 ﻿#if HAS_UNO // We don't have access to the instance of the page entry in the backstack on Windows
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection.Metadata;
 using Uno.Foundation.Logging;
 using Uno.UI.Helpers;
@@ -26,48 +27,41 @@ partial class Frame
 				return;
 			}
 
-			if (frame._useWinUIBehavior)
+			foreach (var type in updatedTypes)
 			{
-				foreach (var type in updatedTypes)
-				{
-					// Note: Does not support CNOMUA
-					frame.RemovePageFromCache(type.FullName);
-					frame.RemovePageFromCache(Navigation.PageStackEntry.BuildDescriptor(type));
-				}
+				// Note: Does not support CNOMUA
+				frame.RemovePageFromCache(type.FullName);
+				frame.RemovePageFromCache(Navigation.PageStackEntry.BuildDescriptor(type));
 			}
-			else // Uno's legacy implementation
+
+			PatchStrandedContent(frame, updatedTypes);
+		}
+
+		/// <summary>
+		/// Re-creates the frame's current page when it was hot-reloaded while never
+		/// materialized (see <see cref="ContentControlElementMetadataUpdateHandler.CreateReplacementForStrandedContent"/>),
+		/// then keeps the navigation history pointing at the new instance.
+		/// </summary>
+		private static void PatchStrandedContent(Frame frame, Type[] updatedTypes)
+		{
+			if (ContentControlElementMetadataUpdateHandler.CreateReplacementForStrandedContent(frame, updatedTypes) is not Page newPage)
 			{
-				foreach (var entry in frame.BackStack)
-				{
-					var expectedType = entry.SourcePageType.GetReplacementType();
-					if (entry.Instance is not null &&
-						entry.Instance.GetType() != expectedType)
-					{
-						if (typeof(FrameElementMetadataUpdateHandler).Log().IsEnabled(LogLevel.Trace))
-						{
-							typeof(FrameElementMetadataUpdateHandler).Log().Trace($"Backstack entry instance {entry.Instance.GetType().Name} replaced by instance of {expectedType.Name}");
-						}
+				return;
+			}
 
-						var dc = entry.Instance.DataContext;
-						entry.Instance = Activator.CreateInstance(expectedType) as Page;
-						if (entry.Instance is not null)
-						{
-							entry.Instance.Frame = frame;
-							entry.Instance.DataContext = dc;
-						}
-					}
+			newPage.Frame = frame;
+			frame.SetContent(newPage);
 
-					if (entry.SourcePageType is not null &&
-						entry.SourcePageType != expectedType)
-					{
-						if (typeof(FrameElementMetadataUpdateHandler).Log().IsEnabled(LogLevel.Trace))
-						{
-							typeof(FrameElementMetadataUpdateHandler).Log().Trace($"Backstack entry SourcePageType changed from {entry.SourcePageType.Name} to {expectedType.Name}");
-						}
+			if (frame.GetCurrentPageStackEntry() is { } entry)
+			{
+				SetSourcePageType(entry, newPage.GetType());
+			}
 
-						entry.SourcePageType = expectedType;
-					}
-				}
+			[UnconditionalSuppressMessage("Trimming", "IL2067")]
+			// Replacement types come from TypeMappings, which preserves their constructors.
+			static void SetSourcePageType(Navigation.PageStackEntry entry, Type type)
+			{
+				entry.SourcePageType = type;
 			}
 		}
 	}

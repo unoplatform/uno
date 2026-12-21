@@ -2,22 +2,12 @@
 using System;
 using Windows.Foundation;
 using Uno.UI;
+using Uno.UI.Helpers.Boxes;
 using Windows.System;
-#if __ANDROID__
-using View = Android.Views.View;
-using Font = Android.Graphics.Typeface;
-#elif __APPLE_UIKIT__
-using UIKit;
-using View = UIKit.UIView;
-using Color = UIKit.UIColor;
-using Font = UIKit.UIFont;
-#else
-using View = Microsoft.UI.Xaml.UIElement;
-#endif
 
 namespace Microsoft.UI.Xaml.Controls
 {
-	public partial class ScrollContentPresenter : ContentPresenter, ILayoutConstraints
+	public partial class ScrollContentPresenter : ContentPresenter
 	{
 		public ScrollContentPresenter()
 		{
@@ -34,27 +24,23 @@ namespace Microsoft.UI.Xaml.Controls
 
 		public object ScrollOwner
 		{
-			get => _scroller.Target;
+			get => _scroller?.Target;
 			set
 			{
 				if (_scroller is { } oldScroller)
 				{
-#if UNO_HAS_MANAGED_SCROLL_PRESENTER
 					if (oldScroller.Target is ScrollViewer oldScrollerTarget)
 					{
 						UnhookScrollEvents(oldScrollerTarget);
 					}
-#endif
 					WeakReferencePool.ReturnWeakReference(this, oldScroller);
 				}
 
 				_scroller = WeakReferencePool.RentWeakReference(this, value);
-#if UNO_HAS_MANAGED_SCROLL_PRESENTER
 				if (IsInLiveTree && value is ScrollViewer newTarget)
 				{
 					HookScrollEvents(newTarget);
 				}
-#endif
 			}
 		}
 		#endregion
@@ -62,32 +48,22 @@ namespace Microsoft.UI.Xaml.Controls
 		private ScrollViewer Scroller => ScrollOwner as ScrollViewer;
 
 		internal double TargetHorizontalOffset =>
-#if __WASM__ // On wasm the scroll might be async (especially with disableAnimation: false), so we need to use the pending value to support high speed multiple scrolling events
-			_pendingScrollTo?.horizontal ?? HorizontalOffset;
-#else
 			HorizontalOffset;
-#endif
 
 		internal double TargetVerticalOffset =>
-#if __WASM__ // On wasm the scroll might be async (especially with disableAnimation: false), so we need to use the pending value to support high speed multiple scrolling events
-			_pendingScrollTo?.vertical ?? VerticalOffset;
-#else
 			VerticalOffset;
-#endif
 
-#if UNO_HAS_MANAGED_SCROLL_PRESENTER || __WASM__
 		public static DependencyProperty SizesContentToTemplatedParentProperty { get; } = DependencyProperty.Register(
 			nameof(SizesContentToTemplatedParent),
 			typeof(bool),
 			typeof(ScrollContentPresenter),
-			new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure));
+			new FrameworkPropertyMetadata(BoolBoxes.False, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
 		public bool SizesContentToTemplatedParent
 		{
 			get => (bool)GetValue(SizesContentToTemplatedParentProperty);
 			set => SetValue(SizesContentToTemplatedParentProperty, value);
 		}
-#endif
 
 		public Rect MakeVisible(UIElement visual, Rect rectangle)
 		{
@@ -104,15 +80,7 @@ namespace Microsoft.UI.Xaml.Controls
 			return args.TargetRect;
 		}
 
-#if __WASM__
-		bool _forceChangeToCurrentView;
-		bool IScrollContentPresenter.ForceChangeToCurrentView
-		{
-			get => _forceChangeToCurrentView;
-			set => _forceChangeToCurrentView = value;
-		}
-
-#elif __SKIA__
+#if __SKIA__
 		bool _forceChangeToCurrentView;
 		internal bool ForceChangeToCurrentView
 		{
@@ -136,31 +104,10 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		bool ILayoutConstraints.IsWidthConstrained(View requester)
-		{
-			if (requester != null && CanHorizontallyScroll)
-			{
-				return false;
-			}
-
-			return this.IsWidthConstrainedSimple() ?? (Parent as ILayoutConstraints)?.IsWidthConstrained(this) ?? false;
-		}
-
-		bool ILayoutConstraints.IsHeightConstrained(View requester)
-		{
-			if (requester != null && CanVerticallyScroll)
-			{
-				return false;
-			}
-
-			return this.IsHeightConstrainedSimple() ?? (Parent as ILayoutConstraints)?.IsHeightConstrained(this) ?? false;
-		}
-
 		public double ViewportHeight => DesiredSize.Height - Margin.Top - Margin.Bottom;
 
 		public double ViewportWidth => DesiredSize.Width - Margin.Left - Margin.Right;
 
-#if UNO_HAS_MANAGED_SCROLL_PRESENTER || __WASM__
 		protected override Size MeasureOverride(Size availableSize)
 		{
 			if (Content is UIElement child)
@@ -199,7 +146,11 @@ namespace Microsoft.UI.Xaml.Controls
 				if (allowVerticalOverflow)
 				{
 					childPreventsInfiniteAvailableHeight = !child.WantsScrollViewerToObscureAvailableSizeBasedOnScrollBarVisibility(Orientation.Vertical);
-					if (!sizesContentToTemplatedParent && !childPreventsInfiniteAvailableHeight)
+					// An infinite available height is given to the child unless:
+					// - this ScrollContentPresenter belongs to a SemanticZoom control.
+					// - the child FrameworkElement blocks an infinite available height - this is the case for a ModernCollectionBasePanel that is virtualizing horizontally.
+					// - this ScrollContentPresenter's SizesContentToTemplatedParent property is set to True.
+					if (!m_isSemanticZoomPresenter && !sizesContentToTemplatedParent && !childPreventsInfiniteAvailableHeight)
 					{
 						slotSize.Height = double.PositiveInfinity;
 					}
@@ -207,7 +158,11 @@ namespace Microsoft.UI.Xaml.Controls
 				if (allowHorizontalOverflow)
 				{
 					childPreventsInfiniteAvailableWidth = !child.WantsScrollViewerToObscureAvailableSizeBasedOnScrollBarVisibility(Orientation.Horizontal);
-					if (!sizesContentToTemplatedParent && !childPreventsInfiniteAvailableWidth)
+					// An infinite available width is given to the child unless:
+					// - this ScrollContentPresenter belongs to a SemanticZoom control.
+					// - the child FrameworkElement blocks an infinite available width - this is the case for a ModernCollectionBasePanel that is virtualizing vertically.
+					// - this ScrollContentPresenter's SizesContentToTemplatedParent property is set to True.
+					if (!m_isSemanticZoomPresenter && !sizesContentToTemplatedParent && !childPreventsInfiniteAvailableWidth)
 					{
 						slotSize.Width = double.PositiveInfinity;
 					}
@@ -290,15 +245,42 @@ namespace Microsoft.UI.Xaml.Controls
 
 				if (e.KeyModifiers == VirtualKeyModifiers.Control)
 				{
-					// TODO: Handle zoom https://github.com/unoplatform/uno/issues/4309
+#if UNO_HAS_MANAGED_SCROLL_PRESENTER
+					// MUX Reference ScrollViewer_Partial.cpp, OnPointerWheelChanged: Ctrl+wheel zoom input is left to a hosting SemanticZoom (m_ignoreSemanticZoomNavigationInput).
+					if (Scroller?.ZoomMode == ZoomMode.Enabled && !(Scroller?.m_ignoreSemanticZoomNavigationInput ?? false))
+					{
+						// Calculate zoom change (positive delta = zoom in, negative = zoom out)
+						// WinUI zooms toward viewport center for Ctrl+Wheel (not cursor position)
+						var zoomDelta = delta > 0 ? 1.1f : 0.9f; // 10% zoom per wheel tick
+						var newZoom = Math.Clamp(_zoomFactor * zoomDelta, _minZoomFactor, _maxZoomFactor);
+
+						if (Math.Abs(newZoom - _zoomFactor) > 0.001f)
+						{
+							// Zoom toward viewport center - adjust offsets to keep center point fixed
+							var zoomRatio = newZoom / _zoomFactor;
+							var viewportCenterX = ViewportWidth / 2;
+							var viewportCenterY = ViewportHeight / 2;
+
+							// Offsets are expressed in scaled (screen) pixels, so the content point under the
+							// viewport center scales with the zoom ratio: newOffset = (oldOffset + center) * zoomRatio - center
+							var newHOffset = (HorizontalOffset + viewportCenterX) * zoomRatio - viewportCenterX;
+							var newVOffset = (VerticalOffset + viewportCenterY) * zoomRatio - viewportCenterY;
+
+							success = Set(
+								horizontalOffset: newHOffset,
+								verticalOffset: newVOffset,
+								zoomFactor: newZoom,
+								disableAnimation: false);
+						}
+					}
+#endif
 				}
 				else if (canScrollHorizontally && (properties.IsHorizontalMouseWheel || e.KeyModifiers == VirtualKeyModifiers.Shift))
 				{
-#if __WASM__
-					success = Set(
-						horizontalOffset: TargetHorizontalOffset + GetHorizontalScrollWheelDelta(DesiredSize, delta),
-						disableAnimation: false);
-#else
+					// IsHorizontalMouseWheel already carries the correct sign (positive = right). A Shift-redirected
+					// vertical wheel uses the vertical convention (positive = up), so negate to get positive = right.
+					var horizontalDelta = properties.IsHorizontalMouseWheel ? delta : -delta;
+
 					// Trackpad/touchpad-style scroll events can arrive at display-refresh rate (~60/s) with precise
 					// pixel-level deltas. The 1-second composition animation is NOT suitable because:
 					// 1. When many events have accumulated the target far ahead of the visual, the animation's
@@ -316,28 +298,20 @@ namespace Microsoft.UI.Xaml.Controls
 						// (inline pickers) nearly unresponsive. Use delta directly as pixel offset
 						// for 1:1 trackpad-to-scroll mapping. Discrete mouse wheel (|delta| >= 120)
 						// still uses the standard formula for correct per-notch distance.
-						var hScrollAmount = Math.Abs(delta) < ScrollViewerDefaultMouseWheelDelta
-							? (double)delta
-							: GetHorizontalScrollWheelDelta(DesiredSize, delta);
+						var hScrollAmount = Math.Abs(horizontalDelta) < ScrollViewerDefaultMouseWheelDelta
+							? (double)horizontalDelta
+							: GetHorizontalScrollWheelDelta(DesiredSize, horizontalDelta);
 						success = Set(
 							horizontalOffset: HorizontalOffset + hScrollAmount,
 							options: new(DisableAnimation: true, IsIntermediate: false));
 					}
 					else
 					{
-						success = Set(
-							horizontalOffset: TargetHorizontalOffset + GetHorizontalScrollWheelDelta(DesiredSize, delta),
-							disableAnimation: false);
+						success = AddWheelImpulse(GetHorizontalScrollWheelDelta(DesiredSize, horizontalDelta), 0);
 					}
-#endif
 				}
 				else if (canScrollVertically && !properties.IsHorizontalMouseWheel)
 				{
-#if __WASM__
-					success = Set(
-						verticalOffset: TargetVerticalOffset + GetVerticalScrollWheelDelta(DesiredSize, -delta),
-						disableAnimation: false);
-#else
 					if (OperatingSystem.IsIOS() || OperatingSystem.IsMacOS())
 					{
 						var vScrollAmount = Math.Abs(delta) < ScrollViewerDefaultMouseWheelDelta
@@ -349,11 +323,8 @@ namespace Microsoft.UI.Xaml.Controls
 					}
 					else
 					{
-						success = Set(
-							verticalOffset: TargetVerticalOffset + GetVerticalScrollWheelDelta(DesiredSize, -delta),
-							disableAnimation: false);
+						success = AddWheelImpulse(0, GetVerticalScrollWheelDelta(DesiredSize, -delta));
 					}
-#endif
 				}
 
 				// This is not similar to what WinUI is doing, since we already differ quite a bit from
@@ -391,29 +362,5 @@ namespace Microsoft.UI.Xaml.Controls
 			return Math.Max(minOffset, Math.Min(offset, maxOffset));
 		}
 
-#elif __APPLE_UIKIT__ // Note: No __ANDROID__, the ICustomScrollInfo support is made directly in the NativeScrollContentPresenter
-		protected override Size MeasureOverride(Size size)
-		{
-			var result = base.MeasureOverride(size);
-
-			(RealContent as ICustomScrollInfo).ApplyViewport(ref result);
-
-			return result;
-		}
-
-		/// <inheritdoc />
-		protected override Size ArrangeOverride(Size finalSize)
-		{
-			var result = base.ArrangeOverride(finalSize);
-
-			(RealContent as ICustomScrollInfo).ApplyViewport(ref result);
-
-			return result;
-		}
-#endif
-
-#if __WASM__ || __NETSTD_REFERENCE__
-		protected override void OnContentChanged(object oldValue, object newValue) => base.OnContentChanged(oldValue, newValue);
-#endif
 	}
 }

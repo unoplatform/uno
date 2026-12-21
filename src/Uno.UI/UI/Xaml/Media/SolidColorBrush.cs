@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using Uno.Extensions;
@@ -6,15 +6,7 @@ using Uno.UI.Xaml;
 using Windows.UI;
 
 using Color = Windows.UI.Color;
-
-#if __ANDROID__
-using View = Android.Views.View;
-using Font = Android.Graphics.Typeface;
-using Android.Graphics;
-#elif __APPLE_UIKIT__
-using View = UIKit.UIView;
-using Font = UIKit.UIFont;
-#endif
+using Microsoft.UI.Composition;
 
 namespace Microsoft.UI.Xaml.Media
 {
@@ -79,14 +71,8 @@ namespace Microsoft.UI.Xaml.Media
 
 		#region Color Dependency Property
 
-		public Color Color
-		{
-			get => GetColorValue();
-			set => SetColorValue(value);
-		}
-
 		[GeneratedDependencyProperty(ChangedCallback = true, ChangedCallbackName = nameof(OnColorChanged))]
-		public static DependencyProperty ColorProperty { get; } = CreateColorProperty();
+		public partial Color Color { get; set; }
 
 		private static Color GetColorDefaultValue() => Colors.Transparent;
 
@@ -116,5 +102,25 @@ namespace Microsoft.UI.Xaml.Media
 		public static bool operator ==(SolidColorBrush left, SolidColorBrush right) => Equals(left, right);
 
 		public static bool operator !=(SolidColorBrush left, SolidColorBrush right) => !Equals(left, right);
+
+		internal override CompositionBrush GetOrCreateCompositionBrush(Compositor compositor)
+		{
+			if (_compositionBrush is null)
+			{
+				_compositionBrush = compositor.CreateColorBrush();
+				SynchronizeCompositionBrush();
+			}
+
+			return _compositionBrush;
+		}
+
+		internal override void SynchronizeCompositionBrush()
+		{
+			base.SynchronizeCompositionBrush();
+			if (_compositionBrush is CompositionColorBrush compositionBrush)
+			{
+				compositionBrush.Color = ColorWithOpacity;
+			}
+		}
 	}
 }

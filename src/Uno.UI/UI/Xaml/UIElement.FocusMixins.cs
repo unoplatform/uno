@@ -2,6 +2,7 @@
 using Uno.UI.Xaml.Core;
 using Uno.UI.Xaml.Rendering;
 using Microsoft.UI.Xaml.Controls;
+using Uno.UI.Helpers.Boxes;
 
 #nullable enable
 
@@ -12,14 +13,8 @@ namespace Microsoft.UI.Xaml
 
 	public partial class UIElement
 	{
-		public FocusState FocusState
-		{
-			get => GetFocusStateValue();
-			set => SetFocusStateValue(value);
-		}
-
 		[GeneratedDependencyProperty(DefaultValue = default(FocusState))]
-		public static DependencyProperty FocusStateProperty { get; } = CreateFocusStateProperty();
+		public partial FocusState FocusState { get; internal set; }
 
 		public bool IsTabStop
 		{
@@ -33,66 +28,30 @@ namespace Microsoft.UI.Xaml
 				typeof(bool),
 				typeof(UIElement),
 				new FrameworkPropertyMetadata(
-					(bool)false, // This is true for Control descendants (handled by overriding the default in the Control constructor
+					BoolBoxes.False, // This is true for Control descendants (handled by overriding the default in the Control constructor
 					(s, e) => ((UIElement)s)?.OnIsTabStopChanged((bool)e.OldValue, (bool)e.NewValue)
 				)
 			);
 
 		private protected virtual void OnIsTabStopChanged(bool oldValue, bool newValue) { }
 
-		public int TabIndex
-		{
-			get => GetTabIndexValue();
-			set => SetTabIndexValue(value);
-		}
-
 		[GeneratedDependencyProperty(DefaultValue = int.MaxValue)]
-		public static DependencyProperty TabIndexProperty { get; } = CreateTabIndexProperty();
-
-		public DependencyObject XYFocusUp
-		{
-			get => GetXYFocusUpValue();
-			set => SetXYFocusUpValue(value);
-		}
+		public partial int TabIndex { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(DependencyObject))]
-		public static DependencyProperty XYFocusUpProperty { get; } = CreateXYFocusUpProperty();
-
-		public DependencyObject XYFocusDown
-		{
-			get => GetXYFocusDownValue();
-			set => SetXYFocusDownValue(value);
-		}
+		public partial DependencyObject XYFocusUp { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(DependencyObject))]
-		public static DependencyProperty XYFocusDownProperty { get; } = CreateXYFocusDownProperty();
-
-		public DependencyObject XYFocusLeft
-		{
-			get => GetXYFocusLeftValue();
-			set => SetXYFocusLeftValue(value);
-		}
+		public partial DependencyObject XYFocusDown { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(DependencyObject))]
-		public static DependencyProperty XYFocusLeftProperty { get; } = CreateXYFocusLeftProperty();
-
-		public DependencyObject XYFocusRight
-		{
-			get => GetXYFocusRightValue();
-			set => SetXYFocusRightValue(value);
-		}
+		public partial DependencyObject XYFocusLeft { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(DependencyObject))]
-		public static DependencyProperty XYFocusRightProperty { get; } = CreateXYFocusRightProperty();
-
-		public bool UseSystemFocusVisuals
-		{
-			get => GetUseSystemFocusVisualsValue();
-			set => SetUseSystemFocusVisualsValue(value);
-		}
+		public partial DependencyObject XYFocusRight { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = false)]
-		public static DependencyProperty UseSystemFocusVisualsProperty { get; } = CreateUseSystemFocusVisualsProperty();
+		public partial bool UseSystemFocusVisuals { get; set; }
 
 		internal virtual void UpdateFocusState(FocusState focusState)
 		{
@@ -139,11 +98,43 @@ namespace Microsoft.UI.Xaml
 		}
 
 		internal virtual bool IsFocusable =>
-					/*IsActive() &&*/ //TODO Uno: No concept of IsActive in Uno yet.
+#if __CROSSRUNTIME__
+					// WinUI: CUIElement::IsFocusable requires IsActive() (the element is in the live tree),
+					// so focusing a detached element fails and focus-candidate searches skip detached subtrees.
+					IsActiveOrAttachedUnderActiveAncestor() &&
+#endif
 					IsVisible() &&
 					(IsEnabled() || ((this as FrameworkElement)?.AllowFocusWhenDisabled == true)) &&
 					(IsTabStop || IsFocusableForFocusEngagement()) &&
 					AreAllAncestorsVisible();
+
+#if __CROSSRUNTIME__
+		// WinUI's IsActive() equivalent for focusability. Uno's enhanced lifecycle activates freshly attached
+		// children one lifecycle step after they get a live parent (WinUI enters them synchronously during the
+		// same call), so an element attached under an active ancestor must count as active to keep same-tick
+		// focus working (e.g. ComboBox focusing its item container right when the dropdown opens). Only visual
+		// parents count here; a logical parent alone does not make an element part of the live tree.
+		internal bool IsActiveOrAttachedUnderActiveAncestor()
+		{
+			if (IsActiveInVisualTree)
+			{
+				return true;
+			}
+
+			var parent = this.GetVisualTreeParent();
+			while (parent is not null)
+			{
+				if (parent.IsActiveInVisualTree)
+				{
+					return true;
+				}
+
+				parent = parent.GetVisualTreeParent();
+			}
+
+			return false;
+		}
+#endif
 
 		internal virtual bool IsFocusableForFocusEngagement() => false;
 
@@ -162,9 +153,6 @@ namespace Microsoft.UI.Xaml
 		internal bool IsEnabledInternal() => IsEnabled();
 
 		internal
-#if __ANDROID__
-			new
-#endif
 			bool IsFocused => FocusState != FocusState.Unfocused;
 
 		internal bool IsKeyboardFocused => FocusState == FocusState.Keyboard;

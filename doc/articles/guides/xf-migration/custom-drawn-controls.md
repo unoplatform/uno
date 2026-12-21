@@ -18,6 +18,9 @@ The `SKCanvasView` handles resizing and calls your `OnPaintSurface` method to re
 
 ## SkiaSharp and Uno Platform
 
+> [!CAUTION]
+> This guide targets Uno Platform versions before 7.0. On 7.0 and later, `SkiaSharp.Views.Uno.WinUI` is no longer referenced for you, and it needs version 4.156.0 or later: earlier versions were built against Uno Platform 6.x and fail the build. Prefer deriving your control from [`SKCanvasElement`](xref:Uno.Controls.SKCanvasElement), which is hardware-accelerated and referenced implicitly. `SKCanvasElement` is only available on Skia-rendered targets; on the Windows App SDK head, keep using `SKXamlCanvas` from the [`SkiaSharp.Views.WinUI`](https://www.nuget.org/packages/SkiaSharp.Views.WinUI) package. See [`SkiaSharp.Views.Uno.WinUI` in Migrating to Uno Platform 7.0](xref:Uno.Development.MigratingToUno7.Packages#skiasharpviewsunowinui-no-longer-referenced-implicitly).
+
 The great news is that the SkiaSharp project already has support for Uno Platform through the [**SkiaSharp.Views.Uno**](https://www.nuget.org/packages/SkiaSharp.Views.Uno) NuGet package.
 
 ### SKXamlCanvas Control
@@ -54,16 +57,11 @@ Because the `SkiaSharp.Views` libraries depend on the base `SkiaSharp` library, 
 
 ### Code Changes for WinUI 3.0 Support
 
-The only necessary changes in the code were to support WinUI 3.0 (and hence the `Uno.WinUI` implementation) by changing the using statements. This is handled using an `#if` directive so that the single file can be retained in multiple projects:
+The only necessary change in the code was to support WinUI 3.0 (and hence the `Uno.WinUI` implementation) by updating the using statements from their UWP equivalents:
 
 ```csharp
-#if WINUI
-    using Microsoft.UI.Xaml;
-    using SkiaSharp.Views.Windows;
-#else
-    using Windows.UI.Xaml;
-    using SkiaSharp.Views.UWP;
-#endif
+using Microsoft.UI.Xaml;
+using SkiaSharp.Views.Windows;
 ```
 
 ### The OnPaintCanvas Method
@@ -91,6 +89,9 @@ This means that on all platforms, you can access the `Chart` property via XAML o
 ## Creating Your Own Custom-Drawn Control
 
 ### Step 1: Add SkiaSharp Package
+
+> [!NOTE]
+> On Uno Platform 7.0 and later, prefer deriving from [`SKCanvasElement`](xref:Uno.Controls.SKCanvasElement) on Skia-rendered targets, and reference `SkiaSharp.Views.WinUI` on the Windows App SDK head. To keep `SKXamlCanvas`, use version 4.156.0 or later of this package — see the caution in [SkiaSharp and Uno Platform](#skiasharp-and-uno-platform).
 
 Add the `SkiaSharp.Views.Uno.WinUI` NuGet package to your project:
 

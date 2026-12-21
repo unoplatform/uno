@@ -1,6 +1,12 @@
-﻿using System.Collections.Generic;
+﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+// MUX Reference RadioButtons.properties.cpp
+
+using System.Collections.Generic;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Uno.UI.Helpers.Boxes;
 
 namespace Microsoft.UI.Xaml.Controls
 {
@@ -27,7 +33,6 @@ namespace Microsoft.UI.Xaml.Controls
 		public IList<object> Items
 		{
 			get => (IList<object>)GetValue(ItemsProperty);
-			set => SetValue(ItemsProperty, value);
 		}
 
 		public static DependencyProperty ItemsProperty { get; } =
@@ -54,20 +59,20 @@ namespace Microsoft.UI.Xaml.Controls
 		public int MaxColumns
 		{
 			get => (int)GetValue(MaxColumnsProperty);
-			set => SetValue(MaxColumnsProperty, value);
+			set => SetValue(MaxColumnsProperty, Boxer.Box(value));
 		}
 
 		public static DependencyProperty MaxColumnsProperty { get; } =
-			DependencyProperty.Register(nameof(MaxColumns), typeof(int), typeof(RadioButtons), new FrameworkPropertyMetadata(1, OnPropertyChanged));
+			DependencyProperty.Register(nameof(MaxColumns), typeof(int), typeof(RadioButtons), new FrameworkPropertyMetadata(IntBoxes.One, OnPropertyChanged));
 
 		public int SelectedIndex
 		{
 			get => (int)GetValue(SelectedIndexProperty);
-			set => SetValue(SelectedIndexProperty, value);
+			set => SetValue(SelectedIndexProperty, Boxer.Box(value));
 		}
 
 		public static DependencyProperty SelectedIndexProperty { get; } =
-			DependencyProperty.Register(nameof(SelectedIndex), typeof(int), typeof(RadioButtons), new FrameworkPropertyMetadata(-1, OnPropertyChanged));
+			DependencyProperty.Register(nameof(SelectedIndex), typeof(int), typeof(RadioButtons), new FrameworkPropertyMetadata(IntBoxes.NegativeOne, OnPropertyChanged));
 
 		public object SelectedItem
 		{

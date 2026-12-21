@@ -3,7 +3,6 @@ using System;
 using System.Linq;
 using Windows.Devices.Input;
 using Windows.UI.Core;
-using Windows.UI.Input;
 using Windows.UI.Input.Preview.Injection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -95,10 +94,6 @@ partial class InputManager
 			}
 
 			_reRouted = new ReRouted(routedArgs, from, to);
-
-#if HAS_NATIVE_IMPLICIT_POINTER_CAPTURE
-			UIElement.ReRoutePointerSequenceTo(to);
-#endif
 		}
 		#endregion
 
@@ -131,11 +126,6 @@ partial class InputManager
 					// Raise the event to the target
 					args.Reset(canBubbleNatively: false);
 					reRouted.To.OnPointerDown(args);
-#if __APPLE_UIKIT__
-					// Also as the FlyoutPopupPanel is being removed from the UI tree, we won't get any ProcessPointerUp, so we are forcefully causing it here.
-					args.Reset(canBubbleNatively: false);
-					reRouted.To.OnPointerUp(args);
-#endif
 
 					args.Handled = true; // Make sure the event is flagged as handled so it won't be bubbled by native code to us again from the FlyoutPopupPanel.
 					return; // The event already came back to us (due to reRouted.To.OnPointerDown(args)).
@@ -163,26 +153,20 @@ partial class InputManager
 				return;
 			}
 
-#if __ANDROID__ || __APPLE_UIKIT__ // Not needed on WASM as we do have native support of the exit event
-			// On iOS we use the RootVisual to raise the UWP-only exit event (in managed only)
-			// Note: This is useless for managed pointers where the Exit is raised properly
-
-			if (args.Pointer.PointerDeviceType is PointerDeviceType.Touch
-				&& args.OriginalSource is UIElement src)
+#if UNO_HAS_MANAGED_POINTERS
+			if (_pendingRelease is { } pendingRelease)
 			{
-				// It's acceptable to use only the OriginalSource on Android and iOS:
-				// since those platforms have "implicit capture" and captures are propagated to the OS,
-				// the OriginalSource will be the element that has capture (if any).
-
-				if (this.Log().IsEnabled(LogLevel.Trace))
-				{
-					this.Log().Trace($"Re-dispatching pointer {args.Pointer} to {src.GetDebugName()} to inject exit event.");
-				}
-
-				src.RedispatchPointerExited(args.Reset(canBubbleNatively: false));
+				// The gestures that follow the release (e.g. Tapped) are not raised yet, the PointerManager completes the up once they are.
+				pendingRelease.UnhandledUp ??= args;
+				return;
 			}
 #endif
 
+			CompletePointerUp(args, isHandled, isAfterHandledUp);
+		}
+
+		private PointerEventDispatchResult CompletePointerUp(PointerRoutedEventArgs args, bool isHandled, bool isAfterHandledUp)
+		{
 			// Uno specific: To ensure focus is properly lost when clicking "outside" the app's content,
 			// we set focus here. In the case of UWP, the focus is set to the root ScrollViewer instead,
 			// but Uno does not have it on all targets yet.
@@ -198,12 +182,14 @@ partial class InputManager
 				uiElement.Unfocus();
 			}
 
-			ReleaseCaptures(args.Reset(canBubbleNatively: false));
+			var result = ReleaseCaptures(args.Reset(canBubbleNatively: false));
 
 			// At the end of our "up" processing, we reset the flag to make sure that the native handler (iOS, Android and WASM)
 			// won't try to sent it to us again (if not already the case ^^).
 			// (This could be the case if the args was flagged as handled in the ReleaseCaptures call above, like in RatingControl).
 			args.Handled = isAfterHandledUp;
+
+			return result;
 		}
 
 		// As focus event are either async or cancellable,

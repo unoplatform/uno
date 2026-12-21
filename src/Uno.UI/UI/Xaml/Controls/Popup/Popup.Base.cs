@@ -2,17 +2,13 @@
 using DirectUI;
 using Uno.UI;
 using Uno.UI.DataBinding;
+using Uno.UI.Helpers.Boxes;
 using Uno.UI.Xaml.Controls;
 using Uno.UI.Xaml.Core;
 using Windows.Foundation;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using WinUICoreServices = Uno.UI.Xaml.Core.CoreServices;
-
-#if __APPLE_UIKIT__
-using CoreGraphics;
-using UIKit;
-#endif
 
 namespace Microsoft.UI.Xaml.Controls.Primitives;
 
@@ -45,9 +41,16 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 		{
 			PropagateFocusProperties();
 		}
+		else if (args.Property == DesiredPlacementProperty || args.Property == PlacementTargetProperty)
+		{
+			PopupPanel?.ResetCalculatedPlacement();
+		}
 
 		base.OnPropertyChanged2(args);
 	}
+
+	// LayoutUpdated is raised for every subscriber after each layout pass, like WinUI's which tracks the PlacementTarget's.
+	private void OnLayoutUpdatedWhileOpen(object sender, object args) => PopupPanel?.InvalidateArrangeIfAnchorMoved();
 
 	private protected override void OnUnloaded()
 	{
@@ -96,6 +99,14 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 				_openPopupRegistration = xamlRoot.VisualTree.PopupRoot.RegisterOpenPopup(this);
 			}
 
+			// The child is laid out in the PopupRoot from this popup's (or its placement target's) position, so it must be
+			// re-arranged when an ancestor scrolls or moves them, which doesn't invalidate the PopupPanel.
+			// Flyouts are placed once, when they open: they don't follow their PlacementTarget.
+			if (AssociatedFlyout is null)
+			{
+				LayoutUpdated += OnLayoutUpdatedWhileOpen;
+			}
+
 			if (IsLightDismissEnabled || AssociatedFlyout is { })
 			{
 				if (IsLightDismissEnabled)
@@ -125,6 +136,8 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 		else
 		{
 			_openPopupRegistration?.Dispose();
+			LayoutUpdated -= OnLayoutUpdatedWhileOpen;
+			PopupPanel?.ResetCalculatedPlacement();
 
 			BackButtonIntegration.UnregisterListener(this);
 
@@ -168,11 +181,12 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 			newChildFe.SetLogicalParent(this);
 		}
 
-		if (oldChild is IDependencyObjectStoreProvider provider &&
-			provider.Store.ReadLocalValue(provider.Store.DataContextProperty) != DependencyProperty.UnsetValue)
+		if (oldChild is DependencyObject provider &&
+			provider.DataContextPropertyInternal is { } providerDataContextProperty &&
+			provider.ReadLocalValue(providerDataContextProperty) != DependencyProperty.UnsetValue)
 		{
-			provider.Store.ClearValue(AllowFocusOnInteractionProperty, DependencyPropertyValuePrecedences.Local);
-			provider.Store.ClearValue(AllowFocusWhenDisabledProperty, DependencyPropertyValuePrecedences.Local);
+			provider.ClearValue(AllowFocusOnInteractionProperty, DependencyPropertyValuePrecedences.Local);
+			provider.ClearValue(AllowFocusWhenDisabledProperty, DependencyPropertyValuePrecedences.Local);
 		}
 
 		UpdateDataContext(null);
@@ -190,16 +204,20 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 	{
 		if (PropagatesDataContextToChild)
 		{
-			((IDependencyObjectStoreProvider)PopupPanel).Store.SetValue(((IDependencyObjectStoreProvider)PopupPanel).Store.DataContextProperty, DataContext, DependencyPropertyValuePrecedences.Local);
+			var popupPanelStore = ((DependencyObject)PopupPanel);
+			if (popupPanelStore.DataContextPropertyInternal is { } dataContextProperty)
+			{
+				popupPanelStore.SetValue(dataContextProperty, DataContext, DependencyPropertyValuePrecedences.Local);
+			}
 		}
 	}
 
 	private void PropagateFocusProperties()
 	{
-		if (Child is IDependencyObjectStoreProvider provider)
+		if (Child is DependencyObject provider)
 		{
-			provider.Store.SetValue(AllowFocusOnInteractionProperty, AllowFocusOnInteraction, DependencyPropertyValuePrecedences.Local);
-			provider.Store.SetValue(AllowFocusWhenDisabledProperty, AllowFocusWhenDisabled, DependencyPropertyValuePrecedences.Local);
+			provider.SetValue(AllowFocusOnInteractionProperty, Boxer.Box(AllowFocusOnInteraction), DependencyPropertyValuePrecedences.Local);
+			provider.SetValue(AllowFocusWhenDisabledProperty, Boxer.Box(AllowFocusWhenDisabled), DependencyPropertyValuePrecedences.Local);
 		}
 	}
 

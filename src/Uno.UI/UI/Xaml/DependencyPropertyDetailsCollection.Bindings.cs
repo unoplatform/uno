@@ -20,6 +20,18 @@ namespace Microsoft.UI.Xaml
 
 		private bool _bindingsSuspended;
 
+		// For non-FrameworkElement owners there is no DataContextProperty (WinUI parity: a non-FE DependencyObject has
+		// no DataContext of its own). The ambient DataContext pushed down from the owner's mentor/parent FrameworkElement
+		// is cached here so newly-added and resumed bindings can resolve against it — this is the inheritance-context,
+		// not a DataContext stored on the object. Held weakly: the value belongs to that FrameworkElement, and a shared
+		// owner (brush, transition, InputScope, ...) must not keep it alive once the element is gone.
+		private ManagedWeakReference _inheritedDataContextRef;
+
+		// The ambient (mentor) DataContext cached for a non-FE owner. Exposed so the store can inspect/clear it
+		// the same way it would read a FrameworkElement owner's DataContextProperty value (e.g. ALC teardown).
+		internal object InheritedDataContext
+			=> _inheritedDataContextRef?.TryGetTarget<object>(out var dataContext) is true ? dataContext : null;
+
 		public bool HasBindings => _bindings != ImmutableList<BindingExpression>.Empty;
 
 		/// <summary>
@@ -27,6 +39,13 @@ namespace Microsoft.UI.Xaml
 		/// </summary>
 		public void ApplyDataContext(object dataContext)
 		{
+			// Cache the ambient DataContext so a binding added later (or resumed) on a non-FE owner can resolve
+			// against the same inherited value (FrameworkElement owners read their DataContextProperty instead).
+			if (_dataContextProperty is null)
+			{
+				CacheInheritedDataContext(dataContext);
+			}
+
 			var bindings = _bindings.Data;
 
 			for (int i = 0; i < bindings.Length; i++)
@@ -72,16 +91,6 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		internal void ApplyTemplateBindings()
-		{
-			var bindings = _bindings.Data;
-
-			for (int i = 0; i < bindings.Length; i++)
-			{
-				bindings[i].ApplyTemplateBindingParent();
-			}
-		}
-
 		/// <summary>
 		/// Suspends the <see cref="Binding"/> instances from reacting to DataContext changes
 		/// </summary>
@@ -116,8 +125,10 @@ namespace Microsoft.UI.Xaml
 					bindings[i].ResumeBinding();
 				}
 
-				var value = DataContextPropertyDetails.GetEffectiveValue();
-				if (value == DependencyProperty.UnsetValue)
+				// FrameworkElement owners read their DataContextProperty; non-FE owners use the cached inherited
+				// (mentor/parent) DataContext instead, since they have no DataContextProperty of their own.
+				var value = DataContextPropertyDetails is { } dataContextDetails ? dataContextDetails.GetEffectiveValue() : InheritedDataContext;
+				if (value is null || value == DependencyProperty.UnsetValue)
 				{
 					// If we get UnsetValue, it means this is DefaultValue precedence that's not stored in DependencyPropertyDetails.
 					// In this case, we know for sure that DataContext's default value is null.
@@ -132,7 +143,9 @@ namespace Microsoft.UI.Xaml
 		/// Gets the DataContext <see cref="Binding"/> instance, if any
 		/// </summary>
 		/// <returns></returns>
-		internal BindingExpression FindDataContextBinding() => DataContextPropertyDetails.GetBinding();
+#nullable enable
+		internal BindingExpression? FindDataContextBinding() => DataContextPropertyDetails?.GetBinding();
+#nullable restore
 
 		/// <summary>
 		/// Sets the specified <paramref name="binding"/> on the <paramref name="target"/> instance.
@@ -142,7 +155,7 @@ namespace Microsoft.UI.Xaml
 			if (GetPropertyDetails(dependencyProperty) is DependencyPropertyDetails details)
 			{
 				// Clear previous binding, to avoid erroneously pushing two-way value to it
-				details.ClearBinding();
+				ClearBinding(details);
 
 				var bindingExpression =
 					new BindingExpression(
@@ -154,25 +167,77 @@ namespace Microsoft.UI.Xaml
 				details.SetBinding(bindingExpression);
 				_bindings = _bindings.Add(bindingExpression);
 
+				if (global::Uno.UI.FeatureConfiguration.InputValidation.IsEnabled)
+				{
+					global::Microsoft.UI.Xaml.Controls.Control.OnValidationBindingSet(Owner, dependencyProperty, bindingExpression);
+				}
+
 				if (!Equals(binding.RelativeSource, RelativeSource.TemplatedParent))
 				{
-					if (bindingExpression.TargetPropertyDetails.Property.UniqueId == DataContextPropertyDetails.Property.UniqueId)
+					if (DataContextPropertyDetails is { } dataContextDetails)
 					{
-						bindingExpression.DataContext = details.GetInheritedValue();
+						if (bindingExpression.TargetPropertyDetails.Property.UniqueId == dataContextDetails.Property.UniqueId)
+						{
+							bindingExpression.DataContext = details.GetInheritedValue();
+						}
+						else
+						{
+							var value = dataContextDetails.GetEffectiveValue();
+							if (value == DependencyProperty.UnsetValue)
+							{
+								// If we get UnsetValue, it means this is DefaultValue precedence that's not stored in DependencyPropertyDetails.
+								// In this case, we know for sure that DataContext's default value is null.
+								value = null;
+							}
+
+							ApplyBinding(bindingExpression, value);
+						}
 					}
 					else
 					{
-						var value = DataContextPropertyDetails.GetEffectiveValue();
-						if (value == DependencyProperty.UnsetValue)
-						{
-							// If we get UnsetValue, it means this is DefaultValue precedence that's not stored in DependencyPropertyDetails.
-							// In this case, we know for sure that DataContext's default value is null.
-							value = null;
-						}
-
-						ApplyBinding(bindingExpression, value);
+						// Non-FE owner: no DataContextProperty. Resolve the binding against the ambient DataContext
+						// inherited from the owner's mentor/parent FrameworkElement (WinUI inheritance-context).
+						ApplyBinding(bindingExpression, InheritedDataContext);
 					}
 				}
+			}
+		}
+
+		/// <summary>
+		/// Disposes the binding of <paramref name="details"/> and forgets it, so a disposed expression never takes part in later walks.
+		/// </summary>
+		internal void ClearBinding(DependencyPropertyDetails details)
+		{
+			var previous = details.GetBinding();
+			details.ClearBinding();
+
+			if (previous is not null)
+			{
+				var remaining = _bindings.Remove(previous);
+
+				// HasBindings compares against the Empty instance.
+				_bindings = remaining.Data.Length == 0 ? ImmutableList<BindingExpression>.Empty : remaining;
+			}
+		}
+
+		private void CacheInheritedDataContext(object dataContext)
+		{
+			if (_inheritedDataContextRef is { } previous)
+			{
+				// Keep the reference only while it still resolves to the same live value; a null update (clear)
+				// or a dead target must release it, otherwise a long-lived shared object retains the dead handle.
+				if (dataContext is not null && ReferenceEquals(InheritedDataContext, dataContext))
+				{
+					return;
+				}
+
+				WeakReferencePool.ReturnWeakReference(_owner, previous);
+				_inheritedDataContextRef = null;
+			}
+
+			if (dataContext is not null)
+			{
+				_inheritedDataContextRef = WeakReferencePool.RentWeakReference(_owner, dataContext);
 			}
 		}
 
@@ -184,7 +249,7 @@ namespace Microsoft.UI.Xaml
 			}
 			else
 			{
-				var isDataContextBinding = binding.TargetPropertyDetails.Property.UniqueId == DataContextPropertyDetails.Property.UniqueId;
+				var isDataContextBinding = DataContextPropertyDetails is { } dataContextDetails && binding.TargetPropertyDetails.Property.UniqueId == dataContextDetails.Property.UniqueId;
 
 				if (!isDataContextBinding)
 				{
@@ -285,7 +350,7 @@ namespace Microsoft.UI.Xaml
 		}
 
 		// Resolve a binding's TargetNullValue / FallbackValue {ThemeResource} against the binding-target
-		// element's effective theme: the caller (DependencyObjectStore.UpdateResourceBindings) scopes it
+		// element's effective theme: the caller (DependencyObject.UpdateResourceBindings) scopes it
 		// onto the core requested-theme-for-subtree slot, which the dictionary leaf reads to select the
 		// Light/Dark sub-dictionary (EnsureActiveThemeDictionary, Resources.cpp:764-768) — matching
 		// WinUI's per-owner {ThemeResource} resolution.

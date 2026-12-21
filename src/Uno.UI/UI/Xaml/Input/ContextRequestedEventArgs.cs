@@ -1,5 +1,4 @@
 using Windows.Foundation;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Uno.UI.Xaml.Input;
 
 namespace Microsoft.UI.Xaml.Input;
@@ -45,40 +44,23 @@ public partial class ContextRequestedEventArgs : RoutedEventArgs, IHandleableRou
 			return false;
 		}
 
-		var targetElement = relativeTo;
-
-		// WinUI: For Popup not in the live tree, use its child since Popup has no visuals of its own
-		if (targetElement is Popup popup && !targetElement.IsInLiveTree)
-		{
-			targetElement = popup.Child;
-		}
-
-		// WinUI: Return (0, 0) for inactive elements (not in visual tree)
-		if (targetElement != null && !targetElement.IsInLiveTree)
-		{
-			point = default;
-			return true;
-		}
-
-		if (targetElement != null)
-		{
-			var transform = targetElement.TransformToVisual(null);
-			var inverse = transform.Inverse;
-			if (inverse != null)
-			{
-				point = inverse.TransformPoint(_globalPoint);
-				return true;
-			}
-
-			// Transform failed - return (0, 0) per WinUI behavior
-			point = default;
-			return true;
-		}
-
-		// relativeTo is null - return global point
-		point = _globalPoint;
+		point = InputPointEventArgsHelper.ConvertGlobalPointToRelativePoint(_globalPoint, relativeTo);
 		return true;
 	}
+
+	/// <summary>
+	/// Whether this context request originated from touch input (a touch-and-hold gesture)
+	/// as opposed to mouse/pen right-click or keyboard. Set internally by ContextMenuProcessor.
+	/// </summary>
+	internal bool IsTouchInput { get; set; }
+
+	/// <summary>
+	/// Set by a handler that marks the event Handled for a touch-and-hold but does NOT open a context
+	/// menu (e.g. the Skia TextBox iOS caret-drag / Android word-select). It tells ContextMenuProcessor
+	/// not to flag the hold as showing a menu, so a later HoldingState.Canceled won't spuriously raise
+	/// ContextCanceled or close a light-dismiss popup.
+	/// </summary>
+	internal bool PreventContextMenuOnHolding { get; set; }
 
 	/// <summary>
 	/// Sets the global point position. Used internally by ContextMenuProcessor.

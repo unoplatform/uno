@@ -1,13 +1,13 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference TwoPaneView.properties.cpp, commit de78834
+// MUX Reference TwoPaneView.properties.cpp
 
 using Windows.Foundation;
-using Microsoft.UI.Xaml;
+using Uno.UI.Helpers.Boxes;
 
 namespace Microsoft.UI.Xaml.Controls;
 
-public partial class TwoPaneView : Microsoft.UI.Xaml.Controls.Control
+partial class TwoPaneView
 {
 	/// <summary>
 	/// Gets or sets the minimum height at which panes are shown in tall mode.
@@ -18,7 +18,7 @@ public partial class TwoPaneView : Microsoft.UI.Xaml.Controls.Control
 	public double MinTallModeHeight
 	{
 		get => (double)GetValue(MinTallModeHeightProperty);
-		set => SetValue(MinTallModeHeightProperty, value);
+		set => SetValue(MinTallModeHeightProperty, Boxer.Box(value));
 	}
 
 	/// <summary>
@@ -40,7 +40,7 @@ public partial class TwoPaneView : Microsoft.UI.Xaml.Controls.Control
 	public double MinWideModeWidth
 	{
 		get => (double)GetValue(MinWideModeWidthProperty);
-		set => SetValue(MinWideModeWidthProperty, value);
+		set => SetValue(MinWideModeWidthProperty, Boxer.Box(value));
 	}
 
 	/// <summary>

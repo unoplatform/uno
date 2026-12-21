@@ -5,7 +5,7 @@ using Windows.Storage;
 
 namespace Uno.UI.Tests.Windows_Storage;
 
-[TestClass]
+[UITestClass]
 public class Given_DataTypeSerializer
 {
 	[TestMethod]
@@ -127,6 +127,15 @@ public class Given_DataTypeSerializer
 
 		// Act & Assert
 		Assert.ThrowsExactly<NotSupportedException>(() => DataTypeSerializer.Serialize(value));
+	}
+
+	[TestMethod]
+	public void When_Int_RoundTrip_Then_TypeIsPreserved()
+	{
+		var result = DataTypeSerializer.Deserialize(DataTypeSerializer.Serialize(3));
+
+		Assert.IsInstanceOfType<int>(result);
+		Assert.AreEqual(3, result);
 	}
 
 	[TestMethod]

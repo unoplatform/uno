@@ -5,7 +5,9 @@ using Uno.UI.Helpers;
 #pragma warning disable IDE0055 // Fix formatting
 namespace Uno.UI.Tests.Helpers;
 
-[TestClass]
+[UITestClass]
+// The comparer ships in the Visual Studio extension, and only treats a backslash as a separator where the OS does.
+[OSCondition(OperatingSystems.Windows)]
 public class Given_AbsolutePathComparer
 {
 	[TestMethod]

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Runtime.Versioning;
 
 using Android.OS;
 using Android.Runtime;
@@ -14,6 +15,9 @@ namespace Uno.UI.Dispatching
 	internal sealed partial class NativeDispatcher
 	{
 		private static readonly string[] _animationArray = ["Animation"];
+
+		[SupportedOSPlatformGuard("android28.0")]
+		private static readonly bool _hasAsyncHandler = OperatingSystem.IsAndroidVersionAtLeast(28);
 
 		private Handler _handler;
 		private NativeDispatcherImplementor _implementor;
@@ -30,7 +34,12 @@ namespace Uno.UI.Dispatching
 
 		partial void Initialize()
 		{
-			_handler = new Handler(Looper.MainLooper);
+			// Async messages are not held behind the view system's sync barriers. One is posted every vsync while a
+			// traversal keeps being rescheduled (e.g. the first-frame gate's OnPreDraw returning false), which
+			// otherwise lets through a single dispatcher item per frame.
+			_handler = _hasAsyncHandler
+				? Handler.CreateAsync(Looper.MainLooper)
+				: new Handler(Looper.MainLooper);
 			_implementor = new NativeDispatcherImplementor(DispatchItems);
 
 			_choreographer = Choreographer.Instance;
@@ -39,7 +48,16 @@ namespace Uno.UI.Dispatching
 
 		partial void EnqueueNative(NativeDispatcherPriority priority)
 		{
-			_handler.Post(_implementor);
+			if (_hasAsyncHandler)
+			{
+				_handler.Post(_implementor);
+			}
+			else
+			{
+				var message = Message.Obtain(_handler, _implementor)!;
+				message.Asynchronous = true;
+				_handler.SendMessage(message);
+			}
 		}
 
 		private bool GetHasThreadAccess() => Looper.MyLooper() == Android.OS.Looper.MainLooper;
@@ -62,57 +80,84 @@ namespace Uno.UI.Dispatching
 		{
 			var ts = Stopwatch.GetTimestamp();
 
-			if (!_trace.IsEnabled)
+			try
 			{
-				while (!_animationQueue.IsEmpty && Stopwatch.GetElapsedTime(ts) < MaxRenderSpan)
+				if (!_trace.IsEnabled)
 				{
-					try
+					while (!_animationQueue.IsEmpty && Stopwatch.GetElapsedTime(ts) < MaxRenderSpan)
 					{
-						if (ImmutableInterlocked.TryDequeue(ref _animationQueue, out UIAsyncOperation action))
+						try
 						{
-							if (!action.IsCancelled)
+							if (ImmutableInterlocked.TryDequeue(ref _animationQueue, out UIAsyncOperation action))
 							{
-								action.Action();
+								if (!action.IsCancelled)
+								{
+									action.Action();
+								}
 							}
 						}
+						catch (global::System.Exception exception)
+						{
+							if (PropagateUnhandledExceptions)
+							{
+								if (ShouldPropagate(exception))
+								{
+									throw;
+								}
+
+								continue;
+							}
+
+							this.Log().Error("Dispatcher unhandled exception", exception);
+						}
 					}
-					catch (global::System.Exception exception)
+				}
+				else
+				{
+					while (!_animationQueue.IsEmpty && Stopwatch.GetElapsedTime(ts) < MaxRenderSpan)
 					{
-						this.Log().Error("Dispatcher unhandled exception", exception);
+						try
+						{
+							using var runActivity = _trace.WriteEventActivity(
+								TraceProvider.NativeDispatcher_InvokeStart,
+								TraceProvider.NativeDispatcher_InvokeStop,
+								relatedActivity: _trace.WriteEventActivity(TraceProvider.NativeDispatcher_Schedule, EventOpcode.Send, _animationArray),
+								payload: _animationArray
+							);
+
+							if (ImmutableInterlocked.TryDequeue(ref _animationQueue, out UIAsyncOperation action))
+							{
+								if (!action.IsCancelled)
+								{
+									action.Action();
+								}
+							}
+						}
+						catch (global::System.Exception exception)
+						{
+							_trace.WriteEvent(TraceProvider.NativeDispatcher_Exception, EventOpcode.Send, new[] { exception.GetType().ToString() });
+
+							if (PropagateUnhandledExceptions)
+							{
+								if (ShouldPropagate(exception))
+								{
+									throw;
+								}
+
+								continue;
+							}
+
+							this.Log().Error("Dispatcher unhandled exception", exception);
+						}
 					}
 				}
 			}
-			else
+			finally
 			{
-				while (!_animationQueue.IsEmpty && Stopwatch.GetElapsedTime(ts) < MaxRenderSpan)
-				{
-					try
-					{
-						using var runActivity = _trace.WriteEventActivity(
-							TraceProvider.NativeDispatcher_InvokeStart,
-							TraceProvider.NativeDispatcher_InvokeStop,
-							relatedActivity: _trace.WriteEventActivity(TraceProvider.NativeDispatcher_Schedule, EventOpcode.Send, _animationArray),
-							payload: _animationArray
-						);
-
-						if (ImmutableInterlocked.TryDequeue(ref _animationQueue, out UIAsyncOperation action))
-						{
-							if (!action.IsCancelled)
-							{
-								action.Action();
-							}
-						}
-					}
-					catch (global::System.Exception exception)
-					{
-						_trace.WriteEvent(TraceProvider.NativeDispatcher_Exception, EventOpcode.Send, new[] { exception.GetType().ToString() });
-
-						this.Log().Error("Dispatcher unhandled exception", exception);
-					}
-				}
+				// Always post the next frame callback, even when a propagated exception unwinds
+				// out of the loop, so any remaining animation items are not stranded.
+				QueueOperations();
 			}
-
-			QueueOperations();
 		}
 
 		private void QueueOperations()

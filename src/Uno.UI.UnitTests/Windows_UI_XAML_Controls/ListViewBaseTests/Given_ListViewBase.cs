@@ -1,4 +1,4 @@
-#if !NETFX_CORE
+﻿#if !NETFX_CORE
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,10 +16,11 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Markup;
 using Uno.UI.Helpers;
+using Uno.UI.Extensions;
 
 namespace Uno.UI.Tests.ListViewBaseTests
 {
-	[TestClass]
+	[UITestClass]
 	public class Given_ListViewBase
 	{
 		[TestInitialize] public void Init() => UnitTestsApp.App.EnsureApplication();
@@ -32,9 +33,9 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			var SUT = new ListViewBase()
 			{
 				Style = null,
-				Template = new ControlTemplate(() => new ItemsPresenter()),
+				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				ItemsPanel = new ItemsPanelTemplate(() => panel),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				Items = {
 					new Border { Name = "b1" },
 					new Border { Name = "b2" }
@@ -68,8 +69,8 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			var SUT = new ListViewBase()
 			{
 				Style = null,
-				Template = new ControlTemplate(() => new ItemsPresenter()),
-				ItemsPanel = new ItemsPanelTemplate(() => panel),
+				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemContainerStyle = BuildBasicContainerStyle(),
 				Items = {
 					item
@@ -124,9 +125,9 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			var SUT = new ListView()
 			{
 				Style = null,
-				Template = new ControlTemplate(() => new ItemsPresenter()),
+				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				ItemsPanel = new ItemsPanelTemplate(() => panel),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				SelectionMode = ListViewSelectionMode.Single,
 			};
 
@@ -250,9 +251,9 @@ namespace Uno.UI.Tests.ListViewBaseTests
 		{
 			var SUT = new ListView()
 			{
-				ItemsPanel = new ItemsPanelTemplate(() => new StackPanel()),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => new StackPanel()),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				Template = new ControlTemplate(() => new ItemsPresenter()),
+				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 				SelectionMode = ListViewSelectionMode.Single,
 			};
 
@@ -288,9 +289,9 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			var SUT = new ListView()
 			{
 				Style = null,
-				ItemsPanel = new ItemsPanelTemplate(() => new StackPanel()),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => new StackPanel()),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				Template = new ControlTemplate(() => new ItemsPresenter()),
+				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 				SelectionMode = ListViewSelectionMode.Single,
 			};
 			SUT.ForceLoaded();
@@ -359,9 +360,9 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			var SUT = new ListView()
 			{
 				Style = null,
-				ItemsPanel = new ItemsPanelTemplate(() => new StackPanel()),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => new StackPanel()),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				Template = new ControlTemplate(() => new ItemsPresenter()),
+				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 				SelectionMode = ListViewSelectionMode.Multiple,
 			};
 
@@ -431,9 +432,9 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			var SUT = new ListView()
 			{
 				Style = null,
-				ItemsPanel = new ItemsPanelTemplate(() => new StackPanel()),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => new StackPanel()),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				Template = new ControlTemplate(() => new ItemsPresenter()),
+				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 				SelectionMode = ListViewSelectionMode.Single,
 			};
 
@@ -474,9 +475,9 @@ namespace Uno.UI.Tests.ListViewBaseTests
 		{
 			var SUT = new ListView()
 			{
-				ItemsPanel = new ItemsPanelTemplate(() => new StackPanel()),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => new StackPanel()),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				Template = new ControlTemplate(() => new ItemsPresenter()),
+				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 				SelectionMode = ListViewSelectionMode.Multiple,
 			};
 
@@ -541,9 +542,9 @@ namespace Uno.UI.Tests.ListViewBaseTests
 		{
 			var SUT = new ListView()
 			{
-				ItemsPanel = new ItemsPanelTemplate(() => new StackPanel()),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => new StackPanel()),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				Template = new ControlTemplate(() => new ItemsPresenter()),
+				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 				SelectionMode = ListViewSelectionMode.Multiple,
 			};
 
@@ -584,9 +585,9 @@ namespace Uno.UI.Tests.ListViewBaseTests
 		{
 			var SUT = new ListView()
 			{
-				ItemsPanel = new ItemsPanelTemplate(() => new StackPanel()),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => new StackPanel()),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				Template = new ControlTemplate(() => new ItemsPresenter()),
+				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 				SelectionMode = ListViewSelectionMode.Single,
 			};
 
@@ -629,15 +630,15 @@ namespace Uno.UI.Tests.ListViewBaseTests
 		{
 			var SUT = new ListView()
 			{
-				ItemsPanel = new ItemsPanelTemplate(() => new StackPanel()),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => new StackPanel()),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				ItemTemplate = new DataTemplate(() =>
+				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					var tb = new TextBlock();
 					tb.SetBinding(TextBlock.TextProperty, new Binding());
 					return tb;
 				}),
-				Template = new ControlTemplate(() => new ItemsPresenter()),
+				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 			};
 
 			SUT.ForceLoaded();
@@ -653,7 +654,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			var si = SUT.ContainerFromItem(source[0]) as SelectorItem;
 			Assert.IsNotNull(si);
 
-			var tb = si.FindFirstChild<TextBlock>();
+			var tb = si.FindFirstDescendant<TextBlock>();
 			Assert.IsNotNull(tb);
 			Assert.AreEqual("item 0", tb.Text);
 		}
@@ -664,9 +665,9 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			var SUT = new ListView()
 			{
 				Style = null,
-				ItemsPanel = new ItemsPanelTemplate(() => new StackPanel()),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => new StackPanel()),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				Template = new ControlTemplate(() => new ItemsPresenter()),
+				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 				SelectionMode = ListViewSelectionMode.Single,
 			};
 
@@ -708,9 +709,10 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			var si = SUT.ContainerFromItem(source[0]) as ListViewItem;
 			Assert.IsNotNull(si);
 			Assert.AreEqual("Item 1", si.Content);
-			var cp = si.FindFirstChild<ContentPresenter>();
-			Assert.IsInstanceOfType(cp.ContentTemplateRoot, typeof(ImplicitTextBlock));
-			Assert.AreEqual("Item 1", (cp.ContentTemplateRoot as TextBlock).Text);
+			var cp = si.FindFirstDescendant<ContentPresenter>();
+			var cpRoot = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(cp, 0);
+			Assert.IsInstanceOfType(cpRoot, typeof(ImplicitTextBlock));
+			Assert.AreEqual("Item 1", (cpRoot as TextBlock).Text);
 		}
 
 		[TestMethod]
@@ -719,15 +721,15 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			var SUT = new ListView()
 			{
 				Style = null,
-				ItemsPanel = new ItemsPanelTemplate(() => new StackPanel()),
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => new StackPanel()),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				ItemTemplate = new DataTemplate(() =>
+				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					var tb = new TextBlock();
 					tb.SetBinding(TextBlock.TextProperty, new Binding());
 					return tb;
 				}),
-				Template = new ControlTemplate(() => new ItemsPresenter()),
+				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 				SelectionMode = ListViewSelectionMode.Single,
 			};
 

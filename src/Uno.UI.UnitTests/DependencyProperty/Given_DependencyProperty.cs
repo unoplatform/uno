@@ -6,6 +6,7 @@ using AwesomeAssertions.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.DataBinding;
 using Uno.UI.Xaml;
+using Microsoft.UI;
 using Windows.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -15,7 +16,7 @@ using Microsoft.UI.Xaml.Shapes;
 
 namespace Uno.UI.Tests.BinderTests
 {
-	[TestClass]
+	[UITestClass]
 	public partial class Given_DependencyProperty
 	{
 		[ClassInitialize]
@@ -319,7 +320,7 @@ namespace Uno.UI.Tests.BinderTests
 				switch (raisedCount++)
 				{
 					case 0:
-						Assert.AreEqual(Thickness.Empty, e.OldValue);
+						Assert.AreEqual(default(Thickness), e.OldValue);
 						Assert.AreEqual(new Thickness(2), e.NewValue);
 						break;
 
@@ -334,7 +335,7 @@ namespace Uno.UI.Tests.BinderTests
 				}
 			};
 
-			var testProperty = DependencyProperty.Register(nameof(When_SetValue_Thickness_And_SameValue_Then_RaisedOnce), typeof(Thickness), typeof(MockDependencyObject), new PropertyMetadata(Thickness.Empty, cb));
+			var testProperty = DependencyProperty.Register(nameof(When_SetValue_Thickness_And_SameValue_Then_RaisedOnce), typeof(Thickness), typeof(MockDependencyObject), new PropertyMetadata(default(Thickness), cb));
 
 			SUT.SetValue(testProperty, new Thickness(2));
 			Assert.AreEqual(new Thickness(2), SUT.GetValue(testProperty));
@@ -425,9 +426,196 @@ namespace Uno.UI.Tests.BinderTests
 			var testProperty = DependencyProperty.Register(nameof(When_Two_Precedences_Set_Then_Only_Highest_Returned), typeof(string), typeof(MockDependencyObject), new PropertyMetadata("42"));
 
 			SUT.SetValue(testProperty, "Not42");
-			SUT.SetValue(testProperty, "ALowPriorityValue", DependencyPropertyValuePrecedences.ImplicitStyle);
+			SUT.SetValue(testProperty, "ALowPriorityValue", DependencyPropertyValuePrecedences.BuiltInStyle);
 
 			Assert.AreEqual("Not42", SUT.GetValue(testProperty));
+		}
+
+		[TestMethod]
+		public void When_Each_Precedence_Set_Then_Highest_Wins()
+		{
+			var testProperty = DependencyProperty.Register(nameof(When_Each_Precedence_Set_Then_Highest_Wins), typeof(string), typeof(MockDependencyObject), new PropertyMetadata("default"));
+			var SUT = new MockDependencyObject();
+
+			// No value set: the metadata default value is used.
+			Assert.AreEqual(DependencyPropertyValuePrecedences.DefaultValue, SUT.GetCurrentHighestValuePrecedence(testProperty));
+			Assert.AreEqual("default", SUT.GetValue(testProperty));
+
+			// Set each precedence from weakest to strongest; each one must win over the previous,
+			// validating the ordinal ordering of the surviving precedences.
+			SUT.SetValue(testProperty, "builtInStyle", DependencyPropertyValuePrecedences.BuiltInStyle);
+			Assert.AreEqual(DependencyPropertyValuePrecedences.BuiltInStyle, SUT.GetCurrentHighestValuePrecedence(testProperty));
+			Assert.AreEqual("builtInStyle", SUT.GetValue(testProperty));
+
+			SUT.SetValue(testProperty, "style", DependencyPropertyValuePrecedences.Style);
+			Assert.AreEqual(DependencyPropertyValuePrecedences.Style, SUT.GetCurrentHighestValuePrecedence(testProperty));
+			Assert.AreEqual("style", SUT.GetValue(testProperty));
+
+			SUT.SetValue(testProperty, "local", DependencyPropertyValuePrecedences.Local);
+			Assert.AreEqual(DependencyPropertyValuePrecedences.Local, SUT.GetCurrentHighestValuePrecedence(testProperty));
+			Assert.AreEqual("local", SUT.GetValue(testProperty));
+
+			SUT.SetValue(testProperty, "animation", DependencyPropertyValuePrecedences.Animations);
+			Assert.AreEqual(DependencyPropertyValuePrecedences.Animations, SUT.GetCurrentHighestValuePrecedence(testProperty));
+			Assert.AreEqual("animation", SUT.GetValue(testProperty));
+
+			// Clearing the animation modifier falls back to the local value.
+			SUT.ClearValue(testProperty, DependencyPropertyValuePrecedences.Animations);
+			Assert.AreEqual(DependencyPropertyValuePrecedences.Local, SUT.GetCurrentHighestValuePrecedence(testProperty));
+			Assert.AreEqual("local", SUT.GetValue(testProperty));
+		}
+
+		[TestMethod]
+		public void When_BuiltInStyle_Set_Then_Takes_Precedence_Over_Inherited_Value()
+		{
+			var SUT = new MockDependencyObject();
+			var testProperty = DependencyProperty.Register(
+				nameof(When_BuiltInStyle_Set_Then_Takes_Precedence_Over_Inherited_Value),
+				typeof(string),
+				typeof(MockDependencyObject),
+				new PropertyMetadata("default"));
+
+			SUT.SetValue(testProperty, "inherited", DependencyPropertyValuePrecedences.Inheritance);
+			Assert.AreEqual(DependencyPropertyValuePrecedences.Inheritance, SUT.GetCurrentHighestValuePrecedence(testProperty));
+
+			// BuiltInStyle (default style from Generic.xaml) must win over an inherited value, matching WinUI.
+			SUT.SetValue(testProperty, "builtInStyle", DependencyPropertyValuePrecedences.BuiltInStyle);
+			Assert.AreEqual(DependencyPropertyValuePrecedences.BuiltInStyle, SUT.GetCurrentHighestValuePrecedence(testProperty));
+			Assert.AreEqual("builtInStyle", SUT.GetValue(testProperty));
+
+			// Clearing the built-in style falls back to the inherited value.
+			SUT.ClearValue(testProperty, DependencyPropertyValuePrecedences.BuiltInStyle);
+			Assert.AreEqual(DependencyPropertyValuePrecedences.Inheritance, SUT.GetCurrentHighestValuePrecedence(testProperty));
+			Assert.AreEqual("inherited", SUT.GetValue(testProperty));
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26613")]
+		public void When_Panel_Forwarding_Inherited_Value_Is_Moved_Then_Descendants_Follow_New_Host()
+		{
+			var disabledHost = new UserControl { IsEnabled = false };
+			var panel = new Grid();
+			var button = new Button();
+			panel.Children.Add(button);
+
+			disabledHost.Content = panel;
+			Assert.IsFalse(button.IsEnabled, "Button under a disabled host");
+
+			disabledHost.Content = null;
+			var enabledHost = new UserControl { Content = panel };
+			Assert.IsTrue(button.IsEnabled, "Button moved to an enabled host");
+
+			enabledHost.Content = null;
+			var otherDisabledHost = new UserControl { IsEnabled = false, Content = panel };
+			Assert.IsFalse(button.IsEnabled, "Button moved back to a disabled host");
+			GC.KeepAlive(otherDisabledHost);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26613")]
+		public void When_Nested_Panels_Forwarding_Inherited_Value_Are_Moved_Then_Descendants_Follow_New_Host()
+		{
+			var disabledHost = new UserControl { IsEnabled = false };
+			var outerPanel = new Grid();
+			var innerBorder = new Border();
+			var button = new Button();
+			innerBorder.Child = button;
+			outerPanel.Children.Add(innerBorder);
+
+			disabledHost.Content = outerPanel;
+			Assert.IsFalse(button.IsEnabled, "Button under a disabled host");
+
+			disabledHost.Content = null;
+			var enabledHost = new UserControl { Content = outerPanel };
+			Assert.IsTrue(button.IsEnabled, "Outer panel moved to an enabled host");
+
+			enabledHost.Content = null;
+			disabledHost.Content = outerPanel;
+			outerPanel.Children.Remove(innerBorder);
+			var otherEnabledHost = new UserControl { Content = innerBorder };
+			Assert.IsTrue(button.IsEnabled, "Inner border moved out of the disabled subtree");
+			GC.KeepAlive(otherEnabledHost);
+		}
+
+		[TestMethod]
+		public void When_Panel_With_Own_Inherited_Attached_Value_Is_Detached_Then_Descendants_Keep_It()
+		{
+			var property = DependencyProperty.RegisterAttached(
+				nameof(When_Panel_With_Own_Inherited_Attached_Value_Is_Detached_Then_Descendants_Keep_It),
+				typeof(string),
+				typeof(Given_DependencyProperty),
+				new FrameworkPropertyMetadata("default", FrameworkPropertyMetadataOptions.Inherits));
+
+			var host = new UserControl();
+			var panel = new Grid();
+			var child = new Border();
+			panel.Children.Add(child);
+			panel.SetValue(property, "panel");
+			host.Content = panel;
+			Assert.AreEqual("panel", child.GetValue(property), "Child of the panel setting the value");
+
+			host.Content = null;
+			Assert.AreEqual("panel", child.GetValue(property), "Value set on the detached panel itself is not stale");
+		}
+
+		[TestMethod]
+		public void When_Panel_Forwarding_Foreground_Is_Moved_Then_Descendants_Follow_New_Host()
+		{
+			var hostBrush = new SolidColorBrush(Colors.Red);
+			var styledHost = new UserControl { Foreground = hostBrush };
+			var panel = new Grid();
+			var textBlock = new TextBlock();
+			panel.Children.Add(textBlock);
+
+			styledHost.Content = panel;
+			Assert.AreSame(hostBrush, textBlock.Foreground, "TextBlock under the styled host");
+
+			styledHost.Content = null;
+			var plainHost = new UserControl { Content = panel };
+			Assert.AreNotSame(hostBrush, textBlock.Foreground, "TextBlock moved to a host without Foreground");
+			GC.KeepAlive(plainHost);
+		}
+
+		[TestMethod]
+		[DataRow(true)]
+		[DataRow(false)]
+		public void When_Moved_Then_CanExecute_False_Button_Stays_Disabled(bool moveParentPanel)
+		{
+			var hostA = new UserControl { IsEnabled = true };
+			var button = new Button { Command = new NeverExecutableCommand() };
+			var panel = new Grid();
+			FrameworkElement moved = moveParentPanel ? panel : button;
+			if (moveParentPanel)
+			{
+				panel.Children.Add(button);
+			}
+
+			hostA.Content = moved;
+			Assert.IsFalse(button.IsEnabled, "Button whose command can't execute, before the move");
+
+			hostA.Content = null;
+			var hostB = new UserControl { Content = moved };
+			Assert.IsFalse(button.IsEnabled, "Button whose command can't execute, after the move");
+			GC.KeepAlive(hostB);
+		}
+
+		[TestMethod]
+		public void When_Local_IsEnabled_Cleared_Then_CanExecute_False_Button_Stays_Disabled()
+		{
+			var button = new Button { Command = new NeverExecutableCommand(), IsEnabled = true };
+			Assert.IsFalse(button.IsEnabled, "Button whose command can't execute, with a local IsEnabled");
+
+			button.ClearValue(Control.IsEnabledProperty);
+			Assert.IsFalse(button.IsEnabled, "Button whose command can't execute, after clearing IsEnabled");
+		}
+
+		private sealed class NeverExecutableCommand : System.Windows.Input.ICommand
+		{
+			public event EventHandler CanExecuteChanged { add { } remove { } }
+
+			public bool CanExecute(object parameter) => false;
+
+			public void Execute(object parameter) { }
 		}
 
 		[TestMethod]
@@ -555,7 +743,7 @@ namespace Uno.UI.Tests.BinderTests
 				typeof(DateTime),
 				typeof(MockDependencyObject),
 				new PropertyMetadata(
-					null,
+					default(DateTime),
 					null,
 					Now
 				)
@@ -903,7 +1091,7 @@ namespace Uno.UI.Tests.BinderTests
 				typeof(DateTime),
 				typeof(MockDependencyObject),
 				new PropertyMetadata(
-					null,
+					default(DateTime),
 					null,
 					Now
 				)
@@ -1459,7 +1647,7 @@ namespace Uno.UI.Tests.BinderTests
 				(o, e) =>
 				{
 					e.BypassesPropagation.Should().BeFalse();
-					e.NewPrecedence.Should().Be(DependencyPropertyValuePrecedences.ImplicitStyle);
+					e.NewPrecedence.Should().Be(DependencyPropertyValuePrecedences.BuiltInStyle);
 					button.Content = "Frogurt";
 				});
 
@@ -1512,7 +1700,7 @@ namespace Uno.UI.Tests.BinderTests
 				(dependencyObject, args) =>
 				{
 					args.NewPrecedence.Should().Be(DependencyPropertyValuePrecedences.Local);
-					args.NewValue.Should().Be(DependencyPropertyValuePrecedences.ExplicitStyle);
+					args.NewValue.Should().Be(DependencyPropertyValuePrecedences.Style);
 				});
 
 			using var _ = new AssertionScope();
@@ -1530,13 +1718,13 @@ namespace Uno.UI.Tests.BinderTests
 
 			// Local value is cleared, fallback to style value
 			sut.BorderThickness.Should().Be(new Thickness(10d), "After removing local value");
-			sut.Tag.Should().Be(DependencyPropertyValuePrecedences.ExplicitStyle, "After applying style");
+			sut.Tag.Should().Be(DependencyPropertyValuePrecedences.Style, "After applying style");
 
 			registration2.Dispose();
 
 			sut.ClearValue(Border.StyleProperty);
 
-			sut.BorderThickness.Should().Be(Thickness.Empty, "After removing style");
+			sut.BorderThickness.Should().Be(default(Thickness), "After removing style");
 			sut.Tag.Should().Be(DependencyPropertyValuePrecedences.DefaultValue, "After removing style");
 		}
 
@@ -1582,7 +1770,7 @@ namespace Uno.UI.Tests.BinderTests
 				(dependencyObject, args) =>
 				{
 					args.NewPrecedence.Should().Be(DependencyPropertyValuePrecedences.Local);
-					args.NewValue.Should().Be(DependencyPropertyValuePrecedences.ExplicitStyle);
+					args.NewValue.Should().Be(DependencyPropertyValuePrecedences.Style);
 				});
 
 			using var _ = new AssertionScope();
@@ -1612,7 +1800,7 @@ namespace Uno.UI.Tests.BinderTests
 				Border.BorderThicknessProperty,
 				(dependencyObject, args) =>
 				{
-					args.NewPrecedence.Should().Be(DependencyPropertyValuePrecedences.ExplicitStyle);
+					args.NewPrecedence.Should().Be(DependencyPropertyValuePrecedences.Style);
 					args.NewValue.Should().Be(new Thickness(10d));
 					sut.Child = new Rectangle();
 				});
@@ -1704,7 +1892,7 @@ namespace Uno.UI.Tests.BinderTests
 
 			sut.Style = style;
 
-			// Here the call back of PropA should not be called, so PropB should be on the ExplicitStyle value
+			// Here the callback of PropA should not be called, so PropB should be on the Style value
 			sut.PropA.Should().Be("LocalValue");
 			sut.PropB.Should().Be("StyleValueForB");
 
@@ -1802,7 +1990,7 @@ namespace Uno.UI.Tests.BinderTests
 
 	#region DependencyObjects
 
-	partial class MockDependencyObject : DependencyObject
+	partial class MockDependencyObject : FrameworkElement
 	{
 
 	}

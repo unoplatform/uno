@@ -1,5 +1,4 @@
-﻿using CommonServiceLocator;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using Uno.Extensions;
 using Uno.UI.DataBinding;
@@ -23,7 +22,7 @@ using Uno.UI.Xaml;
 
 namespace Uno.UI.Tests.BinderTests
 {
-	[TestClass]
+	[UITestClass]
 	public partial class Given_Binder_GeneratedAttached
 	{
 		[TestMethod]
@@ -51,7 +50,7 @@ namespace Uno.UI.Tests.BinderTests
 			Binder_GeneratedAttached_Attached.SetMyValue(SUT, 42);
 			Assert.AreEqual(42, Binder_GeneratedAttached_Attached.GetMyValue(SUT));
 
-			SUT.SetValue(Binder_GeneratedAttached_Attached.MyValueProperty, 43, DependencyPropertyValuePrecedences.ImplicitStyle);
+			SUT.SetValue(Binder_GeneratedAttached_Attached.MyValueProperty, 43, DependencyPropertyValuePrecedences.BuiltInStyle);
 			Assert.AreEqual(42, Binder_GeneratedAttached_Attached.GetMyValue(SUT));
 		}
 
@@ -65,7 +64,7 @@ namespace Uno.UI.Tests.BinderTests
 			Assert.AreEqual(42, Binder_GeneratedAttached_Attached.GetMyValue2(SUT));
 			Assert.AreEqual(1, SUT.Value2ChangedCallback);
 
-			SUT.SetValue(Binder_GeneratedAttached_Attached.MyValue2Property, 43, DependencyPropertyValuePrecedences.ImplicitStyle);
+			SUT.SetValue(Binder_GeneratedAttached_Attached.MyValue2Property, 43, DependencyPropertyValuePrecedences.BuiltInStyle);
 			Assert.AreEqual(42, Binder_GeneratedAttached_Attached.GetMyValue2(SUT));
 			Assert.AreEqual(1, SUT.Value2ChangedCallback);
 		}
@@ -78,19 +77,15 @@ namespace Uno.UI.Tests.BinderTests
 
 	public static partial class Binder_GeneratedAttached_Attached
 	{
-		[GeneratedDependencyProperty(DefaultValue = 21, AttachedBackingFieldOwner = typeof(Binder_GeneratedAttached_Data), Attached = true)]
-		public static DependencyProperty MyValueProperty { get; } = CreateMyValueProperty();
+		[GeneratedDependencyProperty(DefaultValue = 21, AttachedBackingFieldOwner = typeof(Binder_GeneratedAttached_Data))]
+		public static partial int GetMyValue(DependencyObject instance);
 
-		public static int GetMyValue(DependencyObject instance) => GetMyValueValue(instance);
+		public static partial void SetMyValue(DependencyObject instance, int value);
 
-		public static void SetMyValue(DependencyObject instance, int value) => SetMyValueValue(instance, value);
+		[GeneratedDependencyProperty(DefaultValue = 21, AttachedBackingFieldOwner = typeof(Binder_GeneratedAttached_Data), ChangedCallback = true)]
+		public static partial int GetMyValue2(DependencyObject instance);
 
-		[GeneratedDependencyProperty(DefaultValue = 21, AttachedBackingFieldOwner = typeof(Binder_GeneratedAttached_Data), ChangedCallback = true, Attached = true)]
-		public static DependencyProperty MyValue2Property { get; } = CreateMyValue2Property();
-
-		public static int GetMyValue2(DependencyObject instance) => GetMyValue2Value(instance);
-
-		public static void SetMyValue2(DependencyObject instance, int value) => SetMyValue2Value(instance, value);
+		public static partial void SetMyValue2(DependencyObject instance, int value);
 
 		public static void OnMyValue2Changed(DependencyObject instance, DependencyPropertyChangedEventArgs args)
 		{

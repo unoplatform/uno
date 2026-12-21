@@ -12,25 +12,24 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" PrivateAssets="All" />
-		<PackageReference Include="Microsoft.Build" Version="15.9.20" ExcludeAssets="runtime" />
-		<PackageReference Include="Microsoft.Build.Framework" Version="17.8.43" ExcludeAssets="runtime" />
-		<PackageReference Include="Microsoft.Build.Tasks.Core" Version="17.8.43" ExcludeAssets="runtime" />
-		<PackageReference Include="Microsoft.Build.Utilities.Core" Version="17.8.43" ExcludeAssets="runtime" />
-		<PackageReference Include="Mono.Cecil" Version="0.11.4" />
+		<PackageReference Include="Microsoft.Build" ExcludeAssets="runtime" />
+		<PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" />
+		<PackageReference Include="Microsoft.Build.Tasks.Core" ExcludeAssets="runtime" />
+		<PackageReference Include="Microsoft.Build.Utilities.Core" ExcludeAssets="runtime" />
+		<PackageReference Include="Mono.Cecil" />
 		
 		<!-- https://github.com/NuGet/Home/issues/7344 -->
-		<PackageReference Include="System.Private.Uri" Version="4.3.2" />
+		<PackageReference Include="System.Private.Uri" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<Compile Include="..\..\Uno.UWP\ApplicationModel\Resources\Core\ResourceCandidate.cs">
+		<Compile Include="..\..\Uno.WinRT\ApplicationModel\Resources\Core\ResourceCandidate.cs">
 			<Link>Resources\ResourceCandidate.cs</Link>
 		</Compile>
-		<Compile Include="..\..\Uno.UWP\ApplicationModel\Resources\Core\ResourceQualifier.cs">
+		<Compile Include="..\..\Uno.WinRT\ApplicationModel\Resources\Core\ResourceQualifier.cs">
 			<Link>Resources\ResourceQualifier.cs</Link>
 		</Compile>
-		<Compile Include="..\..\Uno.UWP\Helpers\AndroidResourceNameEncoder.cs">
+		<Compile Include="..\..\Uno.WinRT\Helpers\AndroidResourceNameEncoder.cs">
 			<Link>Resources\AndroidResourceNameEncoder.cs</Link>
 		</Compile>
 		<Compile Include="..\Uno.UI.SourceGenerators\BindableTypeProviders\LinkerHintsHelpers.cs" Link="Helpers\LinkerHintsHelpers.cs" />
@@ -59,22 +58,7 @@
 		<Copy SkipUnchangedFiles="true" SourceFiles="@(_UnoTasksSourceFiles)" DestinationFiles="@(_UnoTasksShadowDestinationFiles)" Retries="1" RetryDelayMilliseconds="500" ContinueOnError="true" />
 	</Target>
 
-	<Target Name="_UnoToolkitOverrideNuget" AfterTargets="AfterBuild" DependsOnTargets="BuiltProjectOutputGroup" Condition="'$(UnoNugetOverrideVersion)'!=''">
-		<PropertyGroup>
-			<_OverrideTargetFramework>$(TargetFramework)</_OverrideTargetFramework>
-			<_PackageId>uno.winui</_PackageId>
-			<_TargetNugetFolder>$(NuGetPackageRoot)\$(_PackageId)\$(UnoNugetOverrideVersion)\buildTransitive\Uno.UI.Tasks</_TargetNugetFolder>
-		</PropertyGroup>
-		<ItemGroup>
-			<_OutputFiles Include="$(TargetDir)**\*.*" />
-			<_OutputDestinationFiles Include="@(_OutputFiles->'$(_TargetNugetFolder)\%(RecursiveDir)%(Filename)%(Extension)')" />
-			<_ExistingTargetFiles Include="$(_TargetNugetFolder)\**\*.*" />
-			<_StaleTargetFiles Include="@(_ExistingTargetFiles)" Exclude="@(_OutputDestinationFiles)" />
-		</ItemGroup>
-		<MakeDir Directories="$(_TargetNugetFolder)" />
-		<Message Importance="high" Text="OVERRIDING NUGET PACKAGE CACHE: $(_TargetNugetFolder)" />
-		<!-- Keep override cache consistent with current output and incremental for repeated local builds. -->
-		<Delete Files="@(_StaleTargetFiles)" ContinueOnError="true" />
-		<Copy SourceFiles="@(_OutputFiles)" DestinationFiles="@(_OutputDestinationFiles)" SkipUnchangedFiles="true" Retries="1" RetryDelayMilliseconds="500" ContinueOnError="true" />
-	</Target>
+	<Import Project="Uno.UI.Tasks.Override.targets" />
+
+	<Target Name="_UnoToolkitOverrideNuget" AfterTargets="AfterBuild" DependsOnTargets="BuiltProjectOutputGroup;_UnoOverrideTasksPackage" Condition="'$(UnoNugetOverrideVersion)'!=''" />
 </Project>

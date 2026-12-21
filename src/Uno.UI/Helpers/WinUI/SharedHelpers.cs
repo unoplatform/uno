@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using Windows.ApplicationModel.Core;
 using Windows.Foundation;
 using Windows.Foundation.Collections;
 using Windows.Foundation.Metadata;
@@ -14,6 +15,7 @@ using Windows.Graphics.Display;
 using Windows.System;
 using Windows.System.Profile;
 using Windows.System.Threading;
+using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -22,14 +24,13 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
 using static Microsoft.UI.Xaml.Controls._Tracing;
-
 using ITextSelection = Microsoft.UI.Text.ITextSelection;
 
 namespace Uno.UI.Helpers.WinUI
 {
 	internal class SharedHelpers
 	{
-#if HAS_UNO && !(IS_UNIT_TESTS || __NETSTD_REFERENCE__)
+#if HAS_UNO
 		private static bool s_isOnXboxInitialized;
 		private static bool s_isOnXbox;
 #endif
@@ -487,13 +488,15 @@ namespace Uno.UI.Helpers.WinUI
 
 		public static bool IsOnXbox()
 		{
-#if HAS_UNO && !(IS_UNIT_TESTS || __NETSTD_REFERENCE__)
+#if HAS_UNO
 			if (!s_isOnXboxInitialized)
 			{
 				var deviceFamily = AnalyticsInfo.VersionInfo.DeviceFamily;
 				s_isOnXbox = (deviceFamily == "Windows.Xbox")
 					|| (deviceFamily == "Windows.XBoxSRA")
-					|| (deviceFamily == "Windows.XBoxERA");
+					|| (deviceFamily == "Windows.XBoxERA")
+					// Uno specific: agree with DirectUI.XboxUtility, which treats tvOS as a remote-first 10-foot platform.
+					|| DirectUI.XboxUtility.IsOnXbox();
 				s_isOnXboxInitialized = true;
 			}
 			return s_isOnXbox;
@@ -703,6 +706,22 @@ namespace Uno.UI.Helpers.WinUI
 
 				return symbolIcon;
 			}
+			else if (iconSource is Microsoft.UI.Xaml.Controls.ImageIconSource imageIconSource)
+			{
+				ImageIcon imageIcon = new ImageIcon();
+
+				if (imageIconSource.ImageSource != null)
+				{
+					imageIcon.Source = imageIconSource.ImageSource;
+				}
+
+				if (imageIconSource.Foreground != null)
+				{
+					imageIcon.Foreground = imageIconSource.Foreground;
+				}
+
+				return imageIcon;
+			}
 			else if (iconSource is Microsoft.UI.Xaml.Controls.BitmapIconSource bitmapIconSource)
 			{
 				BitmapIcon bitmapIcon = new BitmapIcon();
@@ -739,6 +758,27 @@ namespace Uno.UI.Helpers.WinUI
 				}
 
 				return pathIcon;
+			}
+			else if (iconSource is Microsoft.UI.Xaml.Controls.AnimatedIconSource animatedIconSource)
+			{
+				AnimatedIcon animatedIcon = new AnimatedIcon();
+
+				if (animatedIconSource.Source is { } source)
+				{
+					animatedIcon.Source = source;
+				}
+
+				if (animatedIconSource.FallbackIconSource is { } fallbackIconSource)
+				{
+					animatedIcon.FallbackIconSource = fallbackIconSource;
+				}
+
+				if (animatedIconSource.Foreground is { } foreground)
+				{
+					animatedIcon.Foreground = foreground;
+				}
+
+				return animatedIcon;
 			}
 
 			return null;
@@ -892,6 +932,9 @@ namespace Uno.UI.Helpers.WinUI
 			return FindResource(resource, Application.Current.Resources, defaultValue);
 		}
 
+		public static global::System.Numerics.Vector4 RgbaColor(global::Windows.UI.Color color)
+			=> new(color.R, color.G, color.B, color.A);
+
 		public static FrameworkElement FindInVisualTreeByName(FrameworkElement parent, string name)
 		{
 			return FindInVisualTree(
@@ -1038,6 +1081,21 @@ namespace Uno.UI.Helpers.WinUI
 		public static void EraseIfExists<TKey, TValue>(Dictionary<TKey, TValue> map, TKey key)
 		{
 			map.Remove(key);
+		}
+
+		internal static CoreApplicationView TryGetCurrentCoreApplicationView()
+		{
+			CoreApplicationView view = null;
+
+			// We could call winrt::CoreApplication::GetCurrentView() here, but that can throw in some cases. Even if we catch, it will still
+			// generate exception noise in the debugger.
+			// Check if we have a CoreWindow to avoid throwing and catching an exception which can be annoying during debugging.
+			if (CoreWindow.GetForCurrentThread() is not null)
+			{
+				view = CoreApplication.GetCurrentView();
+			}
+
+			return view;
 		}
 	}
 }

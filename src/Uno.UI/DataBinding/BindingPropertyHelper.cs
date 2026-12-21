@@ -1,6 +1,5 @@
 #nullable enable
 
-#if !NETFX_CORE
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -140,6 +139,40 @@ namespace Uno.UI.DataBinding
 		/// Sets an external metadata provider.
 		/// </summary>
 		public static IBindableMetadataProvider? BindableMetadataProvider { get; set; }
+
+		/// <summary>
+		/// Resolves bindable metadata for <paramref name="type"/>, rejecting a result whose
+		/// <see cref="IBindableType.Type"/> is not <paramref name="type"/> itself. Generated providers
+		/// match by full name, so when the same assembly is loaded in a second AssemblyLoadContext the
+		/// provider can return metadata for the identically-named type from the other context; its
+		/// typed getters then fail with <see cref="InvalidCastException"/>. On mismatch this returns
+		/// null and callers fall back to reflection.
+		/// </summary>
+		internal static IBindableType? GetValidatedBindableType(Type type)
+		{
+			var bindableType = BindableMetadataProvider?.GetBindableTypeByType(type);
+
+			if (bindableType is null)
+			{
+				return null;
+			}
+
+			if (bindableType.Type != type)
+			{
+				if (_log.IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
+				{
+					_log.DebugFormat(
+						"Bindable metadata for [{0}] resolved to another type instance (context [{1}] vs [{2}]); using reflection instead.",
+						type.FullName,
+						System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(type.Assembly)?.Name,
+						System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(bindableType.Type.Assembly)?.Name);
+				}
+
+				return null;
+			}
+
+			return bindableType;
+		}
 
 		public static Type? GetPropertyType(Type type, string property, bool allowPrivateMembers)
 		{
@@ -643,7 +676,7 @@ namespace Uno.UI.DataBinding
 					using (Performance.Measure("GetValueGetter.BindableMetadataProvider"))
 #endif
 					{
-						var bindableType = BindableMetadataProvider.GetBindableTypeByType(type);
+						var bindableType = GetValidatedBindableType(type);
 
 						if (bindableType != null)
 						{
@@ -709,16 +742,7 @@ namespace Uno.UI.DataBinding
 					}
 					else
 					{
-						var empty = Funcs.CreateMemoized<object>(() =>
-						{
-							if (_log.IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
-							{
-								_log.DebugFormat("The Indexer property getter does not exist on type [{0}]", type);
-							}
-							return DependencyProperty.UnsetValue;
-						});
-
-						return instance => empty();
+						return new UnresolvedMember(type, property: null).GetValue;
 					}
 				}
 			}
@@ -883,16 +907,50 @@ namespace Uno.UI.DataBinding
 				}
 
 				// No getter has been found
-				var empty = Funcs.CreateMemoized<object>(() =>
+				return new UnresolvedMember(type, property).GetValue;
+			}
+		}
+
+		/// <summary>
+		/// Whether <paramref name="getter"/> stands for a member that was not found on its type, in the bindable
+		/// metadata or through reflection. Such a member may still exist: its metadata can be trimmed.
+		/// </summary>
+		internal static bool IsUnresolvedMember(ValueGetterHandler getter) => getter.Target is UnresolvedMember;
+
+		/// <summary>
+		/// Whether the unresolved member <paramref name="getter"/> stands for is reported for the first time.
+		/// </summary>
+		internal static bool TryReportUnresolvedMember(ValueGetterHandler getter)
+			=> getter.Target is UnresolvedMember member && member.TryReport();
+
+		/// <param name="property">The name of the property, or null for an indexer.</param>
+		private sealed class UnresolvedMember(Type type, string? property)
+		{
+			private bool _logged;
+			private bool _reported;
+
+			public bool TryReport() => !_reported && (_reported = true);
+
+			public object? GetValue(object instance)
+			{
+				if (!_logged)
 				{
+					_logged = true;
+
 					if (_log.IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
 					{
-						_log.DebugFormat("The [{0}] property getter does not exist on type [{1}]", property, type);
+						if (property is null)
+						{
+							_log.DebugFormat("The Indexer property getter does not exist on type [{0}]", type);
+						}
+						else
+						{
+							_log.DebugFormat("The [{0}] property getter does not exist on type [{1}]", property, type);
+						}
 					}
-					return DependencyProperty.UnsetValue;
-				});
+				}
 
-				return instance => empty();
+				return DependencyProperty.UnsetValue;
 			}
 		}
 
@@ -972,7 +1030,7 @@ namespace Uno.UI.DataBinding
 					using (Performance.Measure("GetValueSetter.BindableMetadataProvider"))
 #endif
 					{
-						var bindableType = BindableMetadataProvider.GetBindableTypeByType(type);
+						var bindableType = GetValidatedBindableType(type);
 
 						if (bindableType != null)
 						{
@@ -1460,13 +1518,6 @@ namespace Uno.UI.DataBinding
 		{
 			return value.GetType().IsPrimitive
 				|| value is string
-#if __APPLE_UIKIT__
-				// Those are platform primitives provided for 64 bits compatibility
-				// with iOS 8.0 and later
-				|| value is nfloat
-				|| value is nint
-				|| value is nuint
-#endif
 									;
 		}
 
@@ -1485,4 +1536,3 @@ namespace Uno.UI.DataBinding
 			=> type.IsPublic && (type.IsClass || type.IsValueType);
 	}
 }
-#endif

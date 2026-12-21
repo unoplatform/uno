@@ -1,0 +1,115 @@
+parameters:
+  vmImage: ''
+  vmMacImage: ''
+  vmLinuxImage: ''
+  vmLinuxPool: ''
+  xCodeRootBuild: ''
+  poolName: ''
+  XAML_FLAVOR_BUILD: ''
+  jobName: 'Skia_macos_Runtime_Tests_Build'
+  testResultLabel: ''
+  # 'WebGPU' runs the app on the WebGPU backend (Metal).
+  renderer: 'Skia'
+  # Runs on the flat-rate Intel agents instead of the per-minute Apple silicon pool. The job has no Xcode step.
+  useFlatRatePool: false
+  # The portable JIT build to test. NativeAOT lanes read the name from their dependsOn build job instead
+  # (.azure-devops-tests-desktop-nativeaot-build.yml), since a re-run of that job publishes under a new name.
+  artifactName: 'samplesapp-desktop-skia'
+  nativeAot: false
+  # The NativeAOT build job, when it runs in the same stage.
+  dependsOn: ''
+
+jobs:
+
+- job: ${{ parameters.jobName }}
+  displayName: '${{ parameters.renderer }} Runtime Tests'
+  timeoutInMinutes: 60
+  cancelTimeoutInMinutes: 0
+  ${{ if ne(parameters.dependsOn, '') }}:
+    dependsOn: ${{ parameters.dependsOn }}
+  ${{ if eq(parameters.renderer, 'WebGPU') }}:
+    # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1); on master nightly.
+    condition: and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true'))))
+
+  ${{ if eq(parameters.useFlatRatePool, true) }}:
+    pool:
+      vmImage: 'macOS-26'
+  ${{ else }}:
+    pool:
+      name: 'GitHub-hosted Agents'
+      vmImage: ${{ parameters.vmMacImage }}
+
+  variables:
+    ${{ if eq(parameters.nativeAot, true) }}:
+      SamplesAppArtifactName: $[ dependencies.${{ parameters.dependsOn }}.outputs['set_desktop_nativeaot_artifact.SamplesAppArtifactName'] ]
+    ${{ else }}:
+      SamplesAppArtifactName: ${{ parameters.artifactName }}
+    SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
+
+    XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
+
+  steps:
+
+  - task: DownloadPipelineArtifact@2
+    displayName: Downloading $(SamplesAppArtifactName)
+    inputs:
+      artifact: $(SamplesAppArtifactName)
+      path: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
+
+  - task: DownloadPipelineArtifact@2
+    condition: gt(variables['System.JobAttempt'], 1)
+    continueOnError: true
+    displayName: Download previous test runs failed tests
+    inputs:
+      artifact: runtime-tests-desktop-skia-macos${{ parameters.testResultLabel }}-failures
+      path: '$(build.sourcesdirectory)/build/uitests-failure-results'
+
+  - template: ../templates/dotnet-install.yml
+
+  # The ALC tests' secondary app; NativeAOT can't load it, and skips those tests.
+  - ${{ if ne(parameters.nativeAot, true) }}:
+    - script: |
+        # Build source generators for hot reload runtime tests
+        # Used to build the hot reload test secondary app during runtime tests
+        cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.Tasks
+        dotnet build -c Debug
+        cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.SourceGenerators
+        dotnet build -c Debug
+        cd $(build.sourcesdirectory)/src/Uno.UI.RemoteControl.Host
+        dotnet build -c Debug
+      displayName: Build HR dependencies
+
+  - script: |
+      chmod +x build/test-scripts/macos-skia-runtime-tests.sh
+      build/test-scripts/macos-skia-runtime-tests.sh
+    displayName: Run macOS ${{ parameters.renderer }} Runtime Tests
+    env:
+      SamplesAppArtifactPath: $(SamplesAppArtifactPath)
+      SamplesAppArtifactName: $(SamplesAppArtifactName)
+      UNO_TEST_RESULT_LABEL: ${{ parameters.testResultLabel }}
+      UNO_TEST_APP_NATIVE: ${{ lower(parameters.nativeAot) }}
+      ${{ if eq(parameters.renderer, 'WebGPU') }}:
+        UNO_WEBGPU: 1
+        UNO_WEBGPU_LOG: warn
+
+  - task: PublishTestResults@2
+    condition: always()
+    inputs:
+      ${{ if eq(parameters.nativeAot, true) }}:
+        testRunTitle: 'macOS (NativeAOT) ${{ parameters.renderer }} Runtime Tests'
+      ${{ else }}:
+        testRunTitle: 'macOS (JIT) ${{ parameters.renderer }} Runtime Tests'
+      testResultsFormat: 'NUnit'
+      testResultsFiles: '$(build.sourcesdirectory)/build/skia-macos${{ parameters.testResultLabel }}-runtime-tests-results.xml'
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
+      failTaskOnMissingResultsFile: true
+
+  - task: PublishBuildArtifacts@1
+    condition: always()
+    displayName: Publish Failed Tests Results
+    retryCountOnTaskFailure: 3
+    inputs:
+      PathtoPublish: $(build.sourcesdirectory)/build/uitests-failure-results
+      ArtifactName: runtime-tests-desktop-skia-macos${{ parameters.testResultLabel }}-failures
+      ArtifactType: Container

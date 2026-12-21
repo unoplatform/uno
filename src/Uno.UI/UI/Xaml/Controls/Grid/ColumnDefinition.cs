@@ -11,7 +11,7 @@ namespace Microsoft.UI.Xaml.Controls
 {
 	[DebuggerDisplay("{DebugDisplay,nq}")]
 	[ContentProperty(Name = nameof(Width))]
-	public partial class ColumnDefinition : DefinitionBase, DependencyObject
+	public partial class ColumnDefinition : DependencyObject, DefinitionBase
 	{
 		public ColumnDefinition()
 		{
@@ -19,8 +19,7 @@ namespace Microsoft.UI.Xaml.Controls
 			IsAutoPropertyInheritanceEnabled = false;
 		}
 
-		// This method is called from the generated IDependencyObjectInternal.OnPropertyChanged2 method
-		internal void OnPropertyChanged2(DependencyPropertyChangedEventArgs args)
+		internal override void OnPropertyChanged2(DependencyPropertyChangedEventArgs args)
 		{
 			InvalidateDefinition();
 		}
@@ -30,38 +29,15 @@ namespace Microsoft.UI.Xaml.Controls
 		private static GridLength GetWidthDefaultValue() => GridLengthHelper.OneStar;
 
 		[GeneratedDependencyProperty(Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
-		public static DependencyProperty WidthProperty { get; } = CreateWidthProperty();
-
-		public GridLength Width
-		{
-			get => GetWidthValue();
-			set => SetWidthValue(value);
-		}
+		public partial GridLength Width { get; set; }
 
 		#endregion
 
-		public static implicit operator ColumnDefinition(string value)
-		{
-			return new ColumnDefinition { Width = GridLength.ParseGridLength(value).First() };
-		}
-
 		[GeneratedDependencyProperty(DefaultValue = 0d, Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
-		public static DependencyProperty MinWidthProperty { get; } = CreateMinWidthProperty();
-
-		public double MinWidth
-		{
-			get => GetMinWidthValue();
-			set => SetMinWidthValue(value);
-		}
+		public partial double MinWidth { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = double.PositiveInfinity, Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
-		public static DependencyProperty MaxWidthProperty { get; } = CreateMaxWidthProperty();
-
-		public double MaxWidth
-		{
-			get => GetMaxWidthValue();
-			set => SetMaxWidthValue(value);
-		}
+		public partial double MaxWidth { get; set; }
 
 		public double ActualWidth
 		{

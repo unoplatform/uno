@@ -17,11 +17,6 @@ internal class UnoFocusInputHandler
 	{
 		_rootElement = rootElement;
 		_rootElement.KeyDown += OnKeyDown;
-
-#if __WASM__
-		//Uno WASM specific - set tabindex to 0 so the RootVisual is "native focusable"
-		rootElement.SetAttribute("tabindex", "0");
-#endif
 	}
 
 	private void OnKeyDown(object sender, KeyRoutedEventArgs e)
@@ -123,7 +118,11 @@ internal class UnoFocusInputHandler
 		{
 			return false;
 		}
-		contentRoot.InputManager.LastInputDeviceType = InputDeviceType.Keyboard;
+		// A gamepad or remote D-pad key is not keyboard input: keep GamepadOrRemote for it, as WinUI's
+		// KeyboardInputProcessor does, so focus moves report FocusInputDeviceKind.GameController.
+		contentRoot.InputManager.LastInputDeviceType = XboxUtility.IsGamepadNavigationInput(originalKey)
+			? InputDeviceType.GamepadOrRemote
+			: InputDeviceType.Keyboard;
 
 		var focusManager = VisualTree.GetFocusManagerForElement(_rootElement);
 		// Uno specific: We are handling Gamepad input along with keyboard here.

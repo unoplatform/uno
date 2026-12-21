@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using Uno.Disposables;
@@ -9,6 +9,7 @@ using Uno.Extensions;
 using Windows.UI.Core;
 using Uno.Foundation.Logging;
 using System.Diagnostics;
+using Uno.UI.Helpers.Boxes;
 
 namespace Microsoft.UI.Xaml.Media.Animation
 {
@@ -21,6 +22,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private int _replayCount = 1;
 		private double? _startingValue;
 		private double _finalValue;
+		private double _initialValue;
 
 		private List<IValueAnimator> _animators;
 		private IValueAnimator _currentAnimator;
@@ -33,7 +35,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			set => this.SetValue(EnableDependentAnimationProperty, value);
 		}
 		public static DependencyProperty EnableDependentAnimationProperty { get; } =
-			DependencyProperty.Register("EnableDependentAnimation", typeof(bool), typeof(DoubleAnimationUsingKeyFrames), new FrameworkPropertyMetadata(false));
+			DependencyProperty.Register("EnableDependentAnimation", typeof(bool), typeof(DoubleAnimationUsingKeyFrames), new FrameworkPropertyMetadata(BoolBoxes.False));
 
 		public DoubleAnimationUsingKeyFrames()
 		{
@@ -52,8 +54,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 			if (KeyFrames.Any())
 			{
-				var lastKeyTime = KeyFrames.Max(kf => kf.KeyTime);
-				return lastKeyTime.TimeSpan;
+				return KeyFrameOrdering.MaxKeyTime(KeyFrames, k => k.KeyTime.TimeSpan)!.Value;
 			}
 
 			return base.GetCalculatedDuration();
@@ -67,6 +68,25 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			// we want _wasRequestedToStop to be false.
 			_wasRequestedToStop = false;
 
+			if (IsThemeGenerated)
+			{
+				// Theme-generated keyframes carry no bindings, so start right away and read the
+				// current (possibly animated) value like WinUI's CAnimation::OnBegin does.
+				// WinUI registers and takes control even without keyframes (animation.cpp:592-599).
+				TakeControlOfTarget();
+
+				if (KeyFrames.Count < 1)
+				{
+					return;
+				}
+
+				_activeDuration.Restart();
+				_replayCount = 1;
+
+				Play();
+				return;
+			}
+
 			if (!_wasBeginScheduled)
 			{
 				// We dispatch the begin so that we can use bindings on DoubleKeyFrame.Value from RelativeParent.
@@ -75,13 +95,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 				_wasBeginScheduled = true;
 
-#if !IS_UNIT_TESTS
-#if __ANDROID__
-				_ = Dispatcher.RunAnimation(() =>
-#else
 				_ = Dispatcher.RunAsync(CoreDispatcherPriority.High, () =>
-#endif
-#endif
 				{
 					_wasBeginScheduled = false;
 
@@ -98,9 +112,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 					//Start the animation
 					Play();
 				}
-#if !IS_UNIT_TESTS
 				);
-#endif
 			}
 		}
 
@@ -177,7 +189,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				_startingValue = null;
 			}
 
-			SetValue(KeyFrames.OrderBy(k => k.KeyTime.TimeSpan).LastOrDefault()?.Value);//Set property to its final value
+			SetValue(KeyFrameOrdering.LastAtMaxKeyTime(KeyFrames, k => k.KeyTime.TimeSpan)?.Value);//Set property to its final value
 
 			OnEnd();
 		}
@@ -199,6 +211,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			_currentAnimator?.Cancel(); // stop could be called before the initialization
 			_startingValue = null;
 			ClearValue();
+			ReleaseControlOfTarget();
 
 			State = TimelineState.Stopped;
 			_wasRequestedToStop = true;
@@ -225,6 +238,13 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				_currentAnimator.StartDelay = (long)BeginTime.Value.TotalMilliseconds;
 			}
 
+			if (IsThemeGenerated && (BeginTime ?? TimeSpan.Zero) <= TimeSpan.Zero)
+			{
+				// Write the t=0 value now: the animator only writes on its first tick, after the next render.
+				// Must precede Start, as a zero-duration animator completes synchronously inside it.
+				SetValue(_initialValue);
+			}
+
 			_currentAnimator.Start();
 			State = TimelineState.Active;
 		}
@@ -237,6 +257,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			var startingValue = ComputeFromValue();
 
 			var fromValue = startingValue;
+			_initialValue = startingValue;
 			double toValue;
 			var previousKeyTime = TimeSpan.Zero;
 
@@ -244,9 +265,13 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			_animators = new List<IValueAnimator>(KeyFrames.Count);
 
 			var index = 0;
-			foreach (var keyFrame in KeyFrames.OrderBy(k => k.KeyTime.TimeSpan))
+			foreach (var keyFrame in KeyFrameOrdering.ByKeyTime(KeyFrames, k => k.KeyTime.TimeSpan))
 			{
 				toValue = keyFrame.Value;
+				if (index == 0 && keyFrame.KeyTime.TimeSpan <= TimeSpan.Zero)
+				{
+					_initialValue = toValue;
+				}
 				if (index + 1 == KeyFrames.Count)
 				{
 					_finalValue = toValue;
@@ -272,13 +297,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				}
 
 				var i = index;
-
-#if __ANDROID__
-				if (ABuild.VERSION.SdkInt >= ABuildVersionCodes.Kitkat)
-				{
-					animator.AnimationPause += (a, _) => OnFrame((IValueAnimator)a);
-				}
-#endif
 
 				animator.AnimationEnd += (a, _) =>
 				{
@@ -351,6 +369,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			{
 				State = TimelineState.Stopped;
 				ClearValue();
+				ReleaseControlOfTarget();
 			}
 
 			OnCompleted();
@@ -377,10 +396,14 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		partial void UseHardware();
 		partial void HoldValue();
 
-#if IS_UNIT_TESTS
-		private bool ReportEachFrame() => true;
-#endif
 
 		IEnumerable IKeyFramesProvider.GetKeyFrames() => KeyFrames;
+
+		private bool ReportEachFrame() => true;
+
+		partial void OnFrame(IValueAnimator currentAnimator)
+		{
+			SetValue(currentAnimator.AnimatedValue);
+		}
 	}
 }

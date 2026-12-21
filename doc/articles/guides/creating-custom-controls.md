@@ -15,28 +15,48 @@ If you're not familiar with concepts such as **dependency properties**, **contro
 - **Control Templates**: These define the visual structure and behavior of a control, allowing you to separate design from logic. Check out [Control templates | Microsoft Learn](https://learn.microsoft.com/windows/apps/design/style/xaml-control-templates) for further reading.
 - **Visual States and Visual State Manager**: Visual states help you define different appearances for a control depending on its state (e.g., pressed, focused). Learn more here: [VisualStateManager Class | Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/api/system.windows.visualstatemanager).
 
-## Ensuring Cross-Platform Compatibility
+## Default Styles in `Themes/Generic.xaml`
 
-To ensure your custom control functions properly across all platforms, make sure that the `Themes/Generic.xaml` file is included in your Uno project and correctly referenced for each platform. On non-Windows platforms, this file might not be automatically included, and you may need to adjust your project settings or add custom build steps to ensure it is properly referenced.
+As in WinUI, a templated control gets its default style from `Themes/Generic.xaml`, without any reference to that file in `App.xaml`. Set `DefaultStyleKey` in the control's constructor:
 
-In WinUI apps, `Themes/Generic.xaml` is the standard location for default styles. It should be supported across all platforms and automatically referenced when Uno searches for implicit or default styles in any `TemplatedControl` defined in `Generic.xaml`. Additionally, it's common to use a `MergedDictionary` to reference resources from other directories within `Generic.xaml`. Currently, styles defined in `Themes/Generic.xaml` are not found automatically across platforms in Uno.
+```csharp
+public partial class MyControl : Control
+{
+    public MyControl()
+    {
+        DefaultStyleKey = typeof(MyControl);
+    }
+}
+```
 
-To resolve this, you can define styles in `App.xaml` and use a `MergedDictionary` to pull in the resources, as shown in the following example:
+Then add a `Style` without an `x:Key` whose `TargetType` is the control to `Themes/Generic.xaml`, in the project that defines the control:
 
 ```xml
-<Application xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="using:MyApp">
 
-    <Application.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
-                <ResourceDictionary Source="ms-appx:///Themes/Generic.xaml" />
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
-    </Application.Resources>
-</Application>
+    <Style TargetType="local:MyControl">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:MyControl">
+                    <Border Background="{TemplateBinding Background}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>
 ```
+
+The style is looked up in the same places as in WinUI:
+
+1. The `Themes/Generic.xaml` of the library that defines the control, including the dictionaries it merges through `MergedDictionaries`.
+1. The app's own `Themes/Generic.xaml`, but only when the control's library has no `Themes/Generic.xaml` of its own. Controls defined in the app project itself use this file.
+
+Merging `Themes/Generic.xaml` into `App.xaml` is not needed. It still works, but its styles then also apply as implicit styles of the app, on top of the default styles.
+
+To share controls between apps, put them in a control library, see [How to Create Control Libraries](xref:Guide.HowTo.Create-Control-Library).
 
 ## Handling Platform-Specific Adjustments
 

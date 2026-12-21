@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference src\controls\dev\TabView\TabViewListView.cpp, commit 65718e2813
+// MUX Reference src\controls\dev\TabView\TabViewListView.cpp
 
 using Microsoft.UI.Xaml.Media;
 using Uno.UI.Helpers.WinUI;
@@ -17,12 +17,6 @@ public partial class TabViewListView : ListView
 	/// </summary>
 	public TabViewListView()
 	{
-		// TODO: Uno specific - avoid stretching tabs vertically.
-		// Can be removed when #1133 is fixed.
-#if __ANDROID__ || __IOS__
-		ShouldApplyChildStretch = false;
-#endif
-
 		this.SetDefaultStyleKey();
 
 		ContainerContentChanging += OnContainerContentChanging;

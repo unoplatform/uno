@@ -18,9 +18,15 @@ internal record UnitTestMethodInfo
 	private readonly IList<PointerDeviceType> _injectedPointerTypes;
 
 	public UnitTestMethodInfo(object testClassInstance, MethodInfo method)
+		: this(testClassInstance.GetType(), method)
 	{
+	}
+
+	public UnitTestMethodInfo(Type testClassType, MethodInfo method)
+	{
+		TestClassType = testClassType;
 		Method = method;
-		RunsOnUIThread = testClassInstance is SamplesApp.UITests.SampleControlUITestBase ||
+		RunsOnUIThread = typeof(SamplesApp.UITests.SampleControlUITestBase).IsAssignableFrom(testClassType) ||
 			HasCustomAttribute<RunsOnUIThreadAttribute>(method) ||
 			HasCustomAttribute<RunsOnUIThreadAttribute>(method.DeclaringType);
 		RequiresFullWindow =
@@ -58,6 +64,11 @@ internal record UnitTestMethodInfo
 	public string Name => Method.Name;
 
 	public MethodInfo Method { get; }
+
+	public Type TestClassType { get; }
+
+	public bool IsInScope(UnitTestEngineConfig config)
+		=> !config.IsPlatformScope || PlatformTestScope.RunsOnPlatformTargets(TestClassType, Method);
 
 	public bool RequiresFullWindow { get; }
 

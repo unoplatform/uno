@@ -22,6 +22,10 @@ namespace Uno.UI.Adapter.Microsoft.Extensions.Logging
 		{
 			_logger = logger;
 
+			// If no level is enabled, the logger must report every level as disabled.
+			// Leaving the property at its default (Trace) would enable every level instead.
+			LogLevel = LogLevel.None;
+
 			for (int i = 0; i < _levelsList.Length; i++)
 			{
 				if (_logger.IsEnabled(_levelsList[i]))
@@ -61,6 +65,6 @@ namespace Uno.UI.Adapter.Microsoft.Extensions.Logging
 		public LogLevel LogLevel { get; private set; }
 
 		public void Log(LogLevel logLevel, string? message, Exception? exception = null)
-			=> _logger.Log<object>(Convert(logLevel), 0, null!, exception, (_, __) => message);
+			=> _logger.Log<object>(Convert(logLevel), 0, null!, exception, (_, __) => message ?? "");
 	}
 }

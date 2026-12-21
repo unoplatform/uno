@@ -1,6 +1,6 @@
 ﻿#nullable enable
 
-#if __APPLE_UIKIT__ || __SKIA__ || __ANDROID__ || __WASM__
+#if __SKIA__
 using System;
 using System.Linq;
 using Windows.Foundation;
@@ -11,20 +11,8 @@ using Uno.UI;
 using static System.Double;
 using System.Diagnostics;
 
-#if __APPLE_UIKIT__
-using NativePath = CoreGraphics.CGPath;
-using ObjCRuntime;
-using NativeSingle = System.Runtime.InteropServices.NFloat;
-#elif __SKIA__
-using NativePath = Microsoft.UI.Composition.SkiaGeometrySource2D;
-using NativeSingle = System.Double;
-
-#elif __ANDROID__
-using NativePath = Android.Graphics.Path;
-using NativeSingle = System.Double;
-
-#elif __WASM__
-using NativePath = Microsoft.UI.Xaml.Shapes.Shape;
+#if __SKIA__
+using NativePath = Uno.UI.Composition.Drawing.IGeometry;
 using NativeSingle = System.Double;
 #endif
 
@@ -67,7 +55,9 @@ namespace Microsoft.UI.Xaml.Shapes
 					width = Math.Max(width, height);
 				}
 
-				return new Size(width, height);
+				// Square, as in WinUI (CEllipse/CRectangle::MeasureOverride): the desired height must
+				// follow the width, else there's no overflow for VerticalAlignment to act on (#18265).
+				return new Size(width, width);
 			}
 
 			return new Size(feWidth, feHeight);
