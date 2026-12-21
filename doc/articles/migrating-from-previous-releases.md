@@ -74,6 +74,12 @@ previous animation.
 of 0 and 28. When the content of a list is replaced (a new `ItemsSource`, or a reset of the collection), the
 new items come up from below and fade in, as on WinUI. They only faded in before.
 
+### `RepositionThemeTransition` staggers
+
+`RepositionThemeTransition.IsStaggeringEnabled` is now implemented and defaults to `true`, as on WinUI:
+items that move to a new position start one after the other instead of all at once. Set it to `false` to
+keep the previous animation.
+
 ### Selection follows a `CollectionViewSource`'s current item
 
 When `ItemsSource` is a `CollectionViewSource` view, `ListView` and `GridView` now

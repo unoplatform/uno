@@ -8,6 +8,15 @@ namespace Microsoft.UI.Xaml.Media.Animation
 	{
 		private readonly Duration _duration = new Duration(TimeSpan.FromMilliseconds(120));
 
+		public bool IsStaggeringEnabled
+		{
+			get => (bool)GetValue(IsStaggeringEnabledProperty);
+			set => SetValue(IsStaggeringEnabledProperty, value);
+		}
+
+		public static DependencyProperty IsStaggeringEnabledProperty { get; } =
+			DependencyProperty.Register(nameof(IsStaggeringEnabled), typeof(bool), typeof(RepositionThemeTransition), new FrameworkPropertyMetadata(true));
+
 		// MUX Reference LayoutTransition_partial.cpp, tag winui3/release/2.5.1, commit ba3a8d59e6d
 		internal override bool ParticipatesInTransition(UIElement element, TransitionTrigger transitionTrigger)
 			=> transitionTrigger is TransitionTrigger.Layout or TransitionTrigger.Reparent;
