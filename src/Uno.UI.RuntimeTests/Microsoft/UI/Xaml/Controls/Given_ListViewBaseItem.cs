@@ -689,6 +689,43 @@ public class Given_ListViewBaseItem
 #if !HAS_INPUT_INJECTOR
 	[Ignore("InputInjector is not supported on this platform.")]
 #endif
+	public async Task When_DragItemsStarting_Canceled_Then_Raised_Once()
+	{
+		var (list, item, recorder) = await Setup();
+		list.CanDragItems = true;
+		var starting = 0;
+		list.DragItemsStarting += (_, e) =>
+		{
+			starting++;
+			e.Cancel = true;
+		};
+		await WindowHelper.WaitForIdle();
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Pointer injection not available");
+		using var mouse = injector.GetMouse();
+
+		var from = Center(item);
+		mouse.Press(from);
+		await WindowHelper.WaitForIdle();
+		try
+		{
+			mouse.MoveTo(new Point(from.X, from.Y + 150), 5);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(1, starting, "A canceled drag must not start over for the same press.");
+			Assert.AreEqual("NotDragging", LastState(recorder, DragStates), string.Join(", ", recorder.States));
+		}
+		finally
+		{
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	[TestMethod]
+#if !HAS_INPUT_INJECTOR
+	[Ignore("InputInjector is not supported on this platform.")]
+#endif
 	public async Task When_Container_DragStarting_Then_Raised_After_DragItemsStarting()
 	{
 		var (list, item, _) = await Setup();
