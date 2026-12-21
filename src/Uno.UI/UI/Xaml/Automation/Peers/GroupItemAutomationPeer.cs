@@ -3,7 +3,6 @@
 // MUX Reference GroupItemAutomationPeer_Partial.cpp
 
 using System.Collections.Generic;
-using System.Linq;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Microsoft.UI.Xaml.Automation.Peers;
@@ -41,7 +40,7 @@ public partial class GroupItemAutomationPeer : FrameworkElementAutomationPeer
 			children.AddRange(GetAutomationPeersForChildrenOfElement(headerContent));
 		}
 
-		itemsControlAutomationPeer.AddRealizedItemPeers(owner.Containers.Select(entry => entry.Container), children);
+		itemsControlAutomationPeer.AddRealizedItemPeers(owner.Containers, children);
 
 		return children;
 	}

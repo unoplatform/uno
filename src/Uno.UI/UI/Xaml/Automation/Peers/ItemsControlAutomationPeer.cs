@@ -13,7 +13,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Provider;
@@ -379,15 +378,23 @@ public partial class ItemsControlAutomationPeer : FrameworkElementAutomationPeer
 	}
 
 	// The peers of the item containers that one of the owner's GroupItems holds.
-	internal void AddRealizedItemPeers(IEnumerable<DependencyObject> containers, List<AutomationPeer> children)
+	internal void AddRealizedItemPeers(List<(object? Item, DependencyObject Container)> containers, List<AutomationPeer> children)
 	{
 		if (Owner is not ItemsControl owner)
 		{
 			return;
 		}
 
-		var visible = containers.OfType<UIElement>().Where(container => container.Visibility != Visibility.Collapsed).ToList();
-		var peers = new List<ItemAutomationPeer>();
+		var visible = new List<UIElement>(containers.Count);
+		foreach (var (_, container) in containers)
+		{
+			if (container is UIElement { Visibility: not Visibility.Collapsed } element)
+			{
+				visible.Add(element);
+			}
+		}
+
+		var peers = new List<ItemAutomationPeer>(visible.Count);
 		GetItemsControlChildrenChildrenHelper(owner, visible, visible.Count, peers);
 		children.AddRange(peers);
 	}
