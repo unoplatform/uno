@@ -724,7 +724,8 @@ public partial class Given_Parser
 			.AddGeneratedSources();
 		test.TestBehaviors = TestBehaviors.SkipGeneratedSourcesCheck;
 
-		// The unknown owner is reported at the element and the attribute after it is still generated.
+		// The unknown owner is the only diagnostic: it carries the member's location, which is the
+		// element's position, and the valid attribute after it adds no error.
 		test.ExpectedDiagnostics.Add(
 			DiagnosticResult.CompilerError("UXAML0001")
 				.WithSpan("//Project/0/MainPage.xaml", 5, 4, 5, 4)
