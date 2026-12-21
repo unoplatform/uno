@@ -61,6 +61,13 @@ WinUI: added items fade in, removed items fade out, and their neighbors slide. A
 container stays in the panel until its animation ends. Set `ItemContainerTransitions` to an empty
 `TransitionCollection` to turn them off.
 
+### `EntranceThemeTransition` slides up
+
+`EntranceThemeTransition` now has the WinUI defaults: `FromHorizontalOffset` is 0 instead of 40,
+`FromVerticalOffset` is 28 instead of 0, and `IsStaggeringEnabled` is `false` instead of `true`. Content
+enters from below, as the items of a `ListView` do on WinUI. Set the three properties to keep the
+previous animation.
+
 ### Selection follows a `CollectionViewSource`'s current item
 
 When `ItemsSource` is a `CollectionViewSource` view, `ListView` and `GridView` now
