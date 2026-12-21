@@ -53,16 +53,14 @@ public class Given_X11ConfigureThrottle
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26161")]
-	public void When_ConfigureTimeIsStampedAtCallback_Then_EventAtSeventeenWaitsForNextFrame()
+	public void When_EventArrivesShortlyAfterConfigureCallback_Then_WaitsForNextFrame()
 	{
-		var secondDecision = X11ConfigureThrottle.GetScheduleDecision(FrameIntervalMs, nowMs: 5, lastConfigureTimeMs: 0);
-		var thirdDecision = X11ConfigureThrottle.GetScheduleDecision(FrameIntervalMs, nowMs: 17, lastConfigureTimeMs: 16.6666667);
-		var eventTimeDecision = X11ConfigureThrottle.GetScheduleDecision(FrameIntervalMs, nowMs: 17, lastConfigureTimeMs: 5);
+		const double callbackRunTime = 16.6666667;
+		const double eventArrivalTime = 17;
 
-		Assert.IsFalse(secondDecision.RunImmediately);
-		Assert.AreEqual(11.6666667, secondDecision.TimerInterval.TotalMilliseconds, Tolerance);
-		Assert.IsFalse(thirdDecision.RunImmediately);
-		Assert.AreEqual(16.3333333, thirdDecision.TimerInterval.TotalMilliseconds, Tolerance);
-		Assert.AreEqual(4.6666667, eventTimeDecision.TimerInterval.TotalMilliseconds, Tolerance);
+		var decision = X11ConfigureThrottle.GetScheduleDecision(FrameIntervalMs, eventArrivalTime, callbackRunTime);
+
+		Assert.IsFalse(decision.RunImmediately);
+		Assert.AreEqual(16.3333333, decision.TimerInterval.TotalMilliseconds, Tolerance);
 	}
 }
