@@ -69,6 +69,17 @@ public class Given_WebView2
 	}
 
 	[TestMethod]
+	public void When_Mapping_Cleared_With_Different_Case_Before_Native_WebView_Then_It_Is_Removed()
+	{
+		var coreWebView2 = new WebView2().CoreWebView2;
+
+		coreWebView2.SetVirtualHostNameToFolderMapping("app.local", "WebContent", CoreWebView2HostResourceAccessKind.Allow);
+		coreWebView2.ClearVirtualHostNameToFolderMapping("App.Local");
+
+		Assert.AreEqual(0, coreWebView2.HostToFolderMap.Count);
+	}
+
+	[TestMethod]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27665")]
 	public async Task When_Template_Applied_Then_Layout_Does_Not_Wait_For_The_Browser()

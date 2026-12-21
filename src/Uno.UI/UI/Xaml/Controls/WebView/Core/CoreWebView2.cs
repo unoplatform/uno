@@ -127,8 +127,9 @@ public partial class CoreWebView2
 		}
 		else
 		{
-			_hostToFolderMap.Remove(hostName);
-			_hostToAccessKind.Remove(hostName);
+			var key = hostName.ToLowerInvariant();
+			_hostToFolderMap.Remove(key);
+			_hostToAccessKind.Remove(key);
 		}
 	}
 
