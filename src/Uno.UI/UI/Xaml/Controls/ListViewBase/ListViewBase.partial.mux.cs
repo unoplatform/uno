@@ -426,9 +426,7 @@ partial class ListViewBase
 		base.OnPointerMoved(e);
 
 		// XAML Drag and Drop on desktop uses drag events to track drag operations
-		// TODO Uno: DragDrop.GetUseCoreDragDrop does not exist, Uno never uses core drag and drop.
-		const bool useCoreDragDrop = false;
-		if (!useCoreDragDrop)
+		if (!GetUseCoreDragDrop())
 		{
 			if (!e.Handled)
 			{
@@ -463,9 +461,7 @@ partial class ListViewBase
 		base.OnPointerReleased(e);
 
 		// XAML Drag and Drop on desktop uses drag events to track drag operations
-		// TODO Uno: DragDrop.GetUseCoreDragDrop does not exist, Uno never uses core drag and drop.
-		const bool useCoreDragDrop = false;
-		if (!useCoreDragDrop)
+		if (!GetUseCoreDragDrop())
 		{
 			if (!e.Handled)
 			{
