@@ -6,10 +6,10 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Uno.UI.Tests.Windows_UI_Xaml_Automation;
 
-[TestClass]
+[UITestClass]
 public class Given_ElementNotAvailableException
 {
-	private const int UIA_E_ELEMENTNOTAVAILABLE = unchecked((int)0x80040201);
+	private const int E_ELEMENTNOTAVAILABLE = unchecked((int)0x802B001F);
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25239")]
@@ -25,7 +25,7 @@ public class Given_ElementNotAvailableException
 
 		foreach (var exception in exceptions)
 		{
-			Assert.AreEqual(UIA_E_ELEMENTNOTAVAILABLE, exception.HResult);
+			Assert.AreEqual(E_ELEMENTNOTAVAILABLE, exception.HResult);
 		}
 	}
 }
