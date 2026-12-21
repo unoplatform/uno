@@ -663,7 +663,7 @@ public class Given_Window
 	[TestMethod]
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26078")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_AppWindow_Closing_Handler_Closes_Window_Then_Native_Window_Is_Destroyed()
 	{
 		// Application.Exit() from a Closing handler closes the window the same way.
