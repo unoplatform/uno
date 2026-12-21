@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -604,6 +605,46 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				Assert.AreEqual(url, controlInstance.DefaultStyleResourceUri, $"DefaultStyleResourceUri mismatch for {controlInstance.GetType()}");
 				Assert.IsNotNull(Style.GetDefaultStyleForInstance(controlInstance, controlInstance.GetType()), $"Default style not found for {controlInstance.GetType()}");
 			}
+		}
+
+		/// <remarks>
+		/// If this test starts failing for a new control, set DefaultStyleKey to the control's own type in its constructor.
+		/// Without it, the control only gets its default style while it has no explicit style.
+		/// </remarks>
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/4396")]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+		[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Types that were trimmed away don't need to be checked.")]
+		[UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "Only types that still have their constructor are created.")]
+		[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Types that were trimmed away don't need to be checked.")]
+		public void When_Control_Has_Default_Style_Then_DefaultStyleKey_Is_Its_Own_Type()
+		{
+			var defaultStyleKey = typeof(Control).GetProperty("DefaultStyleKey", BindingFlags.Instance | BindingFlags.NonPublic);
+			Assert.IsNotNull(defaultStyleKey);
+
+			var controls = typeof(Control).Assembly.GetTypes()
+				.Where(t => typeof(Control).IsAssignableFrom(t) && t.IsPublic && !t.IsAbstract)
+				.Where(t => t.GetConstructor(Type.EmptyTypes) is { } constructor && !constructor.IsDefined(typeof(NotImplementedAttribute), false))
+				.Where(t => !t.IsDefined(typeof(NotImplementedAttribute), false))
+				// With its own key, GroupItem throws while it loads, until it is ported (https://github.com/unoplatform/uno/issues/26520).
+				.Where(t => t != typeof(GroupItem))
+				// With its own key, CalendarViewDayItem adds its template again on every measure, until its chrome inserts it at index 0.
+				.Where(t => t != typeof(CalendarViewDayItem))
+				.Select(t => (Control)Activator.CreateInstance(t))
+				// The style can also come from the DefaultStyleResourceUri that the instance sets.
+				.Where(c => Style.GetDefaultStyleForInstance(c, c.GetType()) is not null)
+				.ToArray();
+			Assert.IsTrue(controls.Any(c => c is Button));
+			Assert.IsTrue(controls.Any(c => c is NumberBox));
+
+			var mismatches = controls
+				.Select(c => (Type: c.GetType(), Key: defaultStyleKey.GetValue(c) as Type))
+				.Where(x => x.Key != x.Type)
+				.Select(x => $"{x.Type.Name} uses {x.Key?.Name ?? "no key"}")
+				.ToArray();
+
+			Assert.IsTrue(mismatches.Length == 0, string.Join(", ", mismatches));
 		}
 #endif
 
