@@ -430,6 +430,28 @@ public class Given_ListView_Transitions
 	}
 
 	[TestMethod]
+	public async Task When_Reposition_With_Default_Stagger_Then_Later_Items_Lag()
+	{
+		var (list, items, _) = await LoadList(Transitions(new RepositionThemeTransition()));
+		var first = (UIElement)list.ContainerFromIndex(0);
+		var last = (UIElement)list.ContainerFromIndex(3);
+
+		items.Insert(0, "Added");
+		await WindowHelper.WaitForIdle();
+
+		var lastWasBehind = false;
+		var stopwatch = Stopwatch.StartNew();
+		while (stopwatch.Elapsed < TimeSpan.FromMilliseconds(800))
+		{
+			lastWasBehind |= Math.Abs(last.Visual.TransformMatrix.M42) > Math.Abs(first.Visual.TransformMatrix.M42) + 0.5f;
+			await Task.Delay(16);
+		}
+
+		Assert.IsTrue(lastWasBehind, "A later item should lag behind the first moved one");
+		AssertAtRest(last);
+	}
+
+	[TestMethod]
 	public async Task When_Reposition_Then_Moved_Items_Animate()
 	{
 		var (list, items, _) = await LoadList(Transitions(new RepositionThemeTransition()));
