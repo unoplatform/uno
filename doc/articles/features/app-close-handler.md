@@ -59,7 +59,7 @@ On the Windows, macOS and Linux (X11 and Wayland) desktop hosts, `Application.Cu
 - `CoreApplication.Exiting` is raised after the windows close, and only if `Exit()` ends the app. An app that ends later, when a window it kept open closes, does not raise it.
 - An exception thrown by a `Window.Closed` handler is reported through `Application.UnhandledException`. The other windows still close, and that window does not keep the app running, but unlike WinUI, it stays open until the app ends.
 - Calling `Exit()` from a `Window.Closed` handler while `Exit()` runs has no further effect, even through another thread.
-- Unlike WinUI, `Exit()` can be called from any thread: the windows close once the UI thread runs it, so nothing happens while the UI thread is blocked.
+- Unlike WinUI, `Exit()` can be called from any thread: the windows close once the UI thread runs it, so nothing happens while the UI thread is blocked, and calls made until then count as one.
 
 > [!NOTE]
 > An app that handles `Window.Closed` to hide its window instead of closing it keeps running after `Exit()` with `OnLastWindowClose`. Stop handling `Closed` before calling `Exit()`, use `OnExplicitShutdown`, or hide the window from `AppWindow.Closing` by setting `args.Cancel = true`, since `Exit()` does not raise `Closing`.

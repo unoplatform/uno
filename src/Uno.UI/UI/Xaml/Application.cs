@@ -85,6 +85,7 @@ namespace Microsoft.UI.Xaml
 		private DispatcherShutdownMode _dispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
 #if __SKIA__
 		private volatile bool _isClosingWindowsForExit;
+		private int _isExitQueued;
 		private bool _isExitWaitingForClosingWindows;
 		private List<Window> _windowsFailedToCloseForExit;
 #endif
@@ -401,12 +402,17 @@ namespace Microsoft.UI.Xaml
 			// Window.Close() runs on the UI thread, while Exit() may be called from any thread.
 			if (!NativeDispatcher.Main.HasThreadAccess)
 			{
-				if (this.Log().IsEnabled(LogLevel.Debug))
+				// Calls made before the UI thread runs the queued one are the same request.
+				if (Interlocked.Exchange(ref _isExitQueued, 1) == 0)
 				{
-					this.Log().LogDebug("Application.Exit() was called off the UI thread; its windows close once the UI thread runs it.");
+					if (this.Log().IsEnabled(LogLevel.Debug))
+					{
+						this.Log().LogDebug("Application.Exit() was called off the UI thread; its windows close once the UI thread runs it.");
+					}
+
+					NativeDispatcher.Main.Enqueue(RunQueuedExit);
 				}
 
-				NativeDispatcher.Main.Enqueue(ExitDesktop);
 				return;
 			}
 
@@ -414,6 +420,12 @@ namespace Microsoft.UI.Xaml
 			{
 				CoreApplication.Exit();
 			}
+		}
+
+		private void RunQueuedExit()
+		{
+			Interlocked.Exchange(ref _isExitQueued, 0);
+			ExitDesktop();
 		}
 
 		/// <summary>
