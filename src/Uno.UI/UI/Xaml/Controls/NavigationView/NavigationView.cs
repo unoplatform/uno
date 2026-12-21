@@ -282,8 +282,8 @@ public partial class NavigationView : ContentControl
 		{
 			// An index-only change preserves ancestor identities and may precede repeater index updates.
 			UpdateIsChildSelected(selectionModel.SelectedIndex);
-			// Ancestor property callbacks may supersede this selection synchronously.
-			if (selectedItem != selectionModel.SelectedItem)
+			// Ancestor callbacks may supersede this selection; model reads may rebox value-type items.
+			if (!object.Equals(selectedItem, selectionModel.SelectedItem))
 			{
 				return;
 			}
@@ -2698,6 +2698,8 @@ public partial class NavigationView : ContentControl
 	// Uno-specific workaround for https://github.com/microsoft/microsoft-ui-xaml/issues/11927
 	// and https://github.com/unoplatform/uno/issues/24508: track selected ancestor containers
 	// across collection mutations so IsChildSelected state is cleared reliably.
+	// Retain container identity until the upstream collection/selection lifecycle is ported together:
+	// a previous index path can already identify another item. The selected leaf is never child-selected.
 	private void UpdateIsChildSelected(IndexPath nextIP)
 	{
 		var selectedItem = m_selectionModel.SelectedItem;
@@ -2711,7 +2713,7 @@ public partial class NavigationView : ContentControl
 			{
 				container.IsChildSelected = false;
 			}
-			if (m_selectionModel.SelectedItem != selectedItem)
+			if (!object.Equals(m_selectionModel.SelectedItem, selectedItem))
 			{
 				return;
 			}
@@ -2737,7 +2739,7 @@ public partial class NavigationView : ContentControl
 			if (container is NavigationViewItem nvi)
 			{
 				SetIsChildSelected(nvi, true);
-				if (m_selectionModel.SelectedItem != selectedItem)
+				if (!object.Equals(m_selectionModel.SelectedItem, selectedItem))
 				{
 					return;
 				}
@@ -2759,8 +2761,13 @@ public partial class NavigationView : ContentControl
 	private void UpdateIsChildSelectedForContainer(NavigationViewItem container)
 	{
 		var selectedPath = m_selectionModel.SelectedIndex;
+		if (selectedPath == null || selectedPath.GetSize() <= 2)
+		{
+			SetIsChildSelected(container, false);
+			return;
+		}
 		var containerPath = GetIndexPathForContainer(container);
-		var isAncestor = selectedPath != null && containerPath.GetSize() > 1 && containerPath.GetSize() < selectedPath.GetSize();
+		var isAncestor = containerPath.GetSize() > 1 && containerPath.GetSize() < selectedPath.GetSize();
 		for (var index = 0; isAncestor && index < containerPath.GetSize(); index++)
 		{
 			isAncestor = containerPath.GetAt(index) == selectedPath.GetAt(index);

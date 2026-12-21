@@ -1,5 +1,6 @@
 #nullable enable
 
+using System;
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -16,6 +17,192 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.ApiTests;
 
 public partial class NavigationViewTests
 {
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24508")]
+	[DataRow(false, false)]
+	[DataRow(true, false)]
+	[DataRow(false, true)]
+	[DataRow(true, true)]
+	public async Task When_ValueTypeMenuItemSelected_SelectionChangedIsRaised(bool useEnum, bool nested)
+	{
+		object items = useEnum ? Enum.GetValues<AncestorSelectionPage>() : new ObservableCollection<int> { 1, 2 };
+		object selected = useEnum ? AncestorSelectionPage.Second : 2;
+		var innerParent = new NavigationViewItem
+		{
+			Content = "Inner parent",
+			IsExpanded = true,
+			MenuItemsSource = items
+		};
+		var parent = new NavigationViewItem { Content = "Parent", IsExpanded = true };
+		parent.MenuItems.Add(innerParent);
+		var navigation = new NavigationView
+		{
+			PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
+			IsPaneOpen = true,
+			Width = 600,
+			Height = 500,
+			MenuItemsSource = nested ? new ObservableCollection<object> { parent } : items
+		};
+
+		try
+		{
+			await UITestHelper.Load(navigation);
+			await WindowHelper.WaitForIdle();
+			var container = navigation.ContainerFromMenuItem(selected) as NavigationViewItem;
+			Assert.IsNotNull(container);
+			Assert.IsNull(navigation.SelectedItem);
+			var selectionChangedCount = 0;
+			object? eventSelectedItem = null;
+			navigation.SelectionChanged += (_, args) =>
+			{
+				selectionChangedCount++;
+				eventSelectedItem = args.SelectedItem;
+			};
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(container);
+			var selectionProvider = peer.GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider;
+			Assert.IsNotNull(selectionProvider);
+			selectionProvider.Select();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(selected, navigation.SelectedItem);
+			Assert.AreEqual(selected, eventSelectedItem);
+			Assert.AreEqual(1, selectionChangedCount);
+			Assert.IsTrue(container.IsSelected);
+			Assert.IsFalse(container.IsChildSelected);
+			if (nested)
+			{
+				Assert.IsTrue(parent.IsChildSelected);
+				Assert.IsTrue(innerParent.IsChildSelected);
+			}
+
+			navigation.SelectedItem = null;
+			await WindowHelper.WaitForIdle();
+			Assert.IsFalse(container.IsSelected);
+			Assert.IsFalse(parent.IsChildSelected);
+			Assert.IsFalse(innerParent.IsChildSelected);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	public enum AncestorSelectionPage
+	{
+		First = 1,
+		Second = 2
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24508")]
+	public async Task When_AncestorSelectionCallbackSelectsValueTypeSibling_SelectionIsPreserved()
+	{
+		var parent = new NavigationViewItem
+		{
+			Content = "Parent",
+			IsExpanded = true,
+			MenuItemsSource = new ObservableCollection<int> { 1, 2 }
+		};
+		var navigation = new NavigationView
+		{
+			PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
+			IsPaneOpen = true,
+			Width = 600,
+			Height = 500,
+			MenuItemsSource = new ObservableCollection<object> { parent }
+		};
+		long? callbackToken = null;
+		var callbackCount = 0;
+
+		try
+		{
+			await UITestHelper.Load(navigation);
+			callbackToken = parent.RegisterPropertyChangedCallback(NavigationViewItem.IsChildSelectedProperty, (_, _) =>
+			{
+				if (parent.IsChildSelected && callbackCount == 0)
+				{
+					callbackCount++;
+					navigation.SelectedItem = 1;
+				}
+			});
+
+			navigation.SelectedItem = 2;
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, callbackCount);
+			Assert.AreEqual(1, navigation.SelectedItem);
+			var fallbackContainer = navigation.ContainerFromMenuItem(1) as NavigationViewItem;
+			Assert.IsNotNull(fallbackContainer);
+			Assert.IsTrue(fallbackContainer.IsSelected);
+			Assert.IsTrue(parent.IsChildSelected);
+			Assert.IsFalse(fallbackContainer.IsChildSelected);
+		}
+		finally
+		{
+			if (callbackToken is { } token)
+			{
+				parent.UnregisterPropertyChangedCallback(NavigationViewItem.IsChildSelectedProperty, token);
+			}
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24508")]
+	public async Task When_AncestorCallbackChangesSelectedIndex_SelectionIsPreserved()
+	{
+		var first = new NavigationViewItem { Content = "First" };
+		var selected = new NavigationViewItem { Content = "Selected" };
+		var parent = new NavigationViewItem { Content = "Parent", IsExpanded = true };
+		parent.MenuItems.Add(first);
+		parent.MenuItems.Add(selected);
+		var navigation = new NavigationView
+		{
+			PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
+			IsPaneOpen = true,
+			Width = 600,
+			Height = 500,
+			MenuItemsSource = new ObservableCollection<object> { parent }
+		};
+		long? callbackToken = null;
+		var callbackCount = 0;
+
+		try
+		{
+			await UITestHelper.Load(navigation);
+			navigation.SelectedItem = first;
+			await WindowHelper.WaitForIdle();
+			Assert.IsTrue(parent.IsChildSelected);
+			callbackToken = parent.RegisterPropertyChangedCallback(NavigationViewItem.IsChildSelectedProperty, (_, _) =>
+			{
+				if (!parent.IsChildSelected && callbackCount == 0)
+				{
+					callbackCount++;
+					parent.MenuItems.Insert(0, new NavigationViewItem { Content = "Inserted" });
+				}
+			});
+
+			navigation.SelectedItem = selected;
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, callbackCount);
+			Assert.AreSame(selected, navigation.SelectedItem);
+			Assert.IsTrue(selected.IsSelected);
+			Assert.IsTrue(parent.IsChildSelected);
+			Assert.IsFalse(selected.IsChildSelected);
+		}
+		finally
+		{
+			if (callbackToken is { } token)
+			{
+				parent.UnregisterPropertyChangedCallback(NavigationViewItem.IsChildSelectedProperty, token);
+			}
+			WindowHelper.WindowContent = null;
+		}
+	}
+
 	[TestMethod]
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24508")]
