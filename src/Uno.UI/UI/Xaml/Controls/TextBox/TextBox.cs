@@ -441,6 +441,8 @@ namespace Microsoft.UI.Xaml.Controls
 			var owner = (TextBox)sender;
 			owner._core.OnIsReadonlyChanged();
 
+			// Uno-specific: WinUI raises no automation event when IsReadOnly changes, but the Skia
+			// accessibility bridges update the read-only state from this notification.
 			// Only an accessibility client may create the peer; one created later reads the current value.
 			if (AutomationPeer.ListenerExistsHelper(AutomationEvents.PropertyChanged)
 				&& owner.CachedAutomationPeer is TextBoxAutomationPeer peer)
