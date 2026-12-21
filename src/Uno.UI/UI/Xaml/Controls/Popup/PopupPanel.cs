@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Text;
+using DirectUI;
 
 using Uno.Extensions;
 using Uno.UI;
@@ -33,6 +35,48 @@ internal partial class PopupPanel : Panel
 		=> Popup?.GetAutomationPeer() ?? base.OnCreateAutomationPeer();
 
 	protected Size _lastMeasuredSize;
+
+	private Matrix3x2 _lastAnchorTransform;
+	private Size _lastAnchorSize;
+
+	private void GetAnchor(out Matrix3x2 transform, out Size size)
+	{
+		UIElement anchor = Popup.PlacementTarget ?? (UIElement)Popup;
+		transform = GetTransform(anchor, null);
+		size = anchor.RenderSize;
+	}
+
+	/// <summary>
+	/// Re-arranges the child if the popup (or its placement target) moved or resized since the last check,
+	/// which an ancestor scrolling or re-flowing does without invalidating this panel.
+	/// </summary>
+	/// <remarks>
+	/// The anchor is recorded here rather than in ArrangeOverride, which subclasses replace
+	/// (ContentDialogPopupPanel): like WinUI's cached offsets, a re-arrange that doesn't move it ends the loop.
+	/// </remarks>
+	internal void InvalidateArrangeIfAnchorMoved()
+	{
+		if (Visibility == Visibility.Collapsed)
+		{
+			return;
+		}
+
+		GetAnchor(out var transform, out var size);
+		if (!AreClose(transform, _lastAnchorTransform) || !AreSizesClose(size, _lastAnchorSize))
+		{
+			_lastAnchorTransform = transform;
+			_lastAnchorSize = size;
+			InvalidateArrange();
+		}
+
+		static bool AreClose(Matrix3x2 a, Matrix3x2 b)
+			=> DoubleUtil.AreClose(a.M11, b.M11) && DoubleUtil.AreClose(a.M12, b.M12)
+			&& DoubleUtil.AreClose(a.M21, b.M21) && DoubleUtil.AreClose(a.M22, b.M22)
+			&& DoubleUtil.AreClose(a.M31, b.M31) && DoubleUtil.AreClose(a.M32, b.M32);
+
+		static bool AreSizesClose(Size a, Size b)
+			=> DoubleUtil.AreClose(a.Width, b.Width) && DoubleUtil.AreClose(a.Height, b.Height);
+	}
 
 	protected override Size MeasureOverride(Size availableSize)
 	{
