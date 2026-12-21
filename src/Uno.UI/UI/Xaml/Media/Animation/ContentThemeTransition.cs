@@ -17,6 +17,24 @@ public partial class ContentThemeTransition : global::Microsoft.UI.Xaml.Media.An
 	{
 	}
 
+	public double HorizontalOffset
+	{
+		get => (double)GetValue(HorizontalOffsetProperty);
+		set => SetValue(HorizontalOffsetProperty, value);
+	}
+
+	public static DependencyProperty HorizontalOffsetProperty { get; } =
+		DependencyProperty.Register(nameof(HorizontalOffset), typeof(double), typeof(ContentThemeTransition), new FrameworkPropertyMetadata(0.0));
+
+	public double VerticalOffset
+	{
+		get => (double)GetValue(VerticalOffsetProperty);
+		set => SetValue(VerticalOffsetProperty, value);
+	}
+
+	public static DependencyProperty VerticalOffsetProperty { get; } =
+		DependencyProperty.Register(nameof(VerticalOffset), typeof(double), typeof(ContentThemeTransition), new FrameworkPropertyMetadata(28.0));
+
 	internal override bool ParticipatesInTransition(UIElement element, TransitionTrigger transitionTrigger) => true;
 
 	internal override void CreateStoryboard(
