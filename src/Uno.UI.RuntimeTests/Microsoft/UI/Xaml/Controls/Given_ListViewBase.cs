@@ -115,6 +115,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21463")]
+		// WinUI has the same issue: https://github.com/microsoft/microsoft-ui-xaml/issues/9860
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_HorizontallyScrollable_FixedWidthButtons()
 		{
@@ -158,6 +159,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21463")]
+		// WinUI has the same issue: https://github.com/microsoft/microsoft-ui-xaml/issues/9860
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow(150d, 40d)]
 		[DataRow(40d, 150d)]
