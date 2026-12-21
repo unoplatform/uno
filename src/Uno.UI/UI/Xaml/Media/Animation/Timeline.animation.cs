@@ -42,6 +42,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			private T? _startingValue;
 			private T? _endValue;
 
+			// The starting value of the storyboard's first iteration.
+			private T? _firstStartingValue;
+
 			// Initialize the field with zero capacity, as it may stay empty more often than it is being used.
 			private readonly CompositeDisposable _subscriptions = new CompositeDisposable(0);
 
@@ -100,6 +103,11 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 				_activeDuration.Restart();
 				_replayCount = 1;
+
+				if (_owner is { IsReplay: true })
+				{
+					_startingValue = _firstStartingValue;
+				}
 
 				//Start the animation
 				Play();
@@ -178,8 +186,11 @@ namespace Microsoft.UI.Xaml.Media.Animation
 						CoreDispatcherPriority.Normal,
 						() =>
 						{
-							OnFrame();
-							_animator.Pause();
+							if (State is TimelineState.Active or TimelineState.Paused)
+							{
+								OnFrame();
+								_animator.Pause();
+							}
 						});
 				}
 			}
@@ -198,9 +209,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
 					_startingValue = null;
 				}
 
-				// Set property to its final value
-				var value = ComputeToValue();
-				SetValue(value);
+				// The end of an animation without a To is relative to the value it started from. That one can't be read
+				// any more: the target shows the animated value.
+				SetValue(To.HasValue ? To.Value : _endValue ?? ComputeToValue());
 
 				OnEnd();
 			}
@@ -211,6 +222,19 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				_startingValue = null;
 
 				State = TimelineState.Stopped;
+			}
+
+			public void HoldAt(TimeSpan time)
+			{
+				if (!_owner.TryHoldAt(time, _animator, () => _animator.GetIterationLength(), playTime => _animator.GetValueAt(playTime)))
+				{
+					SkipToFill();
+					return;
+				}
+
+				_animator?.Dispose();
+				_startingValue = null;
+				_owner.OnCompleted();
 			}
 
 			/// <summary>
@@ -229,6 +253,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			private void InitializeAnimator()
 			{
 				_startingValue = ComputeFromValue();
+				_firstStartingValue = _startingValue;
 
 				_endValue = ComputeToValue();
 
@@ -264,6 +289,11 @@ namespace Microsoft.UI.Xaml.Media.Animation
 					this.Log().Debug("TimeLine has ended.");
 				}
 
+				if (_owner.IsEndedByStoryboard())
+				{
+					return;
+				}
+
 				OnEnd();
 			}
 
@@ -271,7 +301,16 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 			private void OnAnimatorAnimationPause(object sender, EventArgs e) => OnFrame();
 
-			private void OnAnimatorUpdate(object sender, EventArgs e) => OnFrame();
+			private void OnAnimatorUpdate(object sender, EventArgs e)
+			{
+				// A late frame must not show a value from after the end of the storyboard. The last one asks in OnAnimatorAnimationEnd.
+				if (((IValueAnimator)sender).IsRunning && _owner.IsEndedByStoryboard())
+				{
+					return;
+				}
+
+				OnFrame();
+			}
 
 			/// <summary>
 			/// Creates a new animator and animates the view

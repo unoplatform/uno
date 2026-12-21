@@ -21,6 +21,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private bool _wasRequestedToStop;
 		private int _replayCount = 1;
 		private ColorOffset? _startingValue;
+
+		// The starting value of the first iteration.
+		private ColorOffset? _firstStartingValue;
 		private ColorOffset _finalValue;
 
 		private List<IValueAnimator> _animators;
@@ -97,6 +100,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				// WARNING: This does not allow us to bind ColorKeyFrame.Value with ViewModel properties.
 
 				_wasBeginScheduled = true;
+
+				// Until then, a previous run must not show or end anything in this one.
+				_currentAnimator?.Cancel();
 
 				_ = Dispatcher.RunAsync(CoreDispatcherPriority.High, () =>
 				{
@@ -178,9 +184,12 @@ namespace Microsoft.UI.Xaml.Media.Animation
 					CoreDispatcherPriority.Normal,
 					() =>
 					{
-						OnFrame(_currentAnimator);
+						if (State is TimelineState.Active or TimelineState.Paused)
+						{
+							OnFrame(_currentAnimator);
 
-						_currentAnimator.Pause();
+							_currentAnimator.Pause();
+						}
 					});
 			}
 		}
@@ -193,15 +202,44 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		void ITimeline.SkipToFill()
 		{
+			if (_wasBeginScheduled)
+			{
+				// Otherwise the scheduled Begin would play the animation again after it was filled.
+				_wasRequestedToStop = true;
+			}
+
 			if (_currentAnimator is { IsRunning: true })
 			{
 				_currentAnimator.Cancel();//Stop the animator if it is running
 				_startingValue = null;
 			}
 
-			SetValue(_finalValue);//Set property to its final value
+			SetValue(FindFinalValue() ?? _finalValue);//Set property to its final value
 
 			OnEnd();
+		}
+
+		void ITimeline.HoldAt(TimeSpan time)
+		{
+			if (_wasBeginScheduled && !_wasRequestedToStop)
+			{
+				_wasRequestedToStop = true;
+
+				if (KeyFrames.Count > 0)
+				{
+					_replayCount = 1;
+					Play();
+				}
+			}
+
+			if (!TryHoldAt(time, _currentAnimator, () => _animators.GetIterationLength(), playTime => _animators.GetValueAt(playTime)))
+			{
+				((ITimeline)this).SkipToFill();
+				return;
+			}
+
+			_subscriptions.Clear();
+			OnCompleted();
 		}
 
 		void ITimeline.Deactivate()
@@ -256,7 +294,12 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		/// </summary>
 		private void InitializeAnimators()
 		{
-			var startingValue = ComputeFromValue();
+			if (_replayCount == 1 && !IsReplay)
+			{
+				_firstStartingValue = null;
+			}
+
+			var startingValue = _firstStartingValue ??= ComputeFromValue();
 
 			var fromValue = startingValue;
 			ColorOffset toValue;
@@ -289,7 +332,14 @@ namespace Microsoft.UI.Xaml.Media.Animation
 					//Called each frame
 					animator.Update += (sender, e) =>
 					{
-						OnFrame((IValueAnimator)sender);
+						// A late frame must not show a value from after the end of the storyboard. The last one asks in OnAnimatorEnd.
+						var current = (IValueAnimator)sender;
+						if (current.IsRunning && IsEndedByStoryboard())
+						{
+							return;
+						}
+
+						OnFrame(current);
 					};
 				}
 
@@ -297,6 +347,12 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 				animator.AnimationEnd += (a, _) =>
 				{
+					// Nor may the late end of a key frame start the next one.
+					if (i < KeyFrames.Count - 1 && IsEndedByStoryboard())
+					{
+						return;
+					}
+
 					OnFrame((IValueAnimator)a);
 					OnAnimatorEnd(i);
 				};
@@ -314,6 +370,11 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
 				{
 					this.Log().Debug("ColorAnimationUsingKeyFrames has ended.");
+				}
+
+				if (IsEndedByStoryboard())
+				{
+					return;
 				}
 
 				OnEnd();

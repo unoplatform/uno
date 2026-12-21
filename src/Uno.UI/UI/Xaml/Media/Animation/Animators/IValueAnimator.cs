@@ -64,6 +64,11 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		long Duration { get; }
 
 		/// <summary>
+		/// Gets the value at a time (in milliseconds) after the start delay, without changing the animator.
+		/// </summary>
+		object GetValueAt(long playTime);
+
+		/// <summary>
 		/// Start animating.
 		/// </summary>
 		void Start();

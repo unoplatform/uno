@@ -60,6 +60,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		{
 		}
 
+		public object GetValueAt(long playTime) => _to;
+
 		public event EventHandler AnimationEnd;
 
 		public event EventHandler AnimationPause;
