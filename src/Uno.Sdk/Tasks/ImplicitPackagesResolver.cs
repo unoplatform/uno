@@ -76,8 +76,6 @@ public sealed class ImplicitPackagesResolver_v0 : Task
 
 	public string? AndroidXBrowserVersion { get; set; }
 
-	public string? AndroidXSwipeRefreshLayoutVersion { get; set; }
-
 	public string? UnoResizetizerVersion { get; set; }
 
 	public string? UnoSdkExtrasVersion { get; set; }
@@ -256,7 +254,6 @@ public sealed class ImplicitPackagesResolver_v0 : Task
 			.UpdateManifest(PackageManifest.Group.AndroidXRecyclerView, AndroidXRecyclerViewVersion)
 			.UpdateManifest(PackageManifest.Group.AndroidXActivity, AndroidXActivityVersion)
 			.UpdateManifest(PackageManifest.Group.AndroidXBrowser, AndroidXBrowserVersion)
-			.UpdateManifest(PackageManifest.Group.AndroidXSwipeRefreshLayout, AndroidXSwipeRefreshLayoutVersion)
 			.UpdateManifest(PackageManifest.Group.AndroidXNavigation, AndroidXNavigationVersion)
 			.UpdateManifest(PackageManifest.Group.AndroidXCollection, AndroidXCollectionVersion)
 			.UpdateManifest(PackageManifest.Group.AndroidXFragment, AndroidXFragmentVersion)

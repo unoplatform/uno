@@ -7,14 +7,27 @@
 	<Import Project="$(MSBuildThisFileDirectory)Uno.Implicit.Packages.ProjectSystem.Uno.targets" />
 
 	<ItemGroup Condition="$(_IsExecutable) == 'true'">
-		<_UnoProjectSystemPackageReference Include="Xamarin.Google.Android.Material" ProjectSystem="true" />
 		<_UnoProjectSystemPackageReference Include="Xamarin.AndroidX.AppCompat" ProjectSystem="true" />
 		<_UnoProjectSystemPackageReference Include="Xamarin.AndroidX.Core.SplashScreen" ProjectSystem="true" />
 		<_UnoProjectSystemPackageReference Include="Xamarin.AndroidX.RecyclerView" ProjectSystem="true" />
 		<_UnoProjectSystemPackageReference Include="Xamarin.AndroidX.Activity" ProjectSystem="true" />
 		<_UnoProjectSystemPackageReference Include="Xamarin.AndroidX.Browser" ProjectSystem="true" />
-		<_UnoProjectSystemPackageReference Include="Xamarin.AndroidX.SwipeRefreshLayout" ProjectSystem="true" />
 	</ItemGroup>
+
+	<!-- Nothing in Uno Platform uses Google Material. A head gets it only when its Android resources name it,
+	     as the AppTheme of an app created before Uno Platform 7.2 does. -->
+	<Target Name="_UnoAndroidReferenceMaterialWhenUsed" BeforeTargets="UnoImplicitPackages" Condition="$(_IsExecutable) == 'true'">
+		<ItemGroup>
+			<_UnoAndroidMaterialResource Include="@(AndroidResource)"
+				Condition="'%(Extension)' == '.xml' And $([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(FullPath)')), 'MaterialComponents|Material3|com\.google\.android\.material'))" />
+			<_UnoProjectSystemPackageReference Include="Xamarin.Google.Android.Material" ProjectSystem="true" Condition="'@(_UnoAndroidMaterialResource)' != ''" />
+		</ItemGroup>
+		<Message Importance="normal" Condition="'@(_UnoAndroidMaterialResource)' != ''"
+				 Text="Referencing Xamarin.Google.Android.Material because @(_UnoAndroidMaterialResource) uses it. Use an AppCompat theme to leave it out." />
+		<ItemGroup>
+			<_UnoAndroidMaterialResource Remove="@(_UnoAndroidMaterialResource)" />
+		</ItemGroup>
+	</Target>
 
 	<ItemGroup Condition="$(UnoFeatures.Contains(';googleplay;'))">
 		<_UnoProjectSystemPackageReference Include="Uno.WinUI.GooglePlay" ProjectSystem="true" />

@@ -66,7 +66,6 @@
 				AndroidXRecyclerViewVersion="$(AndroidXRecyclerViewVersion)"
 				AndroidXActivityVersion="$(AndroidXActivityVersion)"
 				AndroidXBrowserVersion="$(AndroidXBrowserVersion)"
-				AndroidXSwipeRefreshLayoutVersion="$(AndroidXSwipeRefreshLayoutVersion)"
 				UnoResizetizerVersion="$(UnoResizetizerVersion)"
 				UnoSdkExtrasVersion="$(UnoSdkExtrasVersion)"
 				UnoSettingsVersion="$(UnoSettingsVersion)"
