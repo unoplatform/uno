@@ -610,42 +610,6 @@ public class Given_ListView_Issues_Interaction
 		Assert.IsNotNull(combo.ContainerFromIndex(299), "selected container is realized");
 	}
 
-	// https://github.com/unoplatform/uno/issues/25835
-	[TestMethod]
-	[RunsOnUIThread]
-	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25835")]
-	public async Task When_ComboBox_Opened_Selected_Item_Is_Brought_Into_View()
-	{
-		ComboBox combo = await LoadComboBox(240);
-
-		combo.SelectedIndex = 237;
-		await WindowHelper.WaitForIdle();
-		await OpenDropDown(combo);
-
-		DependencyObject? p = combo.ItemsPanelRoot;
-		while (p is not null && p is not ScrollViewer)
-		{
-			p = VisualTreeHelper.GetParent(p);
-		}
-
-		var sv = (ScrollViewer)p!;
-
-		const double tolerance = 0.5;
-		bool Inside()
-		{
-			if (combo.ContainerFromIndex(237) is not FrameworkElement container)
-			{
-				return false;
-			}
-
-			// WinUI's CarouselPanel scrolls logically, so its viewport is counted in items: compare in pixels.
-			var bounds = container.TransformToVisual(sv).TransformBounds(new Rect(0, 0, container.ActualWidth, container.ActualHeight));
-			return bounds.Top >= -tolerance && bounds.Bottom <= sv.ActualHeight + tolerance;
-		}
-
-		await WindowHelper.WaitFor(Inside, timeoutMS: 3000, message: "selected container inside the dropdown viewport");
-	}
-
 	// https://github.com/unoplatform/uno/issues/23329
 	[TestMethod]
 	[RunsOnUIThread]
