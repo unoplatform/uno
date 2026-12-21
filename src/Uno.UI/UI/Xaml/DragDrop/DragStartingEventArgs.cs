@@ -11,6 +11,9 @@ namespace Microsoft.UI.Xaml
 	{
 		private readonly PointerRoutedEventArgs _pointer;
 
+		// The pointer event that started the drag.
+		internal PointerRoutedEventArgs PointerArgs => _pointer;
+
 		internal DragStartingEventArgs(UIElement originalSource, PointerRoutedEventArgs pointer)
 			: base(originalSource)
 		{
