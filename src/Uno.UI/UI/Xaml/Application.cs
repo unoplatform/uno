@@ -84,7 +84,7 @@ namespace Microsoft.UI.Xaml
 		private ResourceDictionary _resources = new ResourceDictionary();
 		private DispatcherShutdownMode _dispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
 #if __SKIA__
-		private bool _isClosingWindowsForExit;
+		private volatile bool _isClosingWindowsForExit;
 		private bool _isExitWaitingForClosingWindows;
 		private List<Window> _windowsFailedToCloseForExit;
 #endif
@@ -391,6 +391,13 @@ namespace Microsoft.UI.Xaml
 		/// </summary>
 		private void ExitDesktop()
 		{
+			if (_isClosingWindowsForExit)
+			{
+				// Called by a Closed handler, even through another thread: the running Exit() closes the other windows
+				// and decides whether to quit.
+				return;
+			}
+
 			// Window.Close() runs on the UI thread, while Exit() may be called from any thread.
 			if (!NativeDispatcher.Main.HasThreadAccess)
 			{
@@ -400,12 +407,6 @@ namespace Microsoft.UI.Xaml
 				}
 
 				NativeDispatcher.Main.Enqueue(ExitDesktop);
-				return;
-			}
-
-			if (_isClosingWindowsForExit)
-			{
-				// Called by a Closed handler: the running Exit() closes the other windows and decides whether to quit.
 				return;
 			}
 

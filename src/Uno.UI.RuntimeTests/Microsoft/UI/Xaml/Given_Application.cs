@@ -173,6 +173,70 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26078")]
 		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaWayland | RuntimeTestPlatforms.SkiaMacOS)]
+		public async Task When_Closed_Handler_Waits_For_Exit_From_Background_Thread_During_Exit_Then_It_Has_No_Further_Effect()
+		{
+			var app = Application.Current;
+			var initialMode = app.DispatcherShutdownMode;
+			var openWindows = ApplicationHelper.Windows.ToArray();
+			var reclosed = 0;
+			void KeepOpen(object sender, WindowEventArgs e)
+			{
+				// An Exit() running after the test's own would close every window.
+				e.Handled = true;
+				reclosed++;
+			}
+
+			var window = new Window();
+			var keepOpen = true;
+			var closedCount = 0;
+			window.Closed += (s, e) =>
+			{
+				closedCount++;
+				e.Handled = keepOpen;
+				if (keepOpen)
+				{
+					Task.Run(app.Exit).Wait();
+				}
+			};
+
+			foreach (var openWindow in openWindows)
+			{
+				openWindow.Closed += KeepOpen;
+			}
+
+			try
+			{
+				await Activate(window);
+				app.DispatcherShutdownMode = DispatcherShutdownMode.OnLastWindowClose;
+
+				app.CloseWindowsForExit([window]);
+				await WaitForQueuedWork();
+
+				Assert.AreEqual(1, closedCount, "The background Exit() closed the windows again.");
+				Assert.AreEqual(0, reclosed);
+				Assert.IsTrue(ApplicationHelper.Windows.Contains(window), "A handled Window.Closed keeps its window open.");
+			}
+			finally
+			{
+				keepOpen = false;
+				window.Close();
+
+				// Lets an Exit() still queued run while the test windows stay open.
+				await WaitForQueuedWork();
+				foreach (var openWindow in openWindows)
+				{
+					openWindow.Closed -= KeepOpen;
+				}
+
+				app.DispatcherShutdownMode = initialMode;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26078")]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaWayland | RuntimeTestPlatforms.SkiaMacOS)]
 		public async Task When_Closed_Handler_Calls_Exit_And_Keeps_Its_Window_Open_Then_App_Keeps_Running()
 		{
 			var app = Application.Current;
@@ -314,6 +378,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			window.Activated += (s, e) => activated = true;
 			window.Activate();
 			await TestServices.WindowHelper.WaitFor(() => activated);
+		}
+
+		private static Task WaitForQueuedWork()
+		{
+			// Same priority as the work already queued on the UI thread, so it runs after it.
+			var done = new TaskCompletionSource();
+			Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(() => done.TrySetResult());
+			return done.Task;
 		}
 #endif
 	}
