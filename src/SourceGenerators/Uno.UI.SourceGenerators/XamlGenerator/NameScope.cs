@@ -16,6 +16,11 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 	/// <param name="FileUniqueId">Unique ID of the generated file.</param>
 	/// <param name="Namespace"></param>
 	/// <param name="ClassName"></param>
+	/// <param name="AppliedType">Type of the instance the block is applied to.</param>
+	/// <param name="Body">Statements of the block.</param>
+	/// <param name="OwnerAlias">Name under which the body refers to the resource owner passed by the caller, if any.</param>
+	internal record ApplyCase(string AppliedType, string Body, string? OwnerAlias);
+
 	internal record NameScope(ImmutableStack<NameScope> Parents, string FileUniqueId, string Namespace, string ClassName)
 	{
 		private readonly Dictionary<string, Action<IIndentedStringBuilder>> _methods = new();
@@ -53,6 +58,16 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		public List<string> XBindTryGetMethodDeclarations { get; } = [];
 
 		public int ComponentCount => Components.Count;
+
+		/// <summary>
+		/// Whether this scope is a class the generator declares for a template, rather than the class of the XAML file.
+		/// </summary>
+		public bool IsSubclass { get; init; }
+
+		/// <summary>
+		/// Bodies of the apply blocks of this scope that are dispatched by index from a single method.
+		/// </summary>
+		public List<ApplyCase?> ApplyCases { get; } = [];
 
 		/// <summary>
 		/// Set of method builders to be generated for the current scope.

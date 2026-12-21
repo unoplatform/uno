@@ -164,6 +164,27 @@ namespace Uno.UI.Helpers
 			=> settings?.OnMemberCreated(target);
 
 		/// <summary>
+		/// Binds <paramref name="property"/> to <paramref name="path"/> on the templated parent, as a
+		/// <c>{TemplateBinding}</c> with no other option does.
+		/// </summary>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static void SetTemplateBinding(DependencyObject target, DependencyProperty property, string path)
+			=> global::Microsoft.UI.Xaml.Data.BindingOperations.SetBinding(
+				target,
+				property,
+				new global::Microsoft.UI.Xaml.Data.Binding { Path = path, RelativeSource = new global::Microsoft.UI.Xaml.Data.RelativeSource(global::Microsoft.UI.Xaml.Data.RelativeSourceMode.TemplatedParent) });
+
+		/// <summary>
+		/// Registers a named template element in its name scope and makes it the instance of its subject.
+		/// </summary>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static void RegisterName(NameScope nameScope, global::Microsoft.UI.Xaml.Data.ElementNameSubject subject, string name, object instance)
+		{
+			nameScope.RegisterName(name, instance);
+			subject.ElementInstance = instance;
+		}
+
+		/// <summary>
 		/// Sets the parent of a <see cref="DependencyObject"/> that was created outside its owner's normal
 		/// content-property assignment path -- for example, an item added by generated code to a collection
 		/// property -- so that it inherits DataContext and other ambient/inherited properties from

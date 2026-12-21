@@ -481,8 +481,19 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				{
 					using (writer.BlockInvariant("static class {0}XamlApplyExtensions", _fileUniqueId))
 					{
+						writer.AppendLineIndented("public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);");
+
 						foreach (var typeInfo in _xamlAppliedTypes)
 						{
+							writer.AppendLineIndented($"[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+							using (writer.BlockInvariant(
+								$"public static {typeInfo.Key} {_fileUniqueId}_XamlApply(this {typeInfo.Key} instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)"
+							))
+							{
+								writer.AppendLineIndented($"dispatcher(id, instance, nameScope, settings, owner);");
+								writer.AppendLineIndented($"return instance;");
+							}
+
 							writer.AppendLineIndented($"public delegate void XamlApplyHandler{typeInfo.Value}({typeInfo.Key} instance);");
 
 							writer.AppendLineIndented($"[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
@@ -923,7 +934,88 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				callback(writer);
 				writer.AppendLine();
 			}
+
+			BuildApplyDispatch(writer);
 		}
+
+		private const string TemplateMemberCreatedStatement = "global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(__p1, __settings);";
+
+		/// <summary>
+		/// Builds the method that runs the apply blocks of the current scope, each one a case selected by index.
+		/// </summary>
+		private void BuildApplyDispatch(IIndentedStringBuilder writer)
+		{
+			var cases = CurrentScope.ApplyCases;
+			if (cases.Count == 0)
+			{
+				return;
+			}
+
+			var dispatcherType = $"global::{_defaultNamespace}.{_fileUniqueId}XamlApplyExtensions.XamlApplyDispatcher";
+			var member = XamlLazyApplyBlockIIndentedStringBuilder.DispatcherMember;
+			var method = XamlLazyApplyBlockIIndentedStringBuilder.DispatchMethod;
+
+			writer.AppendLineIndented($"private {dispatcherType} {member}Field;");
+			writer.AppendLineIndented($"private {dispatcherType} {member} => {member}Field ??= {method};");
+
+			AnalyzerSuppressionsGenerator.GenerateTrimExclusions(writer);
+			using (writer.BlockInvariant($"private void {method}(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)"))
+			{
+				writer.AppendLineIndented("var __that = this;");
+
+				// Every member of a template reports its creation first: once here rather than once per case.
+				var isTemplateMember = cases.All(c => c is null || c.Body.TrimStart().StartsWith(TemplateMemberCreatedStatement, StringComparison.Ordinal));
+				if (isTemplateMember)
+				{
+					writer.AppendLineIndented($"{GlobalPrefix}Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated(({XamlConstants.Types.DependencyObject})__instance, __settings);");
+				}
+
+				using (writer.BlockInvariant("switch (__id)"))
+				{
+					for (var i = 0; i < cases.Count; i++)
+					{
+						if (cases[i] is not { } applyCase)
+						{
+							continue;
+						}
+
+						writer.AppendLineIndented($"case {i}:");
+						using (writer.BlockInvariant(""))
+						{
+							writer.AppendLineIndented($"var __p1 = ({applyCase.AppliedType})__instance;");
+							if (applyCase.OwnerAlias is { } ownerAlias)
+							{
+								writer.AppendLineIndented($"var {ownerAlias} = __owner;");
+							}
+
+							var body = applyCase.Body;
+							if (isTemplateMember)
+							{
+								body = body.Remove(body.IndexOf(TemplateMemberCreatedStatement, StringComparison.Ordinal), TemplateMemberCreatedStatement.Length);
+							}
+
+							writer.AppendMultiLineIndented(body);
+							writer.AppendLineIndented("return;");
+						}
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Whether a named element gets a typed property next to its subject. Nothing reads that property in a class
+		/// declared for a template, where it only costs two accessors per element. Hot Reload keeps it, to avoid rude edits.
+		/// </summary>
+		private bool HasNamedElementProperties => _isHotReloadEnabled || !CurrentScope.IsSubclass;
+
+		private bool? _useMarkupHelpers;
+
+		/// <summary>
+		/// Whether the referenced Uno.UI has the helpers that do the work of several generated statements in one call.
+		/// </summary>
+		private bool UseMarkupHelpers => _useMarkupHelpers ??= !_isHotReloadEnabled
+			&& _metadataHelper.FindTypeByFullName("Uno.UI.Helpers.MarkupHelper") is { } markupHelper
+			&& markupHelper.GetMembers("SetTemplateBinding").Length > 0;
 
 		private void BuildBackingFields(IIndentedStringBuilder writer)
 		{
@@ -952,6 +1044,10 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 							set => _{{fieldName}}Subject.ElementInstance = value;
 						}
 						""");
+				}
+				else if (!HasNamedElementProperties)
+				{
+					writer.AppendLineIndented($"private readonly global::Microsoft.UI.Xaml.Data.ElementNameSubject _{fieldName}Subject = new global::Microsoft.UI.Xaml.Data.ElementNameSubject(isRuntimeBound: false, name: \"{fieldName}\");");
 				}
 				else
 				{
@@ -1030,7 +1126,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 					using (TrySetDefaultBindMode(contentOwner.Owner, kvp.Value.DefaultBindMode))
 					{
-						using (Scope(ns, className))
+						using (Scope(ns, className, isSubclass: true))
 						{
 							AnalyzerSuppressionsGenerator.GenerateTrimExclusions(writer);
 							writer.AppendLineIndented("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
@@ -3385,7 +3481,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 					if (needsTemplatedParent)
 					{
-						writer.AppendLineIndented($"global::Uno.UI.Helpers.MarkupHelper.OnTemplateMemberCreated({writer.AppliedParameterName}, __settings);");
+						writer.AppendLineIndented(TemplateMemberCreatedStatement);
 					}
 
 					componentDefinition = CurrentScope.Components.FirstOrDefault(x => x.XamlObject == objectDefinition);
@@ -3572,6 +3668,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 						{
 							var isMemberInsideResourceDictionary = IsMemberInsideResourceDictionary(objectDefinition);
 							var value = member.Value?.ToString();
+							var registersSubject = false;
 
 							if (
 								IsXNameMember(member, objectDefinition.Type)
@@ -3580,7 +3677,20 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 							{
 								ValidateName(value, member);
 
-								writer.AppendLineIndented($@"__nameScope.RegisterName(""{value}"", {writer.AppliedParameterName});");
+								// One call registers the name and fills the subject, when both are needed and the helper exists.
+								registersSubject = !HasNamedElementProperties
+									&& UseMarkupHelpers
+									&& member.Member.Name == "Name"
+									&& !IsAttachedProperty(member);
+
+								if (registersSubject)
+								{
+									writer.AppendLineIndented($@"{GlobalPrefix}Uno.UI.Helpers.MarkupHelper.RegisterName(__nameScope, __that._{SanitizeResourceName(value)}Subject, ""{value}"", {writer.AppliedParameterName});");
+								}
+								else
+								{
+									writer.AppendLineIndented($@"__nameScope.RegisterName(""{value}"", {writer.AppliedParameterName});");
+								}
 							}
 
 							if (
@@ -3598,7 +3708,14 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 									throw new XamlGenerationException($"Unable to find type '{objectDefinition.Type}'", objectDefinition);
 								}
 
-								writer.AppendLineInvariantIndented("__that.{0} = {1};", value, writer.AppliedParameterName);
+								if (HasNamedElementProperties)
+								{
+									writer.AppendLineInvariantIndented("__that.{0} = {1};", value, writer.AppliedParameterName);
+								}
+								else if (!registersSubject)
+								{
+									writer.AppendLineInvariantIndented("__that._{0}Subject.ElementInstance = {1};", SanitizeResourceName(value), writer.AppliedParameterName);
+								}
 
 								if (IsXNameMember(member, objectDefinition.Type) && IsXNameProvider(objectDefinition.Type))
 								{
@@ -4254,6 +4371,12 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				}
 			}
 
+			// Outside of Hot Reload, the blocks of a class are the cases of one dispatch method: a lambda per element
+			// costs a method, a delegate and a closure each. The file-level scope of a dictionary has no instance to dispatch on.
+			var isDispatched = appliedType != null
+				&& !_isHotReloadEnabled
+				&& (CurrentScope.IsSubclass || !_isTopLevelDictionary);
+
 			return new XamlLazyApplyBlockIIndentedStringBuilder(
 				writer,
 				CurrentScope,
@@ -4263,7 +4386,8 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				delegateType,
 				!_isTopLevelDictionary,
 				passTemplateSettings,
-				LocalResourceOwner);
+				LocalResourceOwner,
+				dispatchedSettings: isDispatched ? (CurrentScope.IsSubclass ? "__settings" : "null") : null);
 		}
 
 		private void RegisterPartial(string format, params object[] values)
@@ -4363,7 +4487,11 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 					var bindingTarget = prefix?.TrimEnd('.') is { Length: > 0 } receiver ? receiver : "this";
 
-					if (isDependencyProperty)
+					if (isDependencyProperty && TryGetPlainTemplateBindingPath() is { } templateBindingPath)
+					{
+						writer.AppendLineIndented($"{GlobalPrefix}Uno.UI.Helpers.MarkupHelper.SetTemplateBinding({bindingTarget}, {declaringType!.GetFullyQualifiedTypeIncludingGlobal()}.{member.Member.Name}Property, {templateBindingPath}){postfix}");
+					}
+					else if (isDependencyProperty)
 					{
 						var propertyOwner = declaringType;
 
@@ -4401,6 +4529,29 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 							writer.AppendLineIndented($"\"{member.Member.Name}\",");
 							WriteBinding(isTemplateBindingAttachedProperty: false);
 						}
+					}
+
+					// The path literal of a {TemplateBinding} that sets nothing else, which a single helper call can express.
+					string? TryGetPlainTemplateBindingPath()
+					{
+						if (templateBindingNode is null
+							|| bindingOptions is null
+							|| declaringType is null
+							|| !UseMarkupHelpers
+							|| bindingOptions.Any(x => IsCustomMarkupExtensionType(x.Objects.FirstOrDefault()?.Type) || x.Objects.Count > 0))
+						{
+							return null;
+						}
+
+						var setters = bindingOptions
+							.SelectMany(x => BuildMemberPropertySetters(x, IsAttachedProperty(declaringType, member.Member.Name), null))
+							.Where(x => !string.IsNullOrEmpty(x))
+							.ToArray();
+
+						const string pathPrefix = "Path = ";
+						return setters.Length == 1 && setters[0].StartsWith(pathPrefix + "\"", StringComparison.Ordinal) && setters[0].EndsWith("\"", StringComparison.Ordinal)
+							? setters[0].Substring(pathPrefix.Length)
+							: null;
 					}
 
 					void WriteBinding(bool isTemplateBindingAttachedProperty, string? prefix = null)
@@ -7426,9 +7577,9 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		private NameScope CurrentScope
 			=> _scopeStack.Peek();
 
-		private IDisposable Scope(string? @namespace, string className)
+		private IDisposable Scope(string? @namespace, string className, bool isSubclass = false)
 		{
-			_scopeStack.Push(new NameScope(ImmutableStack.Create(_scopeStack.ToArray()), _fileUniqueId, @namespace ?? string.Empty, className));
+			_scopeStack.Push(new NameScope(ImmutableStack.Create(_scopeStack.ToArray()), _fileUniqueId, @namespace ?? string.Empty, className) { IsSubclass = isSubclass });
 
 			return new DisposableAction(() => _scopeStack.Pop());
 		}

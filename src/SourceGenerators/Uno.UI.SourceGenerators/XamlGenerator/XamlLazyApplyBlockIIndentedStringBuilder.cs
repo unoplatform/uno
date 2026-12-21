@@ -28,6 +28,8 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		private readonly string _appliedType;
 		private readonly bool _passTemplateSettings;
 		private readonly string? _localResourceOwner;
+		private readonly string? _dispatchedSettings;
+		private int _dispatchedIndex = -1;
 
 		/// <summary>
 		/// Name of the callback method generated in the scope that is being used for this apply, if any.
@@ -38,6 +40,16 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		/// The name of the element on which this apply method will be applied.
 		/// </summary>
 		public string AppliedParameterName => "__p1";
+
+		/// <summary>
+		/// Member of a scope class that holds the delegate to its dispatch method.
+		/// </summary>
+		public const string DispatcherMember = "__xamlApply";
+
+		/// <summary>
+		/// Name of the dispatch method of a scope class.
+		/// </summary>
+		public const string DispatchMethod = "__XamlApply";
 
 		/// <summary>
 		/// 
@@ -60,8 +72,10 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			string? delegateType,
 			bool exposeContext,
 			bool passTemplateSettings = false,
-			string? localResourceOwner = null)
+			string? localResourceOwner = null,
+			string? dispatchedSettings = null)
 		{
+			_dispatchedSettings = dispatchedSettings;
 			_source = source;
 			_scope = scope;
 			_xamlApplyPrefix = xamlApplyPrefix;
@@ -71,7 +85,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			_localResourceOwner = localResourceOwner;
 			_appliedType = appliedType?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) ?? "global::System.Object";
 
-			_exposeContextMethod = _xamlApplyPrefix is null && exposeContext
+			_exposeContextMethod = _xamlApplyPrefix is null && exposeContext && dispatchedSettings is null
 				? _scope.RegisterMethod(
 					$"ApplyTo_{declaringObject.Key.TrimStart(scope.ClassName).TrimStart('_')}", // Note: We trim the scope.ClassName sor for Template methods path will be relative to the scope class itself inst of the full path.
 					(_, sb) => sb.AppendMultiLineIndented(_inner.ToString()))
@@ -88,7 +102,16 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 				var delegateString = !_delegateType.IsNullOrEmpty() ? "(" + _delegateType + ")" : "";
 
-				if (_xamlApplyPrefix is not null)
+				if (_dispatchedSettings is not null)
+				{
+					// The body becomes one case of the scope's dispatch method, so no delegate or closure is needed for it.
+					_dispatchedIndex = _scope.ApplyCases.Count;
+					_scope.ApplyCases.Add(null);
+
+					_source.AppendIndented($".{_xamlApplyPrefix}_XamlApply(__that.{DispatcherMember}, {_dispatchedIndex}, __nameScope, {_dispatchedSettings}, {_localResourceOwner ?? "null"})");
+					blockDisposable = null;
+				}
+				else if (_xamlApplyPrefix is not null)
 				{
 					_inner.Indent(_source.CurrentLevel);
 					blockDisposable = _source.BlockInvariant($".{_xamlApplyPrefix}_XamlApply({delegateString}({AppliedParameterName} => ");
@@ -122,11 +145,16 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 				_applyDisposable = new DisposableAction(() =>
 				{
-					if (_xamlApplyPrefix != null || !_exposeContext)
+					if (_dispatchedIndex >= 0)
+					{
+						_source.AppendLine();
+						_scope.ApplyCases[_dispatchedIndex] = new ApplyCase(_appliedType, _inner.ToString(), _localResourceOwner);
+					}
+					else if (_xamlApplyPrefix != null || !_exposeContext)
 					{
 						// lambda block
 						_source.Append(_inner.ToString());
-						blockDisposable.Dispose();
+						blockDisposable!.Dispose();
 						_source.AppendLineIndented("))");
 					}
 					else if (_exposeContext)
@@ -135,7 +163,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 						_source.Append(")");
 						_source.AppendLine();
 
-						blockDisposable.Dispose();
+						blockDisposable!.Dispose();
 					}
 					else
 					{
