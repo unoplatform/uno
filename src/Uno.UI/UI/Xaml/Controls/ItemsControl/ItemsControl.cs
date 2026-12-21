@@ -79,7 +79,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			InitializePartial();
 
-			_items.VectorChanged += HandleItemsVectorChanged;
+			_items.VectorChanged += OnItemsVectorChanged;
 			GroupStyle.VectorChanged += OnGroupStyleChanged;
 		}
 
@@ -90,7 +90,7 @@ namespace Microsoft.UI.Xaml.Controls
 			UpdateItems(null);
 		}
 
-		private protected virtual void HandleItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
+		private void OnItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
 		{
 			OnItemsSourceSingleCollectionChanged(this, e.ToNotifyCollectionChangedEventArgs(), 0);
 			OnItemsChanged(e);
