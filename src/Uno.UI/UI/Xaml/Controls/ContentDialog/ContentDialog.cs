@@ -41,6 +41,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		// The click whose handlers or deferral haven't finished. Each show starts without one, as WinUI's per-show deferral manager.
 		private ContentDialogButtonClickEventArgs _pendingButtonClick;
+		private bool _isProcessingKeyboardAccelerators;
 
 		private Border m_tpBackgroundElementPart;
 		private Border m_tpButton1HostPart;
@@ -57,6 +58,7 @@ namespace Microsoft.UI.Xaml.Controls
 		private ScaleTransform m_tpScaleTransformPart;
 		private ButtonBase m_tpSecondaryButtonPart;
 		private ContentControl m_tpTitlePart;
+		private FrameworkElement m_tpSmokeLayerPart;
 
 		public ContentDialog() : base()
 		{
@@ -109,7 +111,11 @@ namespace Microsoft.UI.Xaml.Controls
 			};
 
 			Loaded += (s, e) => RegisterEvents();
-			Unloaded += (s, e) => UnregisterEvents();
+			Unloaded += (s, e) =>
+			{
+				UnregisterEvents();
+				HideIfLeftTheTreeWhileShowingInPlace();
+			};
 			DefaultStyleKey = typeof(ContentDialog);
 		}
 
@@ -125,7 +131,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 			UpdateVisualState();
 
-			if (m_placementMode != PlacementMode.InPlace)
+			// WinUI sizes a dialog only once it has a popup (SizeAndPositionContentInPopup returns without m_tpPopup);
+			// size only dialogs in popup placement, not ones shown in place or waiting in the tree.
+			if (m_placementMode is PlacementMode.EntireControlInPopup or PlacementMode.TransplantedRootInPopup)
 			{
 				SizeAndPositionContentInPopup();
 			}
@@ -243,7 +251,7 @@ namespace Microsoft.UI.Xaml.Controls
 		internal bool Hide(ContentDialogResult result)
 		{
 			// MUX Reference: ContentDialog::HideInternal (nothing to hide without a show, or while one is already ending)
-			if (_hiding || !m_isShowing)
+			if (_hiding || m_hideInProgress || !m_isShowing)
 			{
 				return false;
 			}
@@ -256,7 +264,8 @@ namespace Microsoft.UI.Xaml.Controls
 			void Complete(ContentDialogClosingEventArgs args)
 			{
 				// MUX Reference: ContentDialog::HideAfterDeferralWorker (a cancel only counts while the popup is still open)
-				if (args.Cancel && !isOperationCanceled && _popup.IsOpen)
+				// Uno: the same goes for an in-place dialog that left the tree.
+				if (args.Cancel && !isOperationCanceled && (m_placementMode == PlacementMode.InPlace ? IsInLiveTree : _popup.IsOpen))
 				{
 					_hiding = false;
 					return;
@@ -268,10 +277,19 @@ namespace Microsoft.UI.Xaml.Controls
 				RestoreFocusedElement();
 				UnregisterBackButtonListener();
 
+				if (m_placementMode == PlacementMode.InPlace)
+				{
+					HideInPlace(result);
+					return;
+				}
+
 				m_isShowing = false;
 				_popup.IsOpen = false;
 				_popup.Child = null;
 				UpdateVisualState();
+
+				// MUX Reference: ContentDialog::OnFinishedClosing (re-evaluated on the next show)
+				m_placementMode = PlacementMode.Undetermined;
 				CompleteShow(result);
 			}
 			var closingArgs = new ContentDialogClosingEventArgs(Complete, result);
@@ -329,6 +347,13 @@ namespace Microsoft.UI.Xaml.Controls
 				PrepareContent();
 			}
 
+			// If the template changes while the dialog is showing in place, re-attach to the
+			// dialog showing states so that the closed event still fires at the right time.
+			if (m_placementMode == PlacementMode.InPlace && m_isShowing)
+			{
+				AttachDialogShowingStates();
+			}
+
 			// UNO TODO
 			//IFC_RETURN(m_epLayoutRootGotFocusHandler.AttachEventHandler(
 			//m_tpLayoutRootPart.AsOrNull<IUIElement>().Get(),
@@ -346,8 +371,41 @@ namespace Microsoft.UI.Xaml.Controls
 				m_tpBackgroundElementPart.SizeChanged -= BackgroundElementSizeChanged;
 			});
 
+			if (m_tpLayoutRootPart is { } layoutRoot)
+			{
+				layoutRoot.ProcessKeyboardAccelerators += OnLayoutRootProcessKeyboardAccelerators;
+				subscriptions.Add(() => layoutRoot.ProcessKeyboardAccelerators -= OnLayoutRootProcessKeyboardAccelerators);
+			}
+
+			// MUX Reference: ContentDialog::AttachButtonEvents
+			AttachClick(m_tpPrimaryButtonPart, OnPrimaryButtonClicked);
+			AttachClick(m_tpSecondaryButtonPart, OnSecondaryButtonClicked);
+			AttachClick(m_tpCloseButtonPart, OnCloseButtonClicked);
+
+			void AttachClick(ButtonBase button, RoutedEventHandler handler)
+			{
+				if (button is not null)
+				{
+					button.Click += handler;
+					subscriptions.Add(() => button.Click -= handler);
+				}
+			}
+
 			_templateSubscriptions.Disposable = subscriptions;
 			_templateApplied = true;
+
+			// A template replaced while the dialog shows starts out hidden.
+			if (m_isShowing)
+			{
+				if (m_placementMode == PlacementMode.InPlace)
+				{
+					CollapseSmokeLayer();
+				}
+
+				UpdateTitleSpaceVisibility();
+			}
+
+			UpdateVisualState();
 		}
 
 		// Uno specific: Ensure we respond to window sizing
@@ -371,14 +429,23 @@ namespace Microsoft.UI.Xaml.Controls
 			m_tpScaleTransformPart = GetTemplateChild("ScaleTransform") as ScaleTransform;
 			m_tpSecondaryButtonPart = GetTemplateChild("SecondaryButton") as ButtonBase;
 			m_tpTitlePart = GetTemplateChild("Title") as ContentControl;
+			m_tpSmokeLayerPart = GetTemplateChild("SmokeLayerBackground") as FrameworkElement;
 		}
 
 		private bool HasValidAppliedTemplate() => m_tpBackgroundElementPart != null; // Uno note: stand-in for m_templateVersion != TemplateVersion::Unsupported, which is used in this sense
 
 		public IAsyncOperation<ContentDialogResult> ShowAsync()
+			=> ShowAsyncWithPlacement(ContentDialogPlacement.Popup);
+
+		public IAsyncOperation<ContentDialogResult> ShowAsync(ContentDialogPlacement placement)
+			=> ShowAsyncWithPlacement(placement);
+
+		// MUX Reference: ContentDialog::ShowAsyncWithPlacementImpl
+		private IAsyncOperation<ContentDialogResult> ShowAsyncWithPlacement(ContentDialogPlacement placement)
 			=> AsyncOperation.FromTask(async ct =>
 			{
-				if (_popup.IsOpen)
+				// Uno: unlike WinUI, other dialogs may be open at the same time; only showing this one twice is refused.
+				if (_popup.IsOpen || m_isShowing)
 				{
 					throw new InvalidOperationException("A ContentDialog is already opened.");
 				}
@@ -386,27 +453,49 @@ namespace Microsoft.UI.Xaml.Controls
 				_isFocusBeforeShowFinal = false;
 				SaveFocusedElement();
 
-				// TODO: support in-place
-				m_placementMode = PlacementMode.EntireControlInPopup;
+				// A dialog in the live tree can be shown in place. Uno doesn't support TransplantedRootInPopup:
+				// a dialog in the tree shown with Popup placement moves to the popup as a whole.
+				m_placementMode = placement == ContentDialogPlacement.InPlace && IsInLiveTree && VisualTreeHelper.GetParent(this) is not null
+					? PlacementMode.InPlace
+					: PlacementMode.EntireControlInPopup;
+
+				m_hasPreparedContent = false;
 
 				// This show's own task: the dialog can close, and even be shown again, before it is awaited or cancelled.
 				var tcs = _tcs = new TaskCompletionSource<ContentDialogResult>();
+
+				// Before showing: ShowInPlace can raise Opened, and a handler can hide the dialog.
 				RegisterBackButtonListener();
 
 				try
 				{
-					// Make sure default template is applied, so visual states etc can be set correctly
-					EnsureTemplate();
-					if (HasValidAppliedTemplate())
+					if (m_placementMode == PlacementMode.InPlace)
 					{
-						PrepareContent();
+						ShowInPlace();
 					}
+					else
+					{
+						// Make sure default template is applied, so visual states etc can be set correctly
+						EnsureTemplate();
 
-					_popup.Child = this;
+						// An in-place show of a template without DialogShowingStates leaves LayoutRoot collapsed. With the
+						// states, the template's own value stays: DialogHidden falls back to it.
+						if (GetTemplateChild("DialogShowingStates") is not VisualStateGroup)
+						{
+							m_tpLayoutRootPart?.ClearValue(VisibilityProperty);
+						}
 
-					m_isShowing = true;
-					_popup.IsOpen = true;
-					_popup.IsLightDismissEnabled = false;
+						if (HasValidAppliedTemplate())
+						{
+							PrepareContent();
+						}
+
+						_popup.Child = this;
+
+						m_isShowing = true;
+						_popup.IsOpen = true;
+						_popup.IsLightDismissEnabled = false;
+					}
 				}
 				catch when (ReferenceEquals(_tcs, tcs))
 				{
@@ -439,8 +528,16 @@ namespace Microsoft.UI.Xaml.Controls
 			m_isShowing = false;
 			UnregisterBackButtonListener();
 
-			_popup.IsOpen = false;
-			_popup.Child = null;
+			if (m_placementMode == PlacementMode.InPlace)
+			{
+				AbandonInPlaceShow();
+			}
+			else
+			{
+				_popup.IsOpen = false;
+				_popup.Child = null;
+			}
+
 			m_placementMode = PlacementMode.Undetermined;
 		}
 
@@ -456,50 +553,14 @@ namespace Microsoft.UI.Xaml.Controls
 
 		public event TypedEventHandler<ContentDialog, ContentDialogButtonClickEventArgs> CloseButtonClick;
 
-		public IAsyncOperation<ContentDialogResult> ShowAsync(ContentDialogPlacement placement)
-			=> ShowAsync();
-
-		private void UnregisterEvents()
-		{
-			_subscriptions.Disposable = null;
-			_templateSubscriptions.Disposable = null;
-		}
+		// The template's own handlers stay: they belong to the dialog, which is shown again after leaving the tree.
+		private void UnregisterEvents() => _subscriptions.Disposable = null;
 
 		private void RegisterEvents()
 		{
 			_subscriptions.Disposable = null;
 
 			var d = new CompositeDisposable();
-
-			if (GetTemplateChild("PrimaryButton") is Button primaryButton)
-			{
-				primaryButton.Click += OnPrimaryButtonClicked;
-
-				d.Add(() =>
-				{
-					primaryButton.Click -= OnPrimaryButtonClicked;
-				});
-			}
-
-			if (GetTemplateChild("SecondaryButton") is Button secondaryButton)
-			{
-				secondaryButton.Click += OnSecondaryButtonClicked;
-
-				d.Add(() =>
-				{
-					secondaryButton.Click -= OnSecondaryButtonClicked;
-				});
-			}
-
-			if (GetTemplateChild("CloseButton") is Button closeButton)
-			{
-				closeButton.Click += OnCloseButtonClicked;
-
-				d.Add(() =>
-				{
-					closeButton.Click -= OnCloseButtonClicked;
-				});
-			}
 
 			var xamlRoot = XamlRoot;
 			xamlRoot.Changed += XamlRootChanged;
@@ -569,7 +630,14 @@ namespace Microsoft.UI.Xaml.Controls
 			var saved = _focusBeforeShow;
 			_focusBeforeShow = null;
 
-			if (saved is null || IsInAnotherShowingDialog(FocusManager.GetFocusedElement(XamlRoot) as DependencyObject))
+			var focused = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+			if (saved is null || IsInAnotherShowingDialog(focused))
+			{
+				return;
+			}
+
+			// An in-place dialog that left the tree lost focus then and closes a tick later, so what has focus now was focused since.
+			if (focused is not null && m_placementMode == PlacementMode.InPlace && !IsInLiveTree)
 			{
 				return;
 			}
@@ -671,6 +739,55 @@ namespace Microsoft.UI.Xaml.Controls
 		private void OnPrimaryButtonClicked(object sender, RoutedEventArgs e)
 			=> ProcessPrimaryButton();
 
+		// MUX Reference: ContentDialog::OnLayoutRootProcessKeyboardAccelerators
+		private void OnLayoutRootProcessKeyboardAccelerators(UIElement sender, ProcessKeyboardAcceleratorEventArgs args)
+		{
+			// TryInvokeKeyboardAccelerator raises this event on the layout root again. A dialog that isn't shown takes no keys.
+			if (_isProcessingKeyboardAccelerators || !m_isShowing)
+			{
+				return;
+			}
+
+			// The dialog acts on these before its own accelerators; the root's global pass still runs those for a key it leaves.
+			var isDialogKey = args.Key is VirtualKey.Escape or VirtualKey.Enter;
+
+			_isProcessingKeyboardAccelerators = true;
+			try
+			{
+				sender.TryInvokeKeyboardAccelerator(args);
+
+				// Uno: the dialog's own accelerators, which otherwise only run in the root's global pass that the flag below skips.
+				if (!args.Handled
+					&& !isDialogKey
+					&& KeyboardAcceleratorUtility.ProcessLocalAccelerators(args.Key, args.Modifiers, this, VisualTree.GetFocusManagerForElement(this)?.FocusedElement, isCallFromTryInvoke: true))
+				{
+					args.Handled = true;
+				}
+			}
+			finally
+			{
+				_isProcessingKeyboardAccelerators = false;
+
+				if (!isDialogKey && !args.Handled)
+				{
+					// Keeps the accelerators of the page behind from running, as if the dialog were modal.
+					args.HandledShouldNotImpedeTextInput = true;
+
+					// Uno: only in place, where the key would bubble to the page. In a popup, KeyDown and the host (a browser's F5) still need it.
+					if (m_placementMode == PlacementMode.InPlace)
+					{
+						// Uno: arrow-key focus runs at the root, which skips a handled key; WinUI runs it on each element below LayoutRoot.
+						if (args.Key is VirtualKey.Left or VirtualKey.Up or VirtualKey.Right or VirtualKey.Down)
+						{
+							VisualTree.GetForElement(this)?.UnoFocusInputHandler?.TryHandleDirectionalFocus(args.Key, stopAt: sender);
+						}
+
+						args.Handled = true;
+					}
+				}
+			}
+		}
+
 		private void ProcessCloseButton()
 			=> ProcessButton(CloseButtonClick, ContentDialogResult.None, CloseButtonCommand, CloseButtonCommandParameter);
 
@@ -688,7 +805,7 @@ namespace Microsoft.UI.Xaml.Controls
 			object commandParameter)
 		{
 			// No click while a hide or another click is in progress.
-			if (_hiding || _pendingButtonClick is not null)
+			if (_hiding || m_hideInProgress || _pendingButtonClick is not null)
 			{
 				return;
 			}

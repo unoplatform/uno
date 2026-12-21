@@ -111,7 +111,7 @@ internal class UnoFocusInputHandler
 		}
 	}
 
-	internal bool TryHandleDirectionalFocus(VirtualKey originalKey)
+	internal bool TryHandleDirectionalFocus(VirtualKey originalKey, DependencyObject? stopAt = null)
 	{
 		var contentRoot = VisualTree.GetContentRootForElement(_rootElement);
 		if (contentRoot == null)
@@ -139,7 +139,7 @@ internal class UnoFocusInputHandler
 		var directionalFocusEnabled = false;
 		var focusCandidateFound = false;
 		bool handled = false;
-		while (source != null && !focusCandidateFound)
+		while (source != null && source != stopAt && !focusCandidateFound)
 		{
 			var directionalFocusInfo = FocusSelection.TryDirectionalFocus(focusManager, focusDirection, source);
 			handled |= directionalFocusInfo.Handled;
