@@ -1035,7 +1035,9 @@ partial class ListViewBaseItem
 	// Starts a UIElement's Drag and Drop if CanDrag==True
 	private void StartDragIfEnabled(Microsoft.UI.Input.PointerPoint pointerPoint)
 	{
-		if (CanDrag)
+		// TODO Uno: a drag-enabled ListViewBase sets CanDrag on its containers, so it doesn't tell that the item is draggable
+		// by itself, and this drag would go to the list again.
+		if (CanDrag && !IsListViewDragSource)
 		{
 			_ = StartDragAsync(pointerPoint);
 		}
