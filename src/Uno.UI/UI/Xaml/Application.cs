@@ -85,6 +85,8 @@ namespace Microsoft.UI.Xaml
 		private DispatcherShutdownMode _dispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
 #if __SKIA__
 		private bool _isClosingWindowsForExit;
+		private bool _isExitWaitingForClosingWindows;
+		private List<Window> _windowsFailedToCloseForExit;
 #endif
 
 		static Application()
@@ -417,7 +419,7 @@ namespace Microsoft.UI.Xaml
 		/// Closes each window as <see cref="Window.Close"/> does, raising <see cref="Window.Closed"/> but not <c>AppWindow.Closing</c>.
 		/// </summary>
 		/// <returns>
-		/// Whether the app quits: no window is left, or the shutdown mode is <see cref="DispatcherShutdownMode.OnExplicitShutdown"/>.
+		/// Whether the app quits now: no window is left, or the shutdown mode is <see cref="DispatcherShutdownMode.OnExplicitShutdown"/>.
 		/// A window kept open by a handled <see cref="Window.Closed"/> otherwise keeps the app running.
 		/// </returns>
 		internal bool CloseWindowsForExit(IReadOnlyList<Window> windows)
@@ -448,18 +450,52 @@ namespace Microsoft.UI.Xaml
 				_isClosingWindowsForExit = false;
 			}
 
-			// Neither a window that called Exit() from its own Closed handler nor, as in WinUI, one whose Closed handler
-			// failed keeps the app running.
+			_windowsFailedToCloseForExit = failed;
+			return ShouldQuitForExit();
+		}
+
+		/// <summary>
+		/// Whether the app quits after <see cref="Exit"/> closed its windows. While a window that called it from its own
+		/// <see cref="Window.Closed"/> handler is still closing, the decision waits for <see cref="OnWindowCloseEnded"/>.
+		/// </summary>
+		private bool ShouldQuitForExit()
+		{
+			_isExitWaitingForClosingWindows = false;
+			if (DispatcherShutdownMode == DispatcherShutdownMode.OnExplicitShutdown)
+			{
+				_windowsFailedToCloseForExit = null;
+				return true;
+			}
+
 			var windowsLeft = 0;
+			var windowsClosing = 0;
 			foreach (var window in ApplicationHelper.WindowsInternal)
 			{
-				if (!window.WindowImplementation.IsClosing && failed?.Contains(window) != true)
+				// As WinUI, a window whose Closed handler failed doesn't keep the app running.
+				if (_windowsFailedToCloseForExit?.Contains(window) == true)
+				{
+					continue;
+				}
+
+				if (window.WindowImplementation.IsClosing)
+				{
+					windowsClosing++;
+				}
+				else
 				{
 					windowsLeft++;
 				}
 			}
 
-			if (windowsLeft == 0 || DispatcherShutdownMode == DispatcherShutdownMode.OnExplicitShutdown)
+			if (windowsLeft == 0 && windowsClosing > 0)
+			{
+				// A handled Closed would still keep its window open, and the app running.
+				_isExitWaitingForClosingWindows = true;
+				return false;
+			}
+
+			_windowsFailedToCloseForExit = null;
+			if (windowsLeft == 0)
 			{
 				return true;
 			}
@@ -470,6 +506,27 @@ namespace Microsoft.UI.Xaml
 			}
 
 			return false;
+		}
+
+		/// <summary>
+		/// Called once a window is done closing, whether it closed or stayed open.
+		/// </summary>
+		internal void OnWindowCloseEnded(Window window, bool closedHandlerFailed)
+		{
+			if (!_isExitWaitingForClosingWindows || _isClosingWindowsForExit)
+			{
+				return;
+			}
+
+			if (closedHandlerFailed)
+			{
+				(_windowsFailedToCloseForExit ??= new()).Add(window);
+			}
+
+			if (ShouldQuitForExit())
+			{
+				CoreApplication.Exit();
+			}
 		}
 #endif
 

@@ -173,6 +173,80 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26078")]
 		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaWayland | RuntimeTestPlatforms.SkiaMacOS)]
+		public async Task When_Closed_Handler_Calls_Exit_And_Keeps_Its_Window_Open_Then_App_Keeps_Running()
+		{
+			var app = Application.Current;
+			var initialMode = app.DispatcherShutdownMode;
+			var openWindows = ApplicationHelper.Windows.ToArray();
+			var window = new Window();
+			var keepOpen = true;
+			window.Closed += (s, e) =>
+			{
+				if (keepOpen)
+				{
+					app.Exit();
+					e.Handled = true;
+				}
+			};
+			var other = new Window();
+			var otherClosed = false;
+			other.Closed += (s, e) => otherClosed = true;
+
+			var exiting = 0;
+			void OnExiting(object sender, object e) => exiting++;
+
+			// Each test window closes from the previous one's Closed handler, which then keeps it open: while the
+			// window's handler calls Exit(), they are all closing, so that window alone decides whether the app quits.
+			void CloseFrom(int index)
+			{
+				if (index == openWindows.Length)
+				{
+					window.Close();
+					return;
+				}
+
+				var openWindow = openWindows[index];
+				void KeepOpen(object sender, WindowEventArgs e)
+				{
+					openWindow.Closed -= KeepOpen;
+					e.Handled = true;
+					CloseFrom(index + 1);
+				}
+
+				openWindow.Closed += KeepOpen;
+				openWindow.Close();
+			}
+
+			global::Windows.ApplicationModel.Core.CoreApplication.Exiting += OnExiting;
+			try
+			{
+				await Activate(window);
+				await Activate(other);
+				app.DispatcherShutdownMode = DispatcherShutdownMode.OnLastWindowClose;
+
+				CloseFrom(0);
+
+				Assert.IsTrue(otherClosed, "Exit() did not close the other windows.");
+				Assert.IsFalse(ApplicationHelper.Windows.Contains(other));
+				Assert.IsTrue(ApplicationHelper.Windows.Contains(window), "A handled Window.Closed keeps its window open.");
+				CollectionAssert.IsSubsetOf(openWindows, ApplicationHelper.Windows.ToArray());
+				Assert.AreEqual(0, exiting, "CoreApplication.Exiting was raised, while windows stayed open.");
+			}
+			finally
+			{
+				global::Windows.ApplicationModel.Core.CoreApplication.Exiting -= OnExiting;
+				app.DispatcherShutdownMode = initialMode;
+				keepOpen = false;
+				window.Close();
+				other.Close();
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26078")]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaWayland | RuntimeTestPlatforms.SkiaMacOS)]
 		[DataRow(false)]
 		[DataRow(true)]
 		public async Task When_Exit_And_Open_Windows_Handle_Closed_Then_App_Keeps_Running(bool fromBackgroundThread)

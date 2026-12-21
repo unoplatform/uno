@@ -291,18 +291,20 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 		if (!_isClosed && !_isClosing)
 		{
 			bool cancelGuard = false;
+			bool closedRaised = false;
 			using var guard = Disposable.Create(() =>
 			{
 				_isClosing = false;
 
-				if (cancelGuard)
+				if (!cancelGuard)
 				{
-					return;
+					// in case of any failure, closing and closed states
+					// will reset so that closing operation can be attempted again
+					_isClosed = false;
 				}
 
-				// in case of any failure, closing and closed states
-				// will reset so that closing operation can be attempted again
-				_isClosed = false;
+				// An Application.Exit() called from a Closed handler decides whether the app quits once the window is done closing.
+				Application.Current?.OnWindowCloseEnded(Window, closedHandlerFailed: !closedRaised);
 			});
 
 			_isClosing = true;
@@ -312,6 +314,7 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 
 			// Raise the window closed event
 			RaiseClosed(windowClosedEventArgs);
+			closedRaised = true;
 
 			if (windowClosedEventArgs.Handled)
 			{
