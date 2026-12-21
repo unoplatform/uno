@@ -7,12 +7,16 @@ on:
       - '.github/pull_request_template.md'
       - '.github/CODEOWNERS'
       - '.github/workflows/scripts-tests.yml'
+      - 'src/Uno.UI.Runtime.WebAssembly.Browser/ts/Runtime/SoftwareBrowserRenderer.ts'
+      - 'src/Uno.UI.Runtime.WebAssembly.Browser/ts-tests/**'
   push:
     branches: [master]
     paths:
       - '.github/scripts/**'
       - '.github/pull_request_template.md'
       - '.github/CODEOWNERS'
+      - 'src/Uno.UI.Runtime.WebAssembly.Browser/ts/Runtime/SoftwareBrowserRenderer.ts'
+      - 'src/Uno.UI.Runtime.WebAssembly.Browser/ts-tests/**'
 
 permissions:
   contents: read
@@ -30,3 +34,9 @@ jobs:
           node-version: 22
       - name: Run node tests
         run: node --test ".github/scripts/**/*.test.js"
+      - name: Install TypeScript for WASM renderer tests
+        run: npm install --prefix "$RUNNER_TEMP/ts-tests" typescript@5
+      - name: Run WASM software renderer tests
+        env:
+          TYPESCRIPT_JS: ${{ runner.temp }}/ts-tests/node_modules/typescript/lib/typescript.js
+        run: node src/Uno.UI.Runtime.WebAssembly.Browser/ts-tests/SoftwareBrowserRenderer.test.cjs
