@@ -370,6 +370,75 @@ public class Given_ListView_Issues_Interaction
 		Assert.AreEqual("1", source[0]);
 	}
 
+	// https://github.com/unoplatform/uno/issues/11601
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/11601")]
+	public async Task When_GridView_Live_Reorder_Drop_In_Gap_Reorders()
+	{
+		ObservableCollection<string> source = new(Enumerable.Range(0, 9).Select(i => i.ToString()));
+		GridView grid = new()
+		{
+			Width = 360,
+			Height = 400,
+			AllowDrop = true,
+			CanDragItems = true,
+			CanReorderItems = true,
+			ItemTemplate = (DataTemplate)XamlReader.Load(
+				"<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><Border Width='100' Height='100'><TextBlock Text='{Binding}' /></Border></DataTemplate>"),
+			ItemsSource = source,
+		};
+
+		await UITestHelper.Load(grid, x => x.IsLoaded && grid.ContainerFromIndex(8) is not null);
+		await WindowHelper.WaitForIdle();
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+		using var mouse = injector.GetMouse();
+
+		await Task.Delay(800); // let the entrance transitions settle
+		await WindowHelper.WaitForIdle();
+
+		Point PositionInGrid(int index) => ((FrameworkElement)grid.ContainerFromIndex(index)).TransformToVisual(grid).TransformPoint(new Point(0, 0));
+
+		Point[] slots = Enumerable.Range(0, source.Count).Select(PositionInGrid).ToArray();
+		Point from = CenterInWindow((FrameworkElement)grid.ContainerFromIndex(0));
+		FrameworkElement second = (FrameworkElement)grid.ContainerFromIndex(1);
+		Point secondCenter = CenterInWindow(second);
+
+		// The far edge of the second item is its reorder zone, the center is the drop-into zone.
+		Point secondFarEdge = new(secondCenter.X + second.ActualWidth * 0.4, secondCenter.Y);
+
+		mouse.MoveTo(from);
+		await WindowHelper.WaitForIdle();
+		mouse.Press();
+		await WindowHelper.WaitForIdle();
+
+		// The drag starts asynchronously, so the pointer has to keep moving once it has.
+		const int steps = 6;
+		for (int i = 1; i <= steps; i++)
+		{
+			mouse.MoveTo(new Point(from.X + (secondFarEdge.X - from.X) * i / steps, from.Y));
+			await WindowHelper.WaitForIdle();
+		}
+
+		await WindowHelper.WaitFor(() => Math.Abs(PositionInGrid(1).X - slots[0].X) < 1, timeoutMS: 3000, message: "live reorder moves the second item into the first slot");
+
+		// The second slot is now the gap the dragged item drops into.
+		mouse.MoveTo(secondCenter);
+		await WindowHelper.WaitForIdle();
+		mouse.Release();
+		await WindowHelper.WaitForIdle();
+
+		CollectionAssert.AreEqual(new[] { "1", "0", "2", "3", "4", "5", "6", "7", "8" }, source.ToArray(), "the dragged item is dropped in the gap");
+
+		for (int i = 0; i < source.Count; i++)
+		{
+			Point position = PositionInGrid(i);
+			Assert.AreEqual(slots[i].X, position.X, 1, $"X of the item at {i}");
+			Assert.AreEqual(slots[i].Y, position.Y, 1, $"Y of the item at {i}");
+		}
+	}
+
 	// https://github.com/unoplatform/uno/issues/25282
 	[TestMethod]
 	[RunsOnUIThread]
