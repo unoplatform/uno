@@ -121,6 +121,36 @@ public sealed class Given_Wayland_ImeSession
 		}
 	}
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/8634")]
+	public async Task When_Text_Around_The_Selection_Is_Deleted_The_Selection_Keeps_Its_Case()
+	{
+		var textBox = new TextBox { Width = 240, Text = "abcde", CharacterCasing = CharacterCasing.Upper };
+		IImeSessionHost host = ((ITextBoxHost)textBox).Core;
+		try
+		{
+			await UITestHelper.Load(textBox);
+			Assert.IsTrue(textBox.Focus(FocusState.Programmatic));
+			await WindowHelper.WaitForIdle();
+			var extension = RequireWaylandExtension(host);
+			var input = new PendingBatchInjector(extension);
+			await WindowHelper.WaitFor(() => input.IsEnabled);
+			host.SelectFromNative(2, 1);
+			extension.UpdateImeSession(host, ImeSessionUpdate.TextAndSelection);
+
+			input.Done(deleteBefore: 1, deleteAfter: 1);
+			input.Drain();
+
+			Assert.AreEqual("ace", host.Text);
+		}
+		finally
+		{
+			ImeSessionCoordinator.EndSession(host);
+			WindowHelper.WindowContent = null;
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
 	private static (Control Editor, IImeSessionHost Host) CreateEditor(bool richEdit, string text)
 	{
 		if (richEdit)
