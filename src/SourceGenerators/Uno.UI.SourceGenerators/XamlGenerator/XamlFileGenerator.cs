@@ -1317,7 +1317,8 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		private void BuildCompiledBindingsInitializerForTemplate(IIndentedStringBuilder writer)
 		{
 			TryAnnotateWithGeneratorSource(writer);
-			var hasResourceExtensions = CurrentScope.Components.Any(c => HasMarkupExtensionNeedingComponent(c.XamlObject));
+			var hasResourceExtensions = CurrentScope.HasTrackedComponents
+				|| CurrentScope.Components.Any(c => HasMarkupExtensionNeedingComponent(c.XamlObject));
 
 			if (hasResourceExtensions)
 			{
@@ -1328,9 +1329,18 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 					CurrentScope.RegisterMethod("__UpdateBindingsAndResources", (_, eventWriter) =>
 					{
+						if (CurrentScope.HasTrackedComponents)
+						{
+							eventWriter.AppendLineIndented($"private global::System.Collections.Generic.List<global::Microsoft.UI.Xaml.DependencyObject> {TrackedComponentsField};");
+						}
+
 						using (writer.BlockInvariant("private void __UpdateBindingsAndResources(global::Microsoft.UI.Xaml.FrameworkElement s, object e)"))
 						{
 							BuildComponentResourceBindingUpdates(eventWriter);
+							if (CurrentScope.HasTrackedComponents)
+							{
+								eventWriter.AppendLineIndented($"{GlobalPrefix}Uno.UI.Helpers.MarkupHelper.UpdateResourceBindings({TrackedComponentsField});");
+							}
 							BuildXBindApply(eventWriter);
 							BuildxBindEventHandlerInitializers(eventWriter, CurrentScope.xBindEventsHandlers);
 						}
@@ -5811,6 +5821,130 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			throw new XamlGenerationException($"The '{memberValue}' cache mode is not supported", location);
 		}
 
+		/// <summary>
+		/// Builds a template's visual state setter with a literal or <c>{ThemeResource}</c> value in one call.
+		/// </summary>
+		private bool TryBuildVisualStateSetter(IIndentedStringBuilder writer, XamlObjectDefinition setter)
+		{
+			if (!UseMarkupHelpers
+				|| !CurrentScope.IsSubclass
+				|| CurrentStyleTargetType is not null
+				|| setter.Type.Name != "Setter"
+				|| setter.Owner?.Type.Name != "VisualState"
+				|| setter.Members.Count != 2
+				|| FindMember(setter, "Target")?.Value is not string target
+				|| FindMember(setter, "Value") is not { } valueMember
+				|| !IsMemberInsideFrameworkTemplate(setter).isInside
+				|| GetControlOwner(setter) is not { } ownerControl)
+			{
+				return false;
+			}
+
+			var separatorIndex = target.IndexOf(".", StringComparison.Ordinal);
+			if (separatorIndex <= 0)
+			{
+				return false;
+			}
+
+			var elementName = target.Substring(0, separatorIndex);
+			if (FindSubElementByName(ownerControl, elementName) is null)
+			{
+				return false;
+			}
+
+			var propertyName = RewriteAttachedPropertyPath(ParenthesizeBareAttachedProperty(target.Substring(separatorIndex + 1)));
+
+			var targetArguments = $"this._{elementName}Subject, \"{propertyName}\"";
+
+			if (valueMember.Objects.Count == 0 && valueMember.Value is string && FindPropertyType(valueMember.Member) != null)
+			{
+				writer.AppendIndented(
+					$"{GlobalPrefix}Uno.UI.Helpers.MarkupHelper.CreateSetter({targetArguments}, {BuildLiteralValue(valueMember, propertyType: null, objectUid: "")}, __settings)");
+				return true;
+			}
+
+			if (valueMember.Objects.Count == 1
+				&& valueMember.Objects[0] is { Type.Name: "ThemeResource" } resource
+				&& resource.Members.FirstOrDefault()?.Value is string { Length: > 0 } resourceKey)
+			{
+				writer.AppendIndented(
+					$"{GlobalPrefix}Uno.UI.Helpers.MarkupHelper.CreateThemeResourceSetter({targetArguments}, \"{resourceKey}\", {ParseContextPropertyAccess}, __nameScope, __settings)");
+				return true;
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Builds a template's object animation that has a single discrete key frame in one call.
+		/// </summary>
+		private bool TryBuildObjectAnimation(IIndentedStringBuilder writer, XamlObjectDefinition animation)
+		{
+			if (!UseMarkupHelpers
+				|| !CurrentScope.IsSubclass
+				|| animation.Type.Name != "ObjectAnimationUsingKeyFrames"
+				|| animation.Members.Count != 3
+				|| !IsMemberInsideFrameworkTemplate(animation).isInside)
+			{
+				return false;
+			}
+
+			string? targetName = null, targetProperty = null;
+			XamlObjectDefinition? keyFrame = null;
+			foreach (var member in animation.Members)
+			{
+				var isStoryboardProperty = IsAttachedProperty(member) && member.Member.DeclaringType?.Name == "Storyboard";
+				if (isStoryboardProperty && member.Member.Name == "TargetName" && member.Value is string name)
+				{
+					targetName = name;
+				}
+				else if (isStoryboardProperty && member.Member.Name == "TargetProperty" && member.Value is string property)
+				{
+					targetProperty = property;
+				}
+				else if (member.Objects.Count == 1 && member.Objects[0].Type.Name == "DiscreteObjectKeyFrame")
+				{
+					keyFrame = member.Objects[0];
+				}
+			}
+
+			if (targetName is null
+				|| targetProperty is null
+				|| keyFrame is not { Members.Count: 2 }
+				|| FindMember(keyFrame, "KeyTime") is not { Value: string } keyTimeMember
+				|| FindMember(keyFrame, "Value") is not { } valueMember
+				|| FindPropertyType(valueMember.Member) is null
+				|| global::System.Text.RegularExpressions.Regex.Match(BuildLiteralValue(keyTimeMember), @"^global::System\.TimeSpan\.FromTicks\((\d+)") is not { Success: true } keyTime)
+			{
+				return false;
+			}
+
+			var arguments = $"_{targetName}Subject, \"{RewriteAttachedPropertyPath(targetName)}\", \"{RewriteAttachedPropertyPath(targetProperty)}\", {keyTime.Groups[1].Value}L";
+			string call;
+
+			if (valueMember.Objects.Count == 0 && valueMember.Value is string)
+			{
+				call = $"CreateObjectAnimation({arguments}, {BuildLiteralValue(valueMember, propertyType: null, objectUid: "")}, __settings)";
+			}
+			else if (valueMember.Objects.Count == 1
+				&& valueMember.Objects[0] is { Type.Name: "ThemeResource" } resource
+				&& resource.Members.FirstOrDefault()?.Value is string { Length: > 0 } resourceKey)
+			{
+				CurrentScope.HasTrackedComponents = true;
+				call = $"CreateThemeResourceObjectAnimation({arguments}, \"{resourceKey}\", {ParseContextPropertyAccess}, __nameScope, __settings, ref __that.{TrackedComponentsField})";
+			}
+			else
+			{
+				return false;
+			}
+
+			CurrentScope.ReferencedElementNames.Add(targetName);
+			writer.AppendIndented($"{GlobalPrefix}Uno.UI.Helpers.MarkupHelper.{call}");
+			return true;
+		}
+
+		private const string TrackedComponentsField = "__trackedComponents";
+
 		private string BuildTargetPropertyPath(string target, XamlMemberDefinition owner)
 		{
 			// https://learn.microsoft.com/en-us/uwp/api/windows.ui.xaml.setter.target?view=winrt-22621
@@ -6886,6 +7020,10 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 							}
 
 							writer.AppendIndented(BuildLiteralValue(implicitContent, knownType, owner));
+						}
+						else if (TryBuildVisualStateSetter(writer, xamlObjectDefinition)
+							|| TryBuildObjectAnimation(writer, xamlObjectDefinition))
+						{
 						}
 						else
 						{

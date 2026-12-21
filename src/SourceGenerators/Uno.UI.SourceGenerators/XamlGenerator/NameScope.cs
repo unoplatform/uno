@@ -53,6 +53,11 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 		public List<ComponentDefinition> Components { get; } = [];
 
+		/// <summary>
+		/// Whether helpers add objects to the scope's list of components to update once loaded.
+		/// </summary>
+		public bool HasTrackedComponents { get; set; }
+
 		public List<XamlObjectDefinition> XBindExpressions { get; } = [];
 
 		public List<string> XBindTryGetMethodDeclarations { get; } = [];

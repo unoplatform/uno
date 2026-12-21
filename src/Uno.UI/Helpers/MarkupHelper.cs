@@ -192,6 +192,115 @@ namespace Uno.UI.Helpers
 			=> new TargetPropertyPath(target, path);
 
 		/// <summary>
+		/// Creates a visual state setter of a template.
+		/// </summary>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static Setter CreateSetter(global::Microsoft.UI.Xaml.Data.ElementNameSubject target, string path, object? value, TemplateMaterializationSettings? settings)
+		{
+			var setter = new Setter { Target = new TargetPropertyPath(target, path), Value = value };
+			settings?.OnMemberCreated(setter);
+			return setter;
+		}
+
+		/// <summary>
+		/// Creates a visual state setter of a template whose value is a <c>{ThemeResource}</c>.
+		/// </summary>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static Setter CreateThemeResourceSetter(
+			global::Microsoft.UI.Xaml.Data.ElementNameSubject target,
+			string path,
+			string resourceKey,
+			object parseContext,
+			NameScope nameScope,
+			TemplateMaterializationSettings? settings)
+		{
+			var setter = new Setter { Target = new TargetPropertyPath(target, path) };
+			global::Uno.UI.Helpers.Xaml.SetterExtensions.ApplyThemeResourceUpdateValues(setter, resourceKey, parseContext, isTheme: true, isHotReload: false);
+			settings?.OnMemberCreated(setter);
+			NameScope.SetNameScope(setter, nameScope);
+			setter.Value = ResourceResolverSingleton.Instance.ResolveResourceStatic(resourceKey, parseContext);
+			return setter;
+		}
+
+		/// <summary>
+		/// Creates a template's object animation with a single discrete key frame.
+		/// </summary>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static global::Microsoft.UI.Xaml.Media.Animation.ObjectAnimationUsingKeyFrames CreateObjectAnimation(
+			global::Microsoft.UI.Xaml.Data.ElementNameSubject target,
+			string targetName,
+			string targetProperty,
+			long keyTimeTicks,
+			object? value,
+			TemplateMaterializationSettings? settings)
+			=> CreateObjectAnimation(
+				target,
+				targetName,
+				targetProperty,
+				new global::Microsoft.UI.Xaml.Media.Animation.DiscreteObjectKeyFrame { KeyTime = TimeSpan.FromTicks(keyTimeTicks), Value = value },
+				settings);
+
+		/// <summary>
+		/// Creates a template's object animation with a single discrete key frame whose value is a <c>{ThemeResource}</c>.
+		/// </summary>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static global::Microsoft.UI.Xaml.Media.Animation.ObjectAnimationUsingKeyFrames CreateThemeResourceObjectAnimation(
+			global::Microsoft.UI.Xaml.Data.ElementNameSubject target,
+			string targetName,
+			string targetProperty,
+			long keyTimeTicks,
+			string resourceKey,
+			object parseContext,
+			NameScope nameScope,
+			TemplateMaterializationSettings? settings,
+			ref List<DependencyObject>? trackedComponents)
+		{
+			var keyFrame = new global::Microsoft.UI.Xaml.Media.Animation.DiscreteObjectKeyFrame { KeyTime = TimeSpan.FromTicks(keyTimeTicks) };
+			settings?.OnMemberCreated(keyFrame);
+			(trackedComponents ??= new()).Add(keyFrame);
+			NameScope.SetNameScope(keyFrame, nameScope);
+			ResourceResolverSingleton.Instance.ApplyResource(
+				keyFrame,
+				global::Microsoft.UI.Xaml.Media.Animation.ObjectKeyFrame.ValueProperty,
+				resourceKey,
+				isThemeResourceExtension: true,
+				isHotReloadSupported: false,
+				context: parseContext);
+
+			return CreateObjectAnimation(target, targetName, targetProperty, keyFrame, settings);
+		}
+
+		private static global::Microsoft.UI.Xaml.Media.Animation.ObjectAnimationUsingKeyFrames CreateObjectAnimation(
+			global::Microsoft.UI.Xaml.Data.ElementNameSubject target,
+			string targetName,
+			string targetProperty,
+			global::Microsoft.UI.Xaml.Media.Animation.ObjectKeyFrame keyFrame,
+			TemplateMaterializationSettings? settings)
+		{
+			var animation = new global::Microsoft.UI.Xaml.Media.Animation.ObjectAnimationUsingKeyFrames();
+			animation.KeyFrames.Add(keyFrame);
+			settings?.OnMemberCreated(animation);
+			SetStoryboardTarget(animation, targetName, target);
+			global::Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(animation, targetProperty);
+			return animation;
+		}
+
+		/// <summary>
+		/// Updates the resource bindings of the components that helpers tracked for a template, once it is loaded.
+		/// </summary>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static void UpdateResourceBindings(List<DependencyObject>? trackedComponents)
+		{
+			if (trackedComponents is not null)
+			{
+				foreach (var component in trackedComponents)
+				{
+					global::Uno.UI.Xaml.BindingHelper.UpdateResourceBindings(component);
+				}
+			}
+		}
+
+		/// <summary>
 		/// Registers a named template element in its name scope and makes it the instance of its subject.
 		/// </summary>
 		[EditorBrowsable(EditorBrowsableState.Never)]
