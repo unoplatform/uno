@@ -1124,6 +1124,47 @@ public class Given_WorkspaceResolver
 	}
 
 	[TestMethod]
+	[Description("The temporary solution C# Dev Kit makes for a folder without one, which the Uno VS Code extension passes as --solution, selects its app project, as from the project's folder (unoplatform/uno-private#2170)")]
+	[DataRow(WorkspaceResolver.DevKitStorageFolderName, true)]
+	[DataRow("Solutions", false)]
+	public async Task WhenTheSolutionIsDevKitsTemporaryOne_ItsAppProjectIsSelected(string solutionFolderName, bool isDevKit)
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var projectDirectory = Path.Join(root, "repo", "App");
+			Directory.CreateDirectory(projectDirectory);
+			var project = Path.Join(projectDirectory, "App.csproj");
+			await File.WriteAllTextAsync(project, App);
+			var library = Path.Join(root, "repo", "Lib", "Lib.csproj");
+			Directory.CreateDirectory(Path.GetDirectoryName(library)!);
+			await File.WriteAllTextAsync(library, """<Project Sdk="Uno.Sdk/6.6.0-dev.1"><PropertyGroup><OutputType>Library</OutputType></PropertyGroup></Project>""");
+			var storage = Path.Join(root, "workspaceStorage", "5a5565479f1f", solutionFolderName);
+			Directory.CreateDirectory(storage);
+			var solution = Path.Join(storage, "App.sln");
+			await File.WriteAllTextAsync(solution, $$"""
+
+				Microsoft Visual Studio Solution File, Format Version 12.00
+				Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "App", "{{project}}", "{ED88987C-E202-3EEE-8EB9-AC4F0D95AEEB}"
+				EndProject
+				Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lib", "{{library}}", "{0D88987C-E202-3EEE-8EB9-AC4F0D95AEEB}"
+				EndProject
+				""");
+
+			var result = await CreateResolver().ResolveSolutionAsync(storage, solution);
+
+			result.IsResolved.Should().BeTrue();
+			result.IsExplicitSolutionSelection.Should().BeTrue();
+			result.SelectedWorkspaceFile.Should().Be(isDevKit ? project : solution);
+			result.SelectedProjectPath.Should().Be(isDevKit ? project : null);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
 	[Description("An explicitly selected project that doesn't resolve stays selected, so it starts once it does")]
 	public async Task WhenAnExplicitProjectHasNoVersion_ItStaysSelected()
 	{

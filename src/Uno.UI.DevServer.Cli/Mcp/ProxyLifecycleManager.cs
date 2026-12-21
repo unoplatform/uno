@@ -326,7 +326,7 @@ internal class ProxyLifecycleManager
 		return new SelectSolutionResult
 		{
 			Status = DetermineSelectionStatus(previousResolution, selectedResolution, transitionAction),
-			SelectedSolutionPath = selectedResolution.SelectedSolutionPath ?? normalizedSolutionPath,
+			SelectedSolutionPath = selectedResolution.SelectedWorkspaceFile ?? normalizedSolutionPath,
 			EffectiveWorkspaceDirectory = selectedResolution.EffectiveWorkspaceDirectory,
 			DevServerAction = transitionAction.ToSelectionAction(),
 			Message = BuildSelectionMessage(selectedResolution, transitionAction),

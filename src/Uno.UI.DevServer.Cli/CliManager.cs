@@ -368,7 +368,7 @@ internal class CliManager
 			var resolution = await _workspaceResolver.ResolveSolutionAsync(requestedWorkingDirectory, solutionPath);
 			if (resolution.IsResolved)
 			{
-				return new(resolution, solutionArgument.FilteredArgs, solutionPath);
+				return new(resolution, solutionArgument.FilteredArgs, resolution.SelectedWorkspaceFile ?? solutionPath);
 			}
 
 			ignoredReason = DiscoveryIssueMapper.MapUnresolvedSelection(solutionPath, selectionIsKept: false, resolution.UnoSdkProblem, resolution.UnoSdkError).Message;

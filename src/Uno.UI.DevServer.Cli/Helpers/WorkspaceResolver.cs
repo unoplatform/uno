@@ -348,7 +348,7 @@ internal sealed class WorkspaceResolver(
 		WorkspaceSelectionSource selectionSource = WorkspaceSelectionSource.UserSelected)
 	{
 		var normalizedRequestedDirectory = Path.GetFullPath(requestedDirectory);
-		var normalizedSolutionPath = Path.GetFullPath(solutionPath);
+		var normalizedSolutionPath = await GetDevKitAppProjectAsync(Path.GetFullPath(solutionPath)) ?? Path.GetFullPath(solutionPath);
 		var isProject = !SolutionFileFinder.IsSolutionFile(normalizedSolutionPath);
 
 		if (!File.Exists(normalizedSolutionPath))
@@ -390,6 +390,33 @@ internal sealed class WorkspaceResolver(
 				WatchedFiles = unoSdk?.WatchedFiles ?? [],
 			};
 	}
+
+	/// <summary>
+	/// The app project of a temporary solution C# Dev Kit made for a folder without one (in VS Code's workspace storage),
+	/// which the Uno extension passes as --solution: the Dev Server then works with that project, as from its own folder,
+	/// instead of with a file outside of the repository. Null for any other solution, or when it lists no single app project.
+	/// </summary>
+	private async Task<string?> GetDevKitAppProjectAsync(string solutionPath)
+	{
+		if (!string.Equals(Path.GetFileName(Path.GetDirectoryName(solutionPath)), DevKitStorageFolderName, StringComparison.OrdinalIgnoreCase)
+			|| !SolutionFileFinder.IsSolutionFile(solutionPath)
+			|| !File.Exists(solutionPath))
+		{
+			return null;
+		}
+
+		var (projects, _) = await _unoSdkResolver.ReadSolutionProjectsAsync(solutionPath);
+		if (projects.Select(project => UnoSdkVersionResolver.ReadUnoSdkProject(project, out _)).Where(project => project is { IsApp: true }).ToList() is not [{ } app])
+		{
+			return null;
+		}
+
+		_logger.LogInformation("{Solution} is C# Dev Kit's temporary solution: using its app project {Project}", solutionPath, app.Path);
+		return app.Path;
+	}
+
+	/// <summary>The folder of VS Code's workspace storage where C# Dev Kit writes a temporary solution.</summary>
+	internal const string DevKitStorageFolderName = "ms-dotnettools.csdevkit";
 
 	/// <summary>
 	/// The workspace of one solution (or app project), when an Uno.Sdk version applies to it: the folder of the
