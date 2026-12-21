@@ -26,6 +26,10 @@ partial class ListViewBase
 	// Completes a drag OnDragGesture started, as Canceled, when its start is canceled after OnDragGesture ran.
 	private (ListViewBaseItem Container, Action Complete)? m_unoDragStartCanceledCallback;
 
+	// WinUI's DragDrop::GetUseCoreDragDrop, which CJupiterWindow sets for every window. Uno's DragDropManager stands in
+	// for the core drag and drop: drag events track the drag, not the pointer events of the list.
+	private static bool GetUseCoreDragDrop() => true;
+
 	// UIElement raises no DropCompleted for a canceled start, so this stands in for WinUI's
 	// StartDragAsyncOperation completing as Canceled (DragStartingEventArgs::StartOrUpdateOperation).
 	internal void OnItemContainerDragStartCanceled(ListViewBaseItem container)
