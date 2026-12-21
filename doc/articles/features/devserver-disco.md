@@ -221,7 +221,7 @@ candidateProjects:
 - C:\src\MyApps\Second\Second.csproj
 ```
 
-`resolutionKind` is `Ambiguous`: the folder has no solution, and more than one Uno app project is equally close to it. Run `disco` from the folder of the project you work with, or pass it with `--workspace`, for example `uno-devserver --workspace First disco`.
+`resolutionKind` is `Ambiguous`: the folder has no solution, and more than one Uno app project is equally close to it. Run `disco` from the folder of the project you work with, or pass the project with `--workspace`, for example `uno-devserver --workspace First/First.csproj disco`.
 
 ### SDK package not restored
 

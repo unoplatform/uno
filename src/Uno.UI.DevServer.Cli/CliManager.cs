@@ -32,6 +32,9 @@ internal class CliManager
 		_logger = _services.GetRequiredService<ILogger<CliManager>>();
 	}
 
+	/// <summary>The app project <c>--workspace</c> named, selected explicitly; null when it named a folder.</summary>
+	private string? _workspaceProject;
+
 	public async Task<int> RunAsync(string[] originalArgs)
 	{
 		try
@@ -46,6 +49,7 @@ internal class CliManager
 			}
 
 			originalArgs = solutionDirParseResult.FilteredArgs;
+			_workspaceProject = solutionDirParseResult.WorkspaceProject;
 			var requestedWorkingDirectory = solutionDirParseResult.SolutionDirectory ?? Environment.CurrentDirectory;
 			var hasExplicitWorkspaceOverride = solutionDirParseResult.SolutionDirectory is not null;
 
@@ -345,9 +349,11 @@ internal class CliManager
 	}
 
 	private Task<WorkspaceResolution> ResolveWorkspaceAsync(string requestedWorkingDirectory, bool hasExplicitWorkspaceOverride)
-		=> hasExplicitWorkspaceOverride
-			? _workspaceResolver.ResolveExplicitWorkspaceAsync(requestedWorkingDirectory)
-			: _workspaceResolver.ResolveAsync(requestedWorkingDirectory);
+		=> _workspaceProject is { } workspaceProject
+			? _workspaceResolver.ResolveSolutionAsync(requestedWorkingDirectory, workspaceProject)
+			: hasExplicitWorkspaceOverride
+				? _workspaceResolver.ResolveExplicitWorkspaceAsync(requestedWorkingDirectory)
+				: _workspaceResolver.ResolveAsync(requestedWorkingDirectory);
 
 	/// <summary>
 	/// Resolves the workspace of start, stop, disco and health from --solution, the solution an IDE opened, so a folder
@@ -701,9 +707,10 @@ internal class CliManager
 
 	/// <summary>
 	/// Takes out <c>--workspace</c> (or its older name <c>--solution-dir</c>): the folder whose workspace every command uses,
-	/// with or without a solution. <c>mcp install/status/uninstall</c> parse their own <c>--workspace</c>, which defaults to it.
+	/// with or without a solution, or an app project (<see cref="WorkspaceProject"/>), whose folder that is and which is
+	/// selected explicitly. <c>mcp install/status/uninstall</c> parse their own <c>--workspace</c>, which defaults to it.
 	/// </summary>
-	internal (bool Success, string[] FilteredArgs, string? SolutionDirectory) ExtractSolutionDirectory(string[] args)
+	internal (bool Success, string[] FilteredArgs, string? SolutionDirectory, string? WorkspaceProject) ExtractSolutionDirectory(string[] args)
 	{
 		string? rawSolutionDirectory = null;
 		string? optionUsed = null;
@@ -736,13 +743,13 @@ internal class CliManager
 				if (inlineValue is null && i + 1 >= args.Length)
 				{
 					_logger.LogError("Missing value for {Option}", option);
-					return (false, [], null);
+					return (false, [], null, null);
 				}
 
 				if (optionUsed is not null && optionUsed != option)
 				{
 					_logger.LogError("--workspace and --solution-dir are the same option: pass only one of them");
-					return (false, [], null);
+					return (false, [], null, null);
 				}
 
 				optionUsed = option;
@@ -756,6 +763,7 @@ internal class CliManager
 		}
 
 		string? normalizedSolutionDirectory = null;
+		string? workspaceProject = null;
 		if (!string.IsNullOrWhiteSpace(rawSolutionDirectory))
 		{
 			try
@@ -765,11 +773,23 @@ internal class CliManager
 			catch (Exception ex)
 			{
 				_logger.LogError(ex, "Invalid solution directory '{Directory}'", rawSolutionDirectory);
-				return (false, [], null);
+				return (false, [], null, null);
+			}
+
+			if (File.Exists(normalizedSolutionDirectory))
+			{
+				if (!normalizedSolutionDirectory.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+				{
+					_logger.LogError("{Option} takes a folder or an app project (.csproj), not {File}: pass a solution with --solution", optionUsed, normalizedSolutionDirectory);
+					return (false, [], null, null);
+				}
+
+				workspaceProject = normalizedSolutionDirectory;
+				normalizedSolutionDirectory = Path.GetDirectoryName(normalizedSolutionDirectory);
 			}
 		}
 
-		return (true, filteredArgs.ToArray(), normalizedSolutionDirectory);
+		return (true, filteredArgs.ToArray(), normalizedSolutionDirectory, workspaceProject);
 	}
 
 	internal int RunMcpSubcommand(string[] args, string workingDirectory)

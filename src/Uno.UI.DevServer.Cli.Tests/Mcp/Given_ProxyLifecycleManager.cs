@@ -575,6 +575,42 @@ public class Given_ProxyLifecycleManager
 	}
 
 	[TestMethod]
+	[Description("A project selected with --workspace stays selected on file changes, instead of the folder's app projects becoming ambiguous (unoplatform/uno-private#2170)")]
+	public async Task WhenAProjectIsSelectedExplicitly_FileChangesKeepIt()
+	{
+		var root = CreateTempDirectory();
+		ProxyLifecycleManager? subject = null;
+
+		try
+		{
+			const string App = """<Project Sdk="Uno.Sdk/6.6.0-dev.1"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>""";
+			var project = Path.Join(root, "A.csproj");
+			await File.WriteAllTextAsync(project, App);
+			await File.WriteAllTextAsync(Path.Join(root, "B.csproj"), App);
+			var created = CreateSubject();
+			subject = created.Subject;
+			SetPrivateField(subject, "_currentDirectory", root);
+			SetPrivateField(subject, "_workspaceResolution", await new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance).ResolveSolutionAsync(root, project));
+
+			await subject.ReevaluateWorkspaceAsync(WorkspaceTransitionTrigger.FileSystem);
+
+			var resolution = GetPrivateField<WorkspaceResolution>(subject, "_workspaceResolution");
+			resolution.ResolutionKind.Should().NotBe(WorkspaceResolutionKind.Ambiguous);
+			resolution.SelectedProjectPath.Should().Be(project);
+			resolution.IsExplicitSolutionSelection.Should().BeTrue();
+		}
+		finally
+		{
+			if (subject is not null)
+			{
+				await StopWatcherAndMonitorAsync(subject);
+			}
+
+			await DeleteDirectoryWithRetriesAsync(root);
+		}
+	}
+
+	[TestMethod]
 	[Description("An Uno SDK version change in a selected solution's global.json restarts the DevServer on the same solution with the new SDK (#25524)")]
 	public async Task WhenSelectedSolutionSdkVersionChanges_SameSolutionRestartsWithTheNewSdk()
 	{

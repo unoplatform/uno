@@ -479,13 +479,82 @@ public class Given_CliManager
 	}
 
 	[TestMethod]
+	[Description("disco --workspace <project> picks that project among the app projects of its folder (unoplatform/uno-private#2170)")]
+	public async Task DiscoJson_WithWorkspaceOnAProject_SelectsItAmongOthers()
+	{
+		var directory = CreateTempDirectory();
+
+		try
+		{
+			var project = Path.Join(directory, "A.csproj");
+			const string App = """<Project Sdk="Uno.Sdk/6.6.0-dev.1"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>""";
+			File.WriteAllText(project, App);
+			File.WriteAllText(Path.Join(directory, "B.csproj"), App);
+
+			// The exit code depends on this machine's NuGet cache, which has no package of the test's Uno SDK.
+			var (_, root) = await RunJsonAsync(["--workspace", project, "disco", "--json"]);
+
+			root.GetProperty("requestedWorkingDirectory").GetString().Should().Be(directory);
+			root.GetProperty("resolutionKind").GetString().Should().Be("CurrentDirectory");
+			root.GetProperty("selectedProjectPath").GetString().Should().Be(project);
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	public void ExtractSolutionDirectory_WithAProject_SelectsItInItsFolder()
+	{
+		var directory = CreateTempDirectory();
+		try
+		{
+			var project = Path.Join(directory, "App.csproj");
+			File.WriteAllText(project, "<Project />");
+
+			var (success, filteredArgs, solutionDirectory, workspaceProject) = CreateCliManager(new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance))
+				.ExtractSolutionDirectory(["--workspace", project, "start"]);
+
+			success.Should().BeTrue();
+			filteredArgs.Should().Equal("start");
+			solutionDirectory.Should().Be(directory);
+			workspaceProject.Should().Be(project);
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("A solution goes to --solution: --workspace takes a folder or an app project")]
+	public async Task WhenWorkspaceIsASolutionFile_ItIsAUsageError()
+	{
+		var directory = CreateTempDirectory();
+		try
+		{
+			var solution = Path.Join(directory, "App.slnx");
+			File.WriteAllText(solution, "<Solution />");
+
+			var exitCode = await CreateCliManager(new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance)).RunAsync(["--workspace", solution, "disco"]);
+
+			exitCode.Should().Be(2);
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
 	[DataRow(new[] { "mcp", "status", "--workspace", "ws" })]
 	[DataRow(new[] { "MCP", "install", "claude", "--workspace", "ws" })]
 	[DataRow(new[] { "-l", "trace", "mcp", "uninstall", "claude", "--workspace", "ws" })]
 	[Description("mcp install/status/uninstall keep their own --workspace, whatever the casing and global options before them")]
 	public void ExtractSolutionDirectory_ForMcpSetup_LeavesItsWorkspaceOption(string[] args)
 	{
-		var (success, filteredArgs, solutionDirectory) = CreateCliManager(new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance)).ExtractSolutionDirectory(args);
+		var (success, filteredArgs, solutionDirectory, _) = CreateCliManager(new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance)).ExtractSolutionDirectory(args);
 
 		success.Should().BeTrue();
 		filteredArgs.Should().Equal(args);
@@ -499,7 +568,7 @@ public class Given_CliManager
 	[DataRow(new[] { "mcp", "serve", "--workspace", "ws" })]
 	public void ExtractSolutionDirectory_TakesTheWorkspaceOption(string[] args)
 	{
-		var (success, filteredArgs, solutionDirectory) = CreateCliManager(new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance)).ExtractSolutionDirectory(args);
+		var (success, filteredArgs, solutionDirectory, _) = CreateCliManager(new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance)).ExtractSolutionDirectory(args);
 
 		success.Should().BeTrue();
 		filteredArgs.Should().NotContain(arg => arg.Contains("ws"));

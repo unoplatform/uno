@@ -86,7 +86,7 @@ internal static class DiscoveryIssueMapper
 				? "Multiple Uno app projects, and no solution, matched the current directory. The DevServer host was not started automatically."
 				: "Multiple Uno solutions matched the current directory. The DevServer host was not started automatically.",
 			Remediation = betweenProjects
-				? "Start the MCP bridge from the intended project's folder or with --workspace <its folder> (candidateProjects lists the ones found), or add a solution listing it and call uno_app_select_solution."
+				? "Start the MCP bridge with --workspace <the intended .csproj> (candidateProjects lists the ones found), or add a solution listing it and call uno_app_select_solution."
 				: "Call uno_app_select_solution with the absolute path of the intended .sln or .slnx (candidateSolutions lists the ones found), or start the MCP bridge from a more specific directory or with --workspace.",
 		};
 

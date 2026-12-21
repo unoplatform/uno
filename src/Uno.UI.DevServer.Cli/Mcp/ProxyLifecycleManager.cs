@@ -478,7 +478,7 @@ internal class ProxyLifecycleManager
 	/// <see cref="WorkspaceResolution.IsExplicitSolutionSelection"/>), or <see langword="null"/>.
 	/// </summary>
 	private static string? GetSelectedSolution(WorkspaceResolution? resolution)
-		=> resolution is { IsExplicitSolutionSelection: true, SelectedSolutionPath: { Length: > 0 } selectedSolution }
+		=> resolution is { IsExplicitSolutionSelection: true, SelectedWorkspaceFile: { Length: > 0 } selectedSolution }
 			? selectedSolution
 			: null;
 

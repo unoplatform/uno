@@ -336,10 +336,10 @@ internal sealed class WorkspaceResolver(
 	}
 
 	/// <summary>
-	/// Resolves the workspace of an explicitly chosen solution, wherever it is: <paramref name="candidateSolutions"/>
-	/// are suggestions reported alongside the result, never a filter. It needs an Uno.Sdk version (see
-	/// <see cref="UnoSdkVersionResolver"/>); the workspace is the folder of the global.json declaring it, if any, else
-	/// the solution's own folder.
+	/// Resolves the workspace of an explicitly chosen solution, or app project (<c>--workspace &lt;project&gt;</c>),
+	/// wherever it is: <paramref name="candidateSolutions"/> are suggestions reported alongside the result, never a
+	/// filter. It needs an Uno.Sdk version (see <see cref="UnoSdkVersionResolver"/>); the workspace is the folder of
+	/// the global.json declaring it, if any, else the file's own folder.
 	/// </summary>
 	internal async Task<WorkspaceResolution> ResolveSolutionAsync(
 		string requestedDirectory,
@@ -349,6 +349,7 @@ internal sealed class WorkspaceResolver(
 	{
 		var normalizedRequestedDirectory = Path.GetFullPath(requestedDirectory);
 		var normalizedSolutionPath = Path.GetFullPath(solutionPath);
+		var isProject = !SolutionFileFinder.IsSolutionFile(normalizedSolutionPath);
 
 		if (!File.Exists(normalizedSolutionPath))
 		{
@@ -363,11 +364,9 @@ internal sealed class WorkspaceResolver(
 			return Unresolved(WorkspaceResolutionKind.NoValidWorkspace, unoSdk);
 		}
 
-		var resolutionKind = PathComparison.PathsEqual(candidate.WorkspaceDirectory, normalizedRequestedDirectory)
-			? WorkspaceResolutionKind.CurrentDirectory
-			: WorkspaceResolutionKind.AutoDiscovered;
-		return candidate.ToResolution(normalizedRequestedDirectory, resolutionKind, selectionSource, candidateSolutions) with
+		return candidate.ToResolution(normalizedRequestedDirectory, GetResolutionKind(candidate, normalizedRequestedDirectory), selectionSource, candidateSolutions) with
 		{
+			CandidateProjects = isProject ? [normalizedSolutionPath] : [],
 			IsExplicitSolutionSelection = true,
 			UnreadableSolutions = [.. UnreadableSolution.From(normalizedSolutionPath, unoSdk)],
 		};
@@ -377,7 +376,9 @@ internal sealed class WorkspaceResolver(
 			=> new()
 			{
 				RequestedWorkingDirectory = normalizedRequestedDirectory,
-				SelectedSolutionPath = normalizedSolutionPath,
+				SelectedSolutionPath = isProject ? null : normalizedSolutionPath,
+				SelectedProjectPath = isProject ? normalizedSolutionPath : null,
+				CandidateProjects = isProject ? [normalizedSolutionPath] : [],
 				ResolutionKind = kind,
 				CandidateSolutions = candidateSolutions,
 				SelectionSource = selectionSource,
@@ -391,8 +392,8 @@ internal sealed class WorkspaceResolver(
 	}
 
 	/// <summary>
-	/// The workspace of one solution, when an Uno.Sdk version applies to it: the folder of the global.json declaring the
-	/// Uno.Sdk, else the solution's own folder.
+	/// The workspace of one solution (or app project), when an Uno.Sdk version applies to it: the folder of the
+	/// global.json declaring the Uno.Sdk, else the file's own folder.
 	/// </summary>
 	private async Task<(WorkspaceCandidate? Candidate, UnoSdkResolution? UnoSdk)> ResolveCandidateAsync(string solutionPath)
 	{
@@ -400,6 +401,12 @@ internal sealed class WorkspaceResolver(
 		if (string.IsNullOrWhiteSpace(solutionDirectory))
 		{
 			return (null, null);
+		}
+
+		if (!SolutionFileFinder.IsSolutionFile(solutionPath))
+		{
+			var projectUnoSdk = _unoSdkResolver.ResolveForProject(solutionPath);
+			return (ToCandidate(solutionPath, isProject: true, projectUnoSdk), projectUnoSdk);
 		}
 
 		var unoSdk = await _unoSdkResolver.ResolveForSolutionAsync(solutionPath);
@@ -520,9 +527,9 @@ internal sealed record WorkspaceResolution
 	public IReadOnlyList<string> CandidateProjects { get; init; } = [];
 
 	/// <summary>
-	/// The solution was chosen explicitly (uno_app_select_solution or a solution path at startup), not discovered: file
-	/// changes re-resolve this solution instead of auto-discovering the workspace again. A directory override such as
-	/// --solution-dir does not set it.
+	/// The solution was chosen explicitly (uno_app_select_solution or a solution path at startup), or the app project
+	/// (--workspace &lt;project&gt;), not discovered: file changes re-resolve it instead of auto-discovering the workspace
+	/// again. A directory override such as --workspace &lt;folder&gt; does not set it.
 	/// </summary>
 	public bool IsExplicitSolutionSelection { get; init; }
 

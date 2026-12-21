@@ -1096,6 +1096,57 @@ public class Given_WorkspaceResolver
 		}
 	}
 
+	[TestMethod]
+	[Description("--workspace <project> selects that app project explicitly, even next to another one (unoplatform/uno-private#2170)")]
+	public async Task WhenAnAppProjectIsSelectedExplicitly_ItIsTheWorkspaceNextToAnother()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var project = Path.Join(root, "A.csproj");
+			await File.WriteAllTextAsync(project, App);
+			await File.WriteAllTextAsync(Path.Join(root, "B.csproj"), App);
+
+			var result = await CreateResolver().ResolveSolutionAsync(root, project);
+
+			result.IsResolved.Should().BeTrue();
+			result.ResolutionKind.Should().Be(WorkspaceResolutionKind.CurrentDirectory);
+			result.SelectedProjectPath.Should().Be(project);
+			result.SelectedSolutionPath.Should().BeNull();
+			result.IsExplicitSolutionSelection.Should().BeTrue();
+			result.SelectionSource.Should().Be(WorkspaceSelectionSource.UserSelected);
+			result.UnoSdkSource.Should().Be(UnoSdkSource.ProjectSdkAttribute);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("An explicitly selected project that doesn't resolve stays selected, so it starts once it does")]
+	public async Task WhenAnExplicitProjectHasNoVersion_ItStaysSelected()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var project = Path.Join(root, "App.csproj");
+			await File.WriteAllTextAsync(project, """<Project Sdk="Uno.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>""");
+
+			var result = await CreateResolver().ResolveSolutionAsync(root, project);
+
+			result.IsResolved.Should().BeFalse();
+			result.ResolutionKind.Should().Be(WorkspaceResolutionKind.NoValidWorkspace);
+			result.SelectedProjectPath.Should().Be(project);
+			result.SelectedWorkspaceFile.Should().Be(project);
+			result.IsExplicitSolutionSelection.Should().BeTrue();
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
 	private static WorkspaceResolver CreateResolver()
 		=> new(NullLogger<WorkspaceResolver>.Instance, unoSdkResolver: new WorkspaceUnoSdkResolver(getEnvironmentVariable: _ => null));
 
