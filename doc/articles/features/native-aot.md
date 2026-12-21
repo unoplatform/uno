@@ -331,12 +331,12 @@ partial class App
 
 ### Properties
 
-Properties may be referenced via XAML Binding Expressions, and if not preserved by Native AOT then using them will result in messages such as:
+Properties may be referenced via XAML Binding Expressions. If a property is not preserved by Native AOT, a `{Binding}` to it does not provide a value. With `Debug` logging enabled for `Uno.UI.DataBinding.BindingPropertyHelper` (see [Logging](xref:Uno.Development.Logging)), using such a property results in messages such as:
 
 ```text
-fail: Uno.UI.DataBinding.BindingPropertyHelper[0]
+dbug: Uno.UI.DataBinding.BindingPropertyHelper[0]
       The [ListenButtonContent] property getter does not exist on type [Uno.Gallery.Views.Samples.ClipboardSamplePageViewModel]
-fail: Uno.UI.DataBinding.BindingPropertyHelper[0]
+dbug: Uno.UI.DataBinding.BindingPropertyHelper[0]
       The [Message] property getter does not exist on type [Uno.Gallery.Views.Samples.ClipboardSamplePageViewModel]
 ```
 
