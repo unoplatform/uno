@@ -10,5 +10,6 @@ public partial class MenuFlyoutSeparator : MenuFlyoutItemBase
 	/// </summary>
 	public MenuFlyoutSeparator()
 	{
+		DefaultStyleKey = typeof(MenuFlyoutSeparator);
 	}
 }
