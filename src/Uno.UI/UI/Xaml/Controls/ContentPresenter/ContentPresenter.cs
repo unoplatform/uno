@@ -811,6 +811,30 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		SetUpdateTemplate();
 	}
 
+	// Set while another part of the same template shows the Content: this one then shows nothing and takes no element.
+	internal bool IsStandingBy
+	{
+		get => _isStandingBy;
+		set
+		{
+			if (_isStandingBy != value)
+			{
+				_isStandingBy = value;
+
+				if (value)
+				{
+					ContentTemplateRoot = null;
+				}
+				else
+				{
+					SetUpdateTemplate();
+				}
+			}
+		}
+	}
+
+	private bool _isStandingBy;
+
 	partial void UnregisterContentTemplateRoot();
 
 	private View ContentTemplateRoot
@@ -1004,7 +1028,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	/// <param name="resolvedTemplate">The template already resolved by the caller, so the selector is not run twice.</param>
 	private void UpdateContentTemplateRoot(DataTemplate resolvedTemplate, bool isTemplateResolved)
 	{
-		if (Visibility == Visibility.Collapsed)
+		if (Visibility == Visibility.Collapsed || _isStandingBy)
 		{
 			return;
 		}
