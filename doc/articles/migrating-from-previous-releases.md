@@ -6,6 +6,22 @@ uid: Uno.Development.MigratingFromPreviousReleases
 
 To upgrade to the latest version of Uno Platform, [follow our guide](xref:Uno.Development.UpgradeUnoNuget).
 
+## Uno Platform 7.2
+
+### Google Material and SwipeRefreshLayout are no longer referenced by default (Android)
+
+The `Uno.Sdk` added `Xamarin.Google.Android.Material` and `Xamarin.AndroidX.SwipeRefreshLayout` to every Android app. Nothing in Uno Platform uses them, and they cost about 1.6 MB of download.
+
+`Xamarin.Google.Android.Material` is now referenced only when the Android resources of the app use it, for example a `Theme.MaterialComponents` or `Theme.Material3` theme. Apps created before 7.2 have such a theme in `Platforms/Android/Resources/values/Styles.xml`, so they build as before. To leave the package out, change the parent of `AppTheme` to an AppCompat theme:
+
+```xml
+<style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
+```
+
+`Xamarin.AndroidX.SwipeRefreshLayout` is no longer referenced, and the `AndroidXSwipeRefreshLayoutVersion` property is silently ignored if still set. If *your own* code uses either package without naming it in an Android resource, add an explicit `PackageReference`.
+
+This change is tracked by [issue #27110](https://github.com/unoplatform/uno/issues/27110).
+
 ## Uno Platform 7.1
 
 ### Removal of `StackLayout.DisableVirtualization`

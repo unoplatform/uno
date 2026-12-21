@@ -160,7 +160,6 @@ internal class PackageManifest
 		public const string AndroidXRecyclerView = nameof(AndroidXRecyclerView);
 		public const string AndroidXActivity = nameof(AndroidXActivity);
 		public const string AndroidXBrowser = nameof(AndroidXBrowser);
-		public const string AndroidXSwipeRefreshLayout = nameof(AndroidXSwipeRefreshLayout);
 		public const string AndroidXNavigation = nameof(AndroidXNavigation);
 		public const string AndroidXCollection = nameof(AndroidXCollection);
 		public const string AndroidXFragment = nameof(AndroidXFragment);

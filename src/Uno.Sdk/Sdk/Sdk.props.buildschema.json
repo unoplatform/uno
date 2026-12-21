@@ -209,10 +209,6 @@
 			"description": "Provides an explicit override for the version of AndroidX.Browser to use.",
 			"type": "nuget-version"
 		},
-		"AndroidXSwipeRefreshLayoutVersion": {
-			"description": "Provides an explicit override for the version of AndroidX.SwipeRefreshLayout to use.",
-			"type": "nuget-version"
-		},
 		"UnoResizetizerVersion": {
 			"description": "Provides an explicit override for the version of Uno.Resizetizer to use.",
 			"type": "nuget-version"
