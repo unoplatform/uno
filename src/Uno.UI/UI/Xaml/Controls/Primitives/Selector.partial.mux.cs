@@ -759,7 +759,7 @@ partial class Selector
 	// Handler for when the Items collection is changed
 	// TODO Uno: Selector.cs drives this per item from OnItemsSourceSingleCollectionChanged. The items host is told through
 	// notifyItemsHost, in one call: WinUI's ItemsControl::NotifyOfSourceChanged only sends the NotifyOfItemsChanging half.
-	private void NotifyOfSourceChanged(
+	private protected virtual void NotifyOfSourceChanged(
 		IVectorChangedEventArgs e,
 		Action notifyItemsHost)
 	{

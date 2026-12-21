@@ -2,7 +2,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.Text;
 using System.Linq;
 using Uno.Extensions;
@@ -858,15 +857,11 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		// Uno specific: stands in for WinUI's NotifyOfSourceChanged override. WinUI also skips the animation for the other
-		// changes; here those keep going through OnItemsChanged only, so that inserts and removes animate as before.
-		internal override void OnItemsSourceSingleCollectionChanged(object sender, NotifyCollectionChangedEventArgs args, int section)
+		private protected override void NotifyOfSourceChanged(IVectorChangedEventArgs e, Action notifyItemsHost)
 		{
-			if (args.Action != NotifyCollectionChangedAction.Replace)
-			{
-				base.OnItemsSourceSingleCollectionChanged(sender, args, section);
-				return;
-			}
+			CollectionChange action = CollectionChange.Reset;
+			int nSelectedIndex = 0;
+			int nPreviousSelectedIndex = 0;
 
 			// If we animate due to change in items, we may end up showing a wrong index due to entering and leaving items.
 			// So we skip animations for index changes resulting from source changes.
@@ -874,17 +869,26 @@ namespace Microsoft.UI.Xaml.Controls
 
 			try
 			{
-				var previousSelectedIndex = Math.Max(SelectedIndex, 0);
-
-				base.OnItemsSourceSingleCollectionChanged(sender, args, section);
-
-				if (SelectedIndex < 0)
+				nPreviousSelectedIndex = SelectedIndex;
+				if (nPreviousSelectedIndex < 0)
 				{
-					// The base clears the selection when the selected item is replaced.
-					SelectedIndex = previousSelectedIndex;
+					nPreviousSelectedIndex = 0;
 				}
 
-				SetOffsetToSelectedIndex();
+				base.NotifyOfSourceChanged(e, notifyItemsHost);
+
+				action = e.CollectionChange;
+				if (action == CollectionChange.ItemChanged)
+				{
+					nSelectedIndex = SelectedIndex;
+					if (nSelectedIndex < 0)
+					{
+						// Reset selected index to 0 if nothing is selected.
+						SelectedIndex = nPreviousSelectedIndex;
+					}
+
+					SetOffsetToSelectedIndex();
+				}
 			}
 			finally
 			{
