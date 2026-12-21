@@ -119,8 +119,8 @@ namespace TestRepro
 					_component_0.SuspendXBind();
 				}
 
-				private global::MyProject.MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
-				private global::MyProject.MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+				private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApplyField;
+				private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
 				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
 				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
 				private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
@@ -306,8 +306,8 @@ namespace MyProject.__Resources
 				_component_0.SuspendXBind();
 			}
 
-			private global::MyProject.MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
-			private global::MyProject.MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+			private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApplyField;
+			private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
 			[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
 			[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
 			private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
@@ -351,9 +351,8 @@ namespace MyProject
 {
 	static class MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions
 	{
-		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.TextBlock MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.TextBlock MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;

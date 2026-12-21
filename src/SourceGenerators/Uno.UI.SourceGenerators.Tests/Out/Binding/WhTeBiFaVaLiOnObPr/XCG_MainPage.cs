@@ -70,8 +70,8 @@ namespace TestRepro
 			return new __MainPage_6223b07b3d418584d0a26d35f5e25e2c.__PagΞ0_ConCon_TemΞ0_ConTem().Build(__owner, __settings);
 		}
 
-		private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
-		private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApplyField;
+		private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
 		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
 		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
 		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
@@ -149,8 +149,8 @@ namespace TestRepro
 					}
 					return __rootInstance;
 				}
-				private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
-				private global::MyProject.MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+				private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApplyField;
+				private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
 				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
 				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
 				private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
@@ -187,9 +187,8 @@ namespace MyProject
 {
 	static class MainPage_6223b07b3d418584d0a26d35f5e25e2cXamlApplyExtensions
 	{
-		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.ContentControl MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.ContentControl instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.ContentControl MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.ContentControl instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
@@ -202,7 +201,7 @@ namespace MyProject
 			return instance;
 		}
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.Page MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.Page MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
@@ -215,7 +214,7 @@ namespace MyProject
 			return instance;
 		}
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.ContentPresenter MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.ContentPresenter instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.ContentPresenter MainPage_6223b07b3d418584d0a26d35f5e25e2c_XamlApply(this global::Microsoft.UI.Xaml.Controls.ContentPresenter instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;

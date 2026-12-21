@@ -146,9 +146,8 @@ namespace MyProject
 {
 	static class MyResourceDictionary_7b2c1860cad238fddbad1631e88b57dfXamlApplyExtensions
 	{
-		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Media.SolidColorBrush MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df_XamlApply(this global::Microsoft.UI.Xaml.Media.SolidColorBrush instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Media.SolidColorBrush MyResourceDictionary_7b2c1860cad238fddbad1631e88b57df_XamlApply(this global::Microsoft.UI.Xaml.Media.SolidColorBrush instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;

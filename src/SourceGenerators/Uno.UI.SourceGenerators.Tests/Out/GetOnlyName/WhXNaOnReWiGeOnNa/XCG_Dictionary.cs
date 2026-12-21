@@ -121,9 +121,8 @@ namespace MyProject
 {
 	static class Dictionary_919ec9789205145ce3c290ab02464949XamlApplyExtensions
 	{
-		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.VisualState Dictionary_919ec9789205145ce3c290ab02464949_XamlApply(this global::Microsoft.UI.Xaml.VisualState instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.VisualState Dictionary_919ec9789205145ce3c290ab02464949_XamlApply(this global::Microsoft.UI.Xaml.VisualState instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
@@ -136,7 +135,7 @@ namespace MyProject
 			return instance;
 		}
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Documents.Run Dictionary_919ec9789205145ce3c290ab02464949_XamlApply(this global::Microsoft.UI.Xaml.Documents.Run instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Documents.Run Dictionary_919ec9789205145ce3c290ab02464949_XamlApply(this global::Microsoft.UI.Xaml.Documents.Run instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;

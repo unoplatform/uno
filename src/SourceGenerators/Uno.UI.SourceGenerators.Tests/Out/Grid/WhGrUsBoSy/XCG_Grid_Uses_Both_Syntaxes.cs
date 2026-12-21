@@ -207,8 +207,8 @@ namespace Uno.UI.Tests.Windows_UI_XAML_Controls.GridTests.Controls
 
 		}
 		partial void OnInitializeCompleted();
-		private global::MyProject.Grid_Uses_Both_Syntaxes_c08c76be7bf07c9441ac834277fa6407XamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
-		private global::MyProject.Grid_Uses_Both_Syntaxes_c08c76be7bf07c9441ac834277fa6407XamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApplyField;
+		private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
 		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
 		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
 		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
@@ -259,9 +259,8 @@ namespace MyProject
 {
 	static class Grid_Uses_Both_Syntaxes_c08c76be7bf07c9441ac834277fa6407XamlApplyExtensions
 	{
-		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.ColumnDefinition Grid_Uses_Both_Syntaxes_c08c76be7bf07c9441ac834277fa6407_XamlApply(this global::Microsoft.UI.Xaml.Controls.ColumnDefinition instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.ColumnDefinition Grid_Uses_Both_Syntaxes_c08c76be7bf07c9441ac834277fa6407_XamlApply(this global::Microsoft.UI.Xaml.Controls.ColumnDefinition instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
@@ -274,7 +273,7 @@ namespace MyProject
 			return instance;
 		}
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.RowDefinition Grid_Uses_Both_Syntaxes_c08c76be7bf07c9441ac834277fa6407_XamlApply(this global::Microsoft.UI.Xaml.Controls.RowDefinition instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.RowDefinition Grid_Uses_Both_Syntaxes_c08c76be7bf07c9441ac834277fa6407_XamlApply(this global::Microsoft.UI.Xaml.Controls.RowDefinition instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
@@ -287,7 +286,7 @@ namespace MyProject
 			return instance;
 		}
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.Grid Grid_Uses_Both_Syntaxes_c08c76be7bf07c9441ac834277fa6407_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.Grid Grid_Uses_Both_Syntaxes_c08c76be7bf07c9441ac834277fa6407_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
@@ -300,7 +299,7 @@ namespace MyProject
 			return instance;
 		}
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.Page Grid_Uses_Both_Syntaxes_c08c76be7bf07c9441ac834277fa6407_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.Page Grid_Uses_Both_Syntaxes_c08c76be7bf07c9441ac834277fa6407_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;

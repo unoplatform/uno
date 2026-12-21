@@ -60,8 +60,8 @@ namespace TestRepro
 
 		}
 		partial void OnInitializeCompleted();
-		private global::MyProject.UserControl1_c8ace543bf4d4766538c320057bf4864XamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
-		private global::MyProject.UserControl1_c8ace543bf4d4766538c320057bf4864XamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApplyField;
+		private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
 		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
 		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
 		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
@@ -103,9 +103,8 @@ namespace MyProject
 {
 	static class UserControl1_c8ace543bf4d4766538c320057bf4864XamlApplyExtensions
 	{
-		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.Grid UserControl1_c8ace543bf4d4766538c320057bf4864_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.Grid UserControl1_c8ace543bf4d4766538c320057bf4864_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
@@ -118,7 +117,7 @@ namespace MyProject
 			return instance;
 		}
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.UserControl UserControl1_c8ace543bf4d4766538c320057bf4864_XamlApply(this global::Microsoft.UI.Xaml.Controls.UserControl instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.UserControl UserControl1_c8ace543bf4d4766538c320057bf4864_XamlApply(this global::Microsoft.UI.Xaml.Controls.UserControl instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;

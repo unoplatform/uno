@@ -85,8 +85,8 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls
 			return new __Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23.__PagΞ0_GriΞ0_ConCon_ConTemΞ0_DatTem().Build(__owner, __settings);
 		}
 
-		private global::MyProject.Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23XamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
-		private global::MyProject.Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23XamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+		private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApplyField;
+		private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
 		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
 		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
 		private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
@@ -204,8 +204,8 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls
 				{
 				}
 
-				private global::MyProject.Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23XamlApplyExtensions.XamlApplyDispatcher __xamlApplyField;
-				private global::MyProject.Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23XamlApplyExtensions.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
+				private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApplyField;
+				private global::Uno.UI.Helpers.XamlApplyDispatcher __xamlApply => __xamlApplyField ??= __XamlApply;
 				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
 				[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
 				private void __XamlApply(int __id, object __instance, global::Microsoft.UI.Xaml.NameScope __nameScope, global::Uno.UI.TemplateMaterializationSettings __settings, object __owner)
@@ -245,9 +245,8 @@ namespace MyProject
 {
 	static class Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23XamlApplyExtensions
 	{
-		public delegate void XamlApplyDispatcher(int id, object instance, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.ContentControl Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23_XamlApply(this global::Microsoft.UI.Xaml.Controls.ContentControl instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.ContentControl Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23_XamlApply(this global::Microsoft.UI.Xaml.Controls.ContentControl instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
@@ -260,7 +259,7 @@ namespace MyProject
 			return instance;
 		}
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.Grid Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.Grid Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
@@ -273,7 +272,7 @@ namespace MyProject
 			return instance;
 		}
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.Page Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.Page Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
@@ -286,7 +285,7 @@ namespace MyProject
 			return instance;
 		}
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.TextBlock Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
+		public static global::Microsoft.UI.Xaml.Controls.TextBlock Binding_ElementName_In_Template_f581d53737a22a05249eca43a3e4be23_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, global::Uno.UI.Helpers.XamlApplyDispatcher dispatcher, int id, global::Microsoft.UI.Xaml.NameScope nameScope, global::Uno.UI.TemplateMaterializationSettings settings, object owner)
 		{
 			dispatcher(id, instance, nameScope, settings, owner);
 			return instance;
