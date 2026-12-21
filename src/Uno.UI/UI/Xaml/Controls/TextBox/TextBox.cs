@@ -440,10 +440,10 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			var owner = (TextBox)sender;
 			owner._core.OnIsReadonlyChanged();
-			Uno.Helpers.UIElementAccessibilityHelper.NotifyTextControlStateChanged(owner);
 
+			// Only an accessibility client may create the peer; one created later reads the current value.
 			if (AutomationPeer.ListenerExistsHelper(AutomationEvents.PropertyChanged)
-				&& owner.GetOrCreateAutomationPeer() is TextBoxAutomationPeer peer)
+				&& owner.CachedAutomationPeer is TextBoxAutomationPeer peer)
 			{
 				peer.RaiseIsReadOnlyPropertyChangedEvent((bool)args.OldValue, (bool)args.NewValue);
 			}

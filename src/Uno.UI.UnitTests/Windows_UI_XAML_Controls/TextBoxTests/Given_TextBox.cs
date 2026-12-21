@@ -47,6 +47,27 @@ namespace Uno.UI.Tests.TextBoxTests
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25252")]
+		public void When_IsReadOnly_Changes_Without_Peer_Then_No_Peer_Is_Created()
+		{
+			var sut = new TextBox();
+			var listener = new ReadOnlyPropertyChangedListener();
+			var previous = AutomationPeer.TestAutomationPeerListener;
+			try
+			{
+				AutomationPeer.TestAutomationPeerListener = listener;
+				sut.IsReadOnly = true;
+
+				Assert.IsNull(sut.CachedAutomationPeer);
+				Assert.AreEqual(0, listener.NotificationCount);
+			}
+			finally
+			{
+				AutomationPeer.TestAutomationPeerListener = previous;
+			}
+		}
+
+		[TestMethod]
 		public void When_TextChanging_Modifying_Text()
 		{
 			var textBox = new TextBox();
