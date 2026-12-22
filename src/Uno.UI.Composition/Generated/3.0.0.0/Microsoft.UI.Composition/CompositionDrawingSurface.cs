@@ -2,58 +2,16 @@
 #pragma warning disable 108, 114 // new keyword hiding
 namespace Microsoft.UI.Composition;
 
-#if __SKIA__
+#if false
 [global::Uno.NotImplemented]
 #endif
 public partial class CompositionDrawingSurface : global::Microsoft.UI.Composition.CompositionObject, global::Microsoft.UI.Composition.ICompositionSurface
 {
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.Graphics.DirectX.DirectXAlphaMode AlphaMode
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Composition.CompositionDrawingSurface", "AlphaMode");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.Graphics.DirectX.DirectXPixelFormat PixelFormat
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Composition.CompositionDrawingSurface", "PixelFormat");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Windows.Foundation.Size Size
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Composition.CompositionDrawingSurface", "Size");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Windows.Graphics.SizeInt32 SizeInt32
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Composition.CompositionDrawingSurface", "SizeInt32");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void Resize(global::Windows.Graphics.SizeInt32 sizePixels)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Composition.CompositionDrawingSurface", "Resize(SizeInt32 sizePixels)");
-	}
-#endif
+	// Skipping already declared property AlphaMode
+	// Skipping already declared property PixelFormat
+	// Skipping already declared property Size
+	// Skipping already declared property SizeInt32
+	// Skipping already declared method Resize(SizeInt32)
 #if __SKIA__
 	[global::Uno.NotImplemented("__SKIA__")]
 	public void Scroll(global::Windows.Graphics.PointInt32 offset)

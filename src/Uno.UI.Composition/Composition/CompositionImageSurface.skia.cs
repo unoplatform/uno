@@ -10,13 +10,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using Uno.Extensions;
 using Uno.Foundation.Logging;
+using Uno.UI.Composition;
 using Uno.UI.Composition.Drawing;
 using Uno.UI.Dispatching;
 using Windows.Graphics;
 
 namespace Microsoft.UI.Composition
 {
-	internal partial class CompositionImageSurface : CompositionObject, ICompositionSurface
+	internal partial class CompositionImageSurface : CompositionObject, ICompositionSurface, ICompositionTextureSurface
 	{
 		// Don't set this field directly. Use SetFrameProviderAndOnFrameChanged instead.
 		private IFrameProvider? _frameProvider;
@@ -68,7 +69,7 @@ namespace Microsoft.UI.Composition
 
 		/// <summary>Pixel size of the surface's content — from the current frame's <see cref="IImage"/>, or from a
 		/// directly-retained texture. Null when there is nothing to draw. Used by brushes for stretch/alignment.</summary>
-		internal global::System.Numerics.Vector2? Size =>
+		public global::System.Numerics.Vector2? Size =>
 			Image is { } img ? new global::System.Numerics.Vector2(img.PixelWidth, img.PixelHeight)
 			: _retainedTexture && _texture is { } tex ? new global::System.Numerics.Vector2(tex.PixelWidth, tex.PixelHeight)
 			: null;
@@ -77,7 +78,7 @@ namespace Microsoft.UI.Composition
 		/// The framework-owned GPU texture for the current frame's image, created once via the active backend
 		/// factory and reused across frames (recreated only when the frame changes). Disposed with the surface.
 		/// </summary>
-		internal ITexture? GetTexture(IDrawingFactory factory)
+		public ITexture? GetTexture(IDrawingFactory factory)
 		{
 			// A directly-retained texture (e.g. rendered SVG) is already backend-resident — return it as-is,
 			// no derive-from-IImage / no readback. Its lifetime is the surface's.

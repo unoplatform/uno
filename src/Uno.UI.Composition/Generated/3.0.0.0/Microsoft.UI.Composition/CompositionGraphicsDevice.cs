@@ -2,32 +2,16 @@
 #pragma warning disable 108, 114 // new keyword hiding
 namespace Microsoft.UI.Composition;
 
-#if __SKIA__
+#if false
 [global::Uno.NotImplemented]
 #endif
 public partial class CompositionGraphicsDevice : global::Microsoft.UI.Composition.CompositionObject
 {
-#if __SKIA__
-	internal CompositionGraphicsDevice()
-	{
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Composition.CompositionDrawingSurface CreateDrawingSurface(global::Windows.Foundation.Size sizePixels, global::Microsoft.Graphics.DirectX.DirectXPixelFormat pixelFormat, global::Microsoft.Graphics.DirectX.DirectXAlphaMode alphaMode)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Composition.CompositionGraphicsDevice", "CreateDrawingSurface(Size sizePixels, DirectXPixelFormat pixelFormat, DirectXAlphaMode alphaMode)");
-	}
-#endif
+	// Skipping already declared constructor CompositionGraphicsDevice()
+	// Skipping already declared method CreateDrawingSurface(Size, DirectXPixelFormat, DirectXAlphaMode)
 	// Forced skipping of method Microsoft.UI.Composition.CompositionGraphicsDevice.RenderingDeviceReplaced.add
 	// Forced skipping of method Microsoft.UI.Composition.CompositionGraphicsDevice.RenderingDeviceReplaced.remove
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Composition.CompositionDrawingSurface CreateDrawingSurface2(global::Windows.Graphics.SizeInt32 sizePixels, global::Microsoft.Graphics.DirectX.DirectXPixelFormat pixelFormat, global::Microsoft.Graphics.DirectX.DirectXAlphaMode alphaMode)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Composition.CompositionGraphicsDevice", "CreateDrawingSurface2(SizeInt32 sizePixels, DirectXPixelFormat pixelFormat, DirectXAlphaMode alphaMode)");
-	}
-#endif
+	// Skipping already declared method CreateDrawingSurface2(SizeInt32, DirectXPixelFormat, DirectXAlphaMode)
 #if __SKIA__
 	[global::Uno.NotImplemented("__SKIA__")]
 	public global::Microsoft.UI.Composition.CompositionVirtualDrawingSurface CreateVirtualDrawingSurface(global::Windows.Graphics.SizeInt32 sizePixels, global::Microsoft.Graphics.DirectX.DirectXPixelFormat pixelFormat, global::Microsoft.Graphics.DirectX.DirectXAlphaMode alphaMode)
@@ -56,20 +40,5 @@ public partial class CompositionGraphicsDevice : global::Microsoft.UI.Compositio
 		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Composition.CompositionGraphicsDevice", "CaptureAsync(Visual captureVisual, SizeInt32 size, DirectXPixelFormat pixelFormat, DirectXAlphaMode alphaMode, float sdrBoost)");
 	}
 #endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public event global::Windows.Foundation.TypedEventHandler<global::Microsoft.UI.Composition.CompositionGraphicsDevice, global::Microsoft.UI.Composition.RenderingDeviceReplacedEventArgs> RenderingDeviceReplaced
-	{
-		[global::Uno.NotImplemented("__SKIA__")]
-		add
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Composition.CompositionGraphicsDevice", "event RenderingDeviceReplaced");
-		}
-		[global::Uno.NotImplemented("__SKIA__")]
-		remove
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Composition.CompositionGraphicsDevice", "event RenderingDeviceReplaced");
-		}
-	}
-#endif
+	// Skipping already declared event RenderingDeviceReplaced
 }

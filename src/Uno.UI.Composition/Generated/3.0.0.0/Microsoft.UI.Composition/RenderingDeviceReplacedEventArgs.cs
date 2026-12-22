@@ -2,25 +2,12 @@
 #pragma warning disable 108, 114 // new keyword hiding
 namespace Microsoft.UI.Composition;
 
-#if __SKIA__
+#if false
 [global::Uno.NotImplemented]
 #endif
 public partial class RenderingDeviceReplacedEventArgs : global::Microsoft.UI.Composition.CompositionObject
 {
-#if __SKIA__
-	internal RenderingDeviceReplacedEventArgs()
-	{
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Composition.CompositionGraphicsDevice GraphicsDevice
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Composition.RenderingDeviceReplacedEventArgs", "GraphicsDevice");
-		}
-	}
-#endif
+	// Skipping already declared constructor RenderingDeviceReplacedEventArgs()
+	// Skipping already declared property GraphicsDevice
 	// Forced skipping of method Microsoft.UI.Composition.RenderingDeviceReplacedEventArgs.GraphicsDevice.get
 }

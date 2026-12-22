@@ -23,9 +23,8 @@ namespace Microsoft.UI.Composition
 
 		Vector2? ISizedBrush.Size => Surface switch
 		{
-			CompositionImageSurface { Size: { } sz } => sz,
 			IPaintableSurface skiaSurface => skiaSurface.Size,
-			ICompositionImageSurfaceProvider { ImageSurface: { Size: { } sz } } => sz,
+			_ when TryGetTextureSurface(Surface, out var textureSurface) => textureSurface.Size,
 			_ => null
 		};
 
@@ -61,21 +60,10 @@ namespace Microsoft.UI.Composition
 			}
 		}
 
-		private static bool TryGetCompositionImageSurface(ICompositionSurface? surface, [NotNullWhen(true)] out CompositionImageSurface? skiaCompositionSurface)
+		private static bool TryGetTextureSurface(ICompositionSurface? surface, [NotNullWhen(true)] out ICompositionTextureSurface? textureSurface)
 		{
-			if (surface is CompositionImageSurface scs)
-			{
-				skiaCompositionSurface = scs;
-				return true;
-			}
-			else if (surface is ICompositionImageSurfaceProvider scsp && scsp.ImageSurface is CompositionImageSurface scsps)
-			{
-				skiaCompositionSurface = scsps;
-				return true;
-			}
-
-			skiaCompositionSurface = null;
-			return false;
+			textureSurface = surface as ICompositionTextureSurface ?? (surface as ICompositionImageSurfaceProvider)?.ImageSurface;
+			return textureSurface is not null;
 		}
 
 		// Rows R, G, B, A of a 4x5 color matrix (last column the bias) scaling alpha alone.
@@ -87,7 +75,7 @@ namespace Microsoft.UI.Composition
 			0, 0, 0, opacity, 0,
 		];
 
-		internal override bool CanPaint() => TryGetCompositionImageSurface(Surface, out _) || Surface is IPaintableSurface;
+		internal override bool CanPaint() => TryGetTextureSurface(Surface, out _) || Surface is IPaintableSurface;
 
 		internal override bool TryPaint(IDrawingSession session, float opacity, Rect bounds)
 		{
@@ -116,14 +104,14 @@ namespace Microsoft.UI.Composition
 				return true;
 			}
 
-			if (!TryGetCompositionImageSurface(Surface, out var scs))
+			if (!TryGetTextureSurface(Surface, out var textureSurface))
 			{
 				return false;
 			}
 
 			// Size comes from the current frame's IImage or a directly-retained texture (SVG) — never dereference
 			// Image, which is null for a texture-backed surface.
-			if (scs.Size is not { } sourceSize)
+			if (textureSurface.Size is not { } sourceSize)
 			{
 				return true;
 			}
@@ -144,7 +132,7 @@ namespace Microsoft.UI.Composition
 			matrix *= RelativeTransform;
 			matrix *= Matrix3x2.CreateScale((float)bounds.Width, (float)bounds.Height);
 
-			if (scs.GetTexture(session.Factory) is not { } texture)
+			if (textureSurface.GetTexture(session.Factory) is not { } texture)
 			{
 				return true;
 			}
