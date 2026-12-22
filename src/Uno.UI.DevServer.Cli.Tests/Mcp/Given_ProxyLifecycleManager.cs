@@ -2264,6 +2264,43 @@ public class Given_ProxyLifecycleManager
 	}
 
 	[TestMethod]
+	[Description("The runtime's inotify message still counts when the errno is not passed through as the HResult")]
+	public void IsWatchLimitError_FallsBackToTheInotifyMessage()
+	{
+		ProxyLifecycleManager.IsWatchLimitError(new IOException("The configured user limit (65536) on the number of inotify watches was reached.")).Should().BeTrue();
+	}
+
+	[TestMethod]
+	[Description("Running out of watches while the watcher starts turns it off for that root too")]
+	public async Task WhenWatcherStartRunsOutOfWatches_RootIsNotRetried()
+	{
+		var root = CreateTempDirectory();
+		var factoryCalls = 0;
+		var created = CreateSubject(workspaceMutationWatcherFactory: _ =>
+		{
+			factoryCalls++;
+			throw new IOException("simulated", 28);
+		});
+		var subject = created.Subject;
+
+		try
+		{
+			SetPrivateField(subject, "_currentDirectory", root);
+
+			subject.StartWorkspaceMutationWatcher();
+			subject.StartWorkspaceMutationWatcher();
+
+			factoryCalls.Should().Be(1);
+			GetPrivateField<FileSystemWatcher?>(subject, "_workspaceMutationWatcher").Should().BeNull();
+		}
+		finally
+		{
+			await StopWatcherAndMonitorAsync(subject);
+			await DeleteDirectoryWithRetriesAsync(root);
+		}
+	}
+
+	[TestMethod]
 	[Description("The user's home folder and a filesystem root are not watched; a folder under the home is")]
 	public void IsUnwatchableRoot_IsTrueForHomeAndFilesystemRoots()
 	{
@@ -2280,16 +2317,18 @@ public class Given_ProxyLifecycleManager
 	[Description("Starting in the user's home folder creates no recursive watcher")]
 	public async Task WhenObservationRootIsHome_NoWatcherIsCreated()
 	{
+		var home = CreateTempDirectory();
 		var loggerProvider = new CollectingLoggerProvider();
 		var factoryCalls = 0;
 		var created = CreateSubject(
 			logger: loggerProvider.CreateLogger<ProxyLifecycleManager>(),
-			workspaceMutationWatcherFactory: root => { factoryCalls++; return new FileSystemWatcher(root); });
+			workspaceMutationWatcherFactory: root => { factoryCalls++; return new FileSystemWatcher(root); },
+			userProfile: home);
 		var subject = created.Subject;
 
 		try
 		{
-			SetPrivateField(subject, "_currentDirectory", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+			SetPrivateField(subject, "_currentDirectory", home);
 
 			subject.StartWorkspaceMutationWatcher();
 			subject.StartWorkspaceMutationWatcher();
@@ -2301,6 +2340,7 @@ public class Given_ProxyLifecycleManager
 		finally
 		{
 			await StopWatcherAndMonitorAsync(subject);
+			await DeleteDirectoryWithRetriesAsync(home);
 		}
 	}
 
@@ -2336,7 +2376,9 @@ public class Given_ProxyLifecycleManager
 			}
 
 			await WaitUntilAsync(() => GetPrivateField<FileSystemWatcher?>(subject, "_workspaceMutationWatcher") is null);
-			await Task.Delay(400); // past the 250 ms restart debounce a non-limit error would use
+
+			// A restart is only ever scheduled through the debounce source: none is pending.
+			GetPrivateField<CancellationTokenSource?>(subject, "_workspaceMutationDebounceCts").Should().BeNull("no restart was scheduled");
 
 			subject.StartWorkspaceMutationWatcher();
 
@@ -2356,7 +2398,8 @@ public class Given_ProxyLifecycleManager
 	private static (ProxyLifecycleManager Subject, HealthService HealthService, DevServerMonitor Monitor) CreateSubject(
 		ILogger<ProxyLifecycleManager>? logger = null,
 		ISolutionFileFinder? solutionFileFinder = null,
-		Func<string, FileSystemWatcher>? workspaceMutationWatcherFactory = null)
+		Func<string, FileSystemWatcher>? workspaceMutationWatcherFactory = null,
+		string? userProfile = null)
 	{
 		var services = new ServiceCollection()
 			.AddSingleton(new UnoToolsLocator(NullLogger<UnoToolsLocator>.Instance))
@@ -2378,7 +2421,8 @@ public class Given_ProxyLifecycleManager
 			stdioServer,
 			workspaceResolver,
 			finder,
-			workspaceMutationWatcherFactory);
+			workspaceMutationWatcherFactory,
+			userProfile);
 
 		return (subject, healthService, monitor);
 	}

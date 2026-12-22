@@ -83,6 +83,9 @@ internal class ProxyLifecycleManager
 	private ConnectionState _connectionState = ConnectionState.Initializing;
 	private int _reconnectionAttempts;
 	private const int MaxReconnectionAttempts = 3;
+	// Linux errno values .NET passes through as an IOException's HResult (Interop.ErrorInfo.RawErrno).
+	private const int ENOSPC = 28;
+	private const int EMFILE = 24;
 	private string? _currentDirectory;
 	private WorkspaceResolution? _workspaceResolution;
 	private int _devServerPort;
@@ -91,8 +94,10 @@ internal class ProxyLifecycleManager
 	private FileSystemWatcher? _workspaceMutationWatcher;
 	private string? _workspaceMutationWatcherRoot;
 	// The root the watcher was turned off for: the user's home or a filesystem root, or a tree that ran out of
-	// file watches. It is not watched again until the observation root changes.
+	// file watches. It stays off for that root for the rest of the session, since watching it again would hit the
+	// same limit; another root is still watched. Guarded by _workspaceMutationWatcherGate.
 	private string? _workspaceMutationWatcherDisabledRoot;
+	private readonly string? _userProfile;
 	private CancellationTokenSource? _workspaceMutationDebounceCts;
 	// Tracks whether any relevant filesystem mutation happened since the
 	// last resolved snapshot.
@@ -139,7 +144,8 @@ internal class ProxyLifecycleManager
 		McpStdioServer mcpStdioServer,
 		WorkspaceResolver workspaceResolver,
 		ISolutionFileFinder? solutionFileFinder = null,
-		Func<string, FileSystemWatcher>? workspaceMutationWatcherFactory = null)
+		Func<string, FileSystemWatcher>? workspaceMutationWatcherFactory = null,
+		string? userProfile = null)
 	{
 		_logger = logger;
 		_devServerMonitor = devServerMonitor;
@@ -150,6 +156,7 @@ internal class ProxyLifecycleManager
 		_workspaceResolver = workspaceResolver;
 		_solutionFileFinder = solutionFileFinder ?? new FileSystemSolutionFileFinder();
 		_workspaceMutationWatcherFactory = workspaceMutationWatcherFactory ?? (root => new FileSystemWatcher(root));
+		_userProfile = userProfile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 	}
 
 	internal ConnectionState ConnectionState => _connectionState;
@@ -839,7 +846,7 @@ internal class ProxyLifecycleManager
 
 			// A recursive watch of a home folder or a filesystem root covers every file the user has: on Linux that is
 			// one inotify watch per folder, enough to exhaust the user's limit and keep a core busy.
-			if (IsUnwatchableRoot(workspaceRoot, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))
+			if (IsUnwatchableRoot(workspaceRoot, _userProfile))
 			{
 				_workspaceMutationWatcherDisabledRoot = workspaceRoot;
 				_logger.LogWarning(
@@ -906,6 +913,12 @@ internal class ProxyLifecycleManager
 
 				_workspaceMutationWatcher = null;
 				_workspaceMutationWatcherRoot = null;
+				if (IsWatchLimitError(ex))
+				{
+					// Out of watches while starting: retrying this root would walk into the same limit.
+					_workspaceMutationWatcherDisabledRoot = workspaceRoot;
+				}
+
 				_logger.LogWarning(ex, "Unable to start workspace mutation watcher for {WorkspaceRoot}", workspaceRoot);
 			}
 		}
@@ -915,13 +928,11 @@ internal class ProxyLifecycleManager
 	/// <see langword="true"/> when the watcher failed because the system ran out of file watches: on Linux the
 	/// inotify watch or instance limit (ENOSPC, EMFILE). .NET raises one such error per folder it could not watch,
 	/// and restarting walks the whole tree again into the same limit, so the watcher is turned off instead.
+	/// The message is a fallback in case the runtime stops passing the errno through as the HResult.
 	/// </summary>
 	internal static bool IsWatchLimitError(Exception? exception)
-		=> exception is IOException { HResult: ENOSPC or EMFILE };
-
-	// Linux errno values .NET passes through as the IOException's HResult.
-	private const int ENOSPC = 28;
-	private const int EMFILE = 24;
+		=> exception is IOException io
+			&& (io.HResult is ENOSPC or EMFILE || io.Message.Contains("inotify", StringComparison.OrdinalIgnoreCase));
 
 	/// <summary>
 	/// <see langword="true"/> for a root whose recursive watch would cover everything the user has: their home folder
@@ -963,7 +974,17 @@ internal class ProxyLifecycleManager
 
 		// Disposing releases every watch the tree took, so other programs can add theirs again. Off the watcher's
 		// own event thread, which raised this error.
-		_ = Task.Run(() => StopWorkspaceMutationWatcherAsync().AsTask());
+		_ = Task.Run(async () =>
+		{
+			try
+			{
+				await StopWorkspaceMutationWatcherAsync();
+			}
+			catch (Exception ex)
+			{
+				_logger.LogWarning(ex, "Unable to stop the workspace mutation watcher for {WorkspaceRoot}", root);
+			}
+		});
 	}
 
 	internal ValueTask StopWorkspaceMutationWatcherAsync()
@@ -1210,10 +1231,13 @@ internal class ProxyLifecycleManager
 	private async Task EnsureWorkspaceMutationWatcherMatchesCurrentRootAsync()
 	{
 		var expectedRoot = GetWorkspaceObservationRoot();
-		if (PathComparison.PathsEqual(_workspaceMutationWatcherRoot, expectedRoot)
-			|| PathComparison.PathsEqual(Volatile.Read(ref _workspaceMutationWatcherDisabledRoot), expectedRoot))
+		lock (_workspaceMutationWatcherGate)
 		{
-			return;
+			if (PathComparison.PathsEqual(_workspaceMutationWatcherRoot, expectedRoot)
+				|| PathComparison.PathsEqual(_workspaceMutationWatcherDisabledRoot, expectedRoot))
+			{
+				return;
+			}
 		}
 
 		try
