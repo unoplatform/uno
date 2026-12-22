@@ -111,7 +111,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			// ItemsControl, then load it: ItemsPresenter.OnLoaded finds its templated-parent
 			// ItemsControl and wires up SUT.ItemsPresenter.
 			SUT.ApplyTemplate();
-			SUT.FindFirstDescendantOrThrow<ItemsPresenter>().ForceLoaded();
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.IsNotNull(SUT.ItemsPresenter);
 		}

@@ -817,23 +817,26 @@ namespace Uno.UI.Tests.ListViewBaseTests
 
 			SUT.ItemsSource = source;
 			SUT.Measure(new Size(1000, 1000));
-			Assert.AreEqual(FrameworkTemplatePool.IsPoolingEnabled ? 3 : 4, count);
+			Assert.AreEqual(3, count);
 			Assert.AreEqual(3, containerCount);
 			Assert.AreEqual(3, containerCount);
 
 			source.Add("4");
-			Assert.AreEqual(FrameworkTemplatePool.IsPoolingEnabled ? 4 : 6, count);
+			SUT.Measure(new Size(1000, 1000));
+			Assert.AreEqual(4, count);
 			Assert.AreEqual(4, containerCount);
 			Assert.AreEqual(4, containerCount);
 
 			source.Remove("1");
-			Assert.AreEqual(FrameworkTemplatePool.IsPoolingEnabled ? 4 : 6, count);
+			SUT.Measure(new Size(1000, 1000));
+			Assert.AreEqual(4, count);
 			Assert.AreEqual(4, containerCount);
 			Assert.AreEqual(4, containerCount);
 
 			source[0] = "5";
+			SUT.Measure(new Size(1000, 1000));
 			// Data template is not recreated because of pooling
-			Assert.AreEqual(FrameworkTemplatePool.IsPoolingEnabled ? 4 : 7, count);
+			Assert.AreEqual(FrameworkTemplatePool.IsPoolingEnabled ? 4 : 5, count);
 			// The item container style is reapplied (not cached)
 			Assert.AreEqual(5, containerCount);
 		}

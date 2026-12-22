@@ -94,6 +94,37 @@ public class Given_ItemContainerGenerator
 	}
 
 	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	public async Task When_Layout_Updated_While_Source_Changes_Then_Containers_Mapped(bool replaceSource)
+	{
+		ObservableCollection<string> source = new() { "a", "b" };
+		ItemsControl sut = new() { ItemsSource = source };
+		await UITestHelper.Load(sut, x => x.IsLoaded);
+
+		// Raised while the generator still holds the containers it's about to drop.
+		sut.ItemContainerGenerator.ItemsChanged += (_, _) => sut.UpdateLayout();
+		sut.Items.VectorChanged += (_, _) => sut.UpdateLayout();
+
+		if (replaceSource)
+		{
+			sut.ItemsSource = new List<string> { "x", "y", "z" };
+		}
+		else
+		{
+			source.Clear();
+			source.Add("x");
+			source.Add("y");
+			source.Add("z");
+		}
+
+		await WindowHelper.WaitForIdle();
+
+		CollectionAssert.AreEqual(new[] { "x", "y", "z" }, sut.ItemsPanelRoot.Children.Select(sut.ItemFromContainer).ToArray());
+		Assert.AreEqual("x y z", string.Join(" ", ShownTexts(sut)));
+	}
+
+	[TestMethod]
 	public async Task When_Grouped_In_Plain_Panel_Then_GroupItems_Generated()
 	{
 		ObservableCollection<Group> source = new() { new("A", "a1", "a2"), new("B", "b1") };
