@@ -142,10 +142,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual(123d, button.Width);
 		}
 
-#if HAS_UNO
 		[TestMethod]
 		[RunsOnUIThread]
-		public async Task When_IsItsOwnItemContainer_Then_FindFirstParent_Reaches_ItemsControl()
+		public async Task When_IsItsOwnItemContainer_Then_Parent_Is_ItemsControl()
 		{
 			var button = new Button { Content = "item" };
 			var SUT = new ItemsControl();
@@ -154,10 +153,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			WindowHelper.WindowContent = SUT;
 			await WindowHelper.WaitForLoaded(button);
 
-			Microsoft.VisualStudio.TestTools.UnitTesting.Assert.IsNull(button.Parent);
+			Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreSame(SUT, button.Parent);
+
+#if HAS_UNO
 			Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreSame(SUT, button.FindFirstParent<ItemsControl>());
-		}
 #endif
+
+			SUT.Items.Remove(button);
+			Microsoft.VisualStudio.TestTools.UnitTesting.Assert.IsNull(button.Parent);
+		}
 
 		[TestMethod]
 		[RunsOnUIThread]
@@ -861,8 +865,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RunsOnUIThread]
 		[DataRow(false)]
 		[DataRow(true)]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI throws: the element is already a child.
-		public async Task When_Items_Indexer_Set_Same_UIElement_Then_Stays_Attached(bool useListView)
+		public async Task When_Items_Indexer_Set_Same_UIElement_Then_Throws(bool useListView)
 		{
 			var SUT = useListView ? new ListView() : new ItemsControl();
 			var first = new Button { Content = "first" };
@@ -875,9 +878,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitForLoaded(SUT);
 				await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is not null, message: "Expected the containers to be realized.");
 
-				SUT.Items[0] = first;
+				var threw = false;
+				try
+				{
+					SUT.Items[0] = first;
+				}
+				// Uno throws InvalidOperationException, WinUI a COMException (E_NER_INVALID_OPERATION).
+				catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
+				{
+					threw = true;
+				}
 				await WindowHelper.WaitForIdle();
 
+				Assert.IsTrue(threw, "WinUI throws: the element is already a child.");
+				Assert.HasCount(2, SUT.Items);
 				Assert.IsNotNull(VisualTreeHelper.GetParent(first), "The element should stay in the visual tree.");
 				Assert.IsTrue(first.IsLoaded);
 				Assert.AreEqual(0, SUT.IndexFromContainer(SUT.ContainerFromItem(first)));
