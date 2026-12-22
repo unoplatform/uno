@@ -895,6 +895,15 @@ internal class ProxyLifecycleManager
 		return ValueTask.CompletedTask;
 	}
 
+	/// <summary>
+	/// Files can land in a new folder without an event of their own: on Linux, those written before inotify watches the
+	/// folder, and everywhere, those of a folder moved in. Only an unresolved workspace needs them, so builds don't rescan.
+	/// </summary>
+	private bool MayHideWorkspaceFiles(FileSystemEventArgs args)
+		=> args.ChangeType == WatcherChangeTypes.Created
+			&& _workspaceResolution?.IsResolved != true
+			&& Directory.Exists(args.FullPath);
+
 	private void OnWorkspaceMutation(object sender, FileSystemEventArgs args)
 	{
 		if (args is RenamedEventArgs renamedArgs)
@@ -913,7 +922,7 @@ internal class ProxyLifecycleManager
 				renamedArgs.FullPath,
 				renamedArgs.ChangeType);
 		}
-		else if (!IsWorkspaceMutationPath(args.FullPath))
+		else if (!IsWorkspaceMutationPath(args.FullPath) && !MayHideWorkspaceFiles(args))
 		{
 			return;
 		}
