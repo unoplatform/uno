@@ -73,6 +73,12 @@ public partial class CompositionPathGeometry : CompositionGeometry, ID2D1Geometr
 
 			_geometrySource2D?.Dispose();
 		}
+		else if (Path?.GeometrySource is IGeometryProvider provider)
+		{
+			// A reference of its own, as the source may be disposed once the path was created from it.
+			geometrySource = provider.Geometry.Transform(Matrix3x2.Identity);
+			_geometrySource2D?.Dispose();
+		}
 		else if (Path?.GeometrySource is IGeometry geometry)
 		{
 			geometrySource = geometry;
