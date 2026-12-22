@@ -437,7 +437,7 @@
 	},
 	{
 		"group": "Themes",
-		"version": "9.0.1",
+		"version": "9.1.0-dev.135",
 		"packages": [
 			"Uno.Material.WinUI",
 			"Uno.Material.WinUI.Markup",
