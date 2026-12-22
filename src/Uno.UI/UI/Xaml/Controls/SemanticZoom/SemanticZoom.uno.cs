@@ -38,10 +38,9 @@ partial class SemanticZoom
 		return false;
 	}
 
-	// Uno specific: Uno's ScrollViewer cannot realize the geometry that SemanticZoom relies on:
-	// - the ScrollContentPresenter does not consume ScrollViewer.SetLayoutSize, so the extent is not stretched to six
-	//   times the monitor size and the offsets that SemanticZoom scrolls to get clamped;
-	// - the zoom factor stays pinned to 1 while ZoomMode is Disabled, which is the value set by the default style.
+	// Uno specific: Uno's ScrollViewer cannot realize the geometry that SemanticZoom relies on: the ScrollContentPresenter
+	// does not consume ScrollViewer.SetLayoutSize, so the extent is not stretched to six times the monitor size and the
+	// offsets that SemanticZoom scrolls to get clamped.
 	// The part of the requested zoom factor and offsets that the ScrollViewer did not apply is applied on the
 	// ManipulatedElementTransform instead, so the active view is displayed unscaled where WinUI displays it.
 	// When the ScrollViewer applies the full view, this leaves the transform as OnApplyTemplate and

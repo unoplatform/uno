@@ -2,7 +2,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.Text;
 using System.Linq;
 using Uno.Extensions;
@@ -778,9 +777,10 @@ namespace Microsoft.UI.Xaml.Controls
 			int previousSelectedIndex = 0;
 			bool savedSkipAnimationOnce = m_skipAnimationOnce;
 
-			previousSelectedIndex = SelectedIndex;
+			// Uno: the Selector already updated SelectedIndex for this change; WinUI does it in base.OnItemsChanged.
+			previousSelectedIndex = SelectedIndexBeforeItemsChange;
 
-			base.OnItemsChanged(e); // TODO: this currently will never modify SelectedIndex, because the base method doesn't do anything. As part of work to align selection handling better with WinUI, the logic to update SelectedIndex on collection changes should move to Selector.OnItemsChanged() (which currently doesn't exist).
+			base.OnItemsChanged(e);
 
 			currentSelectedIndex = SelectedIndex;
 			if (previousSelectedIndex < 0 ||
@@ -857,15 +857,11 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		// Uno specific: stands in for WinUI's NotifyOfSourceChanged override. WinUI also skips the animation for the other
-		// changes; here those keep going through OnItemsChanged only, so that inserts and removes animate as before.
-		internal override void OnItemsSourceSingleCollectionChanged(object sender, NotifyCollectionChangedEventArgs args, int section)
+		private protected override void NotifyOfSourceChanged(IVectorChangedEventArgs e, Action notifyItemsHost)
 		{
-			if (args.Action != NotifyCollectionChangedAction.Replace)
-			{
-				base.OnItemsSourceSingleCollectionChanged(sender, args, section);
-				return;
-			}
+			CollectionChange action = CollectionChange.Reset;
+			int nSelectedIndex = 0;
+			int nPreviousSelectedIndex = 0;
 
 			// If we animate due to change in items, we may end up showing a wrong index due to entering and leaving items.
 			// So we skip animations for index changes resulting from source changes.
@@ -873,17 +869,26 @@ namespace Microsoft.UI.Xaml.Controls
 
 			try
 			{
-				var previousSelectedIndex = Math.Max(SelectedIndex, 0);
-
-				base.OnItemsSourceSingleCollectionChanged(sender, args, section);
-
-				if (SelectedIndex < 0)
+				nPreviousSelectedIndex = SelectedIndex;
+				if (nPreviousSelectedIndex < 0)
 				{
-					// The base clears the selection when the selected item is replaced.
-					SelectedIndex = previousSelectedIndex;
+					nPreviousSelectedIndex = 0;
 				}
 
-				SetOffsetToSelectedIndex();
+				base.NotifyOfSourceChanged(e, notifyItemsHost);
+
+				action = e.CollectionChange;
+				if (action == CollectionChange.ItemChanged)
+				{
+					nSelectedIndex = SelectedIndex;
+					if (nSelectedIndex < 0)
+					{
+						// Reset selected index to 0 if nothing is selected.
+						SelectedIndex = nPreviousSelectedIndex;
+					}
+
+					SetOffsetToSelectedIndex();
+				}
 			}
 			finally
 			{
@@ -1176,15 +1181,15 @@ namespace Microsoft.UI.Xaml.Controls
 		double GetDesiredItemWidth()
 		{
 			Panel spPanel;
-			IVirtualizingPanel spVirtualizingPanel;
+			VirtualizingPanel spVirtualizingPanel;
 			double width = 0.0;
 
 			spPanel = ItemsPanelRoot;
-			spVirtualizingPanel = spPanel as IVirtualizingPanel;
+			spVirtualizingPanel = spPanel as VirtualizingPanel;
 
 			if (spVirtualizingPanel != null)
 			{
-				width = LayoutInformation.GetAvailableSize(spVirtualizingPanel as VirtualizingPanel).Width;
+				width = LayoutInformation.GetAvailableSize(spVirtualizingPanel).Width;
 			}
 
 			double pWidth;
@@ -1211,16 +1216,16 @@ namespace Microsoft.UI.Xaml.Controls
 		double GetDesiredItemHeight()
 		{
 			Panel spPanel;
-			IVirtualizingPanel spVirtualizingPanel;
+			VirtualizingPanel spVirtualizingPanel;
 			double height = 0.0;
 
 			spPanel = ItemsPanelRoot;
 
-			spVirtualizingPanel = spPanel as IVirtualizingPanel;
+			spVirtualizingPanel = spPanel as VirtualizingPanel;
 
 			if (spVirtualizingPanel != null)
 			{
-				height = LayoutInformation.GetAvailableSize(spVirtualizingPanel as VirtualizingPanel).Height;
+				height = LayoutInformation.GetAvailableSize(spVirtualizingPanel).Height;
 			}
 
 			double pHeight;

@@ -5,7 +5,7 @@ namespace Microsoft.UI.Xaml.Automation.Peers;
 #if false
 [global::Uno.NotImplemented]
 #endif
-public partial class GridViewItemAutomationPeer : global::Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer
+public partial class GridViewItemAutomationPeer
 {
 	// Skipping already declared method Microsoft.UI.Xaml.Automation.Peers.GridViewItemAutomationPeer.GridViewItemAutomationPeer(Microsoft.UI.Xaml.Controls.GridViewItem)
 	// Forced skipping of method Microsoft.UI.Xaml.Automation.Peers.GridViewItemAutomationPeer.GridViewItemAutomationPeer(Microsoft.UI.Xaml.Controls.GridViewItem)

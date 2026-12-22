@@ -51,7 +51,27 @@ namespace Microsoft.UI.Xaml
 		/// If true focusmgr does not set the focus on children or the element. Notice that this flag only and only
 		/// regulates the focusmanager tab behavior.
 		/// </summary>
-		internal bool SkipFocusSubtree { get; set; }
+		internal bool SkipFocusSubtree
+		{
+			get => _skipFocusSubtreeOffScreenPosition || _skipFocusSubtreeOther;
+			set => _skipFocusSubtreeOther = value;
+		}
+
+		private bool _skipFocusSubtreeOffScreenPosition;
+		private bool _skipFocusSubtreeOther;
+
+		// MUX Reference uielement.h
+		internal void SetSkipFocusSubtree(bool skipFocusSubtree, bool forOffScreenPosition = false)
+		{
+			if (forOffScreenPosition)
+			{
+				_skipFocusSubtreeOffScreenPosition = skipFocusSubtree;
+			}
+			else
+			{
+				_skipFocusSubtreeOther = skipFocusSubtree;
+			}
+		}
 
 		internal bool IsGamepadFocusCandidate { get; set; } = true;
 
@@ -592,7 +612,7 @@ namespace Microsoft.UI.Xaml
 			_animateIfBringIntoView = true;
 		}
 
-		internal bool FocusImpl(FocusState focusState) =>
+		internal virtual bool FocusImpl(FocusState focusState) =>
 			FocusWithDirection(focusState, FocusNavigationDirection.None);
 
 		internal bool FocusWithDirection(FocusState focusState, FocusNavigationDirection focusNavigationDirection)
@@ -1658,6 +1678,13 @@ namespace Microsoft.UI.Xaml
 				eventManager.RemoveRequest(this);
 			}
 			// --------- UNO Specific END ---------
+
+			// no matter what, if we are leaving the live tree and we have a transition active, we should stop it
+			if (@params.IsLive && m_pLayoutTransitionStorage is { } layoutTransitionStorage)
+			{
+				layoutTransitionStorage.UnregisterElementForTransitions(this);     // kills unrealized transitions in the layout manager, very unlikely
+				Microsoft.UI.Xaml.Media.Animation.Transition.CancelTransitions(this);  // kills currently running animations, quite likely.
+			}
 
 			//var core = this.GetContext();
 			//var isParentEnabled = @params.CoercedIsEnabled;

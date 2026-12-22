@@ -691,11 +691,12 @@ namespace Microsoft.UI.Xaml.Media
 #endif
 
 		/// <summary>
-		/// Enumerates the ancestors of <paramref name="o"/>, following <see cref="FrameworkElement.Parent"/>.
+		/// Enumerates the ancestors of <paramref name="o"/>, following <see cref="FrameworkElement.InheritanceParent"/>.
+		/// Unlike <see cref="FrameworkElement.Parent"/>, it isn't null for the children of an items host panel.
 		/// </summary>
 		internal static IEnumerable<DependencyObject> EnumerateLogicalAncestors(DependencyObject o)
 		{
-			while ((o as FrameworkElement)?.Parent is { } parent)
+			while ((o as FrameworkElement)?.InheritanceParent is { } parent)
 			{
 				yield return parent;
 				o = parent;

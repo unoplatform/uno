@@ -1,0 +1,49 @@
+{
+  "id": "gridview",
+  "title": "GridView",
+  "baseline": "1b5b1a0ccc05ce5c8b5931dc303666975b57f498",
+  "upstream": {
+    "sources": [
+      "dxaml/xcp/dxaml/lib/GridView_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/GridView_Partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridView.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridView.g.h",
+      "dxaml/xcp/dxaml/lib/GridViewItem_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/GridViewItem_Partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridViewItem.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridViewItem.g.h",
+      "dxaml/xcp/dxaml/lib/GridViewHeaderItem_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/GridViewHeaderItem_Partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridViewHeaderItem.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridViewHeaderItem.g.h",
+      "dxaml/xcp/dxaml/lib/GridViewAutomationPeer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/GridViewAutomationPeer_Partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridViewAutomationPeer.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridViewAutomationPeer.g.h",
+      "dxaml/xcp/dxaml/lib/GridViewHeaderItemAutomationPeer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/GridViewHeaderItemAutomationPeer_Partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridViewHeaderItemAutomationPeer.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridViewHeaderItemAutomationPeer.g.h",
+      "dxaml/xcp/dxaml/lib/GridViewItemAutomationPeer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/GridViewItemAutomationPeer_partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridViewItemAutomationPeer.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridViewItemAutomationPeer.g.h",
+      "dxaml/xcp/dxaml/lib/GridViewItemDataAutomationPeer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/GridViewItemDataAutomationPeer_partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridViewItemDataAutomationPeer.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/GridViewItemDataAutomationPeer.g.h"
+    ]
+  },
+  "uno": {
+    "sources": [
+      "src/Uno.UI/UI/Xaml/Controls/GridView",
+      "src/Uno.UI/UI/Xaml/Automation/Peers/GridViewAutomationPeer.cs",
+      "src/Uno.UI/UI/Xaml/Automation/Peers/GridViewHeaderItemAutomationPeer.cs",
+      "src/Uno.UI/UI/Xaml/Automation/Peers/GridViewItemAutomationPeer.cs",
+      "src/Uno.UI/UI/Xaml/Automation/Peers/GridViewItemDataAutomationPeer.cs"
+    ],
+    "tests": [
+      "src/Uno.UI.RuntimeTests/IntegrationTests/dxaml/controls/gridview"
+    ]
+  }
+}

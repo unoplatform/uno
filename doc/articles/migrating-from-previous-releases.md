@@ -48,6 +48,92 @@ See [Inspecting the runtime visual tree](xref:Uno.Contributing.InspectVisualTree
 - **Text set from code is kept whole.** Before, a `Text` or `Password` value longer than `MaxLength`, set from code or through a binding, was rejected and the box kept its previous text; with a two-way binding, the next edit could then write that previous text into the new source. Now the value is kept whole, and a `PasswordBox` masks all of it. The user still can't type or paste past `MaxLength`, and can now delete from text that is over it. Code that relied on `MaxLength` to reject the values it sets should check their length itself.
 - **UI Automation refuses an over-long value.** Setting a value longer than `MaxLength` through the Value pattern now fails with an error and leaves the text unchanged, as on WinUI; a value that fits is applied like text set from code.
 
+### More items are realized outside the viewport
+
+`ItemsStackPanel` and `ItemsWrapGrid` now default to a `CacheLength` of 4.0, as on WinUI, instead of
+1.0, and `FeatureConfiguration.ListViewBase.DefaultCacheLength` no longer has an effect. Set
+`CacheLength` on the panel in the `ItemsPanel` template to realize fewer items.
+
+### Item container transitions play
+
+The default `ListView` and `GridView` styles set `ItemContainerTransitions`, and they now run as on
+WinUI: added items fade in, removed items fade out, and their neighbors slide. A removed item's
+container stays in the panel until its animation ends. Set `ItemContainerTransitions` to an empty
+`TransitionCollection` to turn them off.
+
+### `EntranceThemeTransition` slides up
+
+`EntranceThemeTransition` now has the WinUI defaults: `FromHorizontalOffset` is 0 instead of 40,
+`FromVerticalOffset` is 28 instead of 0, and `IsStaggeringEnabled` is `false` instead of `true`. Content
+enters from below, as the items of a `ListView` do on WinUI. Set the three properties to keep the
+previous animation.
+
+### `ContentThemeTransition` slides up
+
+`ContentThemeTransition.HorizontalOffset` and `VerticalOffset` are now implemented, with the WinUI defaults
+of 0 and 28. When the content of a list is replaced (a new `ItemsSource`, or a reset of the collection), the
+new items come up from below and fade in, as on WinUI. They only faded in before.
+
+### `RepositionThemeTransition` staggers
+
+`RepositionThemeTransition.IsStaggeringEnabled` is now implemented and defaults to `true`, as on WinUI:
+items that move to a new position start one after the other instead of all at once. Set it to `false` to
+keep the previous animation.
+
+### Selection follows a `CollectionViewSource`'s current item
+
+When `ItemsSource` is a `CollectionViewSource` view, `ListView` and `GridView` now
+keep the selection in sync with the view's current item, as on WinUI. The first item is selected on
+load, even with `SelectionMode="None"`; only the multi-select modes skip the sync. Set
+`IsSynchronizedWithCurrentItem="False"` to start with nothing selected.
+
+### `ScrollViewer.ViewChanging` is raised
+
+`ScrollViewer.ViewChanging` is now raised before each `ViewChanged` while the view moves, as on
+WinUI.
+
+### ListView and GridView API aligned with WinUI
+
+`ListView` and `GridView` now run a port of the WinUI implementation, which removes Uno Platform-only
+API and changes a few signatures to match WinUI:
+
+- `VirtualizingPanelLayout` and `VirtualizingPanel.GetLayouter()` are removed. The items panels lay
+  out through the same code as WinUI's `ModernCollectionBasePanel`.
+- `GroupItem.GetTemplatedItemsControl()` and the protected `Selector.m_skipFocusSuggestion` field are
+  removed. Use `ItemsControl.ItemsControlFromItemContainer` to find the owner of a container.
+- `ScrollViewerView` and `ScrollViewerViewChangingEventArgs` are sealed.
+- `CarouselPanel` and `ItemsStackPanel` no longer declare their own `MeasureOverride` and
+  `ArrangeOverride`, and `ListViewBase` no longer overrides `OnDataContextChanged` and
+  `OnItemsSourceChanged`. Code that overrides them in a subclass and calls `base` still compiles.
+- `VirtualizingStackPanel` and `CarouselPanel` derive from `ModernCollectionBasePanel`, and no longer
+  from `VirtualizingPanel` (through `OrientedVirtualizingPanel` for `VirtualizingStackPanel`). They
+  lose `ItemContainerGenerator` and the virtual methods `OnItemsChanged`, `OnClearChildren` and
+  `BringIndexIntoView`, none of which were implemented, and `panel is VirtualizingPanel` is now `false`. Code
+  that casts them to either type needs to use the panel's own type or `Panel`. This base is an
+  interim one: WinUI derives both from `VirtualizingPanel`, and they will move back to it when
+  WinUI's `OrientedVirtualizingPanel` is ported
+  ([issue #26974](https://github.com/unoplatform/uno/issues/26974)).
+- `ListBox.SelectedItems` raises `IObservableVector<object>.VectorChanged`, as on WinUI, and no longer
+  implements `INotifyCollectionChanged`. An item that is in the list twice is selected once per
+  position.
+- `ListViewBase.IsSwipeEnabled` and `ListViewBase.IsZoomedInView` default to `true`, as on WinUI.
+- `ListViewItemAutomationPeer` and `GridViewItemAutomationPeer` derive from
+  `ListViewBaseItemAutomationPeer`, as on WinUI.
+- `ListViewPersistenceHelper.GetRelativeScrollPosition` and `SetRelativeScrollPositionAsync` throw
+  `ArgumentNullException` for a null argument.
+- Moving an item in the source (`ObservableCollection.Move`) is handled as a reset, as on WinUI, so
+  the containers are handed out again.
+- A `ListView` or `GridView` that doesn't have focus no longer scrolls to the item selected from
+  code, as on WinUI. Call `ScrollIntoView` to bring it into view.
+- Theme and resource lookup for the items in an items panel goes through the `ItemsControl`, since
+  the panel is no longer their `Parent`.
+- Several overrides take the WinUI parameter names (for example `ScrollViewer.OnKeyDown(e)` and
+  `ItemsPresenter.MeasureOverride(availableSize)`), which only matters for callers using named
+  arguments.
+- `FrameworkElement.Parent` is `null` for the items of an `ItemsControl` that sit in its items panel,
+  as on WinUI. Use `VisualTreeHelper.GetParent` to reach the panel, or
+  `ItemsControl.ItemsControlFromItemContainer` to reach the owner.
+
 ## Uno Platform 7.0
 
 Uno Platform 7.0 is the Skia-unification major release: Skia is the rendering engine on every

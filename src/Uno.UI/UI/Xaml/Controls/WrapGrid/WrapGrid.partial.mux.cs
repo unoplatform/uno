@@ -55,4 +55,21 @@ public partial class WrapGrid
 			pJustificationOffset = DoubleUtil.Max((availableSize - requiredSize) / (double)(totalLines + 1), 0.0);
 		}
 	}
+
+	// Logical Orientation override
+	private protected override Orientation GetLogicalOrientation() => Orientation;
+
+	// Physical Orientation override
+	private protected override Orientation GetPhysicalOrientation()
+	{
+		var orientation = Orientation;
+		if (orientation == Orientation.Vertical)
+		{
+			return Orientation.Horizontal;
+		}
+		else
+		{
+			return Orientation.Vertical;
+		}
+	}
 }

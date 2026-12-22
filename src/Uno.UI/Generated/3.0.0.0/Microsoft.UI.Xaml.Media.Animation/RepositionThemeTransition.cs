@@ -7,28 +7,8 @@ namespace Microsoft.UI.Xaml.Media.Animation;
 #endif
 public partial class RepositionThemeTransition : global::Microsoft.UI.Xaml.Media.Animation.Transition
 {
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty IsStaggeringEnabledProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(IsStaggeringEnabled), typeof(bool),
-		typeof(global::Microsoft.UI.Xaml.Media.Animation.RepositionThemeTransition),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(global::Uno.UI.Helpers.Boxes.BoolBoxes.False));
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public bool IsStaggeringEnabled
-	{
-		get
-		{
-			return (bool)this.GetValue(IsStaggeringEnabledProperty);
-		}
-		set
-		{
-			this.SetValue(IsStaggeringEnabledProperty, global::Uno.UI.Helpers.Boxes.Boxer.Box(value));
-		}
-	}
-#endif
+	// Skipping already declared property IsStaggeringEnabledProperty
+	// Skipping already declared property IsStaggeringEnabled
 	// Skipping already declared method Microsoft.UI.Xaml.Media.Animation.RepositionThemeTransition.RepositionThemeTransition()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.RepositionThemeTransition.RepositionThemeTransition()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.RepositionThemeTransition.IsStaggeringEnabledProperty.get

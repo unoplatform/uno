@@ -1,0 +1,678 @@
+﻿<Page
+    x:Class="SamplesApp.Windows_UI_Xaml_Controls.ListView.ListView_Showcase"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:SamplesApp.Windows_UI_Xaml_Controls.ListView"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:win="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    win:FontFamily="ms-appx:///Assets/Fonts/OpenSans/OpenSans.ttf#Open Sans"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+    mc:Ignorable="d">
+
+    <Page.Resources>
+        <!--  WinUI only: the font the Uno Platform heads default to, so both render the same text metrics  -->
+        <win:FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/OpenSans/OpenSans.ttf#Open Sans</win:FontFamily>
+        <Style
+            x:Key="ShowcaseCaption"
+            BasedOn="{StaticResource CaptionTextBlockStyle}"
+            TargetType="TextBlock">
+            <win:Setter Property="FontFamily" Value="ms-appx:///Assets/Fonts/OpenSans/OpenSans.ttf#Open Sans" />
+        </Style>
+        <Style
+            x:Key="ShowcaseBodyStrong"
+            BasedOn="{StaticResource BodyStrongTextBlockStyle}"
+            TargetType="TextBlock">
+            <win:Setter Property="FontFamily" Value="ms-appx:///Assets/Fonts/OpenSans/OpenSans.ttf#Open Sans" />
+        </Style>
+        <Style
+            x:Key="ShowcaseSubtitle"
+            BasedOn="{StaticResource SubtitleTextBlockStyle}"
+            TargetType="TextBlock">
+            <win:Setter Property="FontFamily" Value="ms-appx:///Assets/Fonts/OpenSans/OpenSans.ttf#Open Sans" />
+        </Style>
+        <Style x:Key="CardStyle" TargetType="StackPanel">
+            <Setter Property="Spacing" Value="8" />
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        </Style>
+        <Style x:Key="ListFrame" TargetType="Border">
+            <Setter Property="Height" Value="200" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
+        </Style>
+        <Style
+            x:Key="CardTitle"
+            BasedOn="{StaticResource ShowcaseBodyStrong}"
+            TargetType="TextBlock" />
+        <Style
+            x:Key="CardDescription"
+            BasedOn="{StaticResource ShowcaseCaption}"
+            TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style
+            x:Key="StatusText"
+            BasedOn="{StaticResource CaptionTextBlockStyle}"
+            TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="FontFamily" Value="Consolas" />
+        </Style>
+
+        <DataTemplate x:Key="RowTemplate">
+            <Grid Padding="0,6" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Width="32" Height="32">
+                    <Ellipse Fill="{Binding Brush}" />
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Foreground="White"
+                        Text="{Binding Initial}" />
+                </Grid>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" />
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource ShowcaseCaption}"
+                        Text="{Binding Subtitle}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TileTemplate">
+            <Grid
+                Height="48"
+                Padding="8"
+                Background="{Binding Brush}"
+                CornerRadius="4">
+                <TextBlock
+                    VerticalAlignment="Bottom"
+                    Foreground="White"
+                    Text="{Binding Title}" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="VariableTemplate">
+            <Grid Height="{Binding VariableSize}">
+                <Rectangle
+                    Width="6"
+                    HorizontalAlignment="Left"
+                    Fill="{Binding Brush}" />
+                <TextBlock
+                    Margin="16,0,0,0"
+                    VerticalAlignment="Center"
+                    Text="{Binding Title}" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="HorizontalTemplate">
+            <Grid
+                Width="96"
+                Height="120"
+                Background="{Binding Brush}"
+                CornerRadius="4">
+                <TextBlock
+                    Margin="8"
+                    VerticalAlignment="Bottom"
+                    Foreground="White"
+                    Text="{Binding Title}" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PhasedTemplate" x:DataType="local:ShowcaseItem">
+            <Grid Padding="0,6" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Ellipse
+                    Width="32"
+                    Height="32"
+                    x:Phase="2"
+                    Fill="{x:Bind Brush}" />
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{x:Bind Title}" />
+                    <TextBlock
+                        x:Phase="1"
+                        Style="{StaticResource ShowcaseCaption}"
+                        Text="{x:Bind Subtitle}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="GroupHeaderTemplate">
+            <TextBlock Style="{StaticResource ShowcaseBodyStrong}" Text="{Binding Key}" />
+        </DataTemplate>
+
+        <local:ShowcaseTemplateSelector
+            x:Key="TemplateSelector"
+            RowTemplate="{StaticResource RowTemplate}"
+            TileTemplate="{StaticResource TileTemplate}" />
+
+        <CollectionViewSource x:Key="GroupedSource" IsSourceGrouped="True" />
+        <CollectionViewSource x:Key="GroupedLeftSource" IsSourceGrouped="True" />
+    </Page.Resources>
+
+    <Grid RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel
+            Padding="16,8,16,0"
+            Orientation="Horizontal"
+            Spacing="12">
+            <TextBlock
+                VerticalAlignment="Center"
+                Style="{StaticResource ShowcaseSubtitle}"
+                Text="ListView showcase" />
+            <ComboBox
+                x:Name="JumpBox"
+                MinWidth="280"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Jump to snippet"
+                PlaceholderText="Jump to snippet…" />
+        </StackPanel>
+
+        <ScrollViewer x:Name="PageScroller" Grid.Row="1">
+            <StackPanel
+                x:Name="CardsPanel"
+                Padding="16,0,16,16"
+                Spacing="12">
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card01"
+                    AutomationProperties.Name="01 Basic items"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="01 Basic items" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="Strings and explicit ListViewItem containers declared inline, default template and Single selection." />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView x:Name="BasicList">
+                            <x:String>Plain string one</x:String>
+                            <x:String>Plain string two</x:String>
+                            <x:String>Plain string three</x:String>
+                            <ListViewItem Content="Explicit ListViewItem" />
+                            <ListViewItem Content="Explicit ListViewItem, selected" IsSelected="True" />
+                            <ListViewItem>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <SymbolIcon Symbol="Accept" />
+                                    <TextBlock Text="ListViewItem with element content" />
+                                </StackPanel>
+                            </ListViewItem>
+                            <x:String>Plain string four</x:String>
+                            <x:String>Plain string five</x:String>
+                        </ListView>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card02"
+                    AutomationProperties.Name="02 ItemTemplate"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="02 ItemTemplate" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="ItemsSource bound to data objects, rendered through a DataTemplate." />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView x:Name="TemplatedList" ItemTemplate="{StaticResource RowTemplate}" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card03"
+                    AutomationProperties.Name="03 Selection"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="03 Selection" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="SelectionMode, multi-select check boxes, SingleSelectionFollowsFocus, SelectAll / SelectRange / DeselectRange. Try mouse, Ctrl/Shift click and the keyboard." />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <ComboBox
+                            x:Name="SelectionModeBox"
+                            MinWidth="130"
+                            AutomationProperties.Name="SelectionMode" />
+                        <CheckBox x:Name="MultiSelectCheckBoxToggle" Content="IsMultiSelectCheckBoxEnabled" />
+                        <CheckBox x:Name="FollowsFocusToggle" Content="SingleSelectionFollowsFocus" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="SelectAllButton" Content="SelectAll" />
+                        <Button x:Name="SelectRangeButton" Content="SelectRange(2,3)" />
+                        <Button x:Name="DeselectRangeButton" Content="DeselectRange(3,1)" />
+                        <Button x:Name="SelectIndexButton" Content="SelectedIndex=6" />
+                        <Button x:Name="ClearSelectionButton" Content="SelectedItem=null" />
+                    </StackPanel>
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView x:Name="SelectionList" ItemTemplate="{StaticResource RowTemplate}" />
+                    </Border>
+                    <TextBlock x:Name="SelectionStatus" Style="{StaticResource StatusText}" />
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card04"
+                    AutomationProperties.Name="04 ItemClick"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="04 ItemClick" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="IsItemClickEnabled with SelectionMode=None: items react to click, Enter and Space, nothing gets selected." />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView
+                            x:Name="ClickList"
+                            IsItemClickEnabled="True"
+                            ItemTemplate="{StaticResource RowTemplate}"
+                            SelectionMode="None" />
+                    </Border>
+                    <TextBlock
+                        x:Name="ClickStatus"
+                        Style="{StaticResource StatusText}"
+                        Text="Clicked: (none)" />
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card05"
+                    AutomationProperties.Name="05 Header and footer"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="05 Header and footer" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="Header with a HeaderTemplate and an element Footer; both scroll with the items." />
+                    <Button x:Name="ChangeHeaderButton" Content="Change header" />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView
+                            x:Name="HeaderFooterList"
+                            Header="Header text through HeaderTemplate"
+                            ItemTemplate="{StaticResource RowTemplate}">
+                            <ListView.HeaderTemplate>
+                                <DataTemplate>
+                                    <Border Padding="12,8" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                                        <TextBlock Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Text="{Binding}" />
+                                    </Border>
+                                </DataTemplate>
+                            </ListView.HeaderTemplate>
+                            <ListView.Footer>
+                                <Border Padding="12,8" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <SymbolIcon Symbol="More" />
+                                        <TextBlock Text="Footer element" />
+                                    </StackPanel>
+                                </Border>
+                            </ListView.Footer>
+                        </ListView>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card06"
+                    AutomationProperties.Name="06 Grouping"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="06 Grouping" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="Grouped CollectionViewSource with a GroupStyle header template and sticky headers. Group C is empty." />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <CheckBox
+                            x:Name="StickyToggle"
+                            Content="AreStickyGroupHeadersEnabled"
+                            IsChecked="True" />
+                        <CheckBox x:Name="HidesIfEmptyToggle" Content="HidesIfEmpty" />
+                    </StackPanel>
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView
+                            x:Name="GroupedList"
+                            ItemTemplate="{StaticResource RowTemplate}"
+                            ItemsSource="{Binding Source={StaticResource GroupedSource}}">
+                            <ListView.GroupStyle>
+                                <GroupStyle HeaderTemplate="{StaticResource GroupHeaderTemplate}" />
+                            </ListView.GroupStyle>
+                        </ListView>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card07"
+                    AutomationProperties.Name="07 Group headers on the left"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="07 Group headers on the left" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="ItemsStackPanel with GroupHeaderPlacement=Left and a GroupPadding." />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView
+                            x:Name="GroupedLeftList"
+                            ItemTemplate="{StaticResource RowTemplate}"
+                            ItemsSource="{Binding Source={StaticResource GroupedLeftSource}}">
+                            <ListView.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ItemsStackPanel GroupHeaderPlacement="Left" GroupPadding="0,0,0,12" />
+                                </ItemsPanelTemplate>
+                            </ListView.ItemsPanel>
+                            <ListView.GroupStyle>
+                                <GroupStyle HeaderTemplate="{StaticResource GroupHeaderTemplate}" />
+                            </ListView.GroupStyle>
+                        </ListView>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card08"
+                    AutomationProperties.Name="08 Horizontal orientation"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="08 Horizontal orientation" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="ItemsStackPanel with Orientation=Horizontal and horizontal scrolling." />
+                    <Border Height="170" Style="{StaticResource ListFrame}">
+                        <ListView
+                            x:Name="OrientationList"
+                            ItemTemplate="{StaticResource HorizontalTemplate}"
+                            ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                            ScrollViewer.HorizontalScrollMode="Enabled"
+                            ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                            ScrollViewer.VerticalScrollMode="Disabled">
+                            <ListView.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ItemsStackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ListView.ItemsPanel>
+                        </ListView>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card09"
+                    AutomationProperties.Name="09 Variable item heights"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="09 Variable item heights" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="Items of four different heights in one virtualized list." />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView x:Name="VariableList" ItemTemplate="{StaticResource VariableTemplate}" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card10"
+                    AutomationProperties.Name="10 ItemContainerStyle"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="10 ItemContainerStyle" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="Containers with stretched content, custom padding, margin and minimum height." />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView x:Name="ContainerStyleList">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Padding" Value="4" />
+                                    <Setter Property="Margin" Value="8,2" />
+                                    <Setter Property="MinHeight" Value="24" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                            <ListView.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid
+                                        Padding="8,4"
+                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                        CornerRadius="4">
+                                        <TextBlock Text="{Binding Title}" />
+                                        <TextBlock HorizontalAlignment="Right" Text="{Binding Index}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card11"
+                    AutomationProperties.Name="11 ItemTemplateSelector"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="11 ItemTemplateSelector" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="Every third item uses a tile template; containers get recycled across the two templates while scrolling." />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView x:Name="TemplateSelectorList" ItemTemplateSelector="{StaticResource TemplateSelector}">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                        </ListView>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card12"
+                    AutomationProperties.Name="12 Reorder"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="12 Reorder" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="CanReorderItems + CanDragItems + AllowDrop over an ObservableCollection: drag an item to a new position." />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView
+                            x:Name="ReorderList"
+                            AllowDrop="True"
+                            CanDragItems="True"
+                            CanReorderItems="True"
+                            ItemTemplate="{StaticResource RowTemplate}" />
+                    </Border>
+                    <TextBlock x:Name="ReorderStatus" Style="{StaticResource StatusText}" />
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card13"
+                    AutomationProperties.Name="13 Collection changes"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="13 Collection changes" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="Add, insert, remove, move, replace and clear on an ObservableCollection, with the default item transitions." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="AddButton" Content="Add" />
+                        <Button x:Name="InsertButton" Content="Insert at 1" />
+                        <Button x:Name="RemoveFirstButton" Content="Remove first" />
+                        <Button x:Name="RemoveLastButton" Content="Remove last" />
+                        <Button x:Name="MoveButton" Content="Move first to end" />
+                        <Button x:Name="ReplaceButton" Content="Replace [1]" />
+                        <Button x:Name="ClearButton" Content="Clear" />
+                    </StackPanel>
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView
+                            x:Name="MutationsList"
+                            ItemTemplate="{StaticResource RowTemplate}"
+                            SelectionMode="Multiple" />
+                    </Border>
+                    <TextBlock x:Name="MutationsStatus" Style="{StaticResource StatusText}" />
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card14"
+                    AutomationProperties.Name="14 DisplayMemberPath and SelectedValue"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="14 DisplayMemberPath and SelectedValue" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="DisplayMemberPath=Title, SelectedValuePath=Index." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="SelectValueButton" Content="SelectedValue=3" />
+                        <Button x:Name="SelectMissingValueButton" Content="SelectedValue=999" />
+                    </StackPanel>
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView
+                            x:Name="ValueList"
+                            DisplayMemberPath="Title"
+                            SelectedValuePath="Index" />
+                    </Border>
+                    <TextBlock
+                        x:Name="ValueStatus"
+                        Style="{StaticResource StatusText}"
+                        Text="SelectedValue=null" />
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card15"
+                    AutomationProperties.Name="15 Disabled items"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="15 Disabled items" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="Individual containers with IsEnabled=False, and the whole list disabled." />
+                    <CheckBox x:Name="DisabledToggle" Content="Disable the whole ListView" />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView x:Name="DisabledList" SelectionMode="Multiple">
+                            <ListViewItem Content="Enabled" />
+                            <ListViewItem Content="Disabled" IsEnabled="False" />
+                            <ListViewItem Content="Enabled, selected" IsSelected="True" />
+                            <ListViewItem
+                                Content="Disabled, selected"
+                                IsEnabled="False"
+                                IsSelected="True" />
+                            <ListViewItem Content="Enabled" />
+                            <ListViewItem Content="Disabled" IsEnabled="False" />
+                        </ListView>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card16"
+                    AutomationProperties.Name="16 Empty list"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="16 Empty list" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="No items: the header and footer still show. Add the first item and clear again." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="EmptyAddButton" Content="Add item" />
+                        <Button x:Name="EmptyClearButton" Content="Clear" />
+                    </StackPanel>
+                    <Border Height="140" Style="{StaticResource ListFrame}">
+                        <ListView
+                            x:Name="EmptyList"
+                            Footer="Footer of an empty list"
+                            Header="Header of an empty list"
+                            ItemTemplate="{StaticResource RowTemplate}" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card17"
+                    AutomationProperties.Name="17 Phased rendering"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="17 Phased rendering" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="x:Bind template with x:Phase: title first, subtitle in phase 1, circle in phase 2. Scroll fast through 500 items." />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView x:Name="PhasedList" ItemTemplate="{StaticResource PhasedTemplate}" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card18"
+                    AutomationProperties.Name="18 Keep last item in view"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="18 Keep last item in view" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="Chat layout: ItemsStackPanel with ItemsUpdatingScrollMode=KeepLastItemInView, aligned to the bottom." />
+                    <Button x:Name="AddMessageButton" Content="Add message" />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView
+                            x:Name="ChatList"
+                            ItemTemplate="{StaticResource RowTemplate}"
+                            SelectionMode="None">
+                            <ListView.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ItemsStackPanel VerticalAlignment="Bottom" ItemsUpdatingScrollMode="KeepLastItemInView" />
+                                </ItemsPanelTemplate>
+                            </ListView.ItemsPanel>
+                        </ListView>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card19"
+                    AutomationProperties.Name="19 Non-virtualizing panel"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="19 Non-virtualizing panel" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="ItemsPanel replaced with a StackPanel (Spacing=4): every container is realized." />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView x:Name="NonVirtualizingList" ItemTemplate="{StaticResource RowTemplate}">
+                            <ListView.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="4" />
+                                </ItemsPanelTemplate>
+                            </ListView.ItemsPanel>
+                        </ListView>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card20"
+                    AutomationProperties.Name="20 ContainerContentChanging"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="20 ContainerContentChanging" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="Every odd item is dimmed (Opacity) from ContainerContentChanging; the pattern must stay correct as containers are recycled." />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView x:Name="AlternatingList" ItemTemplate="{StaticResource RowTemplate}" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card21"
+                    AutomationProperties.Name="21 Drag items out"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="21 Drag items out" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="CanDragItems with DragItemsStarting: drag one or more (Extended selection) items onto the drop target." />
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource ListFrame}">
+                            <ListView
+                                x:Name="DragList"
+                                CanDragItems="True"
+                                ItemTemplate="{StaticResource RowTemplate}"
+                                SelectionMode="Extended" />
+                        </Border>
+                        <Border
+                            x:Name="DropTarget"
+                            Grid.Column="1"
+                            AllowDrop="True"
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                            Style="{StaticResource ListFrame}">
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Text="Drop here" />
+                        </Border>
+                    </Grid>
+                    <TextBlock
+                        x:Name="DropStatus"
+                        Style="{StaticResource StatusText}"
+                        Text="Dropped: (nothing)" />
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card22"
+                    AutomationProperties.Name="22 Incremental loading"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="22 Incremental loading" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="ISupportIncrementalLoading source with 300 items, loaded in batches as you scroll." />
+                    <TextBlock
+                        x:Name="IncrementalStatus"
+                        Style="{StaticResource StatusText}"
+                        Text="Loaded 0 of 300" />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView x:Name="IncrementalList" ItemTemplate="{StaticResource RowTemplate}" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel
+                    AutomationProperties.AutomationId="Card23"
+                    AutomationProperties.Name="23 Virtualization and ScrollIntoView"
+                    Style="{StaticResource CardStyle}">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="23 Virtualization and ScrollIntoView" />
+                    <TextBlock Style="{StaticResource CardDescription}" Text="10,000 items. Only the containers around the viewport are realized." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="ScrollTopButton" Content="Item 0" />
+                        <Button x:Name="ScrollMiddleDefaultButton" Content="Item 2500 (Default)" />
+                        <Button x:Name="ScrollMiddleButton" Content="Item 5000 (Leading)" />
+                        <Button x:Name="ScrollEndButton" Content="Item 9999" />
+                        <Button x:Name="LargeStatsButton" Content="Refresh stats" />
+                    </StackPanel>
+                    <TextBlock
+                        x:Name="LargeStatus"
+                        Style="{StaticResource StatusText}"
+                        Text="Press Refresh stats" />
+                    <Border Style="{StaticResource ListFrame}">
+                        <ListView x:Name="LargeList" ItemTemplate="{StaticResource RowTemplate}" />
+                    </Border>
+                </StackPanel>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>
