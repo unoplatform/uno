@@ -56,6 +56,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	private Vector2 _anchorPoint;
 	private Vector2 _scrollTranslation;
 	private CompositionBackfaceVisibility _backfaceVisibility;
+	private CompositionBorderMode _borderMode;
 	private int _zIndex;
 	private bool _isDrawnLast;
 	private (Matrix4x4 matrix, Matrix4x4 localMatrix) _totalMatrix = (Matrix4x4.Identity, Matrix4x4.Identity);
@@ -585,6 +586,24 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	{
 		get => _scrollTranslation;
 		set => SetProperty(ref _scrollTranslation, value);
+	}
+
+	/// <summary>
+	/// How the edges of this visual are drawn. They are always smooth, which is what Soft asks for and Inherit ends up with.
+	/// </summary>
+	public CompositionBorderMode BorderMode
+	{
+		get => _borderMode;
+		set
+		{
+			if (value == CompositionBorderMode.Hard)
+			{
+				// TODO Uno: Draw aliased edges.
+				global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Composition.Visual", "BorderMode.Hard");
+			}
+
+			SetEnumProperty(ref _borderMode, value);
+		}
 	}
 
 	public CompositionBackfaceVisibility BackfaceVisibility

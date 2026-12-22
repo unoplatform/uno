@@ -9,20 +9,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 {
 	// Skipping already declared property AnchorPoint
 	// Skipping already declared property BackfaceVisibility
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Composition.CompositionBorderMode BorderMode
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Composition.Visual", "BorderMode");
-		}
-		set
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Composition.Visual", "BorderMode");
-		}
-	}
-#endif
+	// Skipping already declared property BorderMode
 	// Skipping already declared property CenterPoint
 	// Skipping already declared property Clip
 	// Skipping already declared property CompositeMode
