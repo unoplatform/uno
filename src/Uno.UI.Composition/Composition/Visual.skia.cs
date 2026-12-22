@@ -1444,20 +1444,36 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		var canSkipOwnContribution = false;
 		if (visual is { PaintsWithinOwnSize: true, Size: { X: > 0, Y: > 0 } size })
 		{
-			var sizeRect = GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, size.X, size.Y));
-			var sizeCandidate = sizeRect.Transform(toRoot);
-			sizeRect.Release();
+			// Bounds first: most candidates are settled by them, without building and combining geometry.
+			var sizeBounds = TransformBounds(new Rect(0, 0, size.X, size.Y), toRoot);
+			var candidateBounds = sizeBounds;
 			if (effectiveClip is not null)
 			{
-				var clipped = sizeCandidate.Combine(effectiveClip, GeometryCombineMode.Intersect);
-				sizeCandidate.Release();
-				sizeCandidate = clipped;
+				candidateBounds.Intersect(effectiveClip.Bounds);
 			}
 
-			canSkipOwnContribution = accumulator.IsFullyCovered(sizeCandidate);
-			sizeCandidate.Release();
+			if (candidateBounds.IsEmpty)
+			{
+				canSkipOwnContribution = true; // it paints nothing inside its clip
+			}
+			else if (accumulator.MayCover(candidateBounds))
+			{
+				// An axis-aligned placement maps the size rect onto its bounds.
+				var sizeCandidate = toRoot.M12 == 0 && toRoot.M21 == 0
+					? GeometryFactory.Current.CreateRectangleGeometry(sizeBounds)
+					: TransformedSizeRect(size, toRoot);
+				if (effectiveClip is not null)
+				{
+					var clipped = sizeCandidate.Combine(effectiveClip, GeometryCombineMode.Intersect);
+					sizeCandidate.Release();
+					sizeCandidate = clipped;
+				}
+
+				canSkipOwnContribution = accumulator.IsFullyCovered(sizeCandidate);
+				sizeCandidate.Release();
+			}
 		}
-		else if (effectiveClip is not null)
+		else if (effectiveClip is not null && accumulator.MayCover(effectiveClip.Bounds))
 		{
 			canSkipOwnContribution = accumulator.IsFullyCovered(effectiveClip);
 		}
@@ -1504,7 +1520,16 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 				: postClipInRoot;
 		}
 
-		foreach (var child in visual.GetChildrenInRenderOrder())
+		// Children clipped to an area the silhouette already covers opaquely add nothing to it (anything over an opaque
+		// region leaves it opaque), so the subtree is not walked: a card's background covering its own corner clip.
+		var children = visual.GetChildrenInRenderOrder();
+		if (children.Count > 0 && postClipLocal is not null && childClipInRoot is not null
+			&& accumulator.MayCover(childClipInRoot.Bounds) && accumulator.IsFullyCovered(childClipInRoot))
+		{
+			return true;
+		}
+
+		foreach (var child in children)
 		{
 			if (!WalkShadowSilhouette(child, shadowRoot, inverseRootMatrix, childClipInRoot, combinedOpacity, accumulator))
 			{
@@ -1513,6 +1538,25 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		}
 
 		return true;
+	}
+
+	private static Rect TransformBounds(Rect rect, in Matrix3x2 m)
+	{
+		var p0 = Vector2.Transform(new Vector2((float)rect.Left, (float)rect.Top), m);
+		var p1 = Vector2.Transform(new Vector2((float)rect.Right, (float)rect.Top), m);
+		var p2 = Vector2.Transform(new Vector2((float)rect.Right, (float)rect.Bottom), m);
+		var p3 = Vector2.Transform(new Vector2((float)rect.Left, (float)rect.Bottom), m);
+		var min = Vector2.Min(Vector2.Min(p0, p1), Vector2.Min(p2, p3));
+		var max = Vector2.Max(Vector2.Max(p0, p1), Vector2.Max(p2, p3));
+		return new Rect(min.X, min.Y, max.X - min.X, max.Y - min.Y);
+	}
+
+	private static IGeometry TransformedSizeRect(Vector2 size, in Matrix3x2 m)
+	{
+		var rect = GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, size.X, size.Y));
+		var transformed = rect.Transform(m);
+		rect.Release();
+		return transformed;
 	}
 
 	private Vector3 GetTotalOffset()

@@ -3,20 +3,23 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Windows.Foundation;
 
 namespace Uno.UI.Composition.Drawing;
 
 /// <summary>
 /// SkiaSharp-free <see cref="IPathBuilder"/>/<see cref="IPrimitiveGeometryBuilder"/> that accumulates
-/// <see cref="ManagedContour"/>s. Quadratics, arcs, ellipses and rounded rectangles are converted to
+/// contours. Quadratics, arcs, ellipses and rounded rectangles are converted to
 /// cubic béziers so the resulting <see cref="ManagedGeometry"/> only ever holds lines and cubics.
 /// </summary>
 internal sealed class ManagedPathBuilder : IPathBuilder, IPrimitiveGeometryBuilder
 {
 	private const float Kappa = 0.5522847498307936f;
 
-	private readonly List<ManagedContour> _contours = new();
+	// The finished contours, in a pooled writer rented on first use and given back by Build.
+	private PathWriter? _writer;
+	private PathWriter Writer => _writer ??= PathWriter.Rent();
 	private List<ManagedPathSegment>? _segments;
 	private Vector2 _start;
 	private Vector2 _current;
@@ -25,7 +28,7 @@ internal sealed class ManagedPathBuilder : IPathBuilder, IPrimitiveGeometryBuild
 	// geometry can advertise its analytic shape (IGeometry.TryGetRoundRect); any other verb clears it.
 	private RoundRectangle? _pureRoundRect;
 
-	private bool IsEmpty => _contours.Count == 0 && _segments is null;
+	private bool IsEmpty => (_writer?.ContourCount ?? 0) == 0 && _segments is null;
 
 	public GeometryFillRule FillRule { get; set; } = GeometryFillRule.NonZero;
 
@@ -94,12 +97,10 @@ internal sealed class ManagedPathBuilder : IPathBuilder, IPrimitiveGeometryBuild
 		var r = (float)rect.Right;
 		var b = (float)rect.Bottom;
 		_start = new Vector2(l, t);
-		_segments = new List<ManagedPathSegment>
-		{
-			ManagedPathSegment.Line(new Vector2(r, t)),
-			ManagedPathSegment.Line(new Vector2(r, b)),
-			ManagedPathSegment.Line(new Vector2(l, b)),
-		};
+		_segments = RentSegments();
+		_segments.Add(ManagedPathSegment.Line(new Vector2(r, t)));
+		_segments.Add(ManagedPathSegment.Line(new Vector2(r, b)));
+		_segments.Add(ManagedPathSegment.Line(new Vector2(l, b)));
 		FlushContour(closed: true);
 		_pureRoundRect = wasEmpty ? new RoundRectangle { Rect = rect } : null;
 	}
@@ -193,8 +194,9 @@ internal sealed class ManagedPathBuilder : IPathBuilder, IPrimitiveGeometryBuild
 		FlushContour(closed: false);
 		foreach (var contour in managed.Contours)
 		{
-			_contours.Add(contour);
+			Writer.AddContour(contour.Start, contour.Segments, contour.Closed);
 		}
+		GC.KeepAlive(managed);
 		_pureRoundRect = wasEmpty ? managed.SourceRoundRect : null;
 	}
 
@@ -207,8 +209,8 @@ internal sealed class ManagedPathBuilder : IPathBuilder, IPrimitiveGeometryBuild
 		// rounded shape's CLIP becomes a depth-mask path fan — one ApplyDepthClip setup per shape, and a state
 		// change between every draw, which also prevents batching. Recover the shape from its geometry.
 		_pureRoundRect ??= TryInferRoundRect();
-		var geometry = new ManagedGeometry(_contours.ToArray(), FillRule, _pureRoundRect);
-		_contours.Clear();
+		var geometry = _writer is { } writer ? writer.ToGeometry(FillRule, _pureRoundRect) : new ManagedGeometry(null, FillRule, _pureRoundRect);
+		_writer = null;
 		FillRule = GeometryFillRule.NonZero;
 		_pureRoundRect = null;
 		return geometry;
@@ -221,11 +223,10 @@ internal sealed class ManagedPathBuilder : IPathBuilder, IPrimitiveGeometryBuild
 	/// radii. Without this every gradient- or image-filled Rectangle went through the arbitrary-path route.
 	/// Three lines with the closing edge implicit, or four with the last landing back on the start.
 	/// </summary>
-	private static RoundRectangle? TryInferRectangle(ManagedContour contour)
+	private static RoundRectangle? TryInferRectangle(Vector2 start, ReadOnlySpan<ManagedPathSegment> seg)
 	{
-		var seg = contour.Segments;
-		var pts = new Vector2[4];
-		pts[0] = contour.Start;
+		Span<Vector2> pts = stackalloc Vector2[4];
+		pts[0] = start;
 		for (int i = 0; i < 3; i++)
 		{
 			if (seg[i].Kind != ManagedSegmentKind.Line) { return null; }
@@ -258,17 +259,16 @@ internal sealed class ManagedPathBuilder : IPathBuilder, IPrimitiveGeometryBuild
 	/// through a depth mask. Returns null for anything that is not exactly axis-aligned, so a mis-detection
 	/// cannot silently change a shape.
 	/// </summary>
-	private static RoundRectangle? TryInferEllipse(ManagedContour contour)
+	private static RoundRectangle? TryInferEllipse(Vector2 start, ReadOnlySpan<ManagedPathSegment> seg)
 	{
-		var seg = contour.Segments;
 		for (int i = 0; i < 4; i++)
 		{
 			if (seg[i].Kind != ManagedSegmentKind.Cubic) { return null; }
 		}
 
 		// The four endpoints must be the axis extremes: each sits at the midpoint of one bounding-box edge.
-		Span<Vector2> pts = stackalloc Vector2[4] { contour.Start, seg[0].End, seg[1].End, seg[2].End };
-		if (MathF.Abs(seg[3].End.X - contour.Start.X) > 0.01f || MathF.Abs(seg[3].End.Y - contour.Start.Y) > 0.01f) { return null; }
+		Span<Vector2> pts = stackalloc Vector2[4] { start, seg[0].End, seg[1].End, seg[2].End };
+		if (MathF.Abs(seg[3].End.X - start.X) > 0.01f || MathF.Abs(seg[3].End.Y - start.Y) > 0.01f) { return null; }
 
 		float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
 		for (int i = 0; i < 4; i++)
@@ -360,18 +360,20 @@ internal sealed class ManagedPathBuilder : IPathBuilder, IPrimitiveGeometryBuild
 	/// </summary>
 	private RoundRectangle? TryInferRoundRect()
 	{
-		if (_contours.Count != 1) { return null; }
-		var contour = _contours[0];
-		if (contour.Closed && contour.Segments.Length is 3 or 4 && contour.Segments[0].Kind == ManagedSegmentKind.Line) { return TryInferRectangle(contour); }
-		if (contour.Closed && contour.Segments.Length == 4) { return TryInferEllipse(contour); }
-		if (!contour.Closed || contour.Segments.Length != 8) { return null; }
-		var seg = contour.Segments;
-		var start = contour.Start;
+		if (_writer is not { ContourCount: 1 } writer) { return null; }
+		writer.GetContour(0, out var start, out var contourSegments, out var closed);
+		Span<ManagedPathSegment> rotated = stackalloc ManagedPathSegment[8];
+		scoped ReadOnlySpan<ManagedPathSegment> seg = contourSegments;
+		if (closed && seg.Length is 3 or 4 && seg[0].Kind == ManagedSegmentKind.Line) { return TryInferRectangle(start, seg); }
+		if (closed && seg.Length == 4) { return TryInferEllipse(start, seg); }
+		if (!closed || seg.Length != 8) { return null; }
 		if (seg[0].Kind == ManagedSegmentKind.Cubic)
 		{
 			// Started at the top-left arc (WinUI's dash origin): read it as the arc-last form.
 			start = seg[0].End;
-			seg = [.. seg[1..], seg[0]];
+			seg[1..].CopyTo(rotated);
+			rotated[7] = seg[0];
+			seg = rotated;
 		}
 
 		for (int i = 0; i < 8; i++)
@@ -457,7 +459,7 @@ internal sealed class ManagedPathBuilder : IPathBuilder, IPrimitiveGeometryBuild
 		{
 			if (segments.Count > 0)
 			{
-				_contours.Add(new ManagedContour(_start, segments.ToArray(), closed));
+				Writer.AddContour(_start, CollectionsMarshal.AsSpan(segments), closed);
 			}
 
 			segments.Clear();

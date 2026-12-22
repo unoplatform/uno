@@ -19,7 +19,10 @@ internal static unsafe partial class Xlate
 {
 	private sealed class PendingUploads
 	{
-		public byte[] Data = new byte[InitialArena];
+		// Native memory: the arena lives as long as the queue, and grown past a few hundred KB it would sit on the
+		// managed large-object heap for good.
+		public byte* Data = (byte*)NativeMemory.Alloc(InitialArena);
+		public int Capacity = InitialArena;
 		public int Used;
 		public int QuietSubmits;
 		public readonly List<(nint Buffer, ulong Offset, int Source, int Size)> Copies = new();
@@ -111,13 +114,20 @@ internal static unsafe partial class Xlate
 		var p = _uploads.GetOrAdd(queue, static _ => new PendingUploads());
 		lock (p)
 		{
+			if (p.Data is null)
+			{
+				// The queue's last reference went away since the lookup and took the arena with it.
+				_nativeWriteBuffer(queue, buffer, offset, data, (nuint)size);
+				return;
+			}
 			var n = (int)size;
 			var at = p.Used;
-			if (at + n > p.Data.Length)
+			if (at + n > p.Capacity)
 			{
-				Array.Resize(ref p.Data, Math.Max(p.Data.Length * 2, at + n));
+				p.Capacity = Math.Max(p.Capacity * 2, at + n);
+				p.Data = (byte*)NativeMemory.Realloc(p.Data, (nuint)p.Capacity);
 			}
-			new ReadOnlySpan<byte>((void*)data, n).CopyTo(p.Data.AsSpan(at, n));
+			new ReadOnlySpan<byte>((void*)data, n).CopyTo(new Span<byte>(p.Data + at, n));
 			p.Used = at + n;
 			// The caller may release the buffer before the copy is encoded.
 			WGPU.wgpuBufferAddRef(buffer);
@@ -166,6 +176,9 @@ internal static unsafe partial class Xlate
 				{
 					SubmitPendingLocked(queue, device, p);
 				}
+				NativeMemory.Free(p.Data);
+				p.Data = null;
+				p.Capacity = 0;
 			}
 		}
 		_nativeQueueRelease(queue);
@@ -198,21 +211,15 @@ internal static unsafe partial class Xlate
 		if (staging == 0)
 		{
 			// No staging buffer (out of memory, or the device is lost): write each range directly instead.
-			fixed (byte* src = p.Data)
+			foreach (var (buffer, offset, source, n) in p.Copies)
 			{
-				foreach (var (buffer, offset, source, n) in p.Copies)
-				{
-					_nativeWriteBuffer(queue, buffer, offset, (nint)(src + source), (nuint)n);
-					WGPU.wgpuBufferRelease(buffer);
-				}
+				_nativeWriteBuffer(queue, buffer, offset, (nint)(p.Data + source), (nuint)n);
+				WGPU.wgpuBufferRelease(buffer);
 			}
 			Reset(p);
 			return 0;
 		}
-		fixed (byte* src = p.Data)
-		{
-			_nativeWriteBuffer(queue, staging, 0, (nint)src, (nuint)size);
-		}
+		_nativeWriteBuffer(queue, staging, 0, (nint)p.Data, (nuint)size);
 		var encoder = WGPU.wgpuDeviceCreateCommandEncoder(device, null);
 		foreach (var (buffer, offset, source, n) in p.Copies)
 		{
@@ -228,7 +235,7 @@ internal static unsafe partial class Xlate
 
 	private static void Reset(PendingUploads p)
 	{
-		p.QuietSubmits = p.Used * 4 < p.Data.Length ? p.QuietSubmits + 1 : 0;
+		p.QuietSubmits = p.Used * 4 < p.Capacity ? p.QuietSubmits + 1 : 0;
 		p.Copies.Clear();
 		p.Used = 0;
 		ShrinkIfQuiet(p);
@@ -237,9 +244,10 @@ internal static unsafe partial class Xlate
 	// One large frame grows the arena; give the memory back once frames stay small for a while.
 	private static void ShrinkIfQuiet(PendingUploads p)
 	{
-		if (p.Data.Length > InitialArena && p.QuietSubmits >= ShrinkAfterSubmits)
+		if (p.Capacity > InitialArena && p.QuietSubmits >= ShrinkAfterSubmits)
 		{
-			p.Data = new byte[Math.Max(InitialArena, p.Data.Length / 2)];
+			p.Capacity = Math.Max(InitialArena, p.Capacity / 2);
+			p.Data = (byte*)NativeMemory.Realloc(p.Data, (nuint)p.Capacity);
 			p.QuietSubmits = 0;
 		}
 	}

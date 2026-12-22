@@ -139,8 +139,8 @@ fn covTex(uv: vec2<f32>) -> f32 {
     // A mask drawn 1:1 reads its texel outright: a filtered fetch at a texel centre is not exactly that texel on
     // hardware with 8-bit sub-texel precision, and mixes in 1/256 of the neighbour. Only a mask drawn scaled or
     // rotated (own.y) is filtered.
-    if (clip.own.y > 0.5) { return textureSampleLevel(coverageTex, covSmp, uv, 0.0).a; }
-    return textureLoad(coverageTex, vec2<i32>(uv * vec2<f32>(textureDimensions(coverageTex))), 0).a;
+    if (clip.own.y > 0.5) { return textureSampleLevel(coverageTex, covSmp, uv, 0.0).r; }
+    return textureLoad(coverageTex, vec2<i32>(uv * vec2<f32>(textureDimensions(coverageTex))), 0).r;
   }
   return 1.0;
 }
@@ -686,7 +686,8 @@ struct PassU { basis: vec4<f32> };
 
 	private const string ImageWgsl = @"
 struct VOut { @builtin(position) p: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) rp: vec2<f32> };
-// edge = the quad's own uv rect (u0,v0,u1,v1); ctrl2.x > 0.5 = antialias the quad's edges analytically.
+// edge = the quad's own uv rect (u0,v0,u1,v1); ctrl2.x > 0.5 = antialias the quad's edges analytically;
+// ctrl2.y > 0.5 = the texture is a one-channel mask, its coverage in red.
 struct U { op: vec4<f32>, tint: vec4<f32>, m0: vec4<f32>, m1: vec4<f32>, m2: vec4<f32>, m3: vec4<f32>, off: vec4<f32>, edge: vec4<f32>, ctrl2: vec4<f32> };
 @group(1) @binding(0) var tex: texture_2d<f32>;
 @group(1) @binding(1) var smp: sampler;
@@ -711,6 +712,7 @@ struct U { op: vec4<f32>, tint: vec4<f32>, m0: vec4<f32>, m1: vec4<f32>, m2: vec
     cov = cx * cy;
   }
   var c = textureSample(tex, smp, i.uv);   // premultiplied
+  if (u.ctrl2.y > 0.5) { c = vec4<f32>(c.r); }
   if (u.op.z > 0.5) {
     // 4x5 colour matrix (effect brush): unpremultiply -> matrix + offset -> clamp -> premultiply.
     var s = c;

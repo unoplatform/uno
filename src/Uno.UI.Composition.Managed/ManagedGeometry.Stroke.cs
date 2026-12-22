@@ -23,7 +23,7 @@ internal sealed partial class ManagedGeometry
 		var hw = style.Thickness / 2f;
 		if (hw <= 0)
 		{
-			return new ManagedGeometry(Array.Empty<ManagedContour>(), GeometryFillRule.NonZero);
+			return Empty();
 		}
 
 		// Trim first (if requested), then dash, then stroke the resulting open runs.
@@ -31,7 +31,7 @@ internal sealed partial class ManagedGeometry
 			? Trim(style.TrimStart, style.TrimEnd, scale)
 			: this;
 
-		var pieces = new List<ManagedContour>();
+		var pieces = PathWriter.Rent();
 		foreach (var run in source.EnumerateStrokeRuns(style, scale))
 		{
 			if (run.ZeroLengthDash)
@@ -44,7 +44,8 @@ internal sealed partial class ManagedGeometry
 			StampRun(pieces, run.Points, run.Closed, run.StartCap, run.EndCap, hw, style, scale);
 		}
 
-		return new ManagedGeometry(pieces, GeometryFillRule.NonZero);
+		GC.KeepAlive(source);
+		return pieces.ToGeometry(GeometryFillRule.NonZero);
 	}
 
 	private readonly struct StrokeRun
@@ -75,8 +76,9 @@ internal sealed partial class ManagedGeometry
 		var dashes = hasDashes ? NormalizeDashes(style.DashArray!) : null;
 		var dashOffset = style.DashOffset;
 
-		foreach (var contour in Contours)
+		for (var ci = 0; ci < Contours.Count; ci++)
 		{
+			var contour = Contours[ci];
 			if (contour.Segments.Length == 0)
 			{
 				continue;
@@ -293,7 +295,7 @@ internal sealed partial class ManagedGeometry
 		return result;
 	}
 
-	private static void StampRun(List<ManagedContour> pieces, IReadOnlyList<Vector2> pts, bool closed, StrokeCap startCap, StrokeCap endCap, float hw, StrokeStyle style, float scale)
+	private static void StampRun(PathWriter pieces, IReadOnlyList<Vector2> pts, bool closed, StrokeCap startCap, StrokeCap endCap, float hw, StrokeStyle style, float scale)
 	{
 		// Drop consecutive duplicates so directions are well-defined.
 		var p = new List<Vector2>(pts.Count);
@@ -358,13 +360,13 @@ internal sealed partial class ManagedGeometry
 
 	private static Vector2 Normal(Vector2 dir) => new(-dir.Y, dir.X);
 
-	private static void AddSegmentQuad(List<ManagedContour> pieces, Vector2 a, Vector2 b, float hw)
+	private static void AddSegmentQuad(PathWriter pieces, Vector2 a, Vector2 b, float hw)
 	{
 		var n = Normal(Dir(a, b)) * hw;
 		AddPolygon(pieces, a + n, b + n, b - n, a - n);
 	}
 
-	private static void AddJoin(List<ManagedContour> pieces, Vector2 prev, Vector2 v, Vector2 next, float hw, StrokeStyle style, float scale)
+	private static void AddJoin(PathWriter pieces, Vector2 prev, Vector2 v, Vector2 next, float hw, StrokeStyle style, float scale)
 	{
 		var dIn = Dir(prev, v);
 		var dOut = Dir(v, next);
@@ -401,7 +403,7 @@ internal sealed partial class ManagedGeometry
 	/// <paramref name="clipOverLimit"/>) the WinUI miter-clip trapezoid truncated at the limit (matching
 	/// SkiaGeometrySource2D's DoLimitedMiter), or nothing at all — leaving the plain bevel.
 	/// </summary>
-	private static void AddMiterJoin(List<ManagedContour> pieces, Vector2 v, Vector2 dIn, Vector2 dOut, float hw, float miterLimit, bool clipOverLimit)
+	private static void AddMiterJoin(PathWriter pieces, Vector2 v, Vector2 dIn, Vector2 dOut, float hw, float miterLimit, bool clipOverLimit)
 	{
 		var dot = dIn.X * dOut.X + dIn.Y * dOut.Y;
 		var sinHalfSq = (1 + dot) / 2;
@@ -466,7 +468,7 @@ internal sealed partial class ManagedGeometry
 		AddPolygon(pieces, bevelIn, bevelIn + dIn * ext, bevelOut - dOut * ext, bevelOut);
 	}
 
-	private static void AddCap(List<ManagedContour> pieces, Vector2 end, Vector2 outwardDir, float hw, StrokeCap cap, float scale)
+	private static void AddCap(PathWriter pieces, Vector2 end, Vector2 outwardDir, float hw, StrokeCap cap, float scale)
 	{
 		var n = Normal(outwardDir) * hw;
 		switch (cap)
@@ -488,7 +490,7 @@ internal sealed partial class ManagedGeometry
 	}
 
 	/// <summary>Half-disc at <paramref name="center"/> bulging toward <paramref name="outwardDir"/> (a round cap).</summary>
-	private static void AddSemicircle(List<ManagedContour> pieces, Vector2 center, Vector2 outwardDir, float radius, float scale)
+	private static void AddSemicircle(PathWriter pieces, Vector2 center, Vector2 outwardDir, float radius, float scale)
 	{
 		var startAngle = MathF.Atan2(-outwardDir.X, outwardDir.Y); // angle of the +normal (-dir.Y, dir.X)
 
@@ -505,7 +507,7 @@ internal sealed partial class ManagedGeometry
 		AddLoop(pieces, pts);
 	}
 
-	private static void AddDisc(List<ManagedContour> pieces, Vector2 center, float radius, float scale)
+	private static void AddDisc(PathWriter pieces, Vector2 center, float radius, float scale)
 	{
 		var steps = Math.Clamp((int)MathF.Ceiling(radius * 2f * scale), 24, 96);
 		var pts = new Vector2[steps];
@@ -518,17 +520,23 @@ internal sealed partial class ManagedGeometry
 		AddLoop(pieces, pts);
 	}
 
-	private static void AddTriangle(List<ManagedContour> pieces, Vector2 a, Vector2 b, Vector2 c)
-		=> AddLoop(pieces, new[] { a, b, c });
+	private static void AddTriangle(PathWriter pieces, Vector2 a, Vector2 b, Vector2 c)
+	{
+		Span<Vector2> pts = stackalloc Vector2[3] { a, b, c };
+		AddLoop(pieces, pts);
+	}
 
-	private static void AddPolygon(List<ManagedContour> pieces, Vector2 a, Vector2 b, Vector2 c, Vector2 d)
-		=> AddLoop(pieces, new[] { a, b, c, d });
+	private static void AddPolygon(PathWriter pieces, Vector2 a, Vector2 b, Vector2 c, Vector2 d)
+	{
+		Span<Vector2> pts = stackalloc Vector2[4] { a, b, c, d };
+		AddLoop(pieces, pts);
+	}
 
 	/// <summary>
 	/// Adds a closed piece with a consistent (positive-area) winding. Every stamped piece must wind the same
 	/// way so that under NonZero fill their overlaps union (winding accumulates) instead of cancelling to a hole.
 	/// </summary>
-	private static void AddLoop(List<ManagedContour> pieces, Vector2[] pts)
+	private static void AddLoop(PathWriter pieces, ReadOnlySpan<Vector2> pts)
 	{
 		if (pts.Length < 3)
 		{
@@ -543,18 +551,15 @@ internal sealed partial class ManagedGeometry
 			area += (double)a.X * b.Y - (double)b.X * a.Y;
 		}
 
-		if (area < 0)
+		// Walked backwards when it winds the other way.
+		var n = pts.Length;
+		var reverse = area < 0;
+		pieces.BeginContour(pts[reverse ? n - 1 : 0]);
+		for (var i = 1; i < n; i++)
 		{
-			Array.Reverse(pts);
+			pieces.LineTo(pts[reverse ? n - 1 - i : i]);
 		}
-
-		var segments = new ManagedPathSegment[pts.Length - 1];
-		for (var i = 1; i < pts.Length; i++)
-		{
-			segments[i - 1] = ManagedPathSegment.Line(pts[i]);
-		}
-
-		pieces.Add(new ManagedContour(pts[0], segments, closed: true));
+		pieces.EndContour(closed: true);
 	}
 
 	private static bool LineIntersect(Vector2 p0, Vector2 d0, Vector2 p1, Vector2 d1, out Vector2 point)
