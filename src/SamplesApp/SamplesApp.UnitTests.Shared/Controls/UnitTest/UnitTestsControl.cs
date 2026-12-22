@@ -58,7 +58,6 @@ namespace Uno.UI.Samples.Tests
 		private CancellationTokenSource _cts = new CancellationTokenSource();
 #if WINAPPSDK
 		private Button _focusSink; // Non-text focus target, see ClearTextControlFocusAsync
-		private string _currentTestName;
 #endif
 		private bool _testResultsAutoScroll = true;
 		private double _lastTestResultsScrollableHeight;
@@ -96,16 +95,6 @@ namespace Uno.UI.Samples.Tests
 
 			this.InitializeComponent();
 			InitializeShell();
-#if WINAPPSDK
-			// Diagnostics for https://github.com/unoplatform/uno/issues/27020
-			FocusManager.GotFocus += (_, e) =>
-			{
-				if (e.NewFocusedElement is TextBox or RichEditBox or PasswordBox)
-				{
-					Console.WriteLine($"Text control focused: {e.NewFocusedElement.GetType().Name} '{(e.NewFocusedElement as FrameworkElement)?.Name}' during {_currentTestName}");
-				}
-			};
-#endif
 			this.Loaded += OnLoaded;
 			this.Unloaded += OnUnloaded;
 
@@ -890,9 +879,6 @@ namespace Uno.UI.Samples.Tests
 				async Task InvokeTestMethod(TestCase testCase)
 				{
 					var fullTestName = testName + testCase.ToString();
-#if WINAPPSDK
-					_currentTestName = $"{testClassInfo.TestClassName}.{fullTestName}";
-#endif
 
 					_currentRun.Run++;
 					Interlocked.Increment(ref _progressCount);
@@ -1231,13 +1217,12 @@ namespace Uno.UI.Samples.Tests
 					{
 						if (_focusSink is not null
 							&& TestServices.WindowHelper.XamlRoot is { } xamlRoot
-							&& FocusManager.GetFocusedElement(xamlRoot) is TextBox or RichEditBox or PasswordBox)
+							&& FocusManager.GetFocusedElement(xamlRoot) is Control textControl and (TextBox or RichEditBox or PasswordBox))
 						{
 							focusMoved = _focusSink.Focus(FocusState.Programmatic);
-							if (!focusMoved)
-							{
-								_log?.Warn("Could not move the focus away from the text control.");
-							}
+							Console.WriteLine(focusMoved
+								? $"Moved the focus off {textControl.GetType().Name} '{textControl.Name}' (#27020)"
+								: $"Could not move the focus off {textControl.GetType().Name} '{textControl.Name}' (#27020)");
 						}
 					}
 					catch (Exception e)
