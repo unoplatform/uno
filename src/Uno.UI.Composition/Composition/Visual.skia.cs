@@ -452,7 +452,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			1, 0, 0, 0,
 			0, 1, 0, 0,
 			0, 0, 1, 0,
-			totalOffset.X + ScrollTranslation.X, totalOffset.Y + ScrollTranslation.Y, 0, 1);
+			totalOffset.X + ScrollTranslation.X, totalOffset.Y + ScrollTranslation.Y, totalOffset.Z, 1);
 	}
 
 	private Matrix4x4 GetTransform()
