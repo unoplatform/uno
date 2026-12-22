@@ -603,6 +603,160 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(0, item.ActualHeight, "reset state: expecting the item's height to be remeasured to 0");
 		}
 
+<<<<<<< HEAD
+=======
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26423")]
+		public async Task When_ItemContainerStyle_Set_After_Containers_Realized()
+		{
+			var SUT = new ItemsControl { ItemsSource = new[] { "a", "b" } };
+			WindowHelper.WindowContent = SUT;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is not null);
+
+			SUT.ItemContainerStyle = CreateContentPresenterOpacityStyle(0.5);
+			await AssertContainersOpacity(SUT, 0.5);
+
+			SUT.ItemContainerStyle = null;
+			await AssertContainersOpacity(SUT, 1.0);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26423")]
+		public async Task When_ItemContainerStyleSelector_Set_After_Containers_Realized()
+		{
+			var SUT = new ItemsControl { ItemsSource = new[] { "a", "b" } };
+			WindowHelper.WindowContent = SUT;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is not null);
+
+			SUT.ItemContainerStyleSelector = new TestStyleSelector { Style = CreateContentPresenterOpacityStyle(0.5) };
+			await AssertContainersOpacity(SUT, 0.5);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26423")]
+		public async Task When_ItemContainerStyleSelector_Set_While_ItemContainerStyle_Set()
+		{
+			var SUT = new ItemsControl { ItemsSource = new[] { "a", "b" } };
+			WindowHelper.WindowContent = SUT;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is not null);
+
+			SUT.ItemContainerStyle = CreateContentPresenterOpacityStyle(0.5);
+			await AssertContainersOpacity(SUT, 0.5);
+
+			// The selector is ignored while ItemContainerStyle is set.
+			SUT.ItemContainerStyleSelector = new TestStyleSelector { Style = CreateContentPresenterOpacityStyle(0.25) };
+			await AssertContainersOpacity(SUT, 0.5);
+
+			// Clearing ItemContainerStyle lets the selector take over.
+			SUT.ItemContainerStyle = null;
+			await AssertContainersOpacity(SUT, 0.25);
+		}
+
+		private static async Task AssertContainersOpacity(ItemsControl itemsControl, double expected)
+		{
+			// WinUI regenerates the containers when the style changes, so query them again after the next layout pass.
+			await WindowHelper.WaitForIdle();
+			await WindowHelper.WaitFor(() => itemsControl.ContainerFromIndex(0) is not null && itemsControl.ContainerFromIndex(1) is not null);
+
+			Assert.AreEqual(expected, ((ContentPresenter)itemsControl.ContainerFromIndex(0)).Opacity);
+			Assert.AreEqual(expected, ((ContentPresenter)itemsControl.ContainerFromIndex(1)).Opacity);
+		}
+
+		private static Style CreateContentPresenterOpacityStyle(double opacity)
+			=> (Style)XamlReader.Load(
+				"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ContentPresenter'>" +
+				$"<Setter Property='Opacity' Value='{opacity.ToString(System.Globalization.CultureInfo.InvariantCulture)}'/></Style>");
+
+		private class TestStyleSelector : StyleSelector
+		{
+			public Style Style { get; set; }
+
+			protected override Style SelectStyleCore(object item, DependencyObject container) => Style;
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25444")]
+		public async Task When_ItemTemplateSelector_Only_Then_Selector_Sees_Items()
+		{
+			var selector = new RecordingItemTemplateSelector
+			{
+				Template = (DataTemplate)XamlReader.Load(
+					"""
+					<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>
+						<Border Height="20" Width="100" />
+					</DataTemplate>
+					"""),
+			};
+
+			var source = new[] { "a", "b", "c" };
+			var SUT = new ItemsControl
+			{
+				ItemTemplateSelector = selector,
+				ItemsSource = source,
+			};
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+
+				foreach (var item in source)
+				{
+					ContentPresenter container = null;
+					await WindowHelper.WaitFor(() => (container = SUT.ContainerFromItem(item) as ContentPresenter) != null);
+					await WindowHelper.WaitFor(() => VisualTreeHelper.GetChildrenCount(container) > 0);
+					Assert.IsInstanceOfType(VisualTreeHelper.GetChild(container, 0), typeof(Border), $"Item '{item}' should use the selected template.");
+				}
+
+				Assert.AreEqual(0, selector.NullItemCalls, "The selector should never receive a null item.");
+				CollectionAssert.AreEquivalent(source, selector.Items.Distinct().ToArray());
+#if HAS_UNO
+				Assert.AreEqual(0, selector.DefaultTemplateCalls, "The selector should not run while the container shows an ImplicitTextBlock placeholder.");
+#endif
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		private class RecordingItemTemplateSelector : DataTemplateSelector
+		{
+			public DataTemplate Template { get; set; }
+
+			public int NullItemCalls { get; private set; }
+
+			public int DefaultTemplateCalls { get; private set; }
+
+			public List<object> Items { get; } = new();
+
+			protected override DataTemplate SelectTemplateCore(object item, DependencyObject container)
+			{
+				if (item is null)
+				{
+					NullItemCalls++;
+					return null;
+				}
+
+#if HAS_UNO
+				if (container is ContentPresenter { IsUsingDefaultTemplate: true })
+				{
+					DefaultTemplateCalls++;
+				}
+#endif
+
+				Items.Add(item);
+				return Template;
+			}
+		}
+>>>>>>> c102bcd (test: Drop the ImplicitTextBlock test hook in ItemsControl tests)
 	}
 
 	internal partial class ContentControlItemsControl : ItemsControl
