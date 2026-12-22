@@ -32,7 +32,6 @@ internal partial class TextBoxView
 
 		ElementCompositionPreview.SetElementChildVisual(host, _squiggleVisual);
 		host.SizeChanged += OnSquiggleHostSizeChanged;
-		host.Loaded += OnSquiggleHostLoaded;
 		if (host is ScrollViewer scrollViewer)
 		{
 			scrollViewer.ViewChanging += OnSquiggleHostViewChanging;
@@ -49,7 +48,6 @@ internal partial class TextBoxView
 		{
 			ElementCompositionPreview.SetElementChildVisual(host, null);
 			host.SizeChanged -= OnSquiggleHostSizeChanged;
-			host.Loaded -= OnSquiggleHostLoaded;
 			if (host is ScrollViewer scrollViewer)
 			{
 				scrollViewer.ViewChanging -= OnSquiggleHostViewChanging;
@@ -61,16 +59,6 @@ internal partial class TextBoxView
 
 		_squiggleHost = null;
 		_squiggleText = null;
-	}
-
-	// The template's own visuals are added after the layer when the host is first templated; re-adding the layer
-	// puts it back on top of them.
-	private void OnSquiggleHostLoaded(object sender, RoutedEventArgs e)
-	{
-		if (_squiggleHost is { } host && _squiggleVisual is { } visual)
-		{
-			ElementCompositionPreview.SetElementChildVisual(host, visual);
-		}
 	}
 
 	private void OnSquiggleHostSizeChanged(object sender, SizeChangedEventArgs e) => UpdateSquiggleVisualSize();
