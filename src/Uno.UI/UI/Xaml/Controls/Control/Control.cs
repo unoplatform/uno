@@ -1070,6 +1070,8 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				// As in WinUI, a key handled before the control's own OnKeyDown (by PreviewKeyDown or by keyboard
 				// accelerator processing) doesn't reach the control's key handling and doesn't produce text input.
+				// WinUI's HandledShouldNotImpedeTextInput only lets the character through, while here all of OnPostKeyDown
+				// runs. Nothing sets it before this point today.
 				if (args.Handled && !args.HandledShouldNotImpedeTextInput && args.OnKeyDownInvokedOn != sender)
 				{
 					return;
