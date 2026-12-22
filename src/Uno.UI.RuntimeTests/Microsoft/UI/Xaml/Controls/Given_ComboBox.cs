@@ -131,6 +131,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		// Injected touch doesn't reach the item on WinAppSDK, and the mouse and keyboard injected by later tests then stop working.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Item_Tapped_In_Dropdown_Then_Closed_Box_Shows_It_Immediately()
 		{
 			var items = Enumerable.Range(0, 20).Select(i => $"Item {i}").ToList();
@@ -1676,6 +1678,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25835")]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // https://github.com/unoplatform/uno-private/issues/1297
 		public Task When_ComboBox_Opened_With_Selection_ScrollIntoView() => When_ComboBox_ScrollIntoView_Selection(viaIndex: true, selectBeforeOpening: true);
 
 		private async Task When_ComboBox_ScrollIntoView_Selection(bool viaIndex, bool selectBeforeOpening = false)
