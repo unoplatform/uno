@@ -105,7 +105,12 @@ partial class App
 			// Runtime tests should run in light theme by default
 			SampleControl.Presentation.SampleChooserViewModel.Instance.IsAppThemeLight = true;
 #if WINAPPSDK
-			SampleControl.Presentation.SampleChooserViewModel.Instance.Owner?.DisableSearchForRuntimeTests();
+			// TEMPORARY (#27020 CI A/B): UITEST_KEEP_SHELL_SEARCH=1 skips the fix, revert before merging.
+			if (Environment.GetEnvironmentVariable("UITEST_KEEP_SHELL_SEARCH") != "1")
+			{
+				SampleControl.Presentation.SampleChooserViewModel.Instance.Owner?.DisableSearchForRuntimeTests();
+			}
+			Console.WriteLine($"Shell search disabled: {Environment.GetEnvironmentVariable("UITEST_KEEP_SHELL_SEARCH") != "1"}");
 #endif
 
 			await SampleControl.Presentation.SampleChooserViewModel.Instance.RunRuntimeTests(
