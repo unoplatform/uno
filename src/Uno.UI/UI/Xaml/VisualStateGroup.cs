@@ -595,7 +595,7 @@ namespace Microsoft.UI.Xaml
 			GoToState(parent, newState, false, OnStateChanged);
 		}
 
-		private bool HasStateTriggers()
+		internal bool HasStateTriggers()
 		{
 			for (var stateIndex = 0; stateIndex < States.Count; stateIndex++)
 			{
