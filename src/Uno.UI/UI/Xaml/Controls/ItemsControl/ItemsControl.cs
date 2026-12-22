@@ -237,9 +237,22 @@ namespace Microsoft.UI.Xaml.Controls
 		#region ItemContainerTransitions DependencyProperty
 		public global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection ItemContainerTransitions
 		{
-			get => (global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection)GetValue(ItemContainerTransitionsProperty);
+			get
+			{
+				// WinUI creates the collection on demand (IsValueCreatedOnDemand), which XAML relies on to add to it. A null that was set stays.
+				if (!this.IsPropertyLocal(ItemContainerTransitionsProperty))
+				{
+					SetValue(ItemContainerTransitionsProperty, new global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection());
+				}
+
+				return GetItemContainerTransitionsNoCreate();
+			}
 			set => SetValue(ItemContainerTransitionsProperty, value);
 		}
+
+		// CheckOnDemandProperty: reads the property without creating the collection.
+		internal global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection GetItemContainerTransitionsNoCreate() =>
+			(global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection)GetValue(ItemContainerTransitionsProperty);
 
 		public static DependencyProperty ItemContainerTransitionsProperty { get; } =
 			DependencyProperty.Register(

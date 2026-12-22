@@ -7,52 +7,13 @@ namespace Microsoft.UI.Xaml.Controls;
 #endif
 public partial class GroupStyle : global::System.ComponentModel.INotifyPropertyChanged
 {
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Style ContainerStyle
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.GroupStyle", "ContainerStyle");
-		}
-		set
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.GroupStyle", "ContainerStyle");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Controls.StyleSelector ContainerStyleSelector
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.GroupStyle", "ContainerStyleSelector");
-		}
-		set
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.GroupStyle", "ContainerStyleSelector");
-		}
-	}
-#endif
+	// Skipping already declared property ContainerStyle
+	// Skipping already declared property ContainerStyleSelector
 	// Skipping already declared property HeaderContainerStyle
 	// Skipping already declared property HeaderTemplate
 	// Skipping already declared property HeaderTemplateSelector
 	// Skipping already declared property HidesIfEmpty
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Controls.ItemsPanelTemplate Panel
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.GroupStyle", "Panel");
-		}
-		set
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.GroupStyle", "Panel");
-		}
-	}
-#endif
+	// Skipping already declared property Panel
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.GroupStyle.GroupStyle()
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.GroupStyle.GroupStyle()
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.GroupStyle.PropertyChanged.add

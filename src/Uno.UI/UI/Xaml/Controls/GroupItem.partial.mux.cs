@@ -32,6 +32,13 @@ partial class GroupItem
 	//     }
 	// }
 
+	public GroupItem()
+	{
+#if HAS_UNO // WinUI finds the default style of its own types without a key.
+		DefaultStyleKey = typeof(GroupItem);
+#endif
+	}
+
 	// Handler for KeyDown on our HeaderContent part.
 	private void OnHeaderKeyDown(object? pSender, KeyRoutedEventArgs pArgs)
 	{
@@ -178,12 +185,12 @@ partial class GroupItem
 			pGroupStyleNoRef = spParentGenerator?.m_tpGroupStyle;
 			if (pGroupStyleNoRef != null)
 			{
-				Style spStyle = pGroupStyleNoRef.ContainerStyle;
+				Style? spStyle = pGroupStyleNoRef.ContainerStyle;
 
 				// no ContainerStyle set, try ContainerStyleSelector
 				if (spStyle == null)
 				{
-					StyleSelector spStyleSelector = pGroupStyleNoRef.ContainerStyleSelector;
+					StyleSelector? spStyleSelector = pGroupStyleNoRef.ContainerStyleSelector;
 					if (spStyleSelector != null)
 					{
 						spStyle = spStyleSelector.SelectStyle(pGroupItem, this);
