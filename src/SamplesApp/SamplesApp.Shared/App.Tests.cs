@@ -104,6 +104,9 @@ partial class App
 
 			// Runtime tests should run in light theme by default
 			SampleControl.Presentation.SampleChooserViewModel.Instance.IsAppThemeLight = true;
+#if WINAPPSDK
+			SampleControl.Presentation.SampleChooserViewModel.Instance.Owner?.DisableSearchForRuntimeTests();
+#endif
 
 			await SampleControl.Presentation.SampleChooserViewModel.Instance.RunRuntimeTests(
 				CancellationToken.None,
