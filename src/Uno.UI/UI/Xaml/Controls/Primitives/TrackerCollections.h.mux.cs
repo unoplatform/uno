@@ -5,6 +5,7 @@
 
 #nullable enable
 
+using System.Collections;
 using System;
 using System.Collections.Generic;
 using Windows.Foundation;
@@ -12,8 +13,8 @@ using Windows.Foundation.Collections;
 
 namespace DirectUI;
 
-// TrackerCollection<T> itself lives in JoltCollections.h.cs. Remove, IndexOf and Contains aren't virtual there,
-// so this class re-implements IList<T> to make them raise VectorChanged and compare through PropertyValue.
+// TrackerCollection<T> itself lives in JoltCollections.h.cs. IndexOf and Contains aren't virtual there,
+// so this class re-implements IList<T> to make them compare through PropertyValue.
 internal class ObservableTrackerCollection<T> : TrackerCollection<T>, IObservableVector<T>, IList<T>
 {
 	public event VectorChangedEventHandler<T>? VectorChanged;
@@ -99,7 +100,7 @@ internal class ObservableTrackerCollection<T> : TrackerCollection<T>, IObservabl
 
 	public new bool Contains(T item) => IndexOf(item) >= 0;
 
-	public new bool Remove(T item)
+	public override bool Remove(T item)
 	{
 		var index = IndexOf(item);
 		if (index < 0)
@@ -113,4 +114,109 @@ internal class ObservableTrackerCollection<T> : TrackerCollection<T>, IObservabl
 
 	private void RaiseVectorChanged(CollectionChange action, uint index) =>
 		VectorChanged?.Invoke(this, new VectorChangedEventArgs(action, index));
+}
+
+internal class ReadOnlyTrackerCollection<T> : TrackerCollection<T>
+{
+	// Override the "writting" methods to treat this
+	// as a read only array
+	public override T this[int index]
+	{
+		get => base[index];
+		set => throw new NotImplementedException();
+	}
+
+	public override void Insert(int index, T item) => throw new NotImplementedException();
+
+	public override void RemoveAt(int index) => throw new NotImplementedException();
+
+	public override void Add(T item) => throw new NotImplementedException();
+
+	public override bool Remove(T item) => throw new NotImplementedException();
+
+	public override void RemoveAtEnd() => throw new NotImplementedException();
+
+	public override void Clear() => throw new NotImplementedException();
+
+	// Internal methods to modify the collection
+	internal void InternalSetAt(int index, T item) => base[index] = item;
+
+	internal void InternalInsertAt(int index, T item) => base.Insert(index, item);
+
+	internal void InternalRemoveAt(int index) => base.RemoveAt(index);
+
+	internal void InternalAppend(T item) => base.Add(item);
+
+	internal void InternalRemoveAtEnd() => base.RemoveAtEnd();
+
+	internal void InternalClear() => base.Clear();
+}
+
+internal class ReadOnlyObservableTrackerCollection<T> : ObservableTrackerCollection<T>
+{
+	// Override the "writting" methods to treat this
+	// as a read only array
+	public override T this[int index]
+	{
+		get => base[index];
+		set => throw new NotImplementedException();
+	}
+
+	public override void Insert(int index, T item) => throw new NotImplementedException();
+
+	public override void RemoveAt(int index) => throw new NotImplementedException();
+
+	public override void Add(T item) => throw new NotImplementedException();
+
+	public override bool Remove(T item) => throw new NotImplementedException();
+
+	public override void RemoveAtEnd() => throw new NotImplementedException();
+
+	public override void Clear() => throw new NotImplementedException();
+
+	// Internal methods to modify the collection
+	internal void InternalSetAt(int index, T item) => base[index] = item;
+
+	internal void InternalInsertAt(int index, T item) => base.Insert(index, item);
+
+	internal void InternalRemoveAt(int index) => base.RemoveAt(index);
+
+	internal void InternalAppend(T item) => base.Add(item);
+
+	// ObservableTrackerCollection.RemoveAtEnd would come back through the read-only RemoveAt.
+	internal void InternalRemoveAtEnd() => base.RemoveAt(Count - 1);
+
+	internal void InternalClear() => base.Clear();
+}
+
+internal static class ReadOnlyTrackerCollectionExtensions
+{
+	// MUX Reference JoltCollections.h (InitializeReadOnlyCollectionFromIterable)
+	internal static void InitializeFromIterable(this ReadOnlyTrackerCollection<object?> pCollection, object? pSource)
+	{
+		if (pSource is not IEnumerable pItems)
+		{
+			// The source is not bindable, so nothing to do
+			return;
+		}
+
+		foreach (var pItem in pItems)
+		{
+			pCollection.InternalAppend(pItem);
+		}
+	}
+
+	internal static void InitializeFromIterable(this ReadOnlyObservableTrackerCollection<object?> pCollection, object? pSource)
+	{
+		if (pSource is not IEnumerable pItems)
+		{
+			// The source is not bindable, so nothing to do
+			return;
+		}
+
+		foreach (var pItem in pItems)
+		{
+			pCollection.InternalAppend(pItem);
+		}
+	}
 }

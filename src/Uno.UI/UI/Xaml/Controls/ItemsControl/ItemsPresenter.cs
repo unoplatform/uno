@@ -11,15 +11,9 @@ namespace Microsoft.UI.Xaml.Controls;
 
 public partial class ItemsPresenter : FrameworkElement, IScrollSnapPointsInfo
 {
-	// WinUI creates the header and footer in Initialize and inserts them in MeasureOverride.
-	// Uno attaches them when the ItemsControl adopts this presenter (see CreateHeaderAndFooter).
-	internal ContentControl? FooterContentControl { get; private set; }
+	internal ContentControl FooterContentControl { get; private set; } = null!; // set by Initialize
 
-	internal ContentControl? HeaderContentControl { get; private set; }
-
-	private UIElement? _itemsPanel;
-
-	internal UIElement? Panel => _itemsPanel;
+	internal ContentControl HeaderContentControl { get; private set; } = null!; // set by Initialize
 
 	private static object? GetHeaderDefaultValue() => null;
 
@@ -63,95 +57,6 @@ public partial class ItemsPresenter : FrameworkElement, IScrollSnapPointsInfo
 			typeof(Thickness),
 			typeof(ItemsPresenter),
 			new FrameworkPropertyMetadata(default(Thickness), FrameworkPropertyMetadataOptions.AffectsMeasure));
-
-	// TODO Uno: WinUI registers the presenter in CItemsPresenter::ApplyTemplate, before the first measure,
-	// and the first presenter wins. Here it registers once loaded, and the last loaded presenter wins.
-	private protected override void OnLoaded()
-	{
-		base.OnLoaded();
-
-		if (IsLoaded)
-		{
-			var itemsControl =
-				this.FindFirstParent<ItemsControl>() ??
-				// The items-control may not exist in the direct visual-tree,
-				// if it is defined within a popup/flyout, as in the case of ComboBox.
-				this.FindFirstParent<PopupPanel>()?.Popup?.FindFirstParent<ItemsControl>();
-
-			itemsControl?.SetItemsPresenter(this);
-		}
-	}
-
-	internal void SetItemsPanel(UIElement? panel)
-	{
-		if (_itemsPanel == panel)
-		{
-			return;
-		}
-
-		// We should only reach here, after CreateHeaderAndFooter() was called. Let's sanity-check that.
-		global::System.Diagnostics.Debug.Assert(HeaderContentControl is { });
-
-		if (_itemsPanel is { } previousPanel)
-		{
-			VisualTreeHelper.RemoveView(this, previousPanel);
-		}
-
-		if ((_itemsPanel = panel) is { })
-		{
-			// There can be only two scenarios here, with header and footer created or not:
-			// 1. if so, we should have only 2 children: Header + Footer. So, we insert the panel in-between(at index 1)
-			// 2. if not, we should have zero child. So, we just add the panel.
-			if (HeaderContentControl is { })
-			{
-				VisualTreeHelper.AddView(this, _itemsPanel, 1);
-			}
-			else
-			{
-				VisualTreeHelper.AddView(this, _itemsPanel);
-			}
-		}
-
-		NotifySnapPointsInfoPanelChanged();
-
-		InvalidateMeasure();
-	}
-
-	internal void CreateHeaderAndFooter()
-	{
-		if (HeaderContentControl is null)
-		{
-			HeaderContentControl = new ContentControl
-			{
-				Content = Header,
-				ContentTemplate = HeaderTemplate,
-				ContentTransitions = HeaderTransitions,
-				VerticalContentAlignment = VerticalAlignment.Stretch,
-				HorizontalContentAlignment = HorizontalAlignment.Stretch,
-				IsTabStop = false
-			};
-			VisualTreeHelper.AddChild(this, HeaderContentControl);
-		}
-
-		if (FooterContentControl is null)
-		{
-			// The footer content is only loaded once it nears the viewport (see LoadFooter).
-			FooterContentControl = new ContentControl
-			{
-				Content = m_bCanLoadFooter ? Footer : null,
-				ContentTemplate = m_bCanLoadFooter ? FooterTemplate : null,
-				ContentTransitions = FooterTransitions,
-				VerticalContentAlignment = VerticalAlignment.Stretch,
-				HorizontalContentAlignment = HorizontalAlignment.Stretch,
-				IsTabStop = false
-			};
-
-			// make sure that footer has lower zIndex to property display drop animation.
-			Canvas.SetZIndex(FooterContentControl, -1);
-
-			VisualTreeHelper.AddChild(this, FooterContentControl);
-		}
-	}
 
 	internal override bool CanHaveChildren() => true;
 }

@@ -407,7 +407,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 					Assert.AreEqual(5, CounterGrid.CreationCount);
 					Assert.AreEqual(5, CounterGrid2.CreationCount);
 					Assert.AreEqual(5, CounterGrid.BindCount);
-					Assert.AreEqual(5, CounterGrid2.BindCount);
+					// The template of the container has no DataContext to bind to, WinUI blocks it at the container.
+					Assert.AreEqual(0, CounterGrid2.BindCount);
 				}
 				finally
 				{

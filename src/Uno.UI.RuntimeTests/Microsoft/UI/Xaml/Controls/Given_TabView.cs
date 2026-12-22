@@ -211,7 +211,7 @@ public class Given_TabView
 		source.Remove(4);
 		await WindowHelper.WaitForIdle();
 
-		Assert.AreEqual(setup.SelectedItem, presenter.DataContext, "TabView content was changed.");
+		Assert.AreEqual(setup.SelectedItem, presenter.Content, "TabView content was changed.");
 	}
 
 	[TestMethod]

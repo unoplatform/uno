@@ -1,7 +1,6 @@
-﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-
-// MUX Reference OrientedVirtualizingPanel_Partial.h, tag winui3/release/2.7.0
+// MUX Reference OrientedVirtualizingPanel_Partial.h, commit 502893e0a
 
 using DirectUI;
 
@@ -10,8 +9,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives;
 /// <summary>
 /// Adds infrastructure support for orientation of virtualizing panels.
 /// </summary>
-// TODO Uno: only IScrollSnapPointsInfo and the orientations are ported. The rest is tracked in #26974.
-[global::Uno.NotImplemented]
-public partial class OrientedVirtualizingPanel : VirtualizingPanel, IOrientedPanel
+// TODO Uno: IScrollInfo/IScrollOwner and IManipulationDataProvider have no Uno equivalent, so the panel is never the scrolling panel (IsScrolling is false).
+public partial class OrientedVirtualizingPanel : VirtualizingPanel, IOrientedPanel, IItemLookupPanel, IPaginatedPanel, IScrollSnapPointsInfo, IInsertionPanel
 {
 }

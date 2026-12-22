@@ -98,7 +98,7 @@ public partial class GridView : ListViewBase
 
 	// Creates or identifies the element that is used to display the
 	// given group. This is only valid for new style flat panel grouping
-	internal override ContentControl GetGroupHeaderContainer(object groupHeader)
+	private protected override ContentControl GetHeaderForGroupOverride()
 	{
 		GridViewHeaderItem spContainer;
 

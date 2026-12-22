@@ -20,9 +20,9 @@ public partial class ScrollContentPresenter
 	// 15% of the viewport per 120-unit notch, capped at the viewport. WinUI's ScrollViewer_Partial.h macros add a 48px
 	// floor and round each event, but those only apply to its non-DManip fallback: with DManip, which is the normal
 	// path, live WinUI 3 scrolls exactly 0.15 * viewport * delta / 120 (measured at 100 to 800 DIP viewports).
-	private static double GetVerticalScrollWheelDelta(Size size, double delta)
+	internal static double GetVerticalScrollWheelDelta(Size size, double delta)
 		=> Math.Clamp(delta * size.Height * 0.15 / ScrollViewerDefaultMouseWheelDelta, -size.Height, size.Height);
-	private static double GetHorizontalScrollWheelDelta(Size size, double delta)
+	internal static double GetHorizontalScrollWheelDelta(Size size, double delta)
 		=> Math.Clamp(delta * size.Width * 0.15 / ScrollViewerDefaultMouseWheelDelta, -size.Width, size.Width);
 
 	// Minimum value of MinZoomFactor, ZoomFactor and MaxZoomFactor

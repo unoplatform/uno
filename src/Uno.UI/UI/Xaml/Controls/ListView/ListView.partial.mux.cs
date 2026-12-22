@@ -51,7 +51,7 @@ public partial class ListView
 		return spItem;
 	}
 
-	internal override ContentControl GetGroupHeaderContainer(object groupHeader)
+	private protected override ContentControl GetHeaderForGroupOverride()
 	{
 		ListViewHeaderItem spContainer;
 

@@ -319,12 +319,6 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
-			var groupCollection = VisualStateManager.GetVisualStateGroups(pControl);
-			if (groupCollection is null)
-			{
-				return;
-			}
-
 			// auto& groupCollectionMap = groupCollection->GetStateTriggerVariantMaps();
 			// if (forceUpdate)
 			// {
@@ -373,11 +367,30 @@ namespace Microsoft.UI.Xaml
 			// 	static_cast<CFrameworkElement*>(pControl->GetFirstChildNoAddRef()), dataSource.get());
 			// IFC_RETURN(actuator.InitializeStateTriggers(pControl));
 
-			// Uno Specific
-			foreach (var visualStateGroup in GetVisualStateGroups(pControl))
+			// As in WinUI, the groups are on the root element of the control.
+			if (pControl.GetTemplateRoot() is { } templateRoot)
 			{
-				visualStateGroup.OnOwnerElementLoaded(pControl, null);
-				visualStateGroup.RefreshStateTriggers(forceUpdate);
+				InitializeStateTriggers(GetVisualStateGroups(templateRoot), forceUpdate);
+			}
+
+			// Uno specific: groups that are set on the control itself are supported as well.
+			InitializeStateTriggers(GetVisualStateGroups(pControl), forceUpdate);
+		}
+
+		private static void InitializeStateTriggers(IList<VisualStateGroup> groups, bool forceUpdate)
+		{
+			if (groups is null)
+			{
+				return;
+			}
+
+			for (var i = 0; i < groups.Count; i++)
+			{
+				if (groups[i].HasStateTriggers())
+				{
+					groups[i].OnOwnerElementLoaded(null, null);
+					groups[i].RefreshStateTriggers(forceUpdate);
+				}
 			}
 		}
 	}

@@ -19,7 +19,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Data.CollectionViewTests
 
 			Assert.IsNull(SUT.View);
 
-			SUT.Source = 42;
+			Assert.ThrowsExactly<ArgumentException>(() => SUT.Source = 42);
 
 			Assert.IsNull(SUT.View);
 		}

@@ -2,130 +2,24 @@
 #pragma warning disable 108, 114 // new keyword hiding
 namespace Microsoft.UI.Xaml.Controls;
 
-#if __SKIA__
+#if false
 [global::Uno.NotImplemented]
 #endif
 public partial class ItemContainerGenerator
 {
-#if __SKIA__
-	internal ItemContainerGenerator()
-	{
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public object ItemFromContainer(global::Microsoft.UI.Xaml.DependencyObject container)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "ItemFromContainer(DependencyObject container)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.DependencyObject ContainerFromItem(object item)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "ContainerFromItem(object item)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public int IndexFromContainer(global::Microsoft.UI.Xaml.DependencyObject container)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "IndexFromContainer(DependencyObject container)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.DependencyObject ContainerFromIndex(int index)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "ContainerFromIndex(int index)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Controls.ItemContainerGenerator GetItemContainerGeneratorForPanel(global::Microsoft.UI.Xaml.Controls.Panel panel)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "GetItemContainerGeneratorForPanel(Panel panel)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void StartAt(global::Microsoft.UI.Xaml.Controls.Primitives.GeneratorPosition position, global::Microsoft.UI.Xaml.Controls.Primitives.GeneratorDirection direction, bool allowStartAtRealizedItem)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "StartAt(GeneratorPosition position, GeneratorDirection direction, bool allowStartAtRealizedItem)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void Stop()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "Stop()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.DependencyObject GenerateNext(out bool isNewlyRealized)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "GenerateNext(out bool isNewlyRealized)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void PrepareItemContainer(global::Microsoft.UI.Xaml.DependencyObject container)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "PrepareItemContainer(DependencyObject container)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void RemoveAll()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "RemoveAll()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void Remove(global::Microsoft.UI.Xaml.Controls.Primitives.GeneratorPosition position, int count)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "Remove(GeneratorPosition position, int count)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Controls.Primitives.GeneratorPosition GeneratorPositionFromIndex(int itemIndex)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "GeneratorPositionFromIndex(int itemIndex)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public int IndexFromGeneratorPosition(global::Microsoft.UI.Xaml.Controls.Primitives.GeneratorPosition position)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "IndexFromGeneratorPosition(GeneratorPosition position)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void Recycle(global::Microsoft.UI.Xaml.Controls.Primitives.GeneratorPosition position, int count)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "Recycle(GeneratorPosition position, int count)");
-	}
-#endif
-	// Forced skipping of method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.ItemsChanged.add
-	// Forced skipping of method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.ItemsChanged.remove
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public event global::Microsoft.UI.Xaml.Controls.Primitives.ItemsChangedEventHandler ItemsChanged
-	{
-		[global::Uno.NotImplemented("__SKIA__")]
-		add
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "event ItemsChanged");
-		}
-		[global::Uno.NotImplemented("__SKIA__")]
-		remove
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ItemContainerGenerator", "event ItemsChanged");
-		}
-	}
-#endif
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.ItemFromContainer(Microsoft.UI.Xaml.DependencyObject)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.ContainerFromItem(object)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.IndexFromContainer(Microsoft.UI.Xaml.DependencyObject)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.ContainerFromIndex(int)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.GetItemContainerGeneratorForPanel(Microsoft.UI.Xaml.Controls.Panel)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.StartAt(Microsoft.UI.Xaml.Controls.Primitives.GeneratorPosition, Microsoft.UI.Xaml.Controls.Primitives.GeneratorDirection, bool)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.Stop()
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.GenerateNext(out bool)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.PrepareItemContainer(Microsoft.UI.Xaml.DependencyObject)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.RemoveAll()
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.Remove(Microsoft.UI.Xaml.Controls.Primitives.GeneratorPosition, int)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.GeneratorPositionFromIndex(int)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.IndexFromGeneratorPosition(Microsoft.UI.Xaml.Controls.Primitives.GeneratorPosition)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ItemContainerGenerator.Recycle(Microsoft.UI.Xaml.Controls.Primitives.GeneratorPosition, int)
+	// Skipping already declared event Microsoft.UI.Xaml.Controls.ItemContainerGenerator.ItemsChanged
 }

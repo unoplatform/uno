@@ -118,10 +118,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		protected virtual void OnContentTemplateChanged(DataTemplate oldContentTemplate, DataTemplate newContentTemplate)
 		{
-			if (CanCreateTemplateWithoutParent)
-			{
-				ApplyTemplate();
-			}
 		}
 
 		protected virtual void OnContentTemplateSelectorChanged(DataTemplateSelector oldContentTemplateSelector, DataTemplateSelector newContentTemplateSelector)

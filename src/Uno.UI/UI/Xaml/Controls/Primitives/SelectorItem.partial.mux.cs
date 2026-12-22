@@ -16,6 +16,26 @@ partial class SelectorItem
 	// because it is set by the ListViewBase container phase rather than by data virtualization.
 	private bool m_isUIPlaceholder;
 
+	private ManagedWeakReference m_wrParentSelector;
+
+	// Gets the parent Selector of this SelectorItem.
+	internal Selector GetParentSelector() => m_wrParentSelector?.Target as Selector;
+
+	// Set this SelectorItem's parent Selector.
+	internal virtual void SetParentSelector(Selector pParentSelector)
+	{
+		if (m_wrParentSelector is not null)
+		{
+			WeakReferencePool.ReturnWeakReference(this, m_wrParentSelector);
+			m_wrParentSelector = null;
+		}
+
+		if (pParentSelector is not null)
+		{
+			m_wrParentSelector = WeakReferencePool.RentWeakReference(this, pParentSelector);
+		}
+	}
+
 	internal bool GetIsPlaceholder() => m_isPlaceholder;
 
 	internal void SetIsUIPlaceholder(bool isPlaceholder) => m_isUIPlaceholder = isPlaceholder;

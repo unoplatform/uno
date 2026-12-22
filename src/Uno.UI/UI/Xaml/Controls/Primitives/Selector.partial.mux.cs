@@ -1,4 +1,4 @@
-﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 // MUX Reference Selector_Partial.cpp, tag winui3/release/2.5.1, commit ba3a8d59e6d
@@ -267,19 +267,14 @@ partial class Selector
 	}
 
 	// Reprocesses any SelectedItem or SelectedValue that was set prior to the ItemsSource being set
-	protected override void OnItemsSourceChanged(DependencyPropertyChangedEventArgs e)
+	private protected override void OnItemsSourceChanged(object pNewValue)
 	{
-		var pNewValue = e.NewValue;
 		SelectionChanger? pSelectionChanger = null;
 
 		// Evaluate before OnItemsSourceChanged since the value can be modified during the call.
 		var hasPendingSelectedIndex = m_selectedIndexValueSetBeforeItemsAvailable >= 0;
 
-		base.OnItemsSourceChanged(e);
-
-#if HAS_UNO
-		Refresh();
-#endif
+		base.OnItemsSourceChanged(pNewValue);
 
 		try
 		{
@@ -757,11 +752,9 @@ partial class Selector
 		SelectionChanged?.Invoke(this, pSelectionChangedEventArgs);
 
 	// Handler for when the Items collection is changed
-	// TODO Uno: Selector.cs drives this per item from OnItemsSourceSingleCollectionChanged. The items host is told through
-	// notifyItemsHost, in one call: WinUI's ItemsControl::NotifyOfSourceChanged only sends the NotifyOfItemsChanging half.
-	private protected virtual void NotifyOfSourceChanged(
-		IVectorChangedEventArgs e,
-		Action notifyItemsHost)
+	private protected override void NotifyOfSourceChanged(
+		IObservableVector<object> pSender,
+		IVectorChangedEventArgs e)
 	{
 		SelectionChanger? pSelectionChanger = null;
 
@@ -772,7 +765,6 @@ partial class Selector
 		{
 			var action = e.CollectionChange;
 
-#if !HAS_UNO // TODO Uno: there is no parent selector to clear, SelectorItem resolves it from its ItemsControl.
 			// in case of Remove we can show animation where container will be around and uncleared.
 			// all pointer actions shouldn't go to its parent selector. Clear it here instead of in ClearContainerForItem.
 			if (action == CollectionChange.ItemRemoved)
@@ -791,7 +783,6 @@ partial class Selector
 				// to limit impact, for all but reset change notifications do not change invocation order
 				base.NotifyOfSourceChanged(pSender, e);
 			}
-#endif
 
 			pSelectionChanger = BeginChange();
 
@@ -837,7 +828,7 @@ partial class Selector
 
 						// for reset, call into super-class after selection was updated.
 						// modern panels need to have selection in sync with collection, so selection is updated above
-						notifyItemsHost();
+						base.NotifyOfSourceChanged(pSender, e);
 
 						// focus is interesting. There are resets that are benign. They recreate everything and we can still maintain focus
 						var shouldResetFocus = true;
@@ -973,10 +964,9 @@ partial class Selector
 	}
 
 	// Handler for when the Items collection is changed
-	private void OnItemsChanged(
-		IVectorChangedEventArgs e,
-		Action notifyItemsHost)
+	protected override void OnItemsChanged(object pArgs)
 	{
+		var e = (IVectorChangedEventArgs)pArgs;
 		SelectionChanger? pSelectionChanger = null;
 
 		// If a collection change lead to a selection change, we should not bring into view the selected item.
@@ -1048,7 +1038,7 @@ partial class Selector
 					break;
 			}
 
-			notifyItemsHost();
+			base.OnItemsChanged(pArgs);
 
 			switch (action)
 			{
@@ -1141,10 +1131,8 @@ partial class Selector
 			// Clear the mouse-over state, as the item may still have this set.
 			pSelectorItemNoRef.IsPointerOver = false;
 
-#if !HAS_UNO // TODO Uno: there is no parent selector to store, SelectorItem resolves it from its ItemsControl.
 			// Store a weak reference to the parent Selector
 			pSelectorItemNoRef.SetParentSelector(this);
-#endif
 
 			newIndex = IndexFromContainer(pSelectorItemNoRef);
 

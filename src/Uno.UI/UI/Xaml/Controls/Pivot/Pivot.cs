@@ -72,20 +72,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 			_isUWPTemplate = _staticHeader != null;
 
-			if (!_isUWPTemplate)
-			{
-				ItemsPanelRoot = null;
-			}
-
 			_isTemplateApplied = true;
 
 			UpdatePivotProperties();
-
-#if __SKIA__
-			//TODO: Workaround for https://github.com/unoplatform/uno/issues/5144
-			//OnApplyTemplate() is comming too late when using bindings
-			UpdateItems(null);
-#endif
 
 			SynchronizeItems();
 		}
@@ -105,7 +94,12 @@ namespace Microsoft.UI.Xaml.Controls
 				_panel.SetSectionWidth(_pivotSectionWidth);
 			}
 
-			return base.MeasureOverride(availableSize);
+			var desiredSize = base.MeasureOverride(availableSize);
+
+			// The measure realizes the containers, which only show the selected section once synchronized.
+			SynchronizeSelectedItem();
+
+			return desiredSize;
 		}
 
 		// MUX Reference Pivot_Partial.cpp, commit 4a1c6184c
@@ -129,11 +123,15 @@ namespace Microsoft.UI.Xaml.Controls
 		// between sections. Uno's Pivot toggles item visibility instead of panning, so the panel spans a single section.
 		internal uint GetPivotPanelMultiplierImpl() => 1u;
 
-		private protected override void UpdateItems(NotifyCollectionChangedEventArgs args)
+		protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
 		{
-			base.UpdateItems(args);
+			// Uno: only the selected section gets to materialize its content.
+			if (_isUWPTemplate && element is ContentControl container && SelectedIndex != -1 && IndexFromContainer(element) != SelectedIndex)
+			{
+				container.Visibility = Visibility.Collapsed;
+			}
 
-			SynchronizeSelectedItem();
+			base.PrepareContainerForItemOverride(element, item);
 		}
 
 		private void UnregisterHeaderEvents()
@@ -336,9 +334,9 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		protected override void OnItemsSourceChanged(DependencyPropertyChangedEventArgs e)
+		private protected override void OnItemsSourceChanged(object pNewValue)
 		{
-			base.OnItemsSourceChanged(e);
+			base.OnItemsSourceChanged(pNewValue);
 
 			SynchronizeItems();
 		}

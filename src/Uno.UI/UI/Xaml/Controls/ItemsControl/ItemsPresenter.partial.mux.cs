@@ -27,7 +27,26 @@ public partial class ItemsPresenter
 
 	private void Initialize()
 	{
-		// The header and footer are created by CreateHeaderAndFooter.
+		ContentControl spHeader = new();
+		ContentControl spFooter = new();
+
+		// make sure that footer has lower zIndex to property display drop animation.
+		Canvas.SetZIndex(spFooter, -1);
+
+		// Setting the content alignment to stretch is necessary for content's VerticalAlignment
+		// and HorizontalAlignment to work properly.
+
+		spHeader.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+		spHeader.VerticalContentAlignment = VerticalAlignment.Stretch;
+
+		spFooter.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+		spFooter.VerticalContentAlignment = VerticalAlignment.Stretch;
+
+		spHeader.IsTabStop = false;
+		spFooter.IsTabStop = false;
+
+		HeaderContentControl = spHeader;
+		FooterContentControl = spFooter;
 
 		// Subscribes to load/unload events.
 		Loaded += OnLoaded;
@@ -94,7 +113,6 @@ public partial class ItemsPresenter
 			}
 			InvalidateMeasure();
 		}
-		// ItemsPresenter_ItemsPanel: the panel is set through SetItemsPanel, which notifies NotifySnapPointsInfoPanelChanged.
 	}
 
 	// Subscribes to ScrollViewer events in order to load footer when it enters the viewport.
@@ -329,7 +347,15 @@ public partial class ItemsPresenter
 				}
 			}
 
-			// The header and footer are inserted around the panel by SetItemsPanel.
+			var spChildren = GetChildren();
+			if (spChildren[0] != HeaderContentControl)
+			{
+				// Through AddChild, as the internal children collection of Uno doesn't parent what it's given.
+				AddChild(HeaderContentControl, 0);
+				AddChild(FooterContentControl);
+
+				NotifySnapPointsInfoPanelChanged();
+			}
 		}
 		else
 		{
@@ -1449,6 +1475,27 @@ public partial class ItemsPresenter
 	// new template and new ItemsPresenter.
 	// If Header is a UIElement, we must remove its association with m_tpHeader here.
 	// Otherwise, applying the new template and measuring the new ItemsPresenter will throw.
+	// Ensures inner panel is hooked up.
+	internal UIElement? Panel
+	{
+		get
+		{
+			var spChildren = GetChildren();
+			if (spChildren.Count == 0)
+			{
+				InvokeApplyTemplate(out _);
+			}
+
+			// The header, once inserted, comes ahead of the panel.
+			return spChildren.Count switch
+			{
+				0 => null,
+				1 => spChildren[0],
+				_ => spChildren[1],
+			};
+		}
+	}
+
 	internal static void Dispose(ItemsPresenter? pItemsPresenter)
 	{
 		// ItemPresenter peer may already have been released when the ControlTemplate was replaced.

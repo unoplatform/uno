@@ -7,138 +7,18 @@ namespace Microsoft.UI.Xaml.Controls;
 #endif
 public partial class WrapGrid : global::Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel
 {
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty HorizontalChildrenAlignmentProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(HorizontalChildrenAlignment), typeof(global::Microsoft.UI.Xaml.HorizontalAlignment),
-		typeof(global::Microsoft.UI.Xaml.Controls.WrapGrid),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Microsoft.UI.Xaml.HorizontalAlignment)));
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty ItemHeightProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(ItemHeight), typeof(double),
-		typeof(global::Microsoft.UI.Xaml.Controls.WrapGrid),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(global::Uno.UI.Helpers.Boxes.DoubleBoxes.Zero));
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty ItemWidthProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(ItemWidth), typeof(double),
-		typeof(global::Microsoft.UI.Xaml.Controls.WrapGrid),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(global::Uno.UI.Helpers.Boxes.DoubleBoxes.Zero));
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty MaximumRowsOrColumnsProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(MaximumRowsOrColumns), typeof(int),
-		typeof(global::Microsoft.UI.Xaml.Controls.WrapGrid),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(global::Uno.UI.Helpers.Boxes.IntBoxes.Zero));
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty OrientationProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(Orientation), typeof(global::Microsoft.UI.Xaml.Controls.Orientation),
-		typeof(global::Microsoft.UI.Xaml.Controls.WrapGrid),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Microsoft.UI.Xaml.Controls.Orientation)));
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty VerticalChildrenAlignmentProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(VerticalChildrenAlignment), typeof(global::Microsoft.UI.Xaml.VerticalAlignment),
-		typeof(global::Microsoft.UI.Xaml.Controls.WrapGrid),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Microsoft.UI.Xaml.VerticalAlignment)));
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.HorizontalAlignment HorizontalChildrenAlignment
-	{
-		get
-		{
-			return (global::Microsoft.UI.Xaml.HorizontalAlignment)this.GetValue(HorizontalChildrenAlignmentProperty);
-		}
-		set
-		{
-			this.SetValue(HorizontalChildrenAlignmentProperty, value);
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public double ItemHeight
-	{
-		get
-		{
-			return (double)this.GetValue(ItemHeightProperty);
-		}
-		set
-		{
-			this.SetValue(ItemHeightProperty, global::Uno.UI.Helpers.Boxes.Boxer.Box(value));
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public double ItemWidth
-	{
-		get
-		{
-			return (double)this.GetValue(ItemWidthProperty);
-		}
-		set
-		{
-			this.SetValue(ItemWidthProperty, global::Uno.UI.Helpers.Boxes.Boxer.Box(value));
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public int MaximumRowsOrColumns
-	{
-		get
-		{
-			return (int)this.GetValue(MaximumRowsOrColumnsProperty);
-		}
-		set
-		{
-			this.SetValue(MaximumRowsOrColumnsProperty, global::Uno.UI.Helpers.Boxes.Boxer.Box(value));
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Controls.Orientation Orientation
-	{
-		get
-		{
-			return (global::Microsoft.UI.Xaml.Controls.Orientation)this.GetValue(OrientationProperty);
-		}
-		set
-		{
-			this.SetValue(OrientationProperty, value);
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.VerticalAlignment VerticalChildrenAlignment
-	{
-		get
-		{
-			return (global::Microsoft.UI.Xaml.VerticalAlignment)this.GetValue(VerticalChildrenAlignmentProperty);
-		}
-		set
-		{
-			this.SetValue(VerticalChildrenAlignmentProperty, value);
-		}
-	}
-#endif
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.WrapGrid.HorizontalChildrenAlignmentProperty
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.WrapGrid.ItemHeightProperty
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.WrapGrid.ItemWidthProperty
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.WrapGrid.MaximumRowsOrColumnsProperty
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.WrapGrid.OrientationProperty
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.WrapGrid.VerticalChildrenAlignmentProperty
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.WrapGrid.HorizontalChildrenAlignment
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.WrapGrid.ItemHeight
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.WrapGrid.ItemWidth
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.WrapGrid.MaximumRowsOrColumns
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.WrapGrid.Orientation
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.WrapGrid.VerticalChildrenAlignment
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.WrapGrid.WrapGrid()
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.WrapGrid.WrapGrid()
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.WrapGrid.HorizontalChildrenAlignmentProperty.get

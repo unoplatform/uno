@@ -1615,7 +1615,7 @@ namespace DirectUI
 
 		public int IndexOf(T item) => _collection.IndexOf(item);
 
-		public bool Remove(T item) => _collection.Remove(item);
+		public virtual bool Remove(T item) => _collection.Remove(item);
 
 		public virtual void RemoveAt(int index) => _collection.RemoveAt(index);
 

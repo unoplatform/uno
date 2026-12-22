@@ -51,7 +51,7 @@ partial class ListViewBase
 				if (fIsGrouping)
 				{
 					// Since we're grouping we need to get the number of groups
-					var spCollectionView = GetItems() as ICollectionView;
+					var spCollectionView = ((IGeneratorHost)this).CollectionView;
 					global::System.Diagnostics.Debug.Assert(spCollectionView is not null);
 					if (spCollectionView is null)
 					{

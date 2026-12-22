@@ -46,6 +46,49 @@ public partial class Given_VisualStateManager
 	}
 
 	[TestMethod]
+	public async Task When_AdaptiveTrigger_On_UserControl_Root_Then_Active_On_First_Measure()
+	{
+		var host = (UserControl)XamlReader.Load(
+			"""
+			<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+						 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+				<Grid x:Name="Root">
+					<VisualStateManager.VisualStateGroups>
+						<VisualStateGroup>
+							<VisualState x:Name="Any">
+								<VisualState.StateTriggers>
+									<AdaptiveTrigger MinWindowWidth="1" />
+								</VisualState.StateTriggers>
+								<VisualState.Setters>
+									<Setter Target="Root.Tag" Value="Active" />
+								</VisualState.Setters>
+							</VisualState>
+						</VisualStateGroup>
+					</VisualStateManager.VisualStateGroups>
+				</Grid>
+			</UserControl>
+			""");
+		var root = (Grid)host.Content;
+		object tagOnFirstMeasure = null;
+		MeasureCallbackPanel child = new(() => tagOnFirstMeasure ??= root.Tag ?? "None");
+		root.Children.Add(child);
+
+		await UITestHelper.Load(host, x => x.IsLoaded);
+
+		Assert.AreEqual("Active", tagOnFirstMeasure);
+		Assert.AreEqual("Active", root.Tag);
+	}
+
+	private sealed partial class MeasureCallbackPanel(Action onMeasure) : Panel
+	{
+		protected override Size MeasureOverride(Size availableSize)
+		{
+			onMeasure();
+			return new Size(10, 10);
+		}
+	}
+
+	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24600")]
 	public async Task When_Setter_Value_Equals_Inherited_Value_Setter_Still_Wins()
 	{

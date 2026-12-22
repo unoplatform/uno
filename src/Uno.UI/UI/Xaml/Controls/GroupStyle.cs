@@ -7,10 +7,40 @@ namespace Microsoft.UI.Xaml.Controls
 {
 	public partial class GroupStyle
 	{
+		private ItemsPanelTemplate? _panel;
+		private Style? _containerStyle;
+		private StyleSelector? _containerStyleSelector;
 		private DataTemplate? _headerTemplate;
 		private DataTemplateSelector? _headerTemplateSelector;
 		private Style? _headerContainerStyle;
 		private bool _hidesIfEmpty;
+
+		/// <summary>
+		/// Gets or sets a template that creates the panel used to layout the items of a group.
+		/// </summary>
+		public ItemsPanelTemplate? Panel
+		{
+			get => _panel;
+			set => Set(ref _panel, value);
+		}
+
+		/// <summary>
+		/// Gets or sets the style that is applied to the GroupItem generated for each group.
+		/// </summary>
+		public Style? ContainerStyle
+		{
+			get => _containerStyle;
+			set => Set(ref _containerStyle, value);
+		}
+
+		/// <summary>
+		/// Enables the app writer to provide custom logic for selecting the style to apply to each generated GroupItem.
+		/// </summary>
+		public StyleSelector? ContainerStyleSelector
+		{
+			get => _containerStyleSelector;
+			set => Set(ref _containerStyleSelector, value);
+		}
 
 		public DataTemplate? HeaderTemplate
 		{

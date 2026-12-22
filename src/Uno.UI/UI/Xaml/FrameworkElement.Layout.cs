@@ -249,6 +249,11 @@ namespace Microsoft.UI.Xaml
 
 		}
 
+		// Stands in for the MeasureOverride of WinUI's core classes, which runs ahead of the managed one, whether that calls base or not.
+		private protected virtual void OnBeforeMeasureOverride()
+		{
+		}
+
 		private void InnerMeasureCore(Size availableSize)
 		{
 			if (_traceLayoutCycle && this.Log().IsEnabled(LogLevel.Warning))
@@ -319,6 +324,8 @@ namespace Microsoft.UI.Xaml
 			//	// when in a transition, just take the passed in constraint without considering the above
 			//	frameworkAvailableSize = availableSize;
 			//}
+
+			OnBeforeMeasureOverride();
 
 			var desiredSize = MeasureOverride(frameworkAvailableSize);
 

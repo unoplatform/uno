@@ -382,7 +382,7 @@ public class Given_ListViewBaseItem
 		try
 		{
 			recorder.States.Clear();
-			list.PrepareContainerForIndex(item, 0);
+			((global::DirectUI.IGeneratorHost)list).PrepareItemContainer(item, list.Items[0]);
 
 			Assert.AreEqual("Normal", LastCommonState(recorder), string.Join(", ", recorder.States));
 		}

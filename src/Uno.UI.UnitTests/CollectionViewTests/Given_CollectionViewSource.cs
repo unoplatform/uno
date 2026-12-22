@@ -186,7 +186,7 @@ namespace Uno.UI.Tests.CollectionViewTests
 			var newObsGroup = new GroupedObservableCollection<string>(newGroup);
 			source.Add(newObsGroup);
 
-			//Assert.AreEqual(3, timesRootCalled); //For the moment VectorChanged isn't called on the parent, unlike Windows
+			Assert.AreEqual(3, timesRootCalled);
 			Assert.AreEqual(1, timesGroupsCalled);
 			Assert.AreEqual(1, timesGroupItemsCalled);
 		}

@@ -104,7 +104,8 @@ API and changes a few signatures to match WinUI:
 - `ScrollViewerView` and `ScrollViewerViewChangingEventArgs` are sealed.
 - `CarouselPanel` and `ItemsStackPanel` no longer declare their own `MeasureOverride` and
   `ArrangeOverride`, and `ListViewBase` no longer overrides `OnDataContextChanged` and
-  `OnItemsSourceChanged`. Code that overrides them in a subclass and calls `base` still compiles.
+  `OnItemsSourceChanged`. Code that overrides them in a subclass and calls `base` still compiles, except
+  for `OnItemsSourceChanged` (see below).
 - `VirtualizingStackPanel` and `CarouselPanel` derive from `ModernCollectionBasePanel`, and no longer
   from `VirtualizingPanel` (through `OrientedVirtualizingPanel` for `VirtualizingStackPanel`). They
   lose `ItemContainerGenerator` and the virtual methods `OnItemsChanged`, `OnClearChildren` and
@@ -130,9 +131,40 @@ API and changes a few signatures to match WinUI:
 - Several overrides take the WinUI parameter names (for example `ScrollViewer.OnKeyDown(e)` and
   `ItemsPresenter.MeasureOverride(availableSize)`), which only matters for callers using named
   arguments.
-- `FrameworkElement.Parent` is `null` for the items of an `ItemsControl` that sit in its items panel,
-  as on WinUI. Use `VisualTreeHelper.GetParent` to reach the panel, or
+- `FrameworkElement.Parent` is `null` for the containers and `ItemsSource` elements that sit in the items
+  panel of an `ItemsControl`, and is the `ItemsControl` for an element added to its `Items`, as on WinUI. Use `VisualTreeHelper.GetParent` to reach the panel, or
   `ItemsControl.ItemsControlFromItemContainer` to reach the owner.
+
+### ItemsControl and collection views aligned with WinUI
+
+`ItemsControl`, `ItemCollection` and the views of `CollectionViewSource` now run ports of the WinUI
+implementation:
+
+- The protected `ItemsControl.OnItemsSourceChanged(DependencyPropertyChangedEventArgs)` is removed, as WinUI
+  has no such member. Override `OnItemsChanged`, which now also runs for changes of the `ItemsSource`, or
+  register a callback for `ItemsSourceProperty`. An override of `OnItemsChanged` needs to call `base`.
+- The protected `ItemsControl.ResolveInternalItemsPanel`, `GetItemsPanelChildren` and `CleanUpInternalItemsPanel`
+  are removed, as WinUI has none of them. Use `ItemsPanelRoot` and its `Children`.
+- **The `DataContext` of a generated container (`ListViewItem`, `GridViewItem`, `ListBoxItem`, `ComboBoxItem`...) is
+  `null`, and its `Content` is the item.** Code that reads `((ListViewItem)sender).DataContext` needs to read `Content`
+  or call `ItemFromContainer`. The `DataContext` inside of the `ItemTemplate` is still the item. A container that is the
+  root of the `ItemTemplate`, and the containers of a panel that doesn't virtualize, still have the item as `DataContext`.
+- Containers are created when the control is measured, no longer when `ItemsSource` or the `ItemTemplate` is set.
+  `ItemsPanelRoot` is `null` until then. Call `UpdateLayout()` to have them right away.
+- `ItemContainerGenerator` is implemented. A grouped source with a `GroupStyle` in a panel that doesn't virtualize now
+  shows `GroupItem` containers with their headers.
+- `WrapGrid` runs the port of the WinUI panel, with its item size, line count and alignment properties. It doesn't
+  virtualize inside of a `ScrollViewer` yet ([issue #26974](https://github.com/unoplatform/uno/issues/26974)).
+- `ListView.ScrollIntoView` may leave an item with an estimated position partly outside of the viewport when the items
+  have different heights, as on WinUI ([issue #16246](https://github.com/unoplatform/uno/issues/16246)).
+- `ItemsControl.Items` follows the `ItemsSource`: `Items.VectorChanged` is raised for each change of the source.
+- `Items` can't be changed while it raises `VectorChanged`. Doing so throws an `InvalidOperationException`.
+- Adding an element that is already in `Items`, or setting it again at its own index, throws an
+  `InvalidOperationException`.
+- A source that is neither `null` nor an `IEnumerable` throws an `ArgumentException`, both for `ItemsSource` and
+  for `CollectionViewSource.Source`.
+- `ICollectionView.VectorChanged` is raised, and the current item is tracked when the source changes. The
+  `MoveCurrentTo...` methods move before the first or after the last item when there is no item to move to.
 
 ## Uno Platform 7.0
 

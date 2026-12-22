@@ -673,7 +673,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreNotSame(si2, source[1]);
 			Assert.AreEqual("item 2", si2.Content);
 #if !WINAPPSDK
-			Assert.AreEqual("item 2", si2.DataContext);
+			Assert.IsNull(si2.DataContext);
 			Assert.IsTrue(si2.IsGeneratedContainer);
 #endif
 		}
@@ -5759,7 +5759,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			{
 				containersBefore[i] = sut.ContainerFromIndex(i) as ListViewItem;
 				Assert.IsNotNull(containersBefore[i], $"Before: container at index {i} is null");
-				Assert.AreEqual(source[i], containersBefore[i].DataContext, $"Before: container at index {i} has wrong DataContext");
+				Assert.AreEqual(source[i], containersBefore[i].Content, $"Before: container at index {i} has wrong DataContext");
 			}
 
 			// Move "Item 1" from index 1 to index 2 → source becomes [Item 0, Item 2, Item 1, Item 3, ...]
@@ -5779,7 +5779,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			{
 				containersAfter[i] = sut.ContainerFromIndex(i) as ListViewItem;
 				Assert.IsNotNull(containersAfter[i], $"After: container at index {i} is null");
-				Assert.AreEqual(source[i], containersAfter[i].DataContext, $"After: container at index {i} has wrong DataContext");
+				Assert.AreEqual(source[i], containersAfter[i].Content, $"After: container at index {i} has wrong DataContext");
 				Assert.AreEqual(i, sut.IndexFromContainer(containersAfter[i]), $"After: IndexFromContainer disagrees for container at index {i}");
 			}
 
@@ -6437,8 +6437,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		private static ContentControl[] GetPanelVisibleChildren(ListViewBase list)
 		{
-			return list.ItemsPanelRoot
-				.Children
+			// The panel root is null while the items host is invalid, as in WinUI.
+			return (list.ItemsPanelRoot?.Children ?? Enumerable.Empty<UIElement>())
 				.OfType<ContentControl>()
 				.Where(c => c.Visibility == Visibility.Visible) // Managed ItemsStackPanel currently uses the dirty trick of leaving reyclable items attached to panel and collapsed
 				.ToArray();
@@ -6446,8 +6446,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		private static ContentControl[] GetAllPanelChildren(ListViewBase list)
 		{
-			return list.ItemsPanelRoot
-				.Children
+			// The panel root is null while the items host is invalid, as in WinUI.
+			return (list.ItemsPanelRoot?.Children ?? Enumerable.Empty<UIElement>())
 				.OfType<ContentControl>()
 				.Where(c => c.Visibility == Visibility.Visible) // Managed ItemsStackPanel currently uses the dirty trick of leaving reyclable items attached to panel and collapsed
 				.ToArray();

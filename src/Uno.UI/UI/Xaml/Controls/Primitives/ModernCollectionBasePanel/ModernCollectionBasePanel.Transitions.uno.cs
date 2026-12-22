@@ -8,7 +8,7 @@ public abstract partial class ModernCollectionBasePanel
 {
 	// MUX Reference panel.cpp (CPanel::GetTransitionsForChildElementNoAddRef)
 	internal override TransitionCollection? GetTransitionsForChildElementNoAddRef(UIElement pChild)
-		=> ChildrenTransitions ?? (m_cacheManager.IsItemsHostRegistered() ? (m_cacheManager.GetItemsHost() as ItemsControl)?.ItemContainerTransitions : null);
+		=> ChildrenTransitions ?? (m_cacheManager.IsItemsHostRegistered() ? (m_cacheManager.GetItemsHost() as ItemsControl)?.GetItemContainerTransitionsNoCreate() : null);
 
 	// CUIElementCollection and EnterImpl: only a child that can transition gets storage, so a panel without transitions pays nothing.
 	internal override void OnChildEntered(UIElement child)

@@ -47,9 +47,8 @@ namespace Uno.UI.Tests.ItemsControlTests
 				}
 			};
 
-			// ItemsPanelTemplate won't materialized until ItemsPresenter is loaded.
-			SUT.ApplyTemplate();
-			SUT.FindFirstDescendantOrThrow<ItemsPresenter>().RaiseLoaded();
+			// ItemsPanelTemplate won't materialized until ItemsPresenter is measured.
+			SUT.Measure(new Size(1000, 1000));
 
 			// Search on the panel for now, as the name lookup is not properly
 			// aligned on net46.
@@ -112,7 +111,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			// ItemsControl, then load it: ItemsPresenter.OnLoaded finds its templated-parent
 			// ItemsControl and wires up SUT.ItemsPresenter.
 			SUT.ApplyTemplate();
-			SUT.FindFirstDescendantOrThrow<ItemsPresenter>().ForceLoaded();
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.IsNotNull(SUT.ItemsPresenter);
 		}
@@ -126,8 +125,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 
 			var SUT = new ItemsControl()
 			{
-				ItemsPanelRoot = panel,
-				InternalItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
@@ -138,6 +136,8 @@ namespace Uno.UI.Tests.ItemsControlTests
 					"Item1"
 				}
 			};
+
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.AreEqual(1, count);
 		}
@@ -151,11 +151,12 @@ namespace Uno.UI.Tests.ItemsControlTests
 
 			var SUT = new ItemsControl()
 			{
-				ItemsPanelRoot = panel,
-				InternalItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemTemplateSelector = selector,
 				ItemsSource = new[] { "a", "b", "c" },
 			};
+
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.AreEqual(0, selector.NullItemCalls);
 			CollectionAssert.AreEquivalent(new[] { "a", "b", "c" }, selector.Items.Distinct().ToArray());
@@ -171,11 +172,12 @@ namespace Uno.UI.Tests.ItemsControlTests
 
 			var SUT = new ItemsControl()
 			{
-				ItemsPanelRoot = panel,
-				InternalItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemTemplateSelector = new DereferencingTemplateSelector(),
 				ItemsSource = new[] { "a", "b", "c" },
 			};
+
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.AreEqual(3, panel.Children.Count);
 		}
@@ -296,17 +298,19 @@ namespace Uno.UI.Tests.ItemsControlTests
 			var panel = new StackPanel();
 			var sut = new ItemsControl
 			{
-				ItemsPanelRoot = panel,
-				InternalItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemTemplate = new DataTemplate(null, (_, _) => { return new Border(); }),
 				ItemsSource = source
 			};
+
+			sut.Measure(new Size(1000, 1000));
 
 			using var _ = new AssertionScope();
 
 			CheckIndexes();
 
 			operation(source);
+			sut.Measure(new Size(1000, 1000));
 
 			CheckIndexes();
 
@@ -317,7 +321,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 				for (var i = 0; i < panel.Children.Count; i++)
 				{
 					var child = panel.Children[i];
-					var index = child.GetValue(ItemsControl.IndexForItemContainerProperty);
+					var index = sut.IndexFromContainer(child);
 					index.Should().Be(i);
 				}
 			}
@@ -333,8 +337,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 
 			var SUT = new ItemsControl()
 			{
-				ItemsPanelRoot = panel,
-				InternalItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
@@ -343,9 +346,12 @@ namespace Uno.UI.Tests.ItemsControlTests
 				ItemsSource = cvs
 			};
 
+			SUT.Measure(new Size(1000, 1000));
+
 			Assert.AreEqual(0, count);
 
 			cvs.Source = new[] { 42 };
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.AreEqual(1, count);
 		}
@@ -370,8 +376,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 
 			var SUT = new ItemsControl()
 			{
-				ItemsPanelRoot = panel,
-				InternalItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
@@ -380,6 +385,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			};
 
 			SUT.ItemsSource = cvs;
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.AreEqual(11, count);
 		}
@@ -395,8 +401,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 
 			var SUT = new ItemsControl()
 			{
-				ItemsPanelRoot = panel,
-				InternalItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
@@ -407,6 +412,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			Assert.AreEqual(0, count);
 
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 			Assert.AreEqual(3, count);
 
 			source.Add(4);
@@ -430,8 +436,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 
 			var SUT = new ItemsControl()
 			{
-				ItemsPanelRoot = panel,
-				InternalItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
@@ -442,6 +447,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			Assert.AreEqual(0, count);
 
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 			Assert.AreEqual(3, count);
 
 			source.Add("4");
@@ -465,8 +471,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 
 			var SUT = new ItemsControl()
 			{
-				ItemsPanelRoot = panel,
-				InternalItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
@@ -477,6 +482,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			Assert.AreEqual(0, count);
 
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 			Assert.AreEqual(3, count);
 			Assert.HasCount(3, SUT.Items);
 			Assert.HasCount(3, SUT.ItemsPanelRoot.Children);
@@ -508,9 +514,8 @@ namespace Uno.UI.Tests.ItemsControlTests
 
 			var SUT = new ItemsControl()
 			{
-				ItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				InternalItemsPanelRoot = panel,
 				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
@@ -523,6 +528,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			Assert.AreEqual(0, count);
 
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 			Assert.AreEqual(3, count);
 
 			source.Add(4);
@@ -568,9 +574,8 @@ namespace Uno.UI.Tests.ItemsControlTests
 
 			var SUT = new ItemsControl()
 			{
-				ItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				InternalItemsPanelRoot = panel,
 				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
@@ -585,6 +590,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			c.Add("Three");
 
 			SUT.ItemsSource = c;
+			SUT.Measure(new Size(1000, 1000));
 			Assert.AreEqual(3, count);
 
 			Assert.HasCount(3, SUT.Items);
@@ -594,6 +600,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 				c.Add("Four");
 				c.Add("Five");
 			}
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.HasCount(5, SUT.Items);
 			Assert.AreEqual(count, FrameworkTemplatePool.IsPoolingEnabled ? 5 : 8);
@@ -611,9 +618,8 @@ namespace Uno.UI.Tests.ItemsControlTests
 
 			var SUT = new ItemsControl()
 			{
-				ItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemContainerStyle = BuildBasicContainerStyle(),
-				InternalItemsPanelRoot = panel,
 				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
@@ -625,6 +631,7 @@ namespace Uno.UI.Tests.ItemsControlTests
 			var c = new ObservableCollection<string>();
 
 			SUT.ItemsSource = c;
+			SUT.Measure(new Size(1000, 1000));
 
 			c.Add("One");
 			Assert.AreEqual(1, count);

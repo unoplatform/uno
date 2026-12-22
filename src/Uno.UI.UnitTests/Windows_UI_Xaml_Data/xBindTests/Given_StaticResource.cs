@@ -18,11 +18,12 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Data.xBindTests
 
 			Assert.IsNull(SUT.mySource.Source);
 
-			SUT.MyProperty = 42;
+			var source = new[] { 42 };
+			SUT.MyProperty = source;
 
 			SUT.ForceLoaded();
 
-			Assert.AreEqual(42, SUT.mySource.Source);
+			Assert.AreSame(source, SUT.mySource.Source);
 		}
 	}
 }

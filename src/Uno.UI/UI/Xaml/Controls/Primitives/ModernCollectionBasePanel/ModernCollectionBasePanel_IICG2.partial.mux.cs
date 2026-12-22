@@ -396,9 +396,6 @@ public abstract partial class ModernCollectionBasePanel
 			// Temporarily hold it so that lookups will work during during preparation.
 			m_containerManager.HoldForPrepare(spContainer, ElementType.ItemContainer, indexInItemCollection);
 
-#if HAS_UNO // TODO Uno: ItemsControl.IndexFromContainer reads the index from this property.
-			spContainer.SetValue(ItemsControl.IndexForItemContainerProperty, Uno.UI.Helpers.Boxes.Boxer.Box(indexInItemCollection));
-#endif
 			spIHost.PrepareItemContainer(spContainer, spItem);
 
 			// after a prepare we are guaranteeing that we are going to raise the ContainerContentChanging event
@@ -1150,6 +1147,14 @@ public abstract partial class ModernCollectionBasePanel
 		IObservableVector<object> pSender,
 		IVectorChangedEventArgs e)
 	{
+#if HAS_UNO // TODO Uno: without a GroupStyle the cache holds no group, and CacheManager::RenewCacheAfterMutation then inserts
+		// and erases past the end of that std::vector, which List<T> rejects. Such a panel only follows the items.
+		if (m_cacheManager.GetItemsHost() is ItemsControl { IsGrouping: false })
+		{
+			return;
+		}
+#endif
+
 		CollectionChange action;
 		uint nIndex = 0;
 
