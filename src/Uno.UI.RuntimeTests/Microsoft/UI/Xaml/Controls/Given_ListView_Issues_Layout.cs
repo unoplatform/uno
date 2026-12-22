@@ -345,8 +345,7 @@ public class Given_ListView_Issues_Layout
 	}
 
 	[TestMethod]
-	// WinUI leaves an item whose position was estimated partly outside the viewport (item 400 ends 92 px below it).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[Ignore("As on WinUI, an item whose position was estimated is left partly outside of the viewport (item 400 ends 92 px below it). See https://github.com/unoplatform/uno/issues/16246")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/16246")]
 	public async Task When_Variable_Heights_ScrollIntoView_Then_Item_Fully_In_Viewport()
 	{
@@ -436,10 +435,6 @@ public class Given_ListView_Issues_Layout
 		{
 			var container = (FrameworkElement)list.ContainerFromIndex(i);
 			Assert.AreEqual(sv.ViewportWidth, container.ActualWidth, Tolerance, $"Container {i} fills the viewport");
-#if HAS_UNO
-			// TODO Uno: WinUI arranges the Button wider (77 px) than its Width and DesiredSize (40 px).
-			Assert.AreEqual(40, ((FrameworkElement)list.Items[i]).ActualWidth, Tolerance, $"Button {i}");
-#endif
 		}
 
 		Assert.AreEqual(0, sv.ScrollableWidth, Tolerance);

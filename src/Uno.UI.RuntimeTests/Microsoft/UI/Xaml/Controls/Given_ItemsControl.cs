@@ -104,9 +104,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			{
 				ContentPresenter cp = null;
 				await WindowHelper.WaitFor(() => (cp = SUT.ContainerFromItem(source[index]) as ContentPresenter) != null);
-#if !WINAPPSDK // This is an Uno implementation detail
-				cp.Content.Should().Be(s, $"ContainerFromItem() at index {index}");
-#endif
+				cp.Content.Should().Be(source[index], $"ContainerFromItem() at index {index}");
 
 				var tb = cp.FindFirstDescendant<TextBlock>();
 				tb.Should().NotBeNull($"Item at index {index}");
@@ -1352,7 +1350,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		{
 			var children = sut.ItemsPanelRoot.Children.OfType<FrameworkElement>().ToArray();
 			var shown = children
-				.Where(c => c.ActualHeight > 0)
+				// A container waiting to be recycled keeps its size and content, as on WinUI.
+				.Where(c => c.ActualHeight > 0 && sut.IndexFromContainer(c) >= 0)
 				.Select(c => (c as ContentPresenter)?.Content as string)
 				.ToArray();
 

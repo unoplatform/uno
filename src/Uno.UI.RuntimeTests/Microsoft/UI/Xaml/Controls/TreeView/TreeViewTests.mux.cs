@@ -242,22 +242,22 @@ namespace MUXControlsTestApp
 
 				treeViewNode1.Children.RemoveAt(2);
 				Verify.AreEqual(listControl.GetItems()?.Count(), 4);
-				Verify.AreEqual(listControl.GetItemFromIndex(0), treeViewNode1);
-				Verify.AreEqual(listControl.GetItemFromIndex(1), treeViewNode2);
-				Verify.AreEqual(listControl.GetItemFromIndex(2), treeViewNode3);
-				Verify.AreEqual(listControl.GetItemFromIndex(3), treeViewNode5);
+				Verify.AreEqual(listControl.Items[0], treeViewNode1);
+				Verify.AreEqual(listControl.Items[1], treeViewNode2);
+				Verify.AreEqual(listControl.Items[2], treeViewNode3);
+				Verify.AreEqual(listControl.Items[3], treeViewNode5);
 
 				treeViewNode1.Children.Insert(1, treeViewNode4);
 				Verify.AreEqual(listControl.GetItems()?.Count(), 5);
-				Verify.AreEqual(listControl.GetItemFromIndex(0), treeViewNode1);
-				Verify.AreEqual(listControl.GetItemFromIndex(1), treeViewNode2);
-				Verify.AreEqual(listControl.GetItemFromIndex(2), treeViewNode4);
-				Verify.AreEqual(listControl.GetItemFromIndex(3), treeViewNode3);
-				Verify.AreEqual(listControl.GetItemFromIndex(4), treeViewNode5);
+				Verify.AreEqual(listControl.Items[0], treeViewNode1);
+				Verify.AreEqual(listControl.Items[1], treeViewNode2);
+				Verify.AreEqual(listControl.Items[2], treeViewNode4);
+				Verify.AreEqual(listControl.Items[3], treeViewNode3);
+				Verify.AreEqual(listControl.Items[4], treeViewNode5);
 
 				treeViewNode1.Children.Clear();
 				Verify.AreEqual(listControl.GetItems()?.Count(), 1);
-				Verify.AreEqual(listControl.GetItemFromIndex(0), treeViewNode1);
+				Verify.AreEqual(listControl.Items[0], treeViewNode1);
 			});
 
 			await TestServices.WindowHelper.WaitForIdle();

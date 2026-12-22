@@ -136,6 +136,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			SUT.OnItemClicked(0, VirtualKeyModifiers.None);
 
 			SUT.ItemsSource = null;
+			SUT.Measure(new Size(1000, 1000));
 		}
 
 		[TestMethod]
@@ -259,6 +260,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 
 			var source = Enumerable.Range(0, 20).Select(i => new MyViewModel { MyValue = i }).ToArray();
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.IsNull(SUT.SelectedItem);
 			Assert.AreEqual(-1, SUT.SelectedIndex);
@@ -313,6 +315,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			};
 
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.AreEqual(-1, SUT.SelectedIndex);
 			Assert.IsEmpty(selectionChanged);
@@ -385,6 +388,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			};
 
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.AreEqual(-1, SUT.SelectedIndex);
 			Assert.IsEmpty(selectionChanged);
@@ -450,6 +454,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 
 			var source = Enumerable.Range(0, 10).Select(v => v.ToString()).ToArray();
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.IsNull(SUT.SelectedItem);
 
@@ -493,6 +498,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 
 			var source = Enumerable.Range(0, 10).Select(v => v.ToString()).ToArray();
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.IsNull(SUT.SelectedItem);
 
@@ -553,6 +559,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 
 			var source = Enumerable.Range(0, 10).Select(v => v.ToString()).ToArray();
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.IsNull(SUT.SelectedItem);
 
@@ -612,6 +619,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			};
 
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.AreEqual(-1, SUT.SelectedIndex);
 
@@ -649,6 +657,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			};
 
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 
 			Assert.AreEqual(-1, SUT.SelectedIndex);
 
@@ -682,6 +691,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			};
 
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 
 			var si = SUT.ContainerFromItem(source[0]) as ListViewItem;
 			Assert.IsNotNull(si);
@@ -742,6 +752,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			};
 
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 
 			var si = SUT.ContainerFromItem(source[0]) as ListViewItem;
 			Assert.IsNotNull(si);
@@ -795,8 +806,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 
 			var SUT = new ListView()
 			{
-				ItemsPanelRoot = panel,
-				InternalItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemContainerStyle = BuildContainerStyle(),
 				ItemTemplate = XamlHelper.LoadXaml<DataTemplate>("<DataTemplate><local:SelfCountingGrid /></DataTemplate>", xmlnses),
 			};
@@ -806,6 +816,7 @@ namespace Uno.UI.Tests.ListViewBaseTests
 			Assert.AreEqual(0, containerCount);
 
 			SUT.ItemsSource = source;
+			SUT.Measure(new Size(1000, 1000));
 			Assert.AreEqual(FrameworkTemplatePool.IsPoolingEnabled ? 3 : 4, count);
 			Assert.AreEqual(3, containerCount);
 			Assert.AreEqual(3, containerCount);
