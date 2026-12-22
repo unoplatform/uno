@@ -816,11 +816,6 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				_notifyCollectionChanged.Disposable = null;
 			}
-			//Subscribe to changes on grouped source that is an observable collection
-			else if (unwrappedSource is CollectionView collectionView && collectionView.CollectionGroups != null && collectionView.InnerCollection is INotifyCollectionChanged observableGroupedSource)
-			{
-				ObserveCollectionChanged(observableGroupedSource);
-			}
 			//Subscribe to changes on ICollectionView that is grouped
 			else if (unwrappedSource is ICollectionView iCollectionView && iCollectionView.CollectionGroups != null)
 			{
@@ -838,35 +833,6 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				ObserveCollectionChangedGrouped(collectionViewGrouped);
 			}
-		}
-
-		private void ObserveCollectionChanged(INotifyCollectionChanged observableGroupedSource)
-		{
-			var thatRef = (this as IWeakReferenceProvider)?.WeakReference;
-
-			// This is a workaround for a bug with EventRegistrationTokenTable on Xamarin, where subscribing/unsubscribing to a class method directly won't
-			// remove the handler.
-			void handler(object s, NotifyCollectionChangedEventArgs e)
-			{
-				// Wrap the registered delegate to avoid creating a strong
-				// reference to this ItemsControl. The ItemsControl is holding
-				// a reference to the items source, so it won`t be collected
-				// unless unset. Note that this block is not extracted to a separate
-				// helper to avoid the cost of creating additional delegates.
-				if (thatRef.Target is ItemsControl that)
-				{
-					that.OnItemsSourceGroupsChanged(s, e);
-				}
-				else
-				{
-					observableGroupedSource.CollectionChanged -= handler;
-				}
-			}
-
-			_notifyCollectionChanged.Disposable = Disposable.Create(() =>
-				observableGroupedSource.CollectionChanged -= handler
-			);
-			observableGroupedSource.CollectionChanged += handler;
 		}
 
 		private void ObserveCollectionChanged(ICollectionView iCollectionView)

@@ -206,9 +206,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void ObserveCollectionChanged(object itemsSource)
 		{
-			if (itemsSource is null)
+			if (itemsSource is null or ICollectionView { CollectionGroups: not null })
 			{
-				// fast path for null
+				// ItemsControl observes the groups of a grouped view itself
 				_itemsSourceCollectionChangeDisposable.Disposable = null;
 			}
 			else if (itemsSource is INotifyCollectionChanged existingObservable)

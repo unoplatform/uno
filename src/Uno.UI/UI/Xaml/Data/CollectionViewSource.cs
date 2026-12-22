@@ -23,7 +23,7 @@ namespace Microsoft.UI.Xaml.Data
 
 		// Using a DependencyProperty as the backing store for IsSourceGrouped.  This enables animation, styling, binding, etc...
 		public static DependencyProperty IsSourceGroupedProperty { get; } =
-			DependencyProperty.Register(nameof(IsSourceGrouped), typeof(bool), typeof(CollectionViewSource), new FrameworkPropertyMetadata(defaultValue: BoolBoxes.False, propertyChangedCallback: (o, e) => ((CollectionViewSource)o).UpdateView()));
+			DependencyProperty.Register(nameof(IsSourceGrouped), typeof(bool), typeof(CollectionViewSource), new FrameworkPropertyMetadata(defaultValue: BoolBoxes.False, propertyChangedCallback: (o, e) => ((CollectionViewSource)o).OnIsSourceGroupedChanged()));
 
 		public object Source
 		{
@@ -33,19 +33,7 @@ namespace Microsoft.UI.Xaml.Data
 
 		// Using a DependencyProperty as the backing store for Source.  This enables animation, styling, binding, etc...
 		public static DependencyProperty SourceProperty { get; } =
-			DependencyProperty.Register(nameof(Source), typeof(object), typeof(CollectionViewSource), new FrameworkPropertyMetadata(defaultValue: null, propertyChangedCallback: (o, e) => ((CollectionViewSource)o).UpdateView()));
-
-		private void UpdateView()
-		{
-			if (Source is IEnumerable enumerable)
-			{
-				View = new CollectionView(enumerable, IsSourceGrouped, ItemsPath);
-			}
-			else
-			{
-				View = null;
-			}
-		}
+			DependencyProperty.Register(nameof(Source), typeof(object), typeof(CollectionViewSource), new FrameworkPropertyMetadata(defaultValue: null, propertyChangedCallback: (o, e) => ((CollectionViewSource)o).OnSourceChanged(e.NewValue)));
 
 		#endregion
 
@@ -74,7 +62,7 @@ namespace Microsoft.UI.Xaml.Data
 				name: nameof(ItemsPath),
 				propertyType: typeof(PropertyPath),
 				ownerType: typeof(CollectionViewSource),
-				typeMetadata: new FrameworkPropertyMetadata(defaultValue: null, propertyChangedCallback: (o, e) => ((CollectionViewSource)o).UpdateView())
+				typeMetadata: new FrameworkPropertyMetadata(defaultValue: null, propertyChangedCallback: (o, e) => ((CollectionViewSource)o).OnItemsPathChanged())
 			);
 	}
 }
