@@ -124,13 +124,13 @@ internal static class AnimationFunctions
 		new Function("Concatenate", 2, static p => (p[0], p[1]) is (Quaternion a, Quaternion b) ? Quaternion.Concatenate(a, b) : null),
 
 		// Colors
-		new Function("ColorLerp", 3, LerpRgb),
-		new Function("ColorLerpRGB", 3, LerpRgb),
-		new Function("ColorLerpHSL", 3, static p => (p[0], p[1]) is (Color a, Color b) ? ColorKeyFrameAnimation.LerpHsl(a, b, Scalar(p[2])) : null),
+		new Function("ColorLerp", 3, LerpHsl),
+		new Function("ColorLerpRGB", 3, static p => (p[0], p[1]) is (Color a, Color b) ? ColorKeyFrameAnimation.LerpRgb(a, b, Scalar(p[2])) : null),
+		new Function("ColorLerpHSL", 3, LerpHsl),
 		new Function("ColorHsl", 3, static p => ColorKeyFrameAnimation.FromHsl(255, Scalar(p[0]) * (180 / MathF.PI), Scalar(p[1]), Scalar(p[2]))));
 
-	private static object? LerpRgb(object[] p)
-		=> (p[0], p[1]) is (Color a, Color b) ? ColorKeyFrameAnimation.LerpRgb(a, b, Scalar(p[2])) : null;
+	private static object? LerpHsl(object[] p)
+		=> (p[0], p[1]) is (Color a, Color b) ? ColorKeyFrameAnimation.LerpHsl(a, b, Scalar(p[2]), shortestArc: false) : null;
 
 	private static float Scalar(object value) => value is float scalar ? scalar : Convert.ToSingle(value, CultureInfo.InvariantCulture);
 

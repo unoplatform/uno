@@ -54,15 +54,41 @@ public partial class ColorKeyFrameAnimation : KeyFrameAnimation
 		return startValue.Value;
 	}
 
-	// TODO Uno: RgbLinear/HslLinear should interpolate in linear-light space; they currently fall back
-	// to their gamma (Rgb/Hsl) counterparts. Lottie output uses Rgb, which is exact.
 	private static Color LerpColor(Color from, Color to, float amount, CompositionColorSpace colorSpace)
-		=> colorSpace is CompositionColorSpace.Hsl or CompositionColorSpace.HslLinear
-			? LerpHsl(from, to, amount)
-			: LerpRgb(from, to, amount);
+		=> colorSpace switch
+		{
+			CompositionColorSpace.Rgb => LerpRgb(from, to, amount),
+			// WinUI blends both of these in linear RGB, whatever the name says.
+			CompositionColorSpace.RgbLinear or CompositionColorSpace.HslLinear => LerpLinearRgb(from, to, amount),
+			// Auto is Hsl.
+			_ => LerpHsl(from, to, amount),
+		};
 
-	private static byte LerpChannel(byte from, byte to, float amount)
-		=> (byte)Math.Clamp(from + (to - from) * amount, 0f, 255f);
+	private static byte ToChannel(float value) => (byte)Math.Clamp(value + 0.5f, 0f, 255f);
+
+	private static byte LerpChannel(byte from, byte to, float amount) => ToChannel(from + (to - from) * amount);
+
+	private static byte LerpLinearChannel(byte from, byte to, float amount)
+	{
+		var linearFrom = ToLinear(from);
+		return ToChannel(FromLinear(linearFrom + (ToLinear(to) - linearFrom) * amount) * 255f);
+
+		static float ToLinear(byte channel)
+		{
+			var value = channel / 255f;
+			return value <= 0.04045f ? value / 12.92f : MathF.Pow((value + 0.055f) / 1.055f, 2.4f);
+		}
+
+		static float FromLinear(float value)
+			=> value <= 0.0031308f ? value * 12.92f : 1.055f * MathF.Pow(value, 1 / 2.4f) - 0.055f;
+	}
+
+	private static Color LerpLinearRgb(Color from, Color to, float amount)
+		=> Color.FromArgb(
+			LerpChannel(from.A, to.A, amount),
+			LerpLinearChannel(from.R, to.R, amount),
+			LerpLinearChannel(from.G, to.G, amount),
+			LerpLinearChannel(from.B, to.B, amount));
 
 	internal static Color LerpRgb(Color from, Color to, float amount)
 		=> Color.FromArgb(
@@ -71,18 +97,18 @@ public partial class ColorKeyFrameAnimation : KeyFrameAnimation
 			LerpChannel(from.G, to.G, amount),
 			LerpChannel(from.B, to.B, amount));
 
-	internal static Color LerpHsl(Color from, Color to, float amount)
+	/// <param name="shortestArc">Whether to take the short way around the hue circle: keyframes do, expressions don't.</param>
+	internal static Color LerpHsl(Color from, Color to, float amount, bool shortestArc = true)
 	{
 		var (h1, s1, l1) = ToHsl(from);
 		var (h2, s2, l2) = ToHsl(to);
 
-		// Interpolate hue along the shortest arc.
 		var dh = h2 - h1;
-		if (dh > 180f)
+		if (shortestArc && dh > 180f)
 		{
 			dh -= 360f;
 		}
-		else if (dh < -180f)
+		else if (shortestArc && dh < -180f)
 		{
 			dh += 360f;
 		}
@@ -143,9 +169,9 @@ public partial class ColorKeyFrameAnimation : KeyFrameAnimation
 
 		return Color.FromArgb(
 			a,
-			(byte)Math.Clamp(r * 255f, 0f, 255f),
-			(byte)Math.Clamp(g * 255f, 0f, 255f),
-			(byte)Math.Clamp(b * 255f, 0f, 255f));
+			ToChannel(r * 255f),
+			ToChannel(g * 255f),
+			ToChannel(b * 255f));
 	}
 
 	private static float HueToRgb(float p, float q, float t)
