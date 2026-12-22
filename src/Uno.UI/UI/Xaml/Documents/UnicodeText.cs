@@ -1383,6 +1383,9 @@ internal readonly partial struct UnicodeText : IParsedText
 	private const float SpellCheckSquigglyAmplitudeScale = 1;
 	private const float SpellCheckSquiggleMidlineScale = 2.5f;
 
+	// Room for the anti-aliased fringe under the wave's stroke, in pixels.
+	private const float SpellCheckSquiggleAntialiasing = 0.5f;
+
 	// One misspelled word's wave on one line, in the text's own coordinates.
 	private readonly record struct SpellCheckSquiggle(float Left, float Right, float MidY, float Scale);
 
@@ -1727,8 +1730,12 @@ internal readonly partial struct UnicodeText : IParsedText
 					// fonts via fallback) gets one wave per (line, font) span.
 					var scale = fontDetails.FontSize / 12.0f;
 					// Like a browser's text field, the wave's top edge (midline - amplitude - half the stroke) sits just
-					// below the baseline: the descenders cross it, and the glyphs are drawn over it.
-					var underlineY = y + line.baselineOffset + SpellCheckSquiggleMidlineScale * scale;
+					// below the baseline: the descenders cross it, and the glyphs are drawn over it. It stays within the
+					// font's descent, or the last line would clip its bottom.
+					var midline = Math.Min(
+						SpellCheckSquiggleMidlineScale * scale,
+						fontDetails.FontHandle.Descent - (SpellCheckSquigglyAmplitudeScale + 0.5f) * scale - SpellCheckSquiggleAntialiasing);
+					var underlineY = y + line.baselineOffset + midline;
 					var underlineLeftX = unalignedX + alignmentOffset;
 					var underlineRightX = underlineLeftX + cluster.Value.width;
 					spellCheckUnderlines[(wordBoundariesIndex, lineIndex, scale)] =

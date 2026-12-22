@@ -9,20 +9,25 @@ internal sealed partial class TextBoxCore
 	// Where the word being typed starts; null when no word is being typed.
 	private int? _spellCheckWordInProgressStart;
 
+	// Set while a soft keyboard or IME edit is applied: like a key, it can type a word.
+	private bool _isApplyingImeText;
+
 	private void UpdateSpellCheckWordInProgress()
 	{
+		var text = Text;
 		var caret = _selection.start;
 		int? start = null;
 		if (IsSpellCheckEnabled
-			&& _currentlyTyping
+			&& (_currentlyTyping || _isApplyingImeText)
 			&& _selection.length == 0
 			&& caret > 0
-			&& caret <= Text.Length
-			&& char.IsLetterOrDigit(Text[caret - 1]))
+			&& caret <= text.Length
+			&& IsSpellCheckWordCharacter(text, caret - 1))
 		{
 			var wordStart = GetWordStart(caret);
-			// Typing its first letter starts the word; later keys keep it going.
-			if (wordStart == caret - 1 || wordStart == _spellCheckWordInProgressStart)
+			// Typing a word's first letter starts it, unless it lands in front of an existing word; later keys keep it going.
+			var startsWord = wordStart == caret - 1 && (caret == text.Length || !IsSpellCheckWordCharacter(text, caret));
+			if (startsWord || wordStart == _spellCheckWordInProgressStart)
 			{
 				start = wordStart;
 			}
@@ -33,7 +38,7 @@ internal sealed partial class TextBoxCore
 
 	private void EndSpellCheckWordInProgressIfCaretLeft(int start, int length)
 	{
-		if (_spellCheckWordInProgressStart is { } wordStart && (length != 0 || GetWordStart(start) != wordStart))
+		if (_spellCheckWordInProgressStart is { } wordStart && (length != 0 || start == wordStart || GetWordStart(start) != wordStart))
 		{
 			SetSpellCheckWordInProgress(null, start);
 		}
@@ -43,7 +48,7 @@ internal sealed partial class TextBoxCore
 	{
 		var text = Text;
 		var start = caret;
-		while (start > 0 && start <= text.Length && char.IsLetterOrDigit(text[start - 1]))
+		while (start > 0 && start <= text.Length && IsSpellCheckWordCharacter(text, start - 1))
 		{
 			start--;
 		}
@@ -51,12 +56,30 @@ internal sealed partial class TextBoxCore
 		return start;
 	}
 
+	// An apostrophe after a letter is kept in the word, so typing a contraction ("doesn't") doesn't end it early.
+	private static bool IsSpellCheckWordCharacter(string text, int index)
+		=> char.IsLetterOrDigit(text[index])
+			|| (text[index] is '\'' or '\u2019' && index > 0 && char.IsLetter(text[index - 1]));
+
 	private void SetSpellCheckWordInProgress(int? start, int caret)
 	{
 		_spellCheckWordInProgressStart = start;
 		if (TextBoxView?.DisplayBlock is { } displayBlock)
 		{
-			displayBlock.SpellCheckWordInProgress = start is null ? null : caret;
+			displayBlock.SpellCheckWordInProgress = start is null ? null : GetLastLetterOrDigitEnd(start.Value, caret);
 		}
+	}
+
+	// The checker's span for "doesn'" ends before the apostrophe, so the block is given the end of the last letter.
+	private int GetLastLetterOrDigitEnd(int wordStart, int caret)
+	{
+		var text = Text;
+		var end = caret;
+		while (end > wordStart && !char.IsLetterOrDigit(text[end - 1]))
+		{
+			end--;
+		}
+
+		return end;
 	}
 }

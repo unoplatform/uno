@@ -481,6 +481,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	partial void OnIsSpellCheckEnabledChangedPartial(bool newValue)
 	{
+		SetSpellCheckWordInProgress(null, 0);
 		if (TextBoxView is not null)
 		{
 			TextBoxView.DisplayBlock.IsSpellCheckEnabled = newValue;
