@@ -41,6 +41,9 @@ public partial class Compositor
 	// CompositionTarget, which this assembly cannot name, so they are counted.
 	private int _frameDriverCount;
 
+	/// <summary>Whether any visual ever hid its back, which spares all others from looking for an ancestor that did.</summary>
+	internal bool HasHiddenBackfaces { get; set; }
+
 	private CompositorFrameTickSource? _frameTicks;
 
 	/// <summary>The frames that tick drivers with no visual of their own, such as a free-standing InteractionTracker.</summary>

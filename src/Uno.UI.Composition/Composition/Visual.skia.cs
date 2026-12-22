@@ -55,6 +55,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	private CompositionClip? _transitionClip;
 	private Vector2 _anchorPoint;
 	private Vector2 _scrollTranslation;
+	private CompositionBackfaceVisibility _backfaceVisibility;
 	private int _zIndex;
 	private bool _isDrawnLast;
 	private (Matrix4x4 matrix, Matrix4x4 localMatrix) _totalMatrix = (Matrix4x4.Identity, Matrix4x4.Identity);
@@ -586,6 +587,41 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		set => SetProperty(ref _scrollTranslation, value);
 	}
 
+	public CompositionBackfaceVisibility BackfaceVisibility
+	{
+		get => _backfaceVisibility;
+		set
+		{
+			if (_backfaceVisibility != value)
+			{
+				Compositor.HasHiddenBackfaces |= value == CompositionBackfaceVisibility.Hidden;
+				SetEnumProperty(ref _backfaceVisibility, value);
+
+				// Descendants inherit it.
+				InvalidateSubtreePaint();
+			}
+		}
+	}
+
+	private bool HidesBackface
+	{
+		get
+		{
+			if (!Compositor.HasHiddenBackfaces)
+			{
+				return false;
+			}
+
+			var visual = this;
+			while (visual is { _backfaceVisibility: CompositionBackfaceVisibility.Inherit })
+			{
+				visual = visual.Parent;
+			}
+
+			return visual is { _backfaceVisibility: CompositionBackfaceVisibility.Hidden };
+		}
+	}
+
 	internal int ZIndex
 	{
 		get => _zIndex;
@@ -945,6 +981,23 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 #if DEBUG
 			var saveCount = session.Session.SaveCount;
 #endif
+			if (visual.HidesBackface)
+			{
+				// A picture of the ancestors would keep showing the side it was recorded from.
+				visual.InvalidateParentChildrenPicture(includeSelf: false);
+
+				if (visual.TotalMatrix.IsFacingAway())
+				{
+					if (visual._hasLastRenderBounds)
+					{
+						session.Damage?.UnionRect(visual._lastRenderBounds);
+						visual._hasLastRenderBounds = false;
+					}
+
+					return;
+				}
+			}
+
 			if (visual.RequiresRepaintOnEveryFrame)
 			{
 				visual.InvalidateParentChildrenPicture(includeSelf: false);
@@ -1112,7 +1165,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		{
 			clipPath = clipPath.Combine(localClip, GeometryCombineMode.Union);
 		}
-		else if (CanPaint())
+		else if (CanPaint() && !(HidesBackface && TotalMatrix.IsFacingAway()))
 		{
 			if (nativeElementRegions is null)
 			{

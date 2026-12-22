@@ -8,20 +8,7 @@ namespace Microsoft.UI.Composition;
 public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 {
 	// Skipping already declared property AnchorPoint
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Composition.CompositionBackfaceVisibility BackfaceVisibility
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Composition.Visual", "BackfaceVisibility");
-		}
-		set
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Composition.Visual", "BackfaceVisibility");
-		}
-	}
-#endif
+	// Skipping already declared property BackfaceVisibility
 #if __SKIA__
 	[global::Uno.NotImplemented("__SKIA__")]
 	public global::Microsoft.UI.Composition.CompositionBorderMode BorderMode

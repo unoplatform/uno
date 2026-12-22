@@ -21,6 +21,19 @@ internal static class CompositionMatrixExtensions
 		=> m.M14 == 0f && m.M24 == 0f && m.M44 == 1f;
 
 	/// <summary>
+	/// True when the matrix shows the back of the z=0 plane, perspective included. A mirrored plane still shows its front.
+	/// </summary>
+	public static bool IsFacingAway(this Matrix4x4 m)
+	{
+		// The sign of the inverse's M33, i.e. of its cofactor over the determinant.
+		var cofactor = m.M11 * (m.M22 * m.M44 - m.M24 * m.M42)
+			- m.M12 * (m.M21 * m.M44 - m.M24 * m.M41)
+			+ m.M14 * (m.M21 * m.M42 - m.M22 * m.M41);
+
+		return cofactor * m.GetDeterminant() < 0;
+	}
+
+	/// <summary>
 	/// Root-space bounds of <paramref name="rect"/> under a matrix that may carry perspective — which a
 	/// <see cref="Matrix3x2"/> cannot express, so the corners are projected and divided through. Returns false
 	/// when a corner falls on or behind the eye plane: the image is unbounded there, and the caller must
