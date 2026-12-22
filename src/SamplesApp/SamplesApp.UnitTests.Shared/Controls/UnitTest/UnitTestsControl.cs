@@ -58,6 +58,7 @@ namespace Uno.UI.Samples.Tests
 		private CancellationTokenSource _cts = new CancellationTokenSource();
 #if WINAPPSDK
 		private Button _focusSink; // Non-text focus target, see ClearTextControlFocusAsync
+		private string _currentTestName;
 #endif
 		private bool _testResultsAutoScroll = true;
 		private double _lastTestResultsScrollableHeight;
@@ -95,6 +96,16 @@ namespace Uno.UI.Samples.Tests
 
 			this.InitializeComponent();
 			InitializeShell();
+#if WINAPPSDK
+			// Diagnostics for https://github.com/unoplatform/uno/issues/27020
+			FocusManager.GotFocus += (_, e) =>
+			{
+				if (e.NewFocusedElement is TextBox or RichEditBox or PasswordBox)
+				{
+					Console.WriteLine($"Text control focused: {e.NewFocusedElement.GetType().Name} '{(e.NewFocusedElement as FrameworkElement)?.Name}' during {_currentTestName}");
+				}
+			};
+#endif
 			this.Loaded += OnLoaded;
 			this.Unloaded += OnUnloaded;
 
@@ -879,6 +890,9 @@ namespace Uno.UI.Samples.Tests
 				async Task InvokeTestMethod(TestCase testCase)
 				{
 					var fullTestName = testName + testCase.ToString();
+#if WINAPPSDK
+					_currentTestName = $"{testClassInfo.TestClassName}.{fullTestName}";
+#endif
 
 					_currentRun.Run++;
 					Interlocked.Increment(ref _progressCount);
@@ -908,6 +922,10 @@ namespace Uno.UI.Samples.Tests
 							{
 								if (test.RequiresFullWindow)
 								{
+#if WINAPPSDK
+									// The swap below detaches the runner, whose own TextBoxes may have been given the focus.
+									await ClearTextControlFocusAsync();
+#endif
 									await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 									{
 #if __ANDROID__
@@ -929,6 +947,11 @@ namespace Uno.UI.Samples.Tests
 											Private.Infrastructure.TestServices.WindowHelper.RestoreOriginalWindowContent();
 											Private.Infrastructure.TestServices.WindowHelper.UseActualWindowRoot = false;
 										});
+#if WINAPPSDK
+										// The restored shell gets the initial focus, which can land in its search box.
+										await TestServices.WindowHelper.WaitForIdle();
+										await ClearTextControlFocusAsync();
+#endif
 									});
 								}
 
@@ -1200,16 +1223,21 @@ namespace Uno.UI.Samples.Tests
 					await TestServices.WindowHelper.WaitForIdle();
 				}
 
+				var focusMoved = false;
+
 				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 				{
 					try
 					{
 						if (_focusSink is not null
 							&& TestServices.WindowHelper.XamlRoot is { } xamlRoot
-							&& FocusManager.GetFocusedElement(xamlRoot) is TextBox or RichEditBox or PasswordBox
-							&& !_focusSink.Focus(FocusState.Programmatic))
+							&& FocusManager.GetFocusedElement(xamlRoot) is TextBox or RichEditBox or PasswordBox)
 						{
-							_log?.Warn("Could not move the focus away from the text control.");
+							focusMoved = _focusSink.Focus(FocusState.Programmatic);
+							if (!focusMoved)
+							{
+								_log?.Warn("Could not move the focus away from the text control.");
+							}
 						}
 					}
 					catch (Exception e)
@@ -1217,6 +1245,12 @@ namespace Uno.UI.Samples.Tests
 						_log?.Warn("Could not clear the text control focus: " + e.Message);
 					}
 				});
+
+				if (focusMoved)
+				{
+					// GotFocus/LostFocus are raised asynchronously: let them run while the text control is still in the tree.
+					await TestServices.WindowHelper.WaitForIdle();
+				}
 			}
 #endif
 
