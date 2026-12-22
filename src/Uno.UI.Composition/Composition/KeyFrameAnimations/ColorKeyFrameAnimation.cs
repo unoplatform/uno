@@ -64,14 +64,14 @@ public partial class ColorKeyFrameAnimation : KeyFrameAnimation
 	private static byte LerpChannel(byte from, byte to, float amount)
 		=> (byte)Math.Clamp(from + (to - from) * amount, 0f, 255f);
 
-	private static Color LerpRgb(Color from, Color to, float amount)
+	internal static Color LerpRgb(Color from, Color to, float amount)
 		=> Color.FromArgb(
 			LerpChannel(from.A, to.A, amount),
 			LerpChannel(from.R, to.R, amount),
 			LerpChannel(from.G, to.G, amount),
 			LerpChannel(from.B, to.B, amount));
 
-	private static Color LerpHsl(Color from, Color to, float amount)
+	internal static Color LerpHsl(Color from, Color to, float amount)
 	{
 		var (h1, s1, l1) = ToHsl(from);
 		var (h2, s2, l2) = ToHsl(to);
@@ -124,7 +124,7 @@ public partial class ColorKeyFrameAnimation : KeyFrameAnimation
 		return (h, s, l);
 	}
 
-	private static Color FromHsl(byte a, float h, float s, float l)
+	internal static Color FromHsl(byte a, float h, float s, float l)
 	{
 		float r, g, b;
 		if (s == 0f)

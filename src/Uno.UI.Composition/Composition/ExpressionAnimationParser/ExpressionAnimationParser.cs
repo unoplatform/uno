@@ -50,9 +50,12 @@ internal sealed class ExpressionAnimationParser
 		return token.Kind switch
 		{
 			ExpressionAnimationTokenKind.QuestionMarkToken => 1,
-			ExpressionAnimationTokenKind.LessThanToken or ExpressionAnimationTokenKind.LessThanEqualsToken or ExpressionAnimationTokenKind.GreaterThanToken or ExpressionAnimationTokenKind.GreaterThanEqualsToken => 2,
-			ExpressionAnimationTokenKind.PlusToken or ExpressionAnimationTokenKind.MinusToken => 3,
-			ExpressionAnimationTokenKind.MultiplyToken or ExpressionAnimationTokenKind.DivisionToken => 4,
+			ExpressionAnimationTokenKind.PipePipeToken => 2,
+			ExpressionAnimationTokenKind.AmpersandAmpersandToken => 3,
+			ExpressionAnimationTokenKind.EqualsEqualsToken or ExpressionAnimationTokenKind.ExclamationEqualsToken => 4,
+			ExpressionAnimationTokenKind.LessThanToken or ExpressionAnimationTokenKind.LessThanEqualsToken or ExpressionAnimationTokenKind.GreaterThanToken or ExpressionAnimationTokenKind.GreaterThanEqualsToken => 5,
+			ExpressionAnimationTokenKind.PlusToken or ExpressionAnimationTokenKind.MinusToken => 6,
+			ExpressionAnimationTokenKind.MultiplyToken or ExpressionAnimationTokenKind.DivisionToken or ExpressionAnimationTokenKind.ModuloToken => 7,
 			_ => 0
 		};
 	}
@@ -61,7 +64,7 @@ internal sealed class ExpressionAnimationParser
 	{
 		return token.Kind switch
 		{
-			ExpressionAnimationTokenKind.PlusToken or ExpressionAnimationTokenKind.MinusToken => 5,
+			ExpressionAnimationTokenKind.PlusToken or ExpressionAnimationTokenKind.MinusToken or ExpressionAnimationTokenKind.ExclamationToken => 8,
 			_ => 0
 		};
 	}
@@ -116,7 +119,7 @@ internal sealed class ExpressionAnimationParser
 			_ = NextToken(); // open
 			var expression = ParseExpression();
 			Match(ExpressionAnimationTokenKind.CloseParenToken);
-			return new AnimationParenthesizedExpressionSyntax(expression);
+			return ParseMemberAccess(new AnimationParenthesizedExpressionSyntax(expression));
 		}
 
 		if (Current.Kind == ExpressionAnimationTokenKind.NumericLiteralToken)
@@ -126,13 +129,7 @@ internal sealed class ExpressionAnimationParser
 
 		var identifierToken = Match(ExpressionAnimationTokenKind.IdentifierToken);
 
-		AnimationExpressionSyntax identifierOrMemberAccess = new AnimationIdentifierNameSyntax(identifierToken);
-		while (NextIsMemberAccess())
-		{
-			_ = NextToken(); // DotToken.
-			var identifier = NextToken();
-			identifierOrMemberAccess = new AnimationMemberAccessExpressionSyntax(identifierOrMemberAccess, identifier);
-		}
+		var identifierOrMemberAccess = ParseMemberAccess(new AnimationIdentifierNameSyntax(identifierToken));
 
 		if (HasCurrent && Current.Kind == ExpressionAnimationTokenKind.OpenParenToken)
 		{
@@ -152,10 +149,21 @@ internal sealed class ExpressionAnimationParser
 
 			Match(ExpressionAnimationTokenKind.CloseParenToken);
 
-			return new AnimationFunctionCallSyntax(identifierOrMemberAccess, argumentsBuilder.ToImmutable());
+			return ParseMemberAccess(new AnimationFunctionCallSyntax(identifierOrMemberAccess, argumentsBuilder.ToImmutable()));
 		}
 
 		return identifierOrMemberAccess;
+	}
+
+	private AnimationExpressionSyntax ParseMemberAccess(AnimationExpressionSyntax expression)
+	{
+		while (NextIsMemberAccess())
+		{
+			_ = NextToken(); // DotToken.
+			expression = new AnimationMemberAccessExpressionSyntax(expression, NextToken());
+		}
+
+		return expression;
 	}
 
 	private ExpressionAnimationToken NextToken()

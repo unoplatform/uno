@@ -34,8 +34,19 @@ internal sealed class AnimationUnaryExpressionSyntax : AnimationExpressionSyntax
 				byte valueByte => -valueByte,
 				Vector2 valueVector2 => -valueVector2,
 				Vector3 valueVector3 => -valueVector3,
+				Vector4 valueVector4 => -valueVector4,
+				Quaternion valueQuaternion => -valueQuaternion,
+				Matrix3x2 valueMatrix => -valueMatrix,
+				Matrix4x4 valueMatrix => -valueMatrix,
 				_ => throw new ArgumentException($"Unable to evaluate unary minus expression for type '{value.GetType()}'."),
 			};
+		}
+
+		if (_operatorToken.Kind == ExpressionAnimationTokenKind.ExclamationToken)
+		{
+			return value is bool valueBool
+				? !valueBool
+				: throw new ArgumentException($"Unable to evaluate unary not expression for type '{value.GetType()}'.");
 		}
 
 		throw new ArgumentException($"Unable to evaluate unary expression for operator: '{_operatorToken.Kind}'.");

@@ -19,6 +19,7 @@ internal sealed class ExpressionAnimationLexer
 		['-'] = ExpressionAnimationTokenKind.MinusToken,
 		['*'] = ExpressionAnimationTokenKind.MultiplyToken,
 		['/'] = ExpressionAnimationTokenKind.DivisionToken,
+		['%'] = ExpressionAnimationTokenKind.ModuloToken,
 		['.'] = ExpressionAnimationTokenKind.DotToken,
 		[','] = ExpressionAnimationTokenKind.CommaToken,
 		['('] = ExpressionAnimationTokenKind.OpenParenToken,
@@ -49,7 +50,7 @@ internal sealed class ExpressionAnimationLexer
 			return null;
 		}
 
-		if (char.IsDigit(Current))
+		if (char.IsDigit(Current) || (Current == '.' && char.IsDigit(Peek(1))))
 		{
 			int start = _position;
 			while (char.IsDigit(Current))
@@ -65,6 +66,16 @@ internal sealed class ExpressionAnimationLexer
 			while (char.IsDigit(Current))
 			{
 				_position++;
+			}
+
+			// Exponent, which C# writes when it formats a small or a large float into an expression.
+			if (Current is 'e' or 'E' && (char.IsDigit(Peek(1)) || (Peek(1) is '+' or '-' && char.IsDigit(Peek(2)))))
+			{
+				_position += 2;
+				while (char.IsDigit(Current))
+				{
+					_position++;
+				}
 			}
 
 			string numberText = _text[start.._position];
@@ -109,6 +120,31 @@ internal sealed class ExpressionAnimationLexer
 			}
 
 			return new ExpressionAnimationToken(ExpressionAnimationTokenKind.LessThanToken, null);
+		}
+
+		if (Current == '!')
+		{
+			_position++;
+			if (Current == '=')
+			{
+				_position++;
+				return new ExpressionAnimationToken(ExpressionAnimationTokenKind.ExclamationEqualsToken, null);
+			}
+
+			return new ExpressionAnimationToken(ExpressionAnimationTokenKind.ExclamationToken, null);
+		}
+
+		ExpressionAnimationTokenKind? doubled = (Current, Peek(1)) switch
+		{
+			('=', '=') => ExpressionAnimationTokenKind.EqualsEqualsToken,
+			('&', '&') => ExpressionAnimationTokenKind.AmpersandAmpersandToken,
+			('|', '|') => ExpressionAnimationTokenKind.PipePipeToken,
+			_ => null
+		};
+		if (doubled is { } doubledKind)
+		{
+			_position += 2;
+			return new ExpressionAnimationToken(doubledKind, null);
 		}
 
 		if (char.IsLetter(Current) || Current == '_')

@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Immutable;
 using System.Globalization;
-using System.Linq;
 using System.Numerics;
 
 namespace Microsoft.UI.Composition;
@@ -11,14 +10,13 @@ internal class AnimationFunctionCallSyntax : AnimationExpressionSyntax
 	private AnimationExpressionSyntax _identifierOrMemberAccess;
 	private ImmutableArray<AnimationExpressionSyntax> _arguments;
 
+	// The function is resolved once: an expression is evaluated every time one of its references changes.
+	private IAnimationFunctionSpecification _specification;
+
 	private static ImmutableArray<IAnimationFunctionSpecification> _specifications = ImmutableArray.Create<IAnimationFunctionSpecification>(
-		AbsFloatFunctionSpecification.Instance,
-		MinFloatFloatFunctionSpecification.Instance,
-		MaxFloatFloatFunctionSpecification.Instance,
 		Vector2FloatFloatFunctionSpecification.Instance,
 		Vector3FloatFloatFloatFunctionSpecification.Instance,
 		Vector4FloatFloatFloatFloatFunctionSpecification.Instance,
-		ClampFloatFloatFloatFunctionSpecification.Instance,
 		PowFloatFloatFunctionSpecification.Instance,
 		SquareFloatFunctionSpecification.Instance,
 		ColorRgbFunctionSpecification.Instance,
@@ -58,7 +56,7 @@ internal class AnimationFunctionCallSyntax : AnimationExpressionSyntax
 
 		// Quaternion factories
 		QuaternionCreateFromAxisAngleVector3FloatFunctionSpecification.Instance
-	);
+	).AddRange(AnimationFunctions.All);
 
 	public AnimationFunctionCallSyntax(AnimationExpressionSyntax identifierOrMemberAccess, ImmutableArray<AnimationExpressionSyntax> arguments)
 	{
@@ -68,6 +66,11 @@ internal class AnimationFunctionCallSyntax : AnimationExpressionSyntax
 
 	public override object Evaluate(CompositionAnimation expressionAnimation)
 	{
+		if (_specification is not null)
+		{
+			return EvaluateSpecification(_specification, expressionAnimation);
+		}
+
 		if (_identifierOrMemberAccess is AnimationIdentifierNameSyntax identifier)
 		{
 			return EvaluateFromIdentifier(identifier, expressionAnimation);
@@ -88,7 +91,13 @@ internal class AnimationFunctionCallSyntax : AnimationExpressionSyntax
 			throw new ArgumentException($"A call to '{call}' should have '{specification.ParametersLength}' argument(s). Found '{_arguments.Length}' argument(s).");
 		}
 
-		return specification.Evaluate(_arguments.Select(arg => arg.Evaluate(expressionAnimation)).ToArray());
+		var arguments = new object[_arguments.Length];
+		for (var i = 0; i < arguments.Length; i++)
+		{
+			arguments[i] = _arguments[i].Evaluate(expressionAnimation);
+		}
+
+		return specification.Evaluate(arguments);
 	}
 
 	private object EvaluateFromIdentifier(AnimationIdentifierNameSyntax identifier, CompositionAnimation expressionAnimation)
@@ -102,6 +111,7 @@ internal class AnimationFunctionCallSyntax : AnimationExpressionSyntax
 				specification.MethodName.Equals(name, StringComparison.OrdinalIgnoreCase) &&
 				specification.ParametersLength == _arguments.Length)
 			{
+				_specification = specification;
 				return EvaluateSpecification(specification, expressionAnimation);
 			}
 		}
@@ -135,10 +145,11 @@ internal class AnimationFunctionCallSyntax : AnimationExpressionSyntax
 
 		foreach (var specification in _specifications)
 		{
-			if (specification.ClassName?.Equals(className, StringComparison.Ordinal) == true &&
-				specification.MethodName.Equals(methodName, StringComparison.Ordinal) &&
+			if (specification.ClassName?.Equals(className, StringComparison.OrdinalIgnoreCase) == true &&
+				specification.MethodName.Equals(methodName, StringComparison.OrdinalIgnoreCase) &&
 				specification.ParametersLength == _arguments.Length)
 			{
+				_specification = specification;
 				return EvaluateSpecification(specification, expressionAnimation);
 			}
 		}
