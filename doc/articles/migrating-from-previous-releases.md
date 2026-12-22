@@ -134,6 +134,20 @@ API and changes a few signatures to match WinUI:
   as on WinUI. Use `VisualTreeHelper.GetParent` to reach the panel, or
   `ItemsControl.ItemsControlFromItemContainer` to reach the owner.
 
+### Group headers in any items panel
+
+A grouped `ItemsControl` with a `GroupStyle` now shows its group headers in an items panel that
+doesn't generate its own containers, such as `StackPanel`, `StaggeredPanel` or a custom panel. Before,
+only the items were shown. The panel now holds one `GroupItem` per group, as on WinUI, and each
+`GroupItem` holds the containers of its items. This applies to `ListView`, `GridView`, `ListBox`,
+`ComboBox` and a plain `ItemsControl`, but not to `Pivot` and `FlipView`.
+
+- Code that reads the children of `ItemsPanelRoot` as item containers gets the `GroupItem`s of a grouped
+  list. Use `ContainerFromIndex` and `ItemFromContainer` instead.
+- A `GroupItem` that an app declares itself now gets the default `GroupItem` style.
+
+This change is tracked by [issue #27584](https://github.com/unoplatform/uno/issues/27584).
+
 ## Uno Platform 7.0
 
 Uno Platform 7.0 is the Skia-unification major release: Skia is the rendering engine on every

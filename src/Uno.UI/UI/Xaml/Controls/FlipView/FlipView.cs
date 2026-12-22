@@ -32,6 +32,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		partial void InitializePartial();
 
+		// The panel's children are read as the flip view items, so they can't be group items.
+		private protected override bool SupportsGroupItems => false;
+
 		internal (ButtonBase previousButton, ButtonBase nextButton) GetPreviousAndNextButtons()
 		{
 			// UNO TODO: Implement GetPreviousAndNextButtons on FlipView

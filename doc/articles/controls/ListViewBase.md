@@ -59,3 +59,4 @@ The visual tree of a `ListView` is the same as on WinUI: `ScrollViewer`, `Scroll
 * **Connected animations** aren't supported: `PrepareConnectedAnimation` throws, and `TryStartConnectedAnimationAsync` returns `false`.
 * **`SemanticZoom`** isn't implemented, so the `ISemanticZoomInformation` members of `ListViewBase` have no effect.
 * **`VirtualizingStackPanel`** isn't implemented. Use `ItemsStackPanel`, the default items panel of `ListView`.
+* **`GroupStyle.Panel` and `GroupStyle.ContainerStyle`** aren't implemented. With an items panel other than `ItemsStackPanel` or `ItemsWrapGrid`, the items of a group stack vertically below its header.
