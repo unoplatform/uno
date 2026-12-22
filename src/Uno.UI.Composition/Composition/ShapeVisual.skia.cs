@@ -12,6 +12,12 @@ namespace Microsoft.UI.Composition;
 
 public partial class ShapeVisual
 {
+	/// <summary>
+	/// Whether the shapes are cut off at the size of this visual, as on WinUI. XAML shapes, which WinUI doesn't build
+	/// from a ShapeVisual, draw past it.
+	/// </summary>
+	internal bool ClipsShapes { get; init; } = true;
+
 	/// <inheritdoc />
 	internal override void Paint(in PaintingSession session)
 	{
@@ -20,36 +26,35 @@ public partial class ShapeVisual
 			return;
 		}
 
-		// TODO: ShapeVisuals should be clipping to the size rect. However, this breaks shapes for us because
-		// we implement them with ShapeVisuals and they don't clip anything. The problem is that
-		// the WinUI implementation doesn't use ShapeVisuals for shapes, but a combination of ContainerVisuals and
-		// SpriteVisuals. When_StrokeThickness_Is_GreaterThan_Or_Equals_Width and
-		// When_Border_CornerRadius_HitTesting fail when you uncomment the following line.
-		// session.Session.ClipRect(new Rect(0, 0, Size.X, Size.Y));
-
-		// TODO: ViewBox.Stretch, ViewBox.HorizontalAlignmentRatio and ViewBox.VerticalAlignmentRatio
-		// Scoped to the shapes: repainting every frame paints straight into the session the children draw in next.
-		var viewBox = ViewBox;
-		if (viewBox is not null)
-		{
-			session.Session.Save();
-			session.Session.Scale(
-				viewBox.Size.X > 0 ? EffectiveSize.X / viewBox.Size.X : 1,
-				viewBox.Size.Y > 0 ? EffectiveSize.Y / viewBox.Size.Y : 1);
-			session.Session.Translate(-viewBox.Offset.X, -viewBox.Offset.Y); // translate before scaling
-		}
-
 		if (_shapes is { Count: not 0 } shapes)
 		{
+			// Scoped to the shapes: repainting every frame paints straight into the session the children draw in next.
+			var viewBox = ViewBox;
+			var isScoped = ClipsShapes || viewBox is not null;
+			if (isScoped)
+			{
+				session.Session.Save();
+			}
+
+			if (ClipsShapes)
+			{
+				session.Session.ClipRect(new Rect(0, 0, EffectiveSize.X, EffectiveSize.Y));
+			}
+
+			if (viewBox is not null)
+			{
+				session.Session.Concat(new Matrix4x4(viewBox.GetTransform(EffectiveSize)));
+			}
+
 			for (var i = 0; i < shapes.Count; i++)
 			{
 				shapes[i].Render(in session);
 			}
-		}
 
-		if (viewBox is not null)
-		{
-			session.Session.Restore();
+			if (isScoped)
+			{
+				session.Session.Restore();
+			}
 		}
 
 		base.Paint(in session);
@@ -192,15 +197,14 @@ public partial class ShapeVisual
 		}
 
 		var painted = new Rect(left, top, right - left, bottom - top);
-		// Paint applies the ViewBox as a translate-then-scale before the shapes.
-		if (ViewBox is { } viewBox && viewBox.Size.X > 0 && viewBox.Size.Y > 0)
+		if (ViewBox is { } viewBox && !painted.TryTransformBounds(new Matrix4x4(viewBox.GetTransform(EffectiveSize)), out painted))
 		{
-			var m = Matrix3x2.CreateTranslation(-viewBox.Offset.X, -viewBox.Offset.Y)
-				* Matrix3x2.CreateScale(EffectiveSize.X / viewBox.Size.X, EffectiveSize.Y / viewBox.Size.Y);
-			if (!painted.TryTransformBounds(new Matrix4x4(m), out painted))
-			{
-				return false;
-			}
+			return false;
+		}
+
+		if (ClipsShapes)
+		{
+			painted = Intersect(painted, new Rect(0, 0, EffectiveSize.X, EffectiveSize.Y));
 		}
 
 		bounds = painted;
@@ -256,14 +260,18 @@ public partial class ShapeVisual
 			}
 		}
 
-		// Paint applies the ViewBox as a translate-then-scale before the shapes.
-		if (painted is not null && ViewBox is { } viewBox && viewBox.Size.X > 0 && viewBox.Size.Y > 0)
+		if (painted is not null && ViewBox is { } viewBox)
 		{
-			var m = Matrix3x2.CreateTranslation(-viewBox.Offset.X, -viewBox.Offset.Y)
-				* Matrix3x2.CreateScale(EffectiveSize.X / viewBox.Size.X, EffectiveSize.Y / viewBox.Size.Y);
 			var untransformed = painted;
-			painted = painted.Transform(m);
+			painted = painted.Transform(viewBox.GetTransform(EffectiveSize));
 			untransformed.Dispose();
+		}
+
+		if (painted is not null && ClipsShapes)
+		{
+			var unclipped = painted;
+			painted = ClipToSize(painted);
+			unclipped.Dispose();
 		}
 
 		geometry = painted;
@@ -318,18 +326,29 @@ public partial class ShapeVisual
 				untransformed.Dispose();
 			}
 
-			if (ViewBox is { } viewBox && viewBox.Size.X > 0 && viewBox.Size.Y > 0)
+			if (ViewBox is { } viewBox)
 			{
-				var m = Matrix3x2.CreateTranslation(-viewBox.Offset.X, -viewBox.Offset.Y)
-					* Matrix3x2.CreateScale(EffectiveSize.X / viewBox.Size.X, EffectiveSize.Y / viewBox.Size.Y);
 				var previous = geometry;
-				geometry = geometry.Transform(m);
+				geometry = geometry.Transform(viewBox.GetTransform(EffectiveSize));
+				previous.Dispose();
+			}
+
+			if (ClipsShapes)
+			{
+				var previous = geometry;
+				geometry = ClipToSize(geometry);
 				previous.Dispose();
 			}
 			output.Add((geometry, alpha));
 		}
 
 		return true;
+	}
+
+	private IGeometry ClipToSize(IGeometry geometry)
+	{
+		using var area = GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, EffectiveSize.X, EffectiveSize.Y));
+		return geometry.Combine(area, GeometryCombineMode.Intersect);
 	}
 
 	/// <remarks>This does NOT take the clipping into account.</remarks>

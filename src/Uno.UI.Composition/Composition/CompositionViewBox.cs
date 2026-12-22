@@ -10,11 +10,11 @@ namespace Microsoft.UI.Composition;
 
 public partial class CompositionViewBox : CompositionObject
 {
-	private float _verticalAlignmentRatio;
-	private CompositionStretch _stretch;
+	private float _verticalAlignmentRatio = 0.5f;
+	private CompositionStretch _stretch = CompositionStretch.Uniform;
 	private Vector2 _size;
 	private Vector2 _offset;
-	private float _horizontalAlignmentRatio;
+	private float _horizontalAlignmentRatio = 0.5f;
 
 	internal CompositionViewBox(Compositor compositor) : base(compositor)
 	{
@@ -48,6 +48,31 @@ public partial class CompositionViewBox : CompositionObject
 	{
 		get => _horizontalAlignmentRatio;
 		set => SetProperty(ref _horizontalAlignmentRatio, value);
+	}
+
+	/// <summary>
+	/// Maps this box onto an area of the given size.
+	/// </summary>
+	internal Matrix3x2 GetTransform(Vector2 target)
+	{
+		var transform = Matrix3x2.CreateTranslation(-Offset);
+		if (Size.X <= 0 || Size.Y <= 0)
+		{
+			return transform;
+		}
+
+		var fill = target / Size;
+		var scale = Stretch switch
+		{
+			CompositionStretch.None => Vector2.One,
+			CompositionStretch.Fill => fill,
+			CompositionStretch.UniformToFill => new Vector2(Math.Max(fill.X, fill.Y)),
+			_ => new Vector2(Math.Min(fill.X, fill.Y)),
+		};
+
+		return transform
+			* Matrix3x2.CreateScale(scale)
+			* Matrix3x2.CreateTranslation((target - Size * scale) * new Vector2(HorizontalAlignmentRatio, VerticalAlignmentRatio));
 	}
 
 	internal Rect GetRect()

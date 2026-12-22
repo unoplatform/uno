@@ -316,7 +316,7 @@ namespace Microsoft.UI.Xaml.Shapes
 		private Rect GetPathBoundingBox(IGeometry path)
 			=> path.Bounds;
 
-		private protected override ContainerVisual CreateElementVisual() => Compositor.GetSharedCompositor().CreateShapeVisual();
+		private protected override ContainerVisual CreateElementVisual() => new ShapeVisual(Compositor.GetSharedCompositor()) { ClipsShapes = false };
 
 		// The geometry last rendered, when this shape built it for itself and so drops it once replaced. Shapes build a
 		// new one on every arrange; left to the finalizer, each would survive a collection. A geometry some source keeps

@@ -156,7 +156,7 @@ partial class ListViewBaseItemPresenter : IBorderInfoProvider
 
 	private ShapeVisual CreateOverContentLayerVisual()
 	{
-		var layer = Visual.Compositor.CreateShapeVisual();
+		var layer = new ShapeVisual(Visual.Compositor) { ClipsShapes = false };
 		// Above the content, like the post-children render step. Child visuals are never hit-tested.
 		layer.ZIndex = int.MaxValue;
 #if DEBUG
