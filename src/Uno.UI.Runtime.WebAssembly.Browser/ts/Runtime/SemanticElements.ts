@@ -799,6 +799,7 @@ namespace Uno.UI.Runtime {
 			selectionEnd: number,
 			selectionIsBackward: boolean,
 			isSpellCheckEnabled: boolean,
+			isTextPredictionEnabled: boolean,
 			isFocusable: boolean
 		): void {
 			let element: HTMLInputElement | HTMLTextAreaElement;
@@ -808,6 +809,9 @@ namespace Uno.UI.Runtime {
 			} else {
 				element = document.createElement('input');
 				element.type = password ? 'password' : 'text';
+			}
+			if (!password) {
+				BrowserInputHelper.disableFormHistory(element, isTextPredictionEnabled);
 			}
 
 			this.applyCommonStyles(element, x, y, width, height, handle);
