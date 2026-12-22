@@ -714,7 +714,7 @@ namespace Uno.UI.Samples.Tests
 			finally
 			{
 #if __ANDROID__
-				await SetFullScreenModeAsync(false);
+				await TryExitFullScreenModeAsync();
 #endif
 
 				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
@@ -772,7 +772,7 @@ namespace Uno.UI.Samples.Tests
 			finally
 			{
 #if __ANDROID__
-				await SetFullScreenModeAsync(false);
+				await TryExitFullScreenModeAsync();
 #endif
 
 				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
@@ -833,47 +833,73 @@ namespace Uno.UI.Samples.Tests
 			var quietPeriod = TimeSpan.FromMilliseconds(500);
 
 			XamlRoot xamlRoot = null;
-			var sinceLastChange = Stopwatch.StartNew();
-			var hasChanged = false;
+			var start = Stopwatch.GetTimestamp();
+			var lastChange = 0L; // Written on the UI thread, read by the polling loop
 
 			void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+				=> Volatile.Write(ref lastChange, Stopwatch.GetTimestamp());
+
+			bool IsSettled()
 			{
-				hasChanged = true;
-				sinceLastChange.Restart();
+				var timestamp = Volatile.Read(ref lastChange);
+				return timestamp == 0
+					? Stopwatch.GetElapsedTime(start) >= firstChangeTimeout
+					: Stopwatch.GetElapsedTime(timestamp) >= quietPeriod;
 			}
 
-			await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
+			try
 			{
-				var view = ApplicationView.GetForCurrentView();
-				if (view.IsFullScreenMode == isFullScreen)
+				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 				{
-					return;
-				}
+					var view = ApplicationView.GetForCurrentView();
+					if (view.IsFullScreenMode == isFullScreen)
+					{
+						return;
+					}
 
-				xamlRoot = TestServices.WindowHelper.XamlRoot;
-				xamlRoot.Changed += OnXamlRootChanged;
+					xamlRoot = TestServices.WindowHelper.XamlRoot;
+					xamlRoot.Changed += OnXamlRootChanged;
 
-				if (isFullScreen)
+					if (isFullScreen)
+					{
+						view.TryEnterFullScreenMode();
+					}
+					else
+					{
+						view.ExitFullScreenMode();
+					}
+				});
+
+				while (xamlRoot is not null && !IsSettled())
 				{
-					view.TryEnterFullScreenMode();
+					await Task.Delay(50);
 				}
-				else
-				{
-					view.ExitFullScreenMode();
-				}
-			});
-
-			if (xamlRoot is null)
-			{
-				return;
 			}
-
-			while (sinceLastChange.Elapsed < (hasChanged ? quietPeriod : firstChangeTimeout))
+			finally
 			{
-				await Task.Delay(50);
+				if (xamlRoot is not null)
+				{
+					await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() => xamlRoot.Changed -= OnXamlRootChanged);
+				}
 			}
+		}
 
-			await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() => xamlRoot.Changed -= OnXamlRootChanged);
+		/// <summary>
+		/// Used at the end of a run, where a failure must not prevent the UI reset and the results from being written.
+		/// </summary>
+		private async Task TryExitFullScreenModeAsync()
+		{
+			try
+			{
+				await SetFullScreenModeAsync(false);
+			}
+			catch (Exception e)
+			{
+				if (_log.IsEnabled(LogLevel.Error))
+				{
+					_log.Error($"Failed to exit full screen: {e}");
+				}
+			}
 		}
 #endif
 
@@ -970,7 +996,7 @@ namespace Uno.UI.Samples.Tests
 							try
 							{
 #if __ANDROID__
-								// Hide the systray!
+								// Hide or restore the systray
 								await SetFullScreenModeAsync(test.RequiresFullWindow);
 #endif
 
