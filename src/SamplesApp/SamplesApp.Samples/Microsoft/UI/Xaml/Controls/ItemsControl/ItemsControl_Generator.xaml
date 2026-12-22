@@ -1,0 +1,62 @@
+﻿<Page
+    x:Class="UITests.Windows_UI_Xaml_Controls.ItemsControl.ItemsControl_Generator"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+    mc:Ignorable="d">
+
+    <Page.Resources>
+        <CollectionViewSource x:Name="Groups" IsSourceGrouped="True" />
+        <DataTemplate x:Key="TileTemplate">
+            <Border
+                Margin="2"
+                Padding="8,4"
+                Background="{ThemeResource AccentFillColorDefaultBrush}"
+                CornerRadius="4">
+                <TextBlock Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Text="{Binding}" />
+            </Border>
+        </DataTemplate>
+    </Page.Resources>
+
+    <ScrollViewer>
+        <StackPanel
+            Width="420"
+            Padding="16"
+            HorizontalAlignment="Left"
+            Spacing="12">
+            <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}" Text="Grouped source in a StackPanel" />
+            <ItemsControl x:Name="GroupedItems" ItemTemplate="{StaticResource TileTemplate}">
+                <ItemsControl.GroupStyle>
+                    <GroupStyle>
+                        <GroupStyle.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock
+                                    Margin="0,8,0,4"
+                                    Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                    Text="{Binding Key}" />
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                    </GroupStyle>
+                </ItemsControl.GroupStyle>
+            </ItemsControl>
+
+            <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}" Text="WrapGrid, 3 per row, 100 x 40 items" />
+            <ItemsControl
+                x:Name="WrappedItems"
+                Height="140"
+                ItemTemplate="{StaticResource TileTemplate}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapGrid
+                            ItemHeight="40"
+                            ItemWidth="100"
+                            MaximumRowsOrColumns="3"
+                            Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
