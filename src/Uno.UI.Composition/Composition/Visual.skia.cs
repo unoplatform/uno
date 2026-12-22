@@ -475,7 +475,9 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		var orientation = Orientation;
 		if (orientation != Quaternion.Identity)
 		{
+			transform *= Matrix4x4.CreateTranslation(-CenterPoint);
 			transform *= Matrix4x4.CreateFromQuaternion(orientation);
+			transform *= Matrix4x4.CreateTranslation(CenterPoint);
 		}
 
 		var rotation = RotationAngle;
