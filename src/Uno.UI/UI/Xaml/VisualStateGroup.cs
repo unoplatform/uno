@@ -224,6 +224,8 @@ namespace Microsoft.UI.Xaml
 			return (this.GetParent() as FrameworkElement)?.FindFirstParent<Control>();
 		}
 
+		private (Storyboard storyboard, EventHandler<object> onCompleted) _runningTransition;
+
 		internal void GoToState(
 			IFrameworkElement element,
 			VisualState state,
@@ -294,6 +296,13 @@ namespace Microsoft.UI.Xaml
 				}
 			}
 
+			// An interrupted transition doesn't complete, so its handler would otherwise run when the same storyboard is used again.
+			if (_runningTransition.storyboard is { } interruptedTransition)
+			{
+				interruptedTransition.Completed -= _runningTransition.onCompleted;
+				_runningTransition = default;
+			}
+
 			_current = targetValues;
 
 			// Finally effectively apply the target state!
@@ -309,16 +318,17 @@ namespace Microsoft.UI.Xaml
 				// Note: As of 2021-08-16 win 19043, if the transitionAnimation is Repeat=Forever, we actually never apply the state!
 
 				transitionAnimation.Completed += OnTransitionCompleted;
+				_runningTransition = (transitionAnimation, OnTransitionCompleted);
 				transitionAnimation.Begin();
 
 				void OnTransitionCompleted(object s, object a)
 				{
 					transitionAnimation.Completed -= OnTransitionCompleted;
+					_runningTransition = default;
 
-					if (target.animation is not null)
-					{
-						transitionAnimation.Deactivate();
-					}
+					// A storyboard left filling applies its values again on the next theme change or when re-entering the tree.
+					// MUX Reference: VisualStateManagerActuator::FinishVisualTransition
+					transitionAnimation.Deactivate();
 
 					ClearPropertiesNotSetInNextState(
 						element,
