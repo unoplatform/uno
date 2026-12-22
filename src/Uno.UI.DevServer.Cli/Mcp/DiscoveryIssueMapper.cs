@@ -12,11 +12,15 @@ namespace Uno.UI.DevServer.Cli.Mcp;
 internal static class DiscoveryIssueMapper
 {
 	/// <summary>
-	/// Why an explicitly selected solution does not resolve to an Uno workspace: it is missing, its nearest global.json
-	/// (where the resolver stops, as the .NET SDK does) has no usable Uno SDK, or it has none. A kept selection
-	/// (<paramref name="selectionIsKept"/>) starts by itself once fixed; a rejected one must be selected again.
+	/// Why an explicitly selected solution does not resolve to an Uno workspace: it is missing, or no Uno.Sdk version
+	/// applies to it (<paramref name="unoSdkError"/> says why, as <see cref="UnoSdkVersionResolver"/> found). A kept
+	/// selection (<paramref name="selectionIsKept"/>) starts by itself once fixed; a rejected one must be selected again.
 	/// </summary>
-	public static ValidationIssue MapUnresolvedSelection(string solutionPath, bool selectionIsKept)
+	public static ValidationIssue MapUnresolvedSelection(
+		string solutionPath,
+		bool selectionIsKept,
+		UnoSdkProblem unoSdkProblem = UnoSdkProblem.None,
+		string? unoSdkError = null)
 	{
 		var then = selectionIsKept
 			? "the selection then starts by itself; or select another solution with uno_app_select_solution."
@@ -27,28 +31,35 @@ internal static class DiscoveryIssueMapper
 			return Issue($"The selected solution {solutionPath} does not exist.", $"Restore it ({then})");
 		}
 
-		if (GlobalJsonLocator.FindGlobalJson(Path.GetDirectoryName(solutionPath) ?? solutionPath) is { } globalJsonPath)
-		{
-			return Issue(
-				$"The nearest global.json above {solutionPath} ({globalJsonPath}) does not declare a usable Uno.Sdk or Uno.Sdk.Private version in msbuild-sdks.",
-				$"Declare the Uno SDK in that global.json's msbuild-sdks ({then})");
-		}
-
-		// "Next to the solution": a kept selection without a global.json is watched from its own folder
-		// (ProxyLifecycleManager.GetSelectedSolutionObservationRoot), so one added higher up is not seen.
 		return Issue(
-			$"No global.json was found above {solutionPath}.",
-			$"Add a global.json declaring Uno.Sdk in msbuild-sdks next to the solution ({then})");
+			unoSdkError is null ? $"No Uno.Sdk version applies to {solutionPath}." : $"No Uno.Sdk version applies to {solutionPath}: {unoSdkError}",
+			$"{GetUnoSdkRemediation(unoSdkProblem)} ({then})",
+			GetUnresolvedWorkspaceCode(unoSdkProblem));
 
-		static ValidationIssue Issue(string message, string remediation)
+		static ValidationIssue Issue(string message, string remediation, IssueCode code = IssueCode.WorkspaceNotResolved)
 			=> new()
 			{
-				Code = IssueCode.WorkspaceNotResolved,
+				Code = code,
 				Severity = ValidationSeverity.Fatal,
 				Message = message,
 				Remediation = remediation,
 			};
 	}
+
+	private static IssueCode GetUnresolvedWorkspaceCode(UnoSdkProblem problem)
+		=> problem == UnoSdkProblem.ProjectsDisagree ? IssueCode.UnoSdkPinsConflict : IssueCode.WorkspaceNotResolved;
+
+	/// <summary>How to give a solution a usable Uno.Sdk version.</summary>
+	// A kept selection without a global.json is watched from its own folder (ProxyLifecycleManager
+	// .GetSelectedSolutionObservationRoot), so a global.json added higher up is not seen: hence "the solution's".
+	internal static string GetUnoSdkRemediation(UnoSdkProblem problem)
+		=> problem switch
+		{
+			UnoSdkProblem.ProjectsDisagree => "Use the same Uno.Sdk version in every app project",
+			UnoSdkProblem.Unreadable => "Fix the files the message names, so they can be read",
+			UnoSdkProblem.InvalidOverride => $"Fix {UnoSdkVersionResolver.PackageFlag} or {UnoSdkVersionResolver.PackageVariable}",
+			_ => "Pin the Uno.Sdk version in the app project's Sdk attribute (Sdk=\"Uno.Sdk/x.y.z\"), or in the msbuild-sdks of the solution's global.json",
+		};
 
 	/// <summary>
 	/// The uno_health issue for an explicit selection the DevServer does not serve: it does not resolve, or the monitor
@@ -58,7 +69,7 @@ internal static class DiscoveryIssueMapper
 	public static ValidationIssue? MapSelectionIssue(WorkspaceSelectionSnapshot? selection, bool monitorFoundNoSolution)
 		=> selection is { IsExplicitSolutionSelection: true, SelectedSolutionPath: { Length: > 0 } selectedSolution }
 			&& (selection.EffectiveWorkspaceDirectory is null || (monitorFoundNoSolution && !File.Exists(selectedSolution)))
-			? MapUnresolvedSelection(selectedSolution, selectionIsKept: true)
+			? MapUnresolvedSelection(selectedSolution, selectionIsKept: true, selection.UnoSdkProblem, selection.UnoSdkError)
 			: null;
 
 	public static List<ValidationIssue> MapDiscoveryIssues(DiscoveryInfo? discovery)
@@ -86,10 +97,12 @@ internal static class DiscoveryIssueMapper
 		{
 			issues.Add(new ValidationIssue
 			{
-				Code = IssueCode.WorkspaceNotResolved,
+				Code = GetUnresolvedWorkspaceCode(discovery.UnoSdkProblem),
 				Severity = ValidationSeverity.Fatal,
-				Message = "Solution files were found, but none resolved to a valid Uno workspace with a global.json declaring Uno.Sdk.",
-				Remediation = "Ensure the intended workspace contains a global.json with Uno.Sdk in msbuild-sdks. If the repo changed after startup, restart the MCP bridge after fixing the workspace.",
+				Message = discovery.UnoSdkError is { } unoSdkError
+					? $"Solution files were found, but none resolved to a valid Uno workspace: {unoSdkError}"
+					: "Solution files were found, but no Uno.Sdk version applies to any of them.",
+				Remediation = $"{GetUnoSdkRemediation(discovery.UnoSdkProblem)}. If the repo changed after startup, restart the MCP bridge after fixing the workspace.",
 			});
 			return issues;
 		}
@@ -106,28 +119,18 @@ internal static class DiscoveryIssueMapper
 			return issues;
 		}
 
-		if (discovery.GlobalJsonPath is null)
-		{
-			issues.Add(new ValidationIssue
-			{
-				Code = IssueCode.GlobalJsonNotFound,
-				Severity = ValidationSeverity.Fatal,
-				Message = "No global.json found in working directory or parent directories.",
-				Remediation = "Create a global.json with the Uno.Sdk in msbuild-sdks.",
-			});
-			return issues; // No point checking further if global.json is missing
-		}
-
 		if (discovery.UnoSdkPackage is null || discovery.UnoSdkVersion is null)
 		{
 			issues.Add(new ValidationIssue
 			{
-				Code = IssueCode.UnoSdkNotInGlobalJson,
+				Code = discovery.UnoSdkProblem is UnoSdkProblem.None or UnoSdkProblem.NotFound
+					? IssueCode.UnoSdkVersionNotFound
+					: GetUnresolvedWorkspaceCode(discovery.UnoSdkProblem),
 				Severity = ValidationSeverity.Fatal,
-				Message = "global.json does not define Uno.Sdk or Uno.Sdk.Private in msbuild-sdks.",
-				Remediation = "Add Uno.Sdk to the msbuild-sdks section of global.json.",
+				Message = discovery.UnoSdkError ?? "No Uno.Sdk version found in the projects' Sdk attribute or in global.json.",
+				Remediation = $"{GetUnoSdkRemediation(discovery.UnoSdkProblem)}.",
 			});
-			return issues;
+			return issues; // Nothing else can be checked without the Uno SDK
 		}
 
 		if (discovery.UnoSdkPath is null)

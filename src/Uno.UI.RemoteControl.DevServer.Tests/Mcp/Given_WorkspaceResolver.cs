@@ -330,6 +330,39 @@ public class Given_WorkspaceResolver
 	}
 
 	[TestMethod]
+	[DataRow(true, DisplayName = "global.json")]
+	[DataRow(false, DisplayName = "Sdk attribute")]
+	[Description("The app's solution wins over the samples' in a subfolder, wherever the version is pinned")]
+	public async Task WhenASolutionIsInTheFolderAndOthersBelow_SelectsTheOneInTheFolder(bool useGlobalJson)
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var project = useGlobalJson ? """<Project Sdk="Uno.Sdk" />""" : """<Project Sdk="Uno.Sdk/6.6.0-dev.1" />""";
+			if (useGlobalJson)
+			{
+				await File.WriteAllTextAsync(Path.Join(root, "global.json"), """{"msbuild-sdks":{"Uno.Sdk":"6.6.0-dev.1"}}""");
+			}
+
+			var samples = await CreateSolutionAsync(Path.Join(root, "samples"), ("Sample", project));
+			var tests = await CreateSolutionAsync(Path.Join(root, "tests"), ("Tests", project));
+			var app = await CreateSolutionAsync(root, ("App", project));
+			var resolver = new WorkspaceResolver(
+				NullLogger<WorkspaceResolver>.Instance,
+				new CountingSolutionFileFinder([samples, tests, app]),
+				new WorkspaceUnoSdkResolver(getEnvironmentVariable: _ => null));
+
+			var result = await resolver.ResolveAsync(root);
+
+			result.SelectedSolutionPath.Should().Be(app);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
 	public async Task WhenMultipleCandidatesHaveSamePriority_ResultIsAmbiguous()
 	{
 		var root = CreateTempDirectory();
@@ -499,6 +532,189 @@ public class Given_WorkspaceResolver
 		{
 			Directory.Delete(root, recursive: true);
 		}
+	}
+
+	[TestMethod]
+	[Description("A solution whose project pins the Uno.Sdk in its Sdk attribute is a workspace without global.json, rooted at the solution's folder (unoplatform/uno-private#2169)")]
+	public async Task WhenProjectPinsUnoSdkWithoutGlobalJson_SolutionFolderIsTheWorkspace()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var solution = await CreateSolutionAsync(root, ("App", """<Project Sdk="Uno.Sdk/6.6.0-dev.1" />"""));
+			var resolver = new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance, new CountingSolutionFileFinder([solution]));
+
+			var result = await resolver.ResolveAsync(root);
+
+			result.IsResolved.Should().BeTrue();
+			result.EffectiveWorkspaceDirectory.Should().Be(root);
+			result.SelectedSolutionPath.Should().Be(solution);
+			result.SelectedGlobalJsonPath.Should().BeNull();
+			result.UnoSdkVersion.Should().Be("6.6.0-dev.1");
+			result.UnoSdkSource.Should().Be(UnoSdkSource.ProjectSdkAttribute);
+			result.UnoSdkSourcePath.Should().Be(Path.Join(root, "App", "App.csproj"));
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("A project's Sdk attribute wins over global.json, as in NuGet's SDK resolver; the workspace stays at the global.json, which is reported as ignored")]
+	public async Task WhenProjectAndGlobalJsonPinDifferentVersions_ProjectWinsWithAWarning()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			await File.WriteAllTextAsync(Path.Join(root, "global.json"), """{"msbuild-sdks":{"Uno.Sdk":"6.5.0"}}""");
+			var solution = await CreateSolutionAsync(Path.Join(root, "src"), ("App", """<Project Sdk="Uno.Sdk/6.6.0-dev.1" />"""));
+			var resolver = new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance, new CountingSolutionFileFinder([solution]));
+
+			var result = await resolver.ResolveSolutionAsync(root, solution);
+
+			result.IsResolved.Should().BeTrue();
+			result.EffectiveWorkspaceDirectory.Should().Be(root);
+			result.UnoSdkVersion.Should().Be("6.6.0-dev.1");
+			result.Warnings.Should().ContainSingle().Which.Should().Contain("6.5.0").And.Contain("6.6.0-dev.1");
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("Projects of one solution pinning different Uno.Sdk versions do not resolve, with an error naming both")]
+	public async Task WhenProjectsPinDifferentVersions_SolutionDoesNotResolve()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var solution = await CreateSolutionAsync(
+				root,
+				("App", """<Project Sdk="Uno.Sdk/6.6.0-dev.1" />"""),
+				("Lib", """<Project Sdk="Uno.Sdk/6.5.0" />"""));
+			var resolver = new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance, new CountingSolutionFileFinder([solution]));
+
+			var discovered = await resolver.ResolveAsync(root);
+			var selected = await resolver.ResolveSolutionAsync(root, solution);
+
+			foreach (var result in (WorkspaceResolution[])[discovered, selected])
+			{
+				result.IsResolved.Should().BeFalse();
+				result.ResolutionKind.Should().Be(WorkspaceResolutionKind.NoValidWorkspace);
+				result.UnoSdkProblem.Should().Be(UnoSdkProblem.ProjectsDisagree);
+				result.UnoSdkError.Should().Contain(Path.Join(root, "App", "App.csproj")).And.Contain(Path.Join(root, "Lib", "Lib.csproj"));
+			}
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	[Description("With no pin in a project or global.json, --sdk-version (or UNO_SDK_VERSION) gives the Uno.Sdk version")]
+	public async Task WhenNothingPinsTheSdk_TheOverrideApplies(bool fromCommandLine)
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var solution = await CreateSolutionAsync(root, ("App", """<Project Sdk="Uno.Sdk" />"""));
+			var unoSdkResolver = fromCommandLine
+				? new WorkspaceUnoSdkResolver(commandLine: new UnoSdkOverride(null, "6.6.0-dev.1"), getEnvironmentVariable: _ => null)
+				: new WorkspaceUnoSdkResolver(getEnvironmentVariable: name => name == "UNO_SDK_VERSION" ? "6.6.0-dev.1" : null);
+			var resolver = new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance, new CountingSolutionFileFinder([solution]), unoSdkResolver);
+
+			var result = await resolver.ResolveAsync(root);
+
+			result.IsResolved.Should().BeTrue();
+			result.UnoSdkPackage.Should().Be("Uno.Sdk");
+			result.UnoSdkVersion.Should().Be("6.6.0-dev.1");
+			result.UnoSdkSource.Should().Be(fromCommandLine ? UnoSdkSource.CommandLine : UnoSdkSource.EnvironmentVariable);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("UNO_SDK_VERSION only applies to solutions with a project using the Uno.Sdk, so a plain solution next to an Uno one doesn't make the workspace ambiguous")]
+	public async Task WhenTheOverrideIsSet_ASolutionWithoutUnoSdkIsNotACandidate()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var uno = await CreateSolutionAsync(Path.Join(root, "uno"), ("App", """<Project Sdk="Uno.Sdk" />"""));
+			var plain = await CreateSolutionAsync(Path.Join(root, "plain"), ("Tool", """<Project Sdk="Microsoft.NET.Sdk" />"""));
+			var unoSdkResolver = new WorkspaceUnoSdkResolver(getEnvironmentVariable: name => name == "UNO_SDK_VERSION" ? "6.6.0-dev.1" : null);
+			var resolver = new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance, new CountingSolutionFileFinder([uno, plain]), unoSdkResolver);
+
+			var result = await resolver.ResolveAsync(root);
+
+			result.IsResolved.Should().BeTrue();
+			result.ResolutionKind.Should().NotBe(WorkspaceResolutionKind.Ambiguous);
+			result.SelectedSolutionPath.Should().Be(uno);
+			result.UnoSdkVersion.Should().Be("6.6.0-dev.1");
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("When several solutions don't resolve, the reason covers each of them, or only those with something to fix")]
+	public async Task WhenSeveralSolutionsDoNotResolve_TheReasonNamesThem()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var first = await CreateSolutionAsync(Path.Join(root, "first"), ("Tool", """<Project Sdk="Microsoft.NET.Sdk" />"""));
+			var second = await CreateSolutionAsync(Path.Join(root, "second"), ("App", """<Project Sdk="Uno.Sdk" />"""));
+			var disagreeing = await CreateSolutionAsync(
+				Path.Join(root, "third"),
+				("App", """<Project Sdk="Uno.Sdk/6.6.0-dev.1" />"""),
+				("Lib", """<Project Sdk="Uno.Sdk/6.5.0" />"""));
+
+			var withoutVersion = await Resolve(first, second);
+			var withDisagreement = await Resolve(first, second, disagreeing);
+
+			withoutVersion.UnoSdkProblem.Should().Be(UnoSdkProblem.NotFound);
+			withoutVersion.UnoSdkError.Should().Contain(first).And.Contain(second);
+			withDisagreement.UnoSdkProblem.Should().Be(UnoSdkProblem.ProjectsDisagree);
+			withDisagreement.UnoSdkError.Should().Contain(disagreeing).And.NotContain(first).And.NotContain(second);
+		}
+		finally
+		{
+			Directory.Delete(root, recursive: true);
+		}
+
+		Task<WorkspaceResolution> Resolve(params string[] solutions)
+			=> new WorkspaceResolver(
+				NullLogger<WorkspaceResolver>.Instance,
+				new CountingSolutionFileFinder(solutions),
+				new WorkspaceUnoSdkResolver(getEnvironmentVariable: _ => null)).ResolveAsync(root);
+	}
+
+	private static async Task<string> CreateSolutionAsync(string directory, params (string Name, string Content)[] projects)
+	{
+		Directory.CreateDirectory(directory);
+		foreach (var (name, content) in projects)
+		{
+			Directory.CreateDirectory(Path.Join(directory, name));
+			await File.WriteAllTextAsync(Path.Join(directory, name, $"{name}.csproj"), content);
+		}
+
+		var solution = Path.Join(directory, "App.slnx");
+		await File.WriteAllTextAsync(
+			solution,
+			$"<Solution>{string.Concat(projects.Select(project => $"<Project Path=\"{project.Name}/{project.Name}.csproj\" />"))}</Solution>");
+		return solution;
 	}
 
 	private static string CreateTempDirectory()

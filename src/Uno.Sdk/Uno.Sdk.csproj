@@ -119,7 +119,8 @@
 		</ItemGroup>
 	</Target>
 
-	<Target Name="DeleteCachedPackage" Condition="'$(CI)' != 'true'" BeforeTargets="Pack">
+	<!-- UnoSdkDeleteCachedPackage=false packs without touching the NuGet cache, e.g. to test the packed SDK. -->
+	<Target Name="DeleteCachedPackage" Condition="'$(CI)' != 'true' AND '$(UnoSdkDeleteCachedPackage)' != 'false'" BeforeTargets="Pack">
 		<ItemGroup>
 			<ToDelete Include="$(PackageOutputPath)\$(PackageId).$(GitBaseVersionMajor).$(GitBaseVersionMinor).$(GitBaseVersionPatch)*.*" />
 			<ToDelete Include="$(LocalArtifactStagingDirectory)\$(PackageId).$(GitBaseVersionMajor).$(GitBaseVersionMinor).*" />

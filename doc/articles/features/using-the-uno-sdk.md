@@ -13,7 +13,37 @@ This document explains the many features of this SDK and how to configure its be
 
 ## Managing the Uno.Sdk version
 
-Updating the Uno.Sdk is [done through the global.json file](xref:Uno.Development.UpgradeUnoNuget).
+The Uno.Sdk version is set in one of two places, both handled by the .NET SDK's own resolver:
+
+- The `msbuild-sdks` section of `global.json`, which applies to every project in its folder and below. This is what the Uno Platform templates use, and how [upgrading the Uno.Sdk](xref:Uno.Development.UpgradeUnoNuget) is documented:
+
+  ```json
+  {
+    "msbuild-sdks": {
+      "Uno.Sdk": "6.6.0"
+    }
+  }
+  ```
+
+- The project's `Sdk` attribute, which needs no `global.json`:
+
+  ```xml
+  <Project Sdk="Uno.Sdk/6.6.0">
+  ```
+
+When both set a version, the project's `Sdk` attribute wins: `global.json` is only used for projects whose `Sdk` attribute names no version (`<Project Sdk="Uno.Sdk">`). Keep every project of a solution on the same version: when two projects of one build pin different versions, MSBuild warns (`MSB4240`) and builds both with the first one it resolved. That is the app's version when you build the app project, but it can be the library's when you build the solution.
+
+The Uno Platform IDE extensions and the [Dev Server](xref:Uno.DevServer) find the version the same way, without running a build:
+
+1. The app projects of the solution (`OutputType` `Exe` or `WinExe`) decide: each uses the version in its `Sdk` attribute, else the one in the `msbuild-sdks` of the nearest `global.json`. App projects using different versions are reported as an error naming both. When no project file sets `OutputType`, every project counts as an app.
+1. A library pinning another version than the app gets a warning, as a build of the solution may use the library's version for both. So does a `global.json` entry that an app's `Sdk` attribute overrides.
+1. Without a solution file, the Dev Server reads no project, so it uses `global.json`.
+1. When no app has a version, and the solution has a project using the Uno.Sdk, the `UNO_SDK_VERSION` environment variable, or the Dev Server's `--sdk-version` option, which takes precedence over it. `UNO_SDK_PACKAGE` and `--sdk-package` select `Uno.Sdk.Private` instead of `Uno.Sdk`. They only tell the tools which version to use, never the build, so they can't override a version set in a file: edit the file instead. When a file sets the version, they are ignored, with a warning.
+
+Editing the version in either file prompts Visual Studio to restart, as the new Uno.Sdk is only loaded by a new instance.
+
+> [!NOTE]
+> A `Directory.Build.props` file cannot set the Uno.Sdk version: MSBuild resolves a project's SDKs before it imports `Directory.Build.props`. Use `global.json` to share one version across projects.
 
 ## Solution-less projects and `.slnx` solutions
 
@@ -28,7 +58,7 @@ dotnet publish -f net10.0-desktop -c Release
 ```
 
 > [!IMPORTANT]
-> The `global.json` file that selects your `Uno.Sdk` version applies to projects, not solutions. When working without a solution file, keep `global.json` in the project directory or in any parent directory.
+> The `global.json` file that selects your `Uno.Sdk` version applies to projects, not solutions. When working without a solution file, keep `global.json` in the project directory or in any parent directory, or pin the version in the project's `Sdk` attribute (see [Managing the Uno.Sdk version](#managing-the-unosdk-version)).
 
 IDE dev-loop tooling (Hot Reload, the [Dev Server](xref:Uno.DevServer), and Uno Platform Studio add-ins) supports solution-less workspaces starting with **Uno.Sdk 6.6**. In VS Code, this additionally requires the Uno Platform extension 0.25.3 or later together with the C# Dev Kit extension. On earlier Uno.Sdk versions the Dev Server still starts, but the Studio add-ins are not loaded.
 
@@ -241,7 +271,7 @@ Uno Platform templates use [NuGet Central Package Management](https://learn.micr
 
 CPM and the Uno.Sdk implicit packages coexist automatically:
 
-- The SDK keeps managing the versions of its implicit packages (based on the Uno Platform version from `global.json` and the `*Version` properties above).
+- The SDK keeps managing the versions of its implicit packages (based on the Uno.Sdk version and the `*Version` properties above).
 - If your `Directory.Packages.props` contains a `<PackageVersion>` entry for a package the SDK already references implicitly, the SDK removes that central entry during restore, so it cannot conflict with the SDK-managed version. To change the version of an implicit package, use the matching `*Version` property or take over the package with an explicit reference (see below) — a lone `<PackageVersion>` entry has no effect.
 - If your project declares its own `<PackageReference>` for a package the SDK would otherwise add implicitly — versioned centrally or via `VersionOverride` (or via `Version` in a project that doesn't use CPM, since CPM rejects it with [NU1008](https://learn.microsoft.com/nuget/reference/errors-and-warnings/nu1008)) — the SDK backs off and your reference wins.
 
