@@ -809,6 +809,10 @@ namespace Uno.UI.Runtime {
 				element = document.createElement('input');
 				element.type = password ? 'password' : 'text';
 			}
+			if (!password) {
+				// Keeps typed text out of the browser's form history, as for the hidden TextBox input.
+				element.autocomplete = 'off';
+			}
 
 			this.applyCommonStyles(element, x, y, width, height, handle);
 
