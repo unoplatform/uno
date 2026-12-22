@@ -101,7 +101,7 @@
 	},
 	{
 		"group": "hottesting",
-		"version": "0.1.1",
+		"version": "0.1.4",
 		"packages": [
 			"Uno.HotTesting",
 			"Uno.HotTesting.Extensions"
