@@ -247,6 +247,11 @@ namespace Microsoft.UI.Composition
 				{
 					OnRelativeSizeAdjustmentChanged();
 				}
+
+				if (value is not null)
+				{
+					Compositor.TrackPendingAnimations();
+				}
 				SetAsNativeHostVisual(value?.IsNativeHostVisual ?? false, inherited: true);
 #endif
 			}
@@ -255,7 +260,16 @@ namespace Microsoft.UI.Composition
 		internal ICompositionTarget? CompositionTarget
 		{
 			get => _compositionTarget ?? Parent?.CompositionTarget; // TODO: can this be cached?
-			set => _compositionTarget = value;
+			set
+			{
+				_compositionTarget = value;
+#if __SKIA__
+				if (value is not null)
+				{
+					Compositor.TrackPendingAnimations();
+				}
+#endif
+			}
 		}
 
 		private protected override void OnPropertyChangedCore(string? propertyName, bool isSubPropertyChange)

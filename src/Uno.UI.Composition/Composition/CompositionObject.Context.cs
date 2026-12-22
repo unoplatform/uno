@@ -23,6 +23,30 @@ namespace Microsoft.UI.Composition
 			{
 				AddContextImpl(context, propertyName);
 			}
+
+#if __SKIA__
+			Compositor.TrackPendingAnimations();
+#endif
+		}
+
+		/// <summary>Adds the live objects using this one (e.g. the visual or shape using a brush) to <paramref name="contexts"/>.</summary>
+		internal void AddContextsTo(Stack<CompositionObject> contexts)
+		{
+			lock (_contextEntriesLock)
+			{
+				if (_contextEntries is not { } contextEntries)
+				{
+					return;
+				}
+
+				foreach (var entry in contextEntries)
+				{
+					if (entry.Context.TryGetTarget(out var context))
+					{
+						contexts.Push(context);
+					}
+				}
+			}
 		}
 
 		public void RemoveContext(CompositionObject context, string? propertyName)
