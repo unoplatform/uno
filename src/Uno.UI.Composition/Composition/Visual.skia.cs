@@ -610,7 +610,44 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
 
 	partial void OnSizeChanged(Vector2 value)
-		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+	{
+		VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+		OnEffectiveSizeChanged();
+	}
+
+	/// <summary>
+	/// The size this visual renders at: as on WinUI, <see cref="RelativeSizeAdjustment"/> times the parent's rendered
+	/// size is added to <see cref="Size"/>, which itself keeps the value that was set.
+	/// </summary>
+	internal Vector2 EffectiveSize
+		=> _relativeSizeAdjustment == Vector2.Zero || Parent is not { } parent
+			? Size
+			: Size + _relativeSizeAdjustment * parent.EffectiveSize;
+
+	partial void OnRelativeSizeAdjustmentChanged()
+		=> OnEffectiveSizeChanged();
+
+	// Children sized or placed relative to this visual follow its rendered size.
+	private void OnEffectiveSizeChanged()
+	{
+		if (this is not ContainerVisual { Children: { Count: > 0 } children })
+		{
+			return;
+		}
+
+		foreach (var child in children)
+		{
+			var relativeSize = child._relativeSizeAdjustment != Vector2.Zero;
+			if (relativeSize || child._relativeOffsetAdjustment != Vector3.Zero)
+			{
+				Compositor.InvalidateRender(child, translationOnly: !relativeSize);
+				if (relativeSize)
+				{
+					child.OnEffectiveSizeChanged();
+				}
+			}
+		}
+	}
 
 	// A RenderTransform on any element, including one pruned from the accessibility tree, moves its descendants on
 	// screen. A new translation alone moves them all by the same amount, like an offset does.
@@ -1016,7 +1053,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		IGeometry localClip;
 		if (planar)
 		{
-			var ownClip = GetPrePaintingClipping() ?? GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, Size.X, Size.Y));
+			var ownClip = GetPrePaintingClipping() ?? GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, EffectiveSize.X, EffectiveSize.Y));
 			var ownClipInParent = ownClip.Transform(localMatrix);
 			ownClip.Release();
 			// clipFromParent belongs to the caller, so it is not released here.
@@ -1442,7 +1479,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		// a sound upper bound when present. Either way, this only short-circuits THIS visual's
 		// contribution — children are still walked, because the Size bound is per-visual, not per-subtree.
 		var canSkipOwnContribution = false;
-		if (visual is { PaintsWithinOwnSize: true, Size: { X: > 0, Y: > 0 } size })
+		if (visual is { PaintsWithinOwnSize: true, EffectiveSize: { X: > 0, Y: > 0 } size })
 		{
 			var sizeRect = GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, size.X, size.Y));
 			var sizeCandidate = sizeRect.Transform(toRoot);
@@ -1523,6 +1560,13 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			Offset.Z + ArrangeOffset.Z
 		);
 
+		if (_relativeOffsetAdjustment != Vector3.Zero && Parent is { } parent)
+		{
+			var parentSize = parent.EffectiveSize;
+			total.X += _relativeOffsetAdjustment.X * parentSize.X;
+			total.Y += _relativeOffsetAdjustment.Y * parentSize.Y;
+		}
+
 		if (IsTranslationEnabled && Properties.TryGetVector3("Translation", out var translation) == CompositionGetValueStatus.Succeeded)
 		{
 			// WARNING: DO NOT change this to plain "return Offset + translation;"
@@ -1600,7 +1644,8 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 		// Under perspective the footprint is not the affine one, so culling against that approximation would
 		// drop content that is actually on screen.
-		if (!new Rect(0, 0, Math.Max(0f, Size.X), Math.Max(0f, Size.Y)).TryTransformBounds(TotalMatrix, out var bounds))
+		var size = EffectiveSize;
+		if (!new Rect(0, 0, Math.Max(0f, size.X), Math.Max(0f, size.Y)).TryTransformBounds(TotalMatrix, out var bounds))
 		{
 			return false;
 		}

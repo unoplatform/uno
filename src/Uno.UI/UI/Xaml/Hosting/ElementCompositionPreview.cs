@@ -67,7 +67,8 @@ public partial class ElementCompositionPreview
 			return;
 		}
 
-		var container = new Composition.ContainerVisual(element.Visual.Compositor) { Comment = ChildVisualName };
+		// Sized like the element, so a child visual's relative size and offset are relative to the element, as on WinUI.
+		var container = new Composition.ContainerVisual(element.Visual.Compositor) { Comment = ChildVisualName, RelativeSizeAdjustment = Vector2.One };
 		container.Children.InsertAtTop(visual);
 		element.Visual.Children.InsertAtTop(container);
 

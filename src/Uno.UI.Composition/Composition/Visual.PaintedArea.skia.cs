@@ -123,7 +123,7 @@ public partial class Visual
 			return geometry?.Bounds ?? default(Rect);
 		}
 
-		return PaintsWithinOwnSize ? new Rect(0, 0, Math.Max(0f, Size.X), Math.Max(0f, Size.Y)) : (Rect?)null;
+		return PaintsWithinOwnSize ? new Rect(0, 0, Math.Max(0f, EffectiveSize.X), Math.Max(0f, EffectiveSize.Y)) : (Rect?)null;
 	}
 
 	/// <summary>
