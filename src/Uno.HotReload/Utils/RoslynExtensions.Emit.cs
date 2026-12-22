@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
@@ -45,10 +46,19 @@ public static partial class RoslynExtensions
 	public static ValueTask<ImmutableDictionary<Project, EmitResult>> EmitCompilationOutputAsync(this Workspace workspace, CancellationToken ct)
 		=> workspace.CurrentSolution.EmitCompilationOutputAsync(ct);
 
-	public static async ValueTask<ImmutableDictionary<Project, EmitResult>> EmitCompilationOutputAsync(this Solution solution, CancellationToken ct)
+	public static ValueTask<ImmutableDictionary<Project, EmitResult>> EmitCompilationOutputAsync(this Solution solution, CancellationToken ct)
+		=> EmitCompilationOutputAsync(solution.Projects, ct);
+
+	/// <summary>
+	/// Emits the given projects to their <see cref="CompilationOutputInfo.AssemblyPath"/>, overwriting what is there.
+	/// </summary>
+	/// <param name="projects">The projects to emit.</param>
+	/// <param name="ct">A token to cancel the emit.</param>
+	/// <returns>The emit result of each project.</returns>
+	internal static async ValueTask<ImmutableDictionary<Project, EmitResult>> EmitCompilationOutputAsync(IEnumerable<Project> projects, CancellationToken ct)
 	{
 		var results = ImmutableDictionary.CreateBuilder<Project, EmitResult>();
-		foreach (var project in solution.Projects)
+		foreach (var project in projects)
 		{
 			var compilation = await project.GetCompilationAsync(ct).ConfigureAwait(false);
 

@@ -6,6 +6,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using Microsoft.CodeAnalysis;
 using Uno.HotReload.Diffing;
 using Uno.HotReload.Microsoft;
@@ -79,16 +81,54 @@ public sealed class HotReloadManager : IDisposable
 		CancellationToken ct,
 		bool forceEmitCompilationOutput = false)
 	{
-		if (forceEmitCompilationOutput
-			|| solution.Projects.Any(project => !File.Exists(project.CompilationOutputInfo.AssemblyPath)))
+		if (forceEmitCompilationOutput)
 		{
 			var result = await solution.EmitCompilationOutputAsync(ct).ConfigureAwait(false);
 			result.EnsureSuccess();
+		}
+		else
+		{
+			await EmitMissingBaselinesAsync(solution, tracker, ct).ConfigureAwait(false);
 		}
 
 		var watch = await WatchHotReloadService.CreateAsync(solution, metadataUpdateCapabilities, ct).ConfigureAwait(false);
 
 		return new HotReloadManager(solution.Workspace, watch, handler, changesDetector, solutionUpdater, tracker, solution);
+	}
+
+	// An output already on disk is the module the running app loaded: never rewrite it (spec 047, D7).
+	private static async ValueTask EmitMissingBaselinesAsync(Solution solution, IReporter reporter, CancellationToken ct)
+	{
+		var unbuilt = solution.Projects.Where(project => !HasReadableOutput(project)).ToImmutableArray();
+		if (unbuilt.IsEmpty)
+		{
+			return;
+		}
+
+		reporter.Output($"Emitting a hot-reload baseline for {unbuilt.Length} project(s) with no build output: {string.Join(", ", unbuilt.Select(project => project.Name))}. Existing outputs are kept.");
+
+		var result = await RoslynExtensions.EmitCompilationOutputAsync(unbuilt, ct).ConfigureAwait(false);
+		result.EnsureSuccess();
+	}
+
+	private static bool HasReadableOutput(Project project)
+	{
+		if (project.CompilationOutputInfo.AssemblyPath is not { } path || !File.Exists(path))
+		{
+			return false;
+		}
+
+		try
+		{
+			using var stream = File.OpenRead(path);
+			using var pe = new PEReader(stream);
+			return pe.HasMetadata && !pe.GetMetadataReader().GetModuleDefinition().Mvid.IsNil;
+		}
+		catch (Exception error) when (error is BadImageFormatException or IOException or UnauthorizedAccessException)
+		{
+			// Unreadable (e.g. truncated by an interrupted emit): treated as not built, so it is emitted again.
+			return false;
+		}
 	}
 
 	// Synthesized for a compiler exception during the EnC emit, which completes the pass as a rude edit.

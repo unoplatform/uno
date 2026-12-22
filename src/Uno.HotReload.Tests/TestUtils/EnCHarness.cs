@@ -9,8 +9,8 @@ namespace Uno.HotReload.Tests.TestUtils;
 
 /// <summary>
 /// Minimal real-EnC session: a single-project solution whose baseline module is genuinely
-/// compiled to disk (embedded PDB, exactly like the manager's <c>EmitCompilationOutputAsync</c>
-/// bootstrap) so <see cref="WatchHotReloadService"/> runs the actual Roslyn EnC pipeline, not a
+/// compiled to disk (embedded PDB, with the emit options of <c>EmitCompilationOutputAsync</c>)
+/// so <see cref="WatchHotReloadService"/> runs the actual Roslyn EnC pipeline, not a
 /// stub. The baseline references ConflictLib v1 and uses it from the single document.
 /// </summary>
 internal sealed class EnCHarness : IDisposable
