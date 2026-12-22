@@ -12,7 +12,7 @@ $external_docs = @{
     # use either commit, or branch name to use its latest commit
     "uno.wasm.bootstrap" = @{ ref="1b84ac9248dfd96ce0c1247e5c011ff800fef6dd" }  #latest release/stable/11.0 branch commit
     "uno.themes"         = @{ ref="c8354c38ca065d8c11d98b122114121bbdc8f6fe" }  #latest release/stable/9.1 branch commit
-    "uno.toolkit.ui"     = @{ ref="b1330299a2fa7aa25dbe107c151ad100da907b90" }  #latest release/stable/11.1 branch commit
+    "uno.toolkit.ui"     = @{ ref="64ed785bc875e031b6d570fa1f0c08ed5bd5fa94" }  #latest release/stable/11.1 branch commit
     "uno.check"          = @{ ref="60b4a6d05b3d56683faf180f46f3ed99c681f5e0" }  #latest release/stable/1.35 branch commit
     "uno.xamlmerge.task" = @{ ref="377ce2d9fdeab0d4f0b94a61e008731a40b10220" }  #latest release/stable/1.33 branch commit
     "figma-docs"         = @{ ref="842a2792282b88586a337381b2b3786e779973b4" }  #latest main commit
