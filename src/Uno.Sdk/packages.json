@@ -149,7 +149,7 @@
 	},
 	{
 		"group": "WinAppSdk",
-		"version": "2.7.0",
+		"version": "2.7.2",
 		"packages": [
 			"Microsoft.WindowsAppSDK"
 		],
