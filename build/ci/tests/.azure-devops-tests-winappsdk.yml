@@ -116,16 +116,6 @@ jobs:
   timeoutInMinutes: 30
   cancelTimeoutInMinutes: 1
 
-  # TEMPORARY (#27020): repeated, traced runs with and without the shell search fix. Revert before merging.
-  strategy:
-    matrix:
-      fix_1: { LegName: fix_1, UITEST_FOCUS_TRACE: 1, UITEST_KEEP_SHELL_SEARCH: 0 }
-      fix_2: { LegName: fix_2, UITEST_FOCUS_TRACE: 1, UITEST_KEEP_SHELL_SEARCH: 0 }
-      fix_3: { LegName: fix_3, UITEST_FOCUS_TRACE: 1, UITEST_KEEP_SHELL_SEARCH: 0 }
-      nofix_1: { LegName: nofix_1, UITEST_FOCUS_TRACE: 1, UITEST_KEEP_SHELL_SEARCH: 1 }
-      nofix_2: { LegName: nofix_2, UITEST_FOCUS_TRACE: 1, UITEST_KEEP_SHELL_SEARCH: 1 }
-      nofix_3: { LegName: nofix_3, UITEST_FOCUS_TRACE: 1, UITEST_KEEP_SHELL_SEARCH: 1 }
-
   pool:
     vmImage: 'windows-latest'
 
@@ -148,7 +138,7 @@ jobs:
     continueOnError: true
     displayName: Download previous test runs failed tests
     inputs:
-      artifact: runtime-tests-winappsdk-failures-$(LegName)
+      artifact: runtime-tests-winappsdk-failures
       path: '$(build.sourcesdirectory)/build/uitests-failure-results'
 
   - template: ../templates/dotnet-install.yml
@@ -230,7 +220,7 @@ jobs:
     continueOnError: true
     inputs:
       PathtoPublish: $(build.sourcesdirectory)/build/winui-crash-dumps
-      ArtifactName: runtime-tests-winappsdk-crash-$(LegName)
+      ArtifactName: runtime-tests-winappsdk-crash
       ArtifactType: Container
 
   - task: PublishBuildArtifacts@1
@@ -239,5 +229,5 @@ jobs:
     retryCountOnTaskFailure: 3
     inputs:
       PathtoPublish: $(build.sourcesdirectory)/build/uitests-failure-results
-      ArtifactName: runtime-tests-winappsdk-failures-$(LegName)
+      ArtifactName: runtime-tests-winappsdk-failures
       ArtifactType: Container
