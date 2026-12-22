@@ -473,19 +473,19 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			transform *= Matrix4x4.CreateScale(scale, CenterPoint);
 		}
 
-		var orientation = Orientation;
-		if (orientation != Quaternion.Identity)
-		{
-			transform *= Matrix4x4.CreateTranslation(-CenterPoint);
-			transform *= Matrix4x4.CreateFromQuaternion(orientation);
-			transform *= Matrix4x4.CreateTranslation(CenterPoint);
-		}
-
 		var rotation = RotationAngle;
 		if (rotation is not 0)
 		{
 			transform *= Matrix4x4.CreateTranslation(-CenterPoint);
 			transform *= Matrix4x4.CreateFromAxisAngle(RotationAxis, rotation);
+			transform *= Matrix4x4.CreateTranslation(CenterPoint);
+		}
+
+		var orientation = Orientation;
+		if (orientation != Quaternion.Identity)
+		{
+			transform *= Matrix4x4.CreateTranslation(-CenterPoint);
+			transform *= Matrix4x4.CreateFromQuaternion(orientation);
 			transform *= Matrix4x4.CreateTranslation(CenterPoint);
 		}
 
