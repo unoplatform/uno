@@ -1,13 +1,14 @@
-﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 // MUX Reference ItemsControl_Partial.cpp, tag winui3/release/2.5.1, commit ba3a8d59e6d
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.Linq;
 using System.Diagnostics;
 using DirectUI;
+using Uno.Extensions;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
@@ -77,69 +78,156 @@ partial class ItemsControl : IGeneratorHost
 
 	private protected IGroupHeaderMapping GetGroupHeaderMapping() => CustomItemsHost?.GetGroupHeaderMapping();
 
+	//  When the ItemsSourceProperty is set or cleared, we update the internal _itemsSourceAsList,
+	//  and notify the core ItemsControl.
+	private protected virtual void OnItemsSourceChanged(object pNewValue)
+	{
+		// Give all the existing visual children a chance to clean up in ClearContainerForItemOverride().
+#if HAS_UNO // TODO Uno: WinUI's Control::LeaveImpl moves focus off the recycled container as the refresh removes it.
+		// Uno's equivalent is the unload focus handling (#26250), so focus is restored below instead.
+		var customItemsHost = CustomItemsHost;
+		var focusState = customItemsHost is not null && HasFocus()
+			? (Uno.UI.Xaml.Core.VisualTree.GetFocusManagerForElement(this)?.FocusedElement as UIElement)?.FocusState
+			: null;
+		customItemsHost?.Refresh();
+
+		// WinUI's binding expression hands the View to ItemsSource, never the CollectionViewSource.
+		TryObserveCollectionViewSource(pNewValue);
+		if (pNewValue is CollectionViewSource cvs)
+		{
+			pNewValue = cvs.View;
+		}
+
+		IsGrouping = (pNewValue as ICollectionView)?.CollectionGroups != null;
+#endif
+
+		// Update ItemCollection with new ItemsSource reference.
+		// May be a null, which means clearing. But must be a IEnumerable derived instance.
+		var spSource = pNewValue as IEnumerable;
+		if (pNewValue is not null && spSource is null)
+		{
+			throw new ArgumentException("The ItemsSource must be null or an IEnumerable.", nameof(ItemsSource));
+		}
+
+		Items.UpdateItemsSourceList(spSource);
+
+#if HAS_UNO
+		// The panel observes the collection groups of the source it was registered with.
+		customItemsHost?.RegisterItemsHost(this);
+
+		if (focusState is { } previousFocusState)
+		{
+			OnFocusedContainerRefreshed(previousFocusState);
+		}
+#endif
+	}
+
+	internal static void SetItemCollectionStatic(
+		ItemCollection pNativeItemCollection,
+		ItemsControl pNativeItemsControl)
+	{
+		pNativeItemCollection.Init(pNativeItemsControl);
+
+		pNativeItemsControl.SetItemCollection(pNativeItemCollection);
+	}
+
+	private void SetItemCollection(ItemCollection pItemCollection)
+	{
+		m_tpItems = pItemCollection;
+
+		// this tells old style grouping to hook into groupeddatacollection
+		InitializeItemContainerGenerator();
+
+		m_tpItems.VectorChanged += (pSender, pArgs) => OnItemsChanged((object)pArgs);
+
+		GroupStyle.VectorChanged += OnGroupStyleChanged;
+	}
+
+	private void RefreshContainers()
+	{
+		// TODO Uno: the ItemContainerGenerator is not wired yet, UpdateItems stands in for its Refresh.
+		Refresh();
+		UpdateItems(null);
+	}
+
 	private void InitializeItemContainerGenerator() => CustomItemsHost?.RegisterItemsHost(this);
 
 	// Different panel types can have different ICG setups, so we'd better make sure we have the right one.
 	private protected virtual void OnItemsHostAvailable() => InitializeItemContainerGenerator();
 
-	// TODO Uno: the source is observed through INotifyCollectionChanged and has already changed here, so a
-	// batched change can't be replayed one item at a time; it becomes a reset. WinUI's source raises one change per item.
-	private protected void NotifyCustomItemsHost(ICustomGeneratorItemsHost host, IVectorChangedEventArgs e)
+	private protected virtual void NotifyOfSourceChanged(
+		IObservableVector<object> pSender,
+		IVectorChangedEventArgs e)
+	{
+		// this is callback from ItemsCollection. By this point generator must exist.
+		// todo: for now I've kept this method out of ICG2, maybe that should be moved in there at some point.
+		if (CustomItemsHost is { } spCustomItemsHost)
+		{
+			// new style panels: the panel implements internal IICG2 interface
+			spCustomItemsHost.NotifyOfItemsChanging(e);
+		}
+		// old style panels: m_tpGenerator is pointing to an ICG implementations
+		// TODO Uno: the ItemContainerGenerator is not wired yet, UpdateItems stands in for it in OnItemsChanged.
+	}
+
+	// Called by ItemCollection, which is not derived from ItemsControl.
+	internal void NotifyOfSourceChangedInternal(IObservableVector<object> pSender, IVectorChangedEventArgs e) => NotifyOfSourceChanged(pSender, e);
+
+	private void OnItemsChanged(IVectorChangedEventArgs pArgs)
 	{
 		UpdateTickContextCounters();
-		switch (e.CollectionChange)
+
+		var action = pArgs.CollectionChange;
+		switch (action)
 		{
 			case CollectionChange.Reset:
-				m_resetItemsThisLayoutTick = true;
-				// load should no longer come into play:
-				m_loadedTick = 0;
-				break;
+				{
+					m_resetItemsThisLayoutTick = true;
+					// load should no longer come into play:
+					m_loadedTick = 0;
+					break;
+				}
 			case CollectionChange.ItemInserted:
-				m_elementCountAddedThisLayoutTick += 1;
-				break;
+				{
+					m_elementCountAddedThisLayoutTick += 1;
+					break;
+				}
 			case CollectionChange.ItemRemoved:
-				m_elementCountRemovedThisLayoutTick += 1;
-				break;
+				{
+					m_elementCountRemovedThisLayoutTick += 1;
+					break;
+				}
 		}
 
-		host.NotifyOfItemsChanging(e);
-		host.NotifyOfItemsChanged(e);
+		if (CustomItemsHost is { } spCustomItemsHost)
+		{
+			// new style panels: the panel implements internal IICG2 interface
+			spCustomItemsHost.NotifyOfItemsChanged(pArgs);
+		}
+		else
+		{
+			UpdateItems(pArgs.ToNotifyCollectionChangedEventArgs());
+		}
+
+#if HAS_UNO // TODO Uno specific: WinUI's peers are weak wrappers, Uno's peer caches the items.
+		(CachedAutomationPeer as Automation.Peers.ItemsControlAutomationPeer)?.OnItemsChanged(pArgs);
+#endif
 	}
 
-	private void NotifyCustomItemsHost(ICustomGeneratorItemsHost host, NotifyCollectionChangedEventArgs args, int section)
+	/// <summary>
+	/// Invoked when the value of the Items property changes.
+	/// </summary>
+	/// <param name="e">Event data. Not specifically typed in the current implementation.</param>
+	protected virtual void OnItemsChanged(object e)
 	{
-		if (args is null)
-		{
-			UpdateTickContextCounters();
-			m_resetItemsThisLayoutTick = true;
-			m_loadedTick = 0;
-			host.Refresh();
-			return;
-		}
-
-		int ToFlatIndex(int indexInSection) => GetFlatIndexFromSection(indexInSection, section);
-
-		void Notify(CollectionChange change, int index) =>
-			NotifyCustomItemsHost(host, new VectorChangedEventArgs(change, (uint)index));
-
-		switch (args.Action)
-		{
-			case NotifyCollectionChangedAction.Add when args.NewItems is { Count: 1 }:
-				Notify(CollectionChange.ItemInserted, ToFlatIndex(args.NewStartingIndex));
-				break;
-			case NotifyCollectionChangedAction.Remove when args.OldItems is { Count: 1 }:
-				Notify(CollectionChange.ItemRemoved, ToFlatIndex(args.OldStartingIndex));
-				break;
-			case NotifyCollectionChangedAction.Replace when args.NewItems is { Count: 1 }:
-				Notify(CollectionChange.ItemChanged, ToFlatIndex(args.NewStartingIndex));
-				break;
-			// MUX Reference BindableObservableVectorWrapper.cpp, ProcessCollectionChange: Move is raised as a Reset.
-			default:
-				// MUX Reference ModernCollectionBasePanel_IICG2_Partial.cpp, NotifyOfItemsChanged: a grouped Reset carries the group.
-				Notify(CollectionChange.Reset, IsGrouping ? section : 0);
-				break;
-		}
+		// Don't override this. The method exist temporary until we have IDL limitation for IVectorChangedEventArgs
+		OnItemsChanged((IVectorChangedEventArgs)e);
 	}
+
+	private void OnGroupStyleChanged(
+		IObservableVector<GroupStyle> pSender,
+		IVectorChangedEventArgs e)
+		=> RefreshContainers();
 
 	#region IGeneratorHost
 	IList<object> IGeneratorHost.View => Items;
@@ -505,7 +593,8 @@ partial class ItemsControl : IGeneratorHost
 			}
 			else
 			{
-				spView = CollectionGroups;
+				// TODO Uno: WinUI reads the View of the ItemContainerGenerator, which is not wired yet.
+				spView = (UnwrapItemsSource() as ICollectionView)?.CollectionGroups;
 			}
 
 			if (spView is not null)

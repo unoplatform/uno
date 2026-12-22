@@ -28,19 +28,13 @@ namespace Microsoft.UI.Xaml.Controls
 	[ContentProperty(Name = nameof(Items))]
 	public partial class ItemsControl : Control, IItemsControl
 	{
-		private readonly SerialDisposable _notifyCollectionChanged = new SerialDisposable();
-		private readonly SerialDisposable _notifyCollectionGroupsChanged = new SerialDisposable();
 		private readonly SerialDisposable _cvsViewChanged = new SerialDisposable();
 
 		private bool _isTemplateApplied;
-		private ItemCollection _items = new ItemCollection();
-		private (object Source, IEnumerable Snapshot)? _cachedItemsSource;
 
 		// This gets prepended to MaterializedContainers to ensure it's being considered
 		// even if it might not yet have been added to the ItemsPanel.
 		private DependencyObject _containerBeingPrepared;
-
-		private int[] _groupCounts;
 
 		internal ScrollViewer ScrollViewer { get; private set; }
 
@@ -78,22 +72,6 @@ namespace Microsoft.UI.Xaml.Controls
 		void Initialize()
 		{
 			InitializePartial();
-
-			_items.VectorChanged += OnItemsVectorChanged;
-			GroupStyle.VectorChanged += OnGroupStyleChanged;
-		}
-
-		// MUX Reference ItemsControl_Partial.cpp, OnGroupStyleChanged: RefreshContainers.
-		private void OnGroupStyleChanged(IObservableVector<GroupStyle> sender, IVectorChangedEventArgs e)
-		{
-			Refresh();
-			UpdateItems(null);
-		}
-
-		private void OnItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
-		{
-			OnItemsSourceSingleCollectionChanged(this, e.ToNotifyCollectionChangedEventArgs(), 0);
-			OnItemsChanged(e);
 		}
 
 		partial void InitializePartial();
@@ -250,83 +228,33 @@ namespace Microsoft.UI.Xaml.Controls
 				new FrameworkPropertyMetadata(
 					null,
 					FrameworkPropertyMetadataOptions.ValueDoesNotInheritDataContext,
-					(s, e) => ((ItemsControl)s).OnItemsSourceChanged(e))
+					(s, e) => ((ItemsControl)s).OnItemsSourcePropertyChanged(e))
 		);
 		#endregion
 
-		public ItemCollection Items => _items;
-
-		protected virtual void OnItemsChanged(object e)
-		{
-		}
-
-		/// <summary>
-		/// The number of groups in the <see cref="ItemsSource"/>, zero if it is ungrouped.
-		/// </summary>
-		internal int NumberOfGroups => CollectionGroups?.Count ?? 0;
-
-		internal int NumberOfDisplayGroups
+		public ItemCollection Items
 		{
 			get
 			{
-				if (!AreEmptyGroupsHidden)
+				if (m_tpItems is null)
 				{
-					return NumberOfGroups;
+					EnsureItemCollection();
 				}
 
-				return CollectionGroups.Where(g => (g as ICollectionViewGroup).GroupItems.Count > 0).Count();
+				return m_tpItems;
 			}
 		}
 
 		/// <summary>
 		/// The number of items in the source.
 		/// </summary>
-		internal int NumberOfItems
-		{
-			get
-			{
-				var items = GetItems();
-				if (items is ICollection<object> list)
-				{
-					// ICollectionView optimization
-					return list.Count;
-				}
-				return items?.Count() ?? 0;
-			}
-		}
+		internal int NumberOfItems => Items.Count;
 
 		private protected int GetItemCount() => NumberOfItems;
 
-		internal bool HasItems
-		{
-			get
-			{
-				var items = GetItems();
-				if (items is ICollection<object> collection)
-				{
-					// ICollectionView optimization
-					return collection.Count > 0;
-				}
+		internal bool HasItems => Items.Count > 0;
 
-				return items?.Any() ?? false;
-			}
-		}
-
-		//Return either the contents of ItemsSource or of Items. This method will be obsolete when Items' contents properly reflect ItemsSource
-		internal IEnumerable GetItems()
-		{
-			var unwrappedSource = UnwrapItemsSource();
-
-			if (unwrappedSource != null)
-			{
-				return unwrappedSource as IEnumerable;
-			}
-			if (Items?.Any() ?? false)
-			{
-				return Items;
-			}
-			return Enumerable.Empty<object>();
-		}
+		internal IEnumerable GetItems() => Items;
 
 		#region ItemContainerStyle DependencyProperty
 		public Style ItemContainerStyle
@@ -456,227 +384,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#endregion
 
-		internal bool AreEmptyGroupsHidden => CollectionGroups != null && (GetGroupStyle()?.HidesIfEmpty ?? false);
-
-		private IObservableVector<object> CollectionGroups => (GetItems() as ICollectionView)?.CollectionGroups;
-
-
-		internal GroupStyle GetGroupStyle() => ((global::DirectUI.IGeneratorHost)this).GetGroupStyle(null, 0);
-
-		/// <summary>
-		/// Get the index for the next item after <paramref name="currentItem"/>.
-		/// </summary>
-		internal Uno.UI.IndexPath? GetNextItemIndex(Uno.UI.IndexPath? currentItem, int direction)
-		{
-			if (!HasItems)
-			{
-				return null;
-			}
-
-			if (currentItem == null)
-			{
-				// Null is treated as 'just before the first item.'
-				if (direction == 1)
-				{
-					var firstNonEmptySection = IsGrouping ? GetNextNonEmptySection(-1, 1).Value : 0;
-					return Uno.UI.IndexPath.FromRowSection(0, firstNonEmptySection);
-				}
-				else
-				{
-					return null;
-				}
-			}
-			if (direction == 1)
-			{
-				return GetIncrementedItemIndex(currentItem.Value);
-			}
-
-			if (direction == -1)
-			{
-				return GetDecrementedItemIndex(currentItem.Value);
-			}
-			throw new ArgumentOutOfRangeException(nameof(direction));
-		}
-
-		private Uno.UI.IndexPath? GetIncrementedItemIndex(Uno.UI.IndexPath currentItem)
-		{
-			if (!IsGrouping)
-			{
-				if (currentItem.Section > 0)
-				{
-					throw new InvalidOperationException("Received an index with non-zero group, but source is not grouped.");
-				}
-
-				if (currentItem.Row == NumberOfItems - 1)
-				{
-					return null;
-				}
-				return Uno.UI.IndexPath.FromRowSection(currentItem.Row + 1, 0);
-			}
-
-			if (currentItem.Row == GetDisplayGroupCount(currentItem.Section) - 1)
-			{
-				var nextSection = GetNextNonEmptySection(currentItem.Section, 1);
-				if (!nextSection.HasValue)
-				{
-					//No more non-empty sections
-					return null;
-				}
-				return Uno.UI.IndexPath.FromRowSection(0, nextSection.Value);
-			}
-			return Uno.UI.IndexPath.FromRowSection(currentItem.Row + 1, currentItem.Section);
-		}
-
-		private Uno.UI.IndexPath? GetDecrementedItemIndex(Uno.UI.IndexPath currentItem)
-		{
-			if (!IsGrouping)
-			{
-				if (currentItem.Section > 0)
-				{
-					throw new InvalidOperationException("Received an index with non-zero group, but source is not grouped.");
-				}
-				if (currentItem.Row == 0)
-				{
-					return null;
-				}
-				return Uno.UI.IndexPath.FromRowSection(currentItem.Row - 1, 0);
-			}
-			if (currentItem.Row == 0)
-			{
-				var nextSection = GetNextNonEmptySection(currentItem.Section, -1);
-				if (!nextSection.HasValue)
-				{
-					//No previous non-empty sections
-					return null;
-				}
-				return Uno.UI.IndexPath.FromRowSection(GetDisplayGroupCount(nextSection.Value) - 1, nextSection.Value);
-			}
-			return Uno.UI.IndexPath.FromRowSection(currentItem.Row - 1, currentItem.Section);
-		}
-
-		/// <summary>
-		/// Gets a flattened item index. Unlike <see cref="GetDisplayIndexFromIndexPath(IndexPath)"/>, this can not be overridden to adjust for
-		/// supplementary elements (eg headers) on derived controls. This represents the (flattened) index in the data source as opposed
-		/// to the 'display' index.
-		///
-		/// Note that the <see cref="IndexPath"/> is still the 'display' value in that it doesn't 'know about' empty groups if HidesIfEmpty is set to true.
-		/// </summary>
-		internal int GetIndexFromIndexPath(Uno.UI.IndexPath indexPath)
-		{
-			if (indexPath.Section == 0)
-			{
-				return indexPath.Row;
-			}
-
-			var itemsInPrecedingSections = 0;
-			for (int i = 0; i < indexPath.Section; i++)
-			{
-				itemsInPrecedingSections += GetDisplayGroupCount(i);
-			}
-			return itemsInPrecedingSections + indexPath.Row;
-		}
-
-		/// <summary>
-		/// Convert flat item index to (group, index in group)
-		/// </summary>
-		internal Uno.UI.IndexPath? GetIndexPathFromIndex(int index)
-		{
-			if (!IsGrouping)
-			{
-				return Uno.UI.IndexPath.FromRowSection(index, 0);
-			}
-
-			int row = index;
-			for (int i = 0; i < NumberOfDisplayGroups; i++)
-			{
-				var groupCount = GetDisplayGroupCount(i);
-				if (row < groupCount)
-				{
-					return Uno.UI.IndexPath.FromRowSection(row, i);
-				}
-				else
-				{
-					row -= groupCount;
-				}
-			}
-
-			return null;
-		}
-
-		private int? GetNextNonEmptySection(int startingSection, int direction)
-		{
-			var i = startingSection;
-			i += direction;
-			while (i >= 0 && i < NumberOfDisplayGroups)
-			{
-				if (GetDisplayGroupCount(i) > 0)
-				{
-					return i;
-				}
-				i += direction;
-			}
-			return null;
-		}
-
-		/// <summary>
-		/// Get the last item in the source, or null if the source is empty.
-		/// </summary>
-		internal Uno.UI.IndexPath? GetLastItem()
-		{
-			if (!IsGrouping)
-			{
-				var itemCount = NumberOfItems;
-				if (itemCount <= 0)
-				{
-					return null;
-				}
-
-				return Uno.UI.IndexPath.FromRowSection(itemCount - 1, 0);
-			}
-
-			for (int i = NumberOfDisplayGroups - 1; i >= 0; i--)
-			{
-				var count = GetDisplayGroupCount(i);
-				if (count > 0)
-				{
-					return Uno.UI.IndexPath.FromRowSection(count - 1, i);
-				}
-			}
-
-			// No non-empty groups
-			return null;
-		}
-
-		/// <summary>
-		/// Return the index of a group in the unfiltered source, adjusted for empty groups hidden from the view by GroupStyle.HidesIfEmpty=true
-		/// </summary>
-		internal int AdjustGroupIndexForHidesIfEmpty(int index)
-		{
-			var adjustedIndex = index;
-
-			if (AreEmptyGroupsHidden)
-			{
-				for (int i = 0; i < index; i++)
-				{
-					if (GetGroupCount(i) == 0)
-					{
-						adjustedIndex--;
-					}
-				}
-			}
-
-			return adjustedIndex;
-		}
-
-		/// <summary>
-		/// Return the number of items to show on the last line of a group, if there are multiple items per line.
-		/// </summary>
-		internal int GetItemsOnLastLine(int section, int itemsPerLine)
-		{
-			int remainder = GetDisplayGroupCount(section) % itemsPerLine;
-			return remainder == 0 ? itemsPerLine : remainder;
-		}
-
 		private DataTemplate m_displayMemberTemplate;
 
 		partial void OnDisplayMemberPathChangedPartial(string oldDisplayMemberPath, string newDisplayMemberPath)
@@ -691,115 +398,33 @@ namespace Microsoft.UI.Xaml.Controls
 			Refresh();
 		}
 
-		protected virtual void OnItemsSourceChanged(DependencyPropertyChangedEventArgs e)
+		private void OnItemsSourcePropertyChanged(DependencyPropertyChangedEventArgs e)
 		{
-			if (this.Log().IsEnabled(LogLevel.Debug))
+			// Double check that the value really changed. Eventually we want to make sure that CDependencyObject::NotifyPropertyChanged
+			// properly checks whether two EORs/IInspectables are equal.
+			if (!PropertyValue.AreEqualImpl(e.OldValue, e.NewValue))
 			{
-				this.Log().LogDebug($"Calling OnItemsSourceChanged(), Old source={e.OldValue}, new source={e.NewValue}, NoOfItems={NumberOfItems}");
-			}
-
-			// MUX Reference ItemsControl_Partial.cpp, OnItemsSourceChanged: ClearContainers refreshes the panel
-			// before the new source arrives, so the reset that follows no longer finds the old focused container.
-			var customItemsHost = CustomItemsHost;
-			var focusState = customItemsHost is not null && HasFocus()
-				? (Uno.UI.Xaml.Core.VisualTree.GetFocusManagerForElement(this)?.FocusedElement as UIElement)?.FocusState
-				: null;
-			customItemsHost?.Refresh();
-
-			TrySnapshotNonObservableSource(e.NewValue);
-
-			IsGrouping = (e.NewValue as ICollectionView)?.CollectionGroups != null;
-			Items.SetItemsSource(UnwrapItemsSource() as IEnumerable);
-			ObserveCollectionChanged();
-			TryObserveCollectionViewSource(e.NewValue);
-
-			// The panel observes the collection groups of the source it was registered with.
-			customItemsHost?.RegisterItemsHost(this);
-
-			// TODO Uno: WinUI's Control::LeaveImpl moves focus off the recycled container as the refresh removes it.
-			// Uno's equivalent is the unload focus handling (#26250), so focus is restored here instead.
-			if (focusState is { } previousFocusState)
-			{
-				OnFocusedContainerRefreshed(previousFocusState);
+				OnItemsSourceChanged(e.NewValue);
 			}
 		}
 
 		private protected virtual void OnFocusedContainerRefreshed(FocusState focusState) { }
 
-		[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Types manipulated here have been marked earlier")]
-		private void TrySnapshotNonObservableSource(object source)
-		{
-			// For normal enumerables, that are not notifying (INCC) or observable (ObsCollection),
-			// any further change on the original source should not affect the rendering.
-			// Therefore, we want to use a shallow copy here instead of the original source
-			// to avoid changes being synchronized onto the materialized items on subsequent measure calls.
-			if (_cachedItemsSource?.Source != source &&
-				source is IEnumerable enumerable &&
-				!(source is CollectionViewSource or ObservableVectorWrapper or INotifyCollectionChanged or IObservableVector) &&
-				!source.GetType().IsGenericDescentOf(typeof(IObservableVector<>)))
-			{
-				_cachedItemsSource = (source, enumerable.Cast<object>().ToList());
-			}
-			else
-			{
-				_cachedItemsSource = null;
-			}
-		}
-
 		private void TryObserveCollectionViewSource(object newValue)
 		{
+			_cvsViewChanged.Disposable = null;
 			if (newValue is CollectionViewSource cvs)
 			{
-				_cvsViewChanged.Disposable = null;
 				_cvsViewChanged.Disposable = cvs.RegisterDisposablePropertyChangedCallback(
 					CollectionViewSource.ViewProperty,
 					// WinUI's binding hands the new View to ItemsSource, which runs the whole ItemsSource change,
 					// including the Selector's sync with the current item.
-					(s, e) => OnItemsSourceChanged(new DependencyPropertyChangedEventArgs
-					{
-						PropertyInternal = ItemsSourceProperty,
-						OldValueInternal = cvs,
-						NewValueInternal = cvs,
-					})
+					(s, e) => OnItemsSourceChanged(cvs)
 				);
 			}
 		}
 
-		internal int GetGroupCount(int groupIndex) => IsGrouping ? GetGroupAt(groupIndex).GroupItems.Count : 0;
-
-		/// <summary>
-		/// The number of items in a group of the source. Unlike <see cref="GetGroupCount"/>, this doesn't need the groups
-		/// to be displayed: the items panel resets <see cref="IsGrouping"/> for a grouped source without a GroupStyle.
-		/// </summary>
-		internal int GetSourceGroupCount(int groupIndex)
-			=> CollectionGroups is { } groups && (uint)groupIndex < (uint)groups.Count && groups[groupIndex] is ICollectionViewGroup group
-				? group.GroupItems.Count
-				: 0;
-
-		/// <summary>
-		/// The flat index of an item reported by the collection of a group of the source.
-		/// </summary>
-		internal int GetFlatIndexFromSection(int indexInSection, int section)
-		{
-			if (IsGrouping)
-			{
-				return GetIndexFromIndexPath(Uno.UI.IndexPath.FromRowSection(indexInSection, section));
-			}
-
-			var flatIndex = indexInSection;
-			for (var i = 0; i < section; i++)
-			{
-				flatIndex += GetSourceGroupCount(i);
-			}
-
-			return flatIndex;
-		}
-
-		internal int GetDisplayGroupCount(int displaySection) => IsGrouping ? GetGroupAtDisplaySection(displaySection).GroupItems.Count : 0;
-
 		internal object UnwrapItemsSource() =>
-			// Use the snapshotted source for non-notifying/observable collection
-			_cachedItemsSource?.Snapshot ??
 			// Supports the common usage (prescribed in the official doc) of ItemsSource="{Binding Source = {StaticResource SomeCollectionViewSource}}"
 			// Note: this is not correct, in that it's not actually possible on UWP to set ItemsControl.ItemsSource to a CollectionViewSource.
 			// What actually happens on UWP in the above case is that the *BindingExpression* 'unwraps' the CollectionViewSource and passes the
@@ -807,241 +432,6 @@ namespace Microsoft.UI.Xaml.Controls
 			// has observable consequences in some usages.
 			(ItemsSource as CollectionViewSource)?.View ??
 			ItemsSource;
-
-		internal void ObserveCollectionChanged()
-		{
-			var unwrappedSource = UnwrapItemsSource();
-
-			if (unwrappedSource is null)
-			{
-				_notifyCollectionChanged.Disposable = null;
-			}
-			//Subscribe to changes on ICollectionView that is grouped
-			else if (unwrappedSource is ICollectionView iCollectionView && iCollectionView.CollectionGroups != null)
-			{
-				ObserveCollectionChanged(iCollectionView);
-			}
-			else
-			{
-				_notifyCollectionChanged.Disposable = null;
-			}
-
-			_notifyCollectionGroupsChanged.Disposable = null;
-
-			//Subscribe to group changes if they are observable collections
-			if (unwrappedSource is ICollectionView collectionViewGrouped && collectionViewGrouped.CollectionGroups != null)
-			{
-				ObserveCollectionChangedGrouped(collectionViewGrouped);
-			}
-		}
-
-		private void ObserveCollectionChanged(ICollectionView iCollectionView)
-		{
-			var thatRef = (this as IWeakReferenceProvider)?.WeakReference;
-
-			// This is a workaround for a bug with EventRegistrationTokenTable on Xamarin, where subscribing/unsubscribing to a class method directly won't
-			// remove the handler.
-			void handler(IObservableVector<object> s, IVectorChangedEventArgs e)
-			{
-				// Wrap the registered delegate to avoid creating a strong
-				// reference to this ItemsControl.The ItemsControl is holding
-				// a reference to the items source, so it won`t be collected
-				// unless unset.Note that this block is not extracted to a separate
-				// helper to avoid the cost of creating additional delegates.
-				if (thatRef.Target is ItemsControl that)
-				{
-					that.OnItemsSourceGroupsVectorChanged(s, e);
-				}
-				else
-				{
-					iCollectionView.CollectionGroups.VectorChanged -= handler;
-				}
-			}
-
-			_notifyCollectionChanged.Disposable = Disposable.Create(() =>
-				iCollectionView.CollectionGroups.VectorChanged -= handler
-			);
-			iCollectionView.CollectionGroups.VectorChanged += handler;
-		}
-
-		private void ObserveCollectionChangedGrouped(ICollectionView collectionViewGrouped)
-		{
-			var thatRef = (this as IWeakReferenceProvider)?.WeakReference;
-
-			var disposables = new CompositeDisposable();
-			int i = -1;
-			foreach (ICollectionViewGroup group in collectionViewGrouped.CollectionGroups)
-			{
-				//Hidden empty groups shouldn't be counted because they won't appear to UICollectionView
-				if (!AreEmptyGroupsHidden || group.GroupItems.Count > 0)
-				{
-					i++;
-				}
-				var insideLoop = i;
-
-				// TODO: At present we listen to changes on ICollectionViewGroup.Group, which supports 'observable of observable groups'
-				// using CollectionViewSource. The correct way to do this would be for CollectionViewGroup.GroupItems to instead implement
-				// INotifyCollectionChanged.
-				INotifyCollectionChanged observableGroup = group.GroupItems as INotifyCollectionChanged ?? group.Group as INotifyCollectionChanged;
-				// Prefer INotifyCollectionChanged for, eg, batched item changes
-				if (observableGroup != null)
-				{
-					void onCollectionChanged(object o, NotifyCollectionChangedEventArgs e)
-					{
-						// Wrap the registered delegate to avoid creating a strong
-						// reference to this ItemsControl.The ItemsControl is holding
-						// a reference to the items source, so it won`t be collected
-						// unless unset.Note that this block is not extracted to a separate
-						// helper to avoid the cost of creating additional delegates.
-						if (thatRef.Target is ItemsControl that)
-						{
-							that.OnItemsSourceSingleCollectionChanged(o, e, insideLoop);
-						}
-						else
-						{
-							observableGroup.CollectionChanged -= onCollectionChanged;
-						}
-					}
-
-					Disposable.Create(() => observableGroup.CollectionChanged -= onCollectionChanged)
-						.DisposeWith(disposables);
-					observableGroup.CollectionChanged += onCollectionChanged;
-				}
-				else
-				{
-					void onVectorChanged(IObservableVector<object> o, IVectorChangedEventArgs e)
-					{
-						// Wrap the registered delegate to avoid creating a strong
-						// reference to this ItemsControl.The ItemsControl is holding
-						// a reference to the items source, so it won`t be collected
-						// unless unset.
-						if (thatRef.Target is ItemsControl that)
-						{
-							that.OnItemsSourceSingleCollectionChanged(o, e.ToNotifyCollectionChangedEventArgs(), insideLoop);
-						}
-						else
-						{
-							group.GroupItems.VectorChanged -= onVectorChanged;
-						}
-					}
-
-					Disposable.Create(() =>
-						group.GroupItems.VectorChanged -= onVectorChanged
-					)
-						.DisposeWith(disposables);
-					group.GroupItems.VectorChanged += onVectorChanged;
-				}
-
-				if (group is global::System.ComponentModel.INotifyPropertyChanged bindableGroup)
-				{
-					Disposable.Create(() =>
-						bindableGroup.PropertyChanged -= onPropertyChanged
-					)
-						.DisposeWith(disposables);
-					bindableGroup.PropertyChanged += onPropertyChanged;
-					OnGroupPropertyChanged(group, insideLoop);
-
-					void onPropertyChanged(object sender, global::System.ComponentModel.PropertyChangedEventArgs e)
-					{
-						if (e.PropertyName == "Group")
-						{
-							// Wrap the registered delegate to avoid creating a strong
-							// reference to this ItemsControl.
-							if (thatRef.Target is ItemsControl that)
-							{
-								that.OnGroupPropertyChanged(group, insideLoop);
-							}
-						}
-					}
-				}
-			}
-			_notifyCollectionGroupsChanged.Disposable = disposables;
-
-			UpdateGroupCounts();
-		}
-
-		private void UpdateGroupCounts()
-		{
-			if (CollectionGroups is { } groups)
-			{
-				if (_groupCounts?.Length != groups.Count)
-				{
-					_groupCounts = new int[groups.Count];
-				}
-
-				for (int i = 0; i < groups.Count; i++)
-				{
-					_groupCounts[i] = (groups[i] as ICollectionViewGroup)?.GroupItems.Count ?? 0;
-				}
-			}
-			else
-			{
-				_groupCounts = null;
-			}
-		}
-
-		/// <summary>
-		/// During an update, this will represent the group state immediately prior to the update.
-		/// </summary>
-		internal int? GetCachedGroupCount(int groupIndex)
-			=> _groupCounts is { } counts && (uint)groupIndex < (uint)counts.Length ? counts[groupIndex] : null;
-
-		private void OnItemsSourceCollectionChanged(object sender, NotifyCollectionChangedEventArgs args)
-			=> OnItemsSourceSingleCollectionChanged(sender, args, section: 0);
-
-		private void OnItemsSourceGroupsVectorChanged(object sender, IVectorChangedEventArgs args)
-			=> OnItemsSourceGroupsChanged(sender, args.ToNotifyCollectionChangedEventArgs());
-
-		/// <summary>
-		/// Called when a collection change occurs within a single group, or within the entire source if it is ungrouped.
-		/// </summary>
-		internal virtual void OnItemsSourceSingleCollectionChanged(object sender, NotifyCollectionChangedEventArgs args, int section)
-		{
-			if (this.Log().IsEnabled(LogLevel.Debug))
-			{
-				this.Log().LogDebug($"Called {nameof(OnItemsSourceSingleCollectionChanged)}(), Action={args.Action}, NoOfItems={NumberOfItems}");
-			}
-
-			if (CustomItemsHost is { } customItemsHost)
-			{
-				NotifyCustomItemsHost(customItemsHost, args, section);
-			}
-			else
-			{
-				UpdateItems(args);
-			}
-
-			(CachedAutomationPeer as ItemsControlAutomationPeer)?.OnItemsChanged(args);
-
-			UpdateGroupCounts();
-		}
-
-		/// <summary>
-		/// Called when a change is made to an observable collection of groups.
-		/// </summary>
-		internal virtual void OnItemsSourceGroupsChanged(object sender, NotifyCollectionChangedEventArgs args)
-		{
-			if (this.Log().IsEnabled(LogLevel.Debug))
-			{
-				this.Log().LogDebug($"Called {nameof(OnItemsSourceGroupsChanged)}(), Action={args.Action}, NoOfItems={NumberOfItems}, NoOfGroups={NumberOfGroups}");
-			}
-
-			// A custom items host observes the collection groups itself.
-			if (CustomItemsHost is null)
-			{
-				UpdateItems(args);
-			}
-
-			(CachedAutomationPeer as ItemsControlAutomationPeer)?.OnItemsChanged(args);
-
-			// The groups are observed by index, so their subscriptions have to follow the new set of groups.
-			ObserveCollectionChanged();
-		}
-
-		internal virtual void OnGroupPropertyChanged(ICollectionViewGroup group, int groupIndex)
-		{
-
-		}
 
 		protected override void OnApplyTemplate()
 		{
@@ -1138,7 +528,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (CustomItemsHost is { } customItemsHost)
 			{
-				NotifyCustomItemsHost(customItemsHost, args, section: 0);
+				customItemsHost.Refresh();
 				return;
 			}
 
@@ -1755,21 +1145,11 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		internal object ItemFromIndex(int index)
 		{
-			var items = GetItems();
-			if (items != null && index >= 0 && index < NumberOfItems)
-			{
-				return items.ElementAt(index);
-			}
-			else
-			{
-				return null;
-			}
+			var items = Items;
+			return index >= 0 && index < items.Count ? items[index] : null;
 		}
 
-		internal int IndexFromItem(object item)
-		{
-			return GetItems()?.IndexOf(item) ?? -1;
-		}
+		internal int IndexFromItem(object item) => Items.IndexOf(item);
 
 		internal bool IsItemItsOwnContainer(object item)
 		{
@@ -1812,57 +1192,10 @@ namespace Microsoft.UI.Xaml.Controls
 			return ItemsPanelRoot?.Children.OfType<DependencyObject>() ?? Enumerable.Empty<DependencyObject>();
 		}
 
-		internal object GetDisplayItemFromIndexPath(Uno.UI.IndexPath indexPath)
-		{
-			if (!IsGrouping)
-			{
-				return GetItemFromIndex(indexPath.Row);
-			}
-
-			return GetGroupAtDisplaySection(indexPath.Section)?.GroupItems?[indexPath.Row];
-		}
-
 		/// <summary>
 		/// Return the item in the source collection at a given item index.
 		/// </summary>
-		internal object GetItemFromIndex(int index)
-		{
-			var items = GetItems();
-			if (items is IList<object> list)
-			{
-				// This is primarily an optimization for ICollectionView, which implements IList<object> but might not implement non-generic IList
-				return list.Count > index ? list[index] : default;
-			}
-
-			return items?.ElementAtOrDefault(index);
-		}
-
-		internal Uno.UI.IndexPath GetIndexPathFromItem(object item)
-		{
-			var unwrappedSource = UnwrapItemsSource();
-
-			if (IsGrouping)
-			{
-				return (unwrappedSource as ICollectionView).GetIndexPathForItem(item);
-			}
-
-			var index = GetItems()?.IndexOf(item) ?? -1;
-
-			return Uno.UI.IndexPath.FromRowSection(index, 0);
-		}
-
-		internal ICollectionViewGroup GetGroupAtDisplaySection(int displaySection)
-		{
-			if (!AreEmptyGroupsHidden)
-			{
-				return GetGroupAt(displaySection);
-			}
-
-			return CollectionGroups.Where(g => (g as ICollectionViewGroup).GroupItems.Count > 0)
-				.ElementAt(displaySection) as ICollectionViewGroup;
-		}
-
-		internal ICollectionViewGroup GetGroupAt(int section) => CollectionGroups[section] as ICollectionViewGroup;
+		internal object GetItemFromIndex(int index) => ItemFromIndex(index);
 
 		private protected override void OnTemplateChanged(DependencyPropertyChangedEventArgs e)
 		{
@@ -1888,11 +1221,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 				UpdateItemsPanelRoot();
 			}
-		}
-
-		internal DataTemplate ResolveItemTemplate(object item)
-		{
-			return DataTemplateHelper.ResolveTemplate(ItemTemplate, ItemTemplateSelector, item, this);
 		}
 
 		internal protected virtual void CleanUpInternalItemsPanel(_ViewGroup panel) { }

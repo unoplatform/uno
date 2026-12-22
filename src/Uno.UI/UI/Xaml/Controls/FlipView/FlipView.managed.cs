@@ -777,8 +777,7 @@ namespace Microsoft.UI.Xaml.Controls
 			int previousSelectedIndex = 0;
 			bool savedSkipAnimationOnce = m_skipAnimationOnce;
 
-			// Uno: the Selector already updated SelectedIndex for this change; WinUI does it in base.OnItemsChanged.
-			previousSelectedIndex = SelectedIndexBeforeItemsChange;
+			previousSelectedIndex = SelectedIndex;
 
 			base.OnItemsChanged(e);
 
@@ -833,9 +832,9 @@ namespace Microsoft.UI.Xaml.Controls
 			m_skipAnimationOnce = savedSkipAnimationOnce;
 		}
 
-		protected override void OnItemsSourceChanged(DependencyPropertyChangedEventArgs args)
+		private protected override void OnItemsSourceChanged(object pNewValue)
 		{
-			base.OnItemsSourceChanged(args);
+			base.OnItemsSourceChanged(pNewValue);
 
 			int nSelectedIndex = 0;
 			int nCount = 0;
@@ -844,7 +843,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			nCount = spItems.Count;
 
-			if (args.NewValue != null && nCount > 0)
+			if (pNewValue != null && nCount > 0)
 			{
 				nSelectedIndex = SelectedIndex;
 				if (nSelectedIndex < 0)
@@ -857,7 +856,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		private protected override void NotifyOfSourceChanged(IVectorChangedEventArgs e, Action notifyItemsHost)
+		private protected override void NotifyOfSourceChanged(IObservableVector<object> pSender, IVectorChangedEventArgs e)
 		{
 			CollectionChange action = CollectionChange.Reset;
 			int nSelectedIndex = 0;
@@ -875,7 +874,7 @@ namespace Microsoft.UI.Xaml.Controls
 					nPreviousSelectedIndex = 0;
 				}
 
-				base.NotifyOfSourceChanged(e, notifyItemsHost);
+				base.NotifyOfSourceChanged(pSender, e);
 
 				action = e.CollectionChange;
 				if (action == CollectionChange.ItemChanged)

@@ -212,11 +212,9 @@ partial class MenuFlyoutPresenter : IMenuPresenter
 	internal void SetParentMenuFlyout(MenuFlyout pParentMenuFlyout) => m_wrParentMenuFlyout = WeakReferencePool.RentWeakReference(this, pParentMenuFlyout);
 
 	// Called when the ItemsSource property changes.
-	protected override void OnItemsSourceChanged(DependencyPropertyChangedEventArgs args)
+	private protected override void OnItemsSourceChanged(object pNewValue)
 	{
-		base.OnItemsSourceChanged(args);
-
-		var pNewValue = args.NewValue;
+		base.OnItemsSourceChanged(pNewValue);
 
 		m_iFocusedIndex = -1;
 		m_containsToggleItems = false;

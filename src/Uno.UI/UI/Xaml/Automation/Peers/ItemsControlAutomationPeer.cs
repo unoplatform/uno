@@ -654,19 +654,18 @@ public partial class ItemsControlAutomationPeer : FrameworkElementAutomationPeer
 		return children;
 	}
 
-	internal void OnItemsChanged(NotifyCollectionChangedEventArgs args)
+	internal void OnItemsChanged(IVectorChangedEventArgs args)
 	{
-		if (args.Action == NotifyCollectionChangedAction.Reset)
+		if (args.CollectionChange == CollectionChange.Reset)
 		{
 			ClearItemAutomationPeerCache();
 		}
-		else if (args.Action is NotifyCollectionChangedAction.Remove or NotifyCollectionChangedAction.Replace &&
+		else if (args.CollectionChange is CollectionChange.ItemRemoved or CollectionChange.ItemChanged &&
 			_itemPeers.Count > 0 &&
 			Owner is ItemsControl itemsControl)
 		{
-			// A group change removes items that OldItems doesn't list.
-			if (itemsControl.IsGrouping ||
-				args.OldItems is not { } oldItems ||
+			// Only a change that comes straight from an INotifyCollectionChanged source tells the removed items.
+			if ((args as VectorChangedEventArgs)?.NotifyCollectionChanged?.OldItems is not { } oldItems ||
 				!TryPruneRemovedItemPeers(itemsControl, oldItems))
 			{
 				PruneItemAutomationPeerCache(itemsControl);

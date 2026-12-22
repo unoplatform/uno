@@ -1150,6 +1150,14 @@ public abstract partial class ModernCollectionBasePanel
 		IObservableVector<object> pSender,
 		IVectorChangedEventArgs e)
 	{
+#if HAS_UNO // TODO Uno: without a GroupStyle the cache holds no group, and CacheManager::RenewCacheAfterMutation then inserts
+		// and erases past the end of that std::vector, which List<T> rejects. Such a panel only follows the items.
+		if (m_cacheManager.GetItemsHost() is ItemsControl { IsGrouping: false })
+		{
+			return;
+		}
+#endif
+
 		CollectionChange action;
 		uint nIndex = 0;
 

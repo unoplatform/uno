@@ -336,9 +336,9 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		protected override void OnItemsSourceChanged(DependencyPropertyChangedEventArgs e)
+		private protected override void OnItemsSourceChanged(object pNewValue)
 		{
-			base.OnItemsSourceChanged(e);
+			base.OnItemsSourceChanged(pNewValue);
 
 			SynchronizeItems();
 		}

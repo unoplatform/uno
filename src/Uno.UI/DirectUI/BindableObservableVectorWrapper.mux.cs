@@ -130,15 +130,15 @@ internal sealed class BindableObservableVectorWrapper : BindableVectorWrapper, I
 		switch (pArgs.Action)
 		{
 			case NotifyCollectionChangedAction.Add:
-				RaiseVectorChanged(CollectionChange.ItemInserted, pArgs.NewStartingIndex);
+				RaiseVectorChanged(pArgs, CollectionChange.ItemInserted, pArgs.NewStartingIndex);
 				break;
 
 			case NotifyCollectionChangedAction.Remove:
-				RaiseVectorChanged(CollectionChange.ItemRemoved, pArgs.OldStartingIndex);
+				RaiseVectorChanged(pArgs, CollectionChange.ItemRemoved, pArgs.OldStartingIndex);
 				break;
 
 			case NotifyCollectionChangedAction.Replace:
-				RaiseVectorChanged(CollectionChange.ItemChanged, pArgs.NewStartingIndex);
+				RaiseVectorChanged(pArgs, CollectionChange.ItemChanged, pArgs.NewStartingIndex);
 				break;
 
 			// TODO: Map Move to a remove and add
@@ -184,6 +184,10 @@ internal sealed class BindableObservableVectorWrapper : BindableVectorWrapper, I
 	private void ProcessVectorChange(object pArgs) => RaiseVectorChanged((IVectorChangedEventArgs)pArgs);
 
 	private void RaiseVectorChanged(CollectionChange action, int index) => RaiseVectorChanged(new VectorChangedEventArgs(action, (uint)index));
+
+	// Uno specific: the args carry the original change, so that automation peers know which items left.
+	private void RaiseVectorChanged(NotifyCollectionChangedEventArgs pArgs, CollectionChange action, int index) =>
+		RaiseVectorChanged(new VectorChangedEventArgs(pArgs, action, (uint)index));
 
 	private void RaiseVectorChanged(IVectorChangedEventArgs pArgs) => VectorChanged?.Invoke(this, pArgs);
 

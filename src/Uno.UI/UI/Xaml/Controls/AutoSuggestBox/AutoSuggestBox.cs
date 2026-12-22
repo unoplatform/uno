@@ -124,20 +124,6 @@ namespace Microsoft.UI.Xaml.Controls
 			RaiseSuggestionsListLayoutInvalidated();
 		}
 
-		protected override void OnItemsSourceChanged(DependencyPropertyChangedEventArgs e)
-		{
-			base.OnItemsSourceChanged(e);
-
-			UpdateSuggestionList();
-		}
-
-		internal override void OnItemsSourceSingleCollectionChanged(object sender, NotifyCollectionChangedEventArgs args, int section)
-		{
-			base.OnItemsSourceSingleCollectionChanged(sender, args, section);
-
-			UpdateSuggestionList();
-		}
-
 		protected override DependencyObject GetContainerForItemOverride()
 		{
 			return new ListViewItem() { IsGeneratedContainer = true };
@@ -157,13 +143,6 @@ namespace Microsoft.UI.Xaml.Controls
 			return string.Empty;
 		}
 
-		internal override void OnItemsSourceGroupsChanged(object sender, NotifyCollectionChangedEventArgs args)
-		{
-			base.OnItemsSourceGroupsChanged(sender, args);
-
-			UpdateSuggestionList();
-		}
-
 		private void UpdateSuggestionList()
 		{
 			if (_suggestionsList != null)
@@ -173,16 +152,16 @@ namespace Microsoft.UI.Xaml.Controls
 					this.Log().Debug("ItemsChanged, refreshing suggestion list");
 				}
 
-				_suggestionsList.ItemsSource = GetItems();
+				// WinUI propagates the ItemsSource. Its suggestion list doesn't show the Items of the AutoSuggestBox, Uno's always did.
+				_suggestionsList.ItemsSource = ItemsSource ?? Items;
 
-				if (GetItems().Count() == 0)
+				if (!HasItems)
 				{
 					IsSuggestionListOpen = false;
 				}
 				else if (_textBox?.IsFocused ?? false)
 				{
 					IsSuggestionListOpen = true;
-					_suggestionsList.ItemsSource = GetItems();
 				}
 
 				// We need to layout the popup again after the list changes to account for the

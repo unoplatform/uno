@@ -12,6 +12,8 @@ partial class ItemsControl : IContainerRecyclingContext
 	// layoutticks are 16 bits wide, so 32_max will never be reached.
 	private const int loadCounterToken = int.MaxValue;
 
+	private ItemCollection m_tpItems;
+
 	// TODO Uno: C# fields can't reference `this` in an initializer, so the context is created on first use.
 	private DataTemplateSelectorRecyclingContext m_dataSelectorRecyclingContext;
 
