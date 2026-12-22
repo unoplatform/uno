@@ -127,7 +127,8 @@ namespace Microsoft.UI.Composition
 			var matrix = Matrix3x2.Identity;
 			matrix *= Matrix3x2.CreateScale((float)(backgroundArea.Width / sourceSize.X), (float)(backgroundArea.Height / sourceSize.Y));
 			matrix *= Matrix3x2.CreateTranslation((float)backgroundArea.Left, (float)backgroundArea.Top);
-			matrix *= TransformMatrix;
+			var boundsSize = new Vector2((float)bounds.Width, (float)bounds.Height);
+			matrix *= Transform2D.Create(AnchorPoint * boundsSize, Scale, RotationAngle, CenterPoint, Offset, TransformMatrix);
 			matrix *= Matrix3x2.CreateScale((float)bounds.Width, (float)bounds.Height).Inverse();
 			matrix *= RelativeTransform;
 			matrix *= Matrix3x2.CreateScale((float)bounds.Width, (float)bounds.Height);
@@ -138,6 +139,14 @@ namespace Microsoft.UI.Composition
 			}
 
 			session.Save();
+
+			// The surface can reach outside of what is painted, by its stretch or its transform.
+			var painted = matrix.Transform(new Rect(0, 0, sourceSize.X, sourceSize.Y));
+			if (painted.Left < bounds.Left - 0.01 || painted.Top < bounds.Top - 0.01 || painted.Right > bounds.Right + 0.01 || painted.Bottom > bounds.Bottom + 0.01)
+			{
+				session.ClipRect(bounds);
+			}
+
 			session.Concat(new Matrix4x4(matrix));
 			if (MonochromeColor is { } color)
 			{
