@@ -1,5 +1,6 @@
 ﻿#nullable enable
 
+using System.Numerics;
 using Uno.UI.Composition.Drawing;
 using Windows.Foundation;
 
@@ -7,7 +8,7 @@ namespace Microsoft.UI.Composition;
 
 partial class InsetClip
 {
-	private (Rect bounds, IGeometry path)? _clipPath;
+	private (Rect bounds, Matrix3x2 transform, IGeometry path)? _clipPath;
 
 	private protected override Rect? GetBoundsCore(Visual visual)
 	{
@@ -20,14 +21,24 @@ partial class InsetClip
 
 	internal override IGeometry? GetClipPath(Visual visual)
 	{
-		if (GetBounds(visual) is not { } bounds)
+		if (GetBoundsCore(visual) is not { } bounds)
 		{
 			return null;
 		}
-		if (_clipPath is null || _clipPath.Value.bounds != bounds)
+
+		var transform = GetTransform(visual);
+		if (_clipPath is null || _clipPath.Value.bounds != bounds || _clipPath.Value.transform != transform)
 		{
 			_clipPath?.path.Release();
-			_clipPath = (bounds, GeometryFactory.Current.CreateRectangleGeometry(bounds));
+			var path = GeometryFactory.Current.CreateRectangleGeometry(bounds);
+			if (!transform.IsIdentity)
+			{
+				var untransformed = path;
+				path = untransformed.Transform(transform);
+				untransformed.Release();
+			}
+
+			_clipPath = (bounds, transform, path);
 		}
 
 		// The cache keeps its own reference, so hand the caller one of theirs — GetClipPath returns an owned
@@ -37,7 +48,5 @@ partial class InsetClip
 	}
 
 	private protected override Rect? GetClipRect(Visual visual)
-	{
-		return GetBounds(visual);
-	}
+		=> KeepsRectangles(GetTransform(visual)) ? GetBounds(visual) : null;
 }

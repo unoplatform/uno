@@ -1,7 +1,9 @@
 ﻿#nullable enable
 using System;
 using System.Linq;
+using System.Numerics;
 using Uno.Extensions;
+using Uno.UI.Composition;
 using Uno.UI.Composition.Drawing;
 using Windows.Foundation;
 
@@ -11,21 +13,29 @@ partial class CompositionClip
 {
 	/// <summary>
 	/// Returns the bounds of the clip. The clip itself could be non-rectangular, e.g, rounded rectangle or path.
-	/// Note that this already handles TransformMatrix
+	/// Note that this already handles the transform of the clip.
 	/// </summary>
 	internal Rect? GetBounds(Visual visual)
 	{
 		if (GetBoundsCore(visual) is { } bounds)
 		{
-			return TransformMatrix.Transform(bounds);
+			return GetTransform(visual).Transform(bounds);
 		}
 
 		return null;
 	}
 
 	/// <summary>
+	/// The transform of the clip within the visual, from all of its transform properties.
+	/// </summary>
+	private protected virtual Matrix3x2 GetTransform(Visual visual)
+		=> Transform2D.Create(AnchorPoint * visual.EffectiveSize, Scale, RotationAngle, CenterPoint, Offset, TransformMatrix);
+
+	private protected static bool KeepsRectangles(in Matrix3x2 transform) => transform is { M12: 0, M21: 0 };
+
+	/// <summary>
 	/// Returns the bounds of the clip. The clip itself could be non-rectangular, e.g, rounded rectangle or path.
-	/// Note that implementors should not handle TransformMatrix. The result is already transformed by <see cref="GetBounds"/>.
+	/// Note that implementors should not handle the transform. The result is already transformed by <see cref="GetBounds"/>.
 	/// </summary>
 	private protected virtual Rect? GetBoundsCore(Visual visual)
 		=> null;
