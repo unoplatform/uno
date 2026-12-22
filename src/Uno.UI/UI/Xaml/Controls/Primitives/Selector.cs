@@ -136,48 +136,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			});
 		}
 
-		// Check if the root of the resolved item template qualifies as a container, and if so return it as the container.
-		private protected override DependencyObject GetRootOfItemTemplateAsContainer(DataTemplate template)
-		{
-			if (_itemTemplatesThatArentContainers.Contains(template))
-			{
-				// We have seen this template before and it didn't qualify as a container, no need to materialize it
-				return null;
-			}
-
-			var templateRoot = template?.LoadContentCached();
-
-			if (IsItemItsOwnContainerOverride(templateRoot))
-			{
-				if (templateRoot is ContentControl contentControl)
-				{
-					// The container has been created from a template and can be recycled, so we mark it as generated
-					contentControl.IsGeneratedContainer = true;
-
-					contentControl.IsContainerFromTemplateRoot = true;
-				}
-
-				return templateRoot as DependencyObject;
-			}
-
-			if (templateRoot != null)
-			{
-				_itemTemplatesThatArentContainers.Add(template);
-				template.ReleaseTemplateRoot(templateRoot);
-			}
-
-			return null;
-		}
-
-		private protected override void Refresh()
-		{
-			base.Refresh();
-			_itemTemplatesThatArentContainers.Clear();
-			RefreshPartial();
-		}
-
-		partial void RefreshPartial();
-
 		/// <summary>
 		/// Is the managed implementation for virtualized lists (ItemsStackPanel, ItemsWrapGrid, CarouselPanel etc) used on this platform?
 		/// </summary>

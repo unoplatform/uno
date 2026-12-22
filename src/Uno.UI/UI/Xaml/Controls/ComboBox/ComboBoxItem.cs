@@ -34,7 +34,7 @@ namespace Microsoft.UI.Xaml.Controls
 			//bool isInlineMode = false;
 			InputDeviceType inputDeviceTypeUsedToOpenComboBox = InputDeviceType.None;
 
-			spParentSelector = ItemsControl.ItemsControlFromItemContainer(this) as Selector; // GetParentSelector();
+			spParentSelector = GetParentSelector();
 			if (spParentSelector is null)
 			{
 				return;

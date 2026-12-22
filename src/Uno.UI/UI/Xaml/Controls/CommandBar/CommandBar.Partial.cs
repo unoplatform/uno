@@ -442,8 +442,7 @@ namespace Microsoft.UI.Xaml.Controls
 						// items control to fit the primary command with the current CommandBar available width.
 						ResetDynamicCommands();
 						SaveMovedPrimaryCommandsIntoPreviousTransitionCollection();
-						m_tpPrimaryItemsControlPart.SetNeedsUpdateItems();
-
+						m_tpPrimaryItemsControlPart.InvalidateMeasure();
 
 						SetOverflowStyleParams();
 

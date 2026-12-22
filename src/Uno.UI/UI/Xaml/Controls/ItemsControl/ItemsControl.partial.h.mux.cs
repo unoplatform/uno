@@ -14,6 +14,13 @@ partial class ItemsControl : IContainerRecyclingContext
 
 	private ItemCollection m_tpItems;
 
+	// The DisplayMemberTemplate, shared by all the containers.
+	private DataTemplate m_displayMemberTemplate;
+
+	private ItemContainerGenerator m_tpGenerator;
+	private IItemContainerMapping m_tpMapping;
+	private IGroupHeaderMapping m_tpGroupMapping;
+
 	// TODO Uno: C# fields can't reference `this` in an initializer, so the context is created on first use.
 	private DataTemplateSelectorRecyclingContext m_dataSelectorRecyclingContext;
 

@@ -25,7 +25,30 @@ partial class ItemContainerGenerator
 	// Detach host. An ICG is created by default for an ItemsControl, but when using a
 	// ModernCollectionPanel, the ICG is detached at the ItemsControl end. This method
 	// also detaches the ICG's WeakRef to the IC, to ensure it doesn't try to access it.
-	internal void DetachHost() => m_wrHost = null;
+	internal void DetachHost()
+	{
+		m_wrHost = null;
+
+#if HAS_UNO // TODO Uno: WinUI's reference counting destroys a detached generator, and its subscriptions with it. Here they have to be dropped.
+		if (m_tpObservableHostItems is not null)
+		{
+			m_tpObservableHostItems.VectorChanged -= OnItemCollectionChanged;
+			m_tpObservableHostItems = null;
+		}
+
+		if (m_tpObservableItemsSource is not null)
+		{
+			m_tpObservableItemsSource.VectorChanged -= OnItemCollectionChanged;
+			m_tpObservableItemsSource = null;
+		}
+
+		if (m_tpGroupStyle is not null)
+		{
+			m_tpGroupStyle.PropertyChanged -= OnGroupStylePropertyChanged;
+			m_tpGroupStyle = null;
+		}
+#endif
+	}
 
 	internal void Refresh() => OnRefresh();
 

@@ -143,6 +143,20 @@ implementation:
 - The protected `ItemsControl.OnItemsSourceChanged(DependencyPropertyChangedEventArgs)` is removed, as WinUI
   has no such member. Override `OnItemsChanged`, which now also runs for changes of the `ItemsSource`, or
   register a callback for `ItemsSourceProperty`. An override of `OnItemsChanged` needs to call `base`.
+- The protected `ItemsControl.ResolveInternalItemsPanel`, `GetItemsPanelChildren` and `CleanUpInternalItemsPanel`
+  are removed, as WinUI has none of them. Use `ItemsPanelRoot` and its `Children`.
+- **The `DataContext` of a generated container (`ListViewItem`, `GridViewItem`, `ListBoxItem`, `ComboBoxItem`...) is
+  `null`, and its `Content` is the item.** Code that reads `((ListViewItem)sender).DataContext` needs to read `Content`
+  or call `ItemFromContainer`. The `DataContext` inside of the `ItemTemplate` is still the item. A container that is the
+  root of the `ItemTemplate`, and the containers of a panel that doesn't virtualize, still have the item as `DataContext`.
+- Containers are created when the control is measured, no longer when `ItemsSource` or the `ItemTemplate` is set.
+  `ItemsPanelRoot` is `null` until then. Call `UpdateLayout()` to have them right away.
+- `ItemContainerGenerator` is implemented. A grouped source with a `GroupStyle` in a panel that doesn't virtualize now
+  shows `GroupItem` containers with their headers.
+- `WrapGrid` runs the port of the WinUI panel, with its item size, line count and alignment properties. It doesn't
+  virtualize inside of a `ScrollViewer` yet ([issue #26974](https://github.com/unoplatform/uno/issues/26974)).
+- `ListView.ScrollIntoView` may leave an item with an estimated position partly outside of the viewport when the items
+  have different heights, as on WinUI ([issue #16246](https://github.com/unoplatform/uno/issues/16246)).
 - `ItemsControl.Items` follows the `ItemsSource`: `Items.VectorChanged` is raised for each change of the source.
 - `Items` can't be changed while it raises `VectorChanged`. Doing so throws an `InvalidOperationException`.
 - Adding an element that is already in `Items`, or setting it again at its own index, throws an

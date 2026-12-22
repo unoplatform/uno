@@ -9,226 +9,37 @@ public partial class OrientedVirtualizingPanel : global::Microsoft.UI.Xaml.Contr
 {
 	// Skipping already declared property AreHorizontalSnapPointsRegular
 	// Skipping already declared property AreVerticalSnapPointsRegular
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public bool CanHorizontallyScroll
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "CanHorizontallyScroll");
-		}
-		set
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "CanHorizontallyScroll");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public bool CanVerticallyScroll
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "CanVerticallyScroll");
-		}
-		set
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "CanVerticallyScroll");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public double ExtentHeight
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "ExtentHeight");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public double ExtentWidth
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "ExtentWidth");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public double HorizontalOffset
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "HorizontalOffset");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public object ScrollOwner
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "ScrollOwner");
-		}
-		set
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "ScrollOwner");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public double VerticalOffset
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "VerticalOffset");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public double ViewportHeight
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "ViewportHeight");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public double ViewportWidth
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "ViewportWidth");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void LineUp()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "LineUp()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void LineDown()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "LineDown()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void LineLeft()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "LineLeft()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void LineRight()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "LineRight()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void PageUp()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "PageUp()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void PageDown()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "PageDown()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void PageLeft()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "PageLeft()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void PageRight()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "PageRight()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void MouseWheelUp()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "MouseWheelUp()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void MouseWheelDown()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "MouseWheelDown()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void MouseWheelLeft()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "MouseWheelLeft()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void MouseWheelRight()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "MouseWheelRight()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void SetHorizontalOffset(double offset)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "SetHorizontalOffset(double offset)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void SetVerticalOffset(double offset)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "SetVerticalOffset(double offset)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Windows.Foundation.Rect MakeVisible(global::Microsoft.UI.Xaml.UIElement visual, global::Windows.Foundation.Rect rectangle)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "MakeVisible(UIElement visual, Rect rectangle)");
-	}
-#endif
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.CanHorizontallyScroll
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.CanVerticallyScroll
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.ExtentHeight
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.ExtentWidth
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.HorizontalOffset
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.ScrollOwner
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.VerticalOffset
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.ViewportHeight
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.ViewportWidth
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.LineUp
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.LineDown
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.LineLeft
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.LineRight
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.PageUp
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.PageDown
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.PageLeft
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.PageRight
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.MouseWheelUp
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.MouseWheelDown
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.MouseWheelLeft
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.MouseWheelRight
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.SetHorizontalOffset
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.SetVerticalOffset
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.MakeVisible
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.GetIrregularSnapPoints(Microsoft.UI.Xaml.Controls.Orientation, Microsoft.UI.Xaml.Controls.Primitives.SnapPointsAlignment)
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.GetRegularSnapPoints(Microsoft.UI.Xaml.Controls.Orientation, Microsoft.UI.Xaml.Controls.Primitives.SnapPointsAlignment, out float)
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.HorizontalSnapPointsChanged.add
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.HorizontalSnapPointsChanged.remove
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.VerticalSnapPointsChanged.add
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.VerticalSnapPointsChanged.remove
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void GetInsertionIndexes(global::Windows.Foundation.Point position, out int first, out int second)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "GetInsertionIndexes(Point position, out int first, out int second)");
-	}
-#endif
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.GetInsertionIndexes
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.AreHorizontalSnapPointsRegular.get
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.AreVerticalSnapPointsRegular.get
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.CanHorizontallyScroll.get

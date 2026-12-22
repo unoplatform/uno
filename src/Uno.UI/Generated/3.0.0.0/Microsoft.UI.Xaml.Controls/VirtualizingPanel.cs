@@ -7,57 +7,12 @@ namespace Microsoft.UI.Xaml.Controls;
 #endif
 public partial class VirtualizingPanel : global::Microsoft.UI.Xaml.Controls.Panel
 {
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Controls.ItemContainerGenerator ItemContainerGenerator
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.VirtualizingPanel", "ItemContainerGenerator");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	protected void AddInternalChild(global::Microsoft.UI.Xaml.UIElement child)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.VirtualizingPanel", "AddInternalChild(UIElement child)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	protected void InsertInternalChild(int index, global::Microsoft.UI.Xaml.UIElement child)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.VirtualizingPanel", "InsertInternalChild(int index, UIElement child)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	protected void RemoveInternalChildRange(int index, int range)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.VirtualizingPanel", "RemoveInternalChildRange(int index, int range)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	protected virtual void OnItemsChanged(object sender, global::Microsoft.UI.Xaml.Controls.Primitives.ItemsChangedEventArgs args)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.VirtualizingPanel", "OnItemsChanged(object sender, ItemsChangedEventArgs args)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	protected virtual void OnClearChildren()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.VirtualizingPanel", "OnClearChildren()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	protected virtual void BringIndexIntoView(int index)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.VirtualizingPanel", "BringIndexIntoView(int index)");
-	}
-#endif
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.VirtualizingPanel.ItemContainerGenerator
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.VirtualizingPanel.AddInternalChild
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.VirtualizingPanel.InsertInternalChild
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.VirtualizingPanel.RemoveInternalChildRange
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.VirtualizingPanel.OnItemsChanged
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.VirtualizingPanel.OnClearChildren
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.VirtualizingPanel.BringIndexIntoView
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.VirtualizingPanel.ItemContainerGenerator.get
 }

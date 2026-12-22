@@ -443,9 +443,9 @@ public partial class ComboBox : Selector
 	// The ItemsPresenter, and so the items panel, only show up once the popup has loaded, after OnOpen on the first opening.
 	private bool _focusItemWhenItemsHostAvailable;
 
-	private protected override void UpdateItems(NotifyCollectionChangedEventArgs args)
+	private protected override void OnItemsHostAvailable()
 	{
-		base.UpdateItems(args);
+		base.OnItemsHostAvailable();
 
 		if (_focusItemWhenItemsHostAvailable && ItemsPanelRoot is not null)
 		{

@@ -14,15 +14,6 @@ partial class ListViewBase
 	/// </summary>
 	public bool RefreshOnCollectionChanged { get; set; }
 
-	// TODO Uno: The panel is created on ItemsPresenter's Loaded, after the first arrange. WinUI has it by then, so that
-	// arrange can start the incremental load of an empty source.
-	private protected override void OnItemsPanelRootPrepared()
-	{
-		base.OnItemsPanelRootPrepared();
-
-		InvalidateArrange();
-	}
-
 	private VirtualKeyModifiers? m_currentInputModifiers;
 
 	// TODO Uno: Pointer and key events carry their own modifiers, which input injection doesn't reflect in the

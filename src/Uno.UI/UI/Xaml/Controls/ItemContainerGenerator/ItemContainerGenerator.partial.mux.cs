@@ -1066,7 +1066,7 @@ partial class ItemContainerGenerator
 		return count;
 	}
 
-	private static uint GetItemsCount(
+	internal static uint GetItemsCount(
 		object pItem)
 	{
 		ICollectionViewGroup spCurrentCollectionViewGroup;

@@ -21,16 +21,7 @@ public partial class ItemsControl : global::Microsoft.UI.Xaml.Controls.Control, 
 	// Skipping already declared property GroupStyle
 	// Skipping already declared property GroupStyleSelector
 	// Skipping already declared property IsGrouping
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Controls.ItemContainerGenerator ItemContainerGenerator
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ItemsControl", "ItemContainerGenerator");
-		}
-	}
-#endif
+	// Skipping already declared property Microsoft.UI.Xaml.Controls.ItemsControl.ItemContainerGenerator
 	// Skipping already declared property ItemContainerStyle
 	// Skipping already declared property ItemContainerStyleSelector
 	// Skipping already declared property ItemContainerTransitions

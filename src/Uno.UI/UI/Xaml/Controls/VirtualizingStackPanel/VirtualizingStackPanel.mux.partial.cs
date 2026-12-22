@@ -4,6 +4,10 @@ namespace Microsoft.UI.Xaml.Controls;
 
 public partial class VirtualizingStackPanel
 {
+	// VirtualizingStackPanelFactory::SetIsVirtualizingStatic, it has no public setter in WinUI either.
+	internal static void SetIsVirtualizing(DependencyObject o, bool value) =>
+		o.SetValue(IsVirtualizingProperty, Uno.UI.Helpers.Boxes.Boxer.Box(value));
+
 	// Gets a series of BOOLEAN values indicating whether a given index is
 	// positioned on the leftmost, topmost, rightmost, or bottommost
 	// edges of the layout.  This can be useful for both determining whether

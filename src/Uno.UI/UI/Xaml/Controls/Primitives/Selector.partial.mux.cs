@@ -1,4 +1,4 @@
-﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 // MUX Reference Selector_Partial.cpp, tag winui3/release/2.5.1, commit ba3a8d59e6d
@@ -275,10 +275,6 @@ partial class Selector
 		var hasPendingSelectedIndex = m_selectedIndexValueSetBeforeItemsAvailable >= 0;
 
 		base.OnItemsSourceChanged(pNewValue);
-
-#if HAS_UNO
-		Refresh();
-#endif
 
 		try
 		{
@@ -769,7 +765,6 @@ partial class Selector
 		{
 			var action = e.CollectionChange;
 
-#if !HAS_UNO // TODO Uno: there is no parent selector to clear, SelectorItem resolves it from its ItemsControl.
 			// in case of Remove we can show animation where container will be around and uncleared.
 			// all pointer actions shouldn't go to its parent selector. Clear it here instead of in ClearContainerForItem.
 			if (action == CollectionChange.ItemRemoved)
@@ -782,7 +777,6 @@ partial class Selector
 					((SelectorItem)spContainer).SetParentSelector(null);
 				}
 			}
-#endif
 
 			if (action != CollectionChange.Reset)
 			{
@@ -1137,10 +1131,8 @@ partial class Selector
 			// Clear the mouse-over state, as the item may still have this set.
 			pSelectorItemNoRef.IsPointerOver = false;
 
-#if !HAS_UNO // TODO Uno: there is no parent selector to store, SelectorItem resolves it from its ItemsControl.
 			// Store a weak reference to the parent Selector
 			pSelectorItemNoRef.SetParentSelector(this);
-#endif
 
 			newIndex = IndexFromContainer(pSelectorItemNoRef);
 

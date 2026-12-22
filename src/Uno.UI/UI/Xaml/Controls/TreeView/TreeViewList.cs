@@ -341,6 +341,10 @@ public partial class TreeViewList : ListView
 		m_staleSelectionItem = ListViewModel.TryTakeStaleUnselection(NodeFromContainer(element)) ? item : null;
 		try
 		{
+			// Uno specific (#15214): lets an IsSelected bound in the ItemTemplate select its item while the base prepare
+			// sets the DataContext. WinUI only knows the parent once that is done.
+			((TreeViewItem)element).SetParentSelector(this);
+
 			// Uno specific: the base prepare runs first, a recycled container otherwise still carries
 			// the previous item's state while the node is applied to it.
 			base.PrepareContainerForItemOverride(element, item);

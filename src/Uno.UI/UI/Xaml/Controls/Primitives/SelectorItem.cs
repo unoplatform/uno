@@ -102,9 +102,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			UpdateVisualStates(useTransitions: IsLoaded);
 		}
 
-		private protected Selector Selector => ItemsControl.ItemsControlFromItemContainer(this) as Selector;
-
-		internal override UIElement VisualParent => Selector ?? base.VisualParent;
+		private protected Selector Selector => GetParentSelector();
 
 		private bool IsItemClickEnabled
 		{
@@ -376,16 +374,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			}
 
 			return state;
-		}
-
-		internal override void PrepareForRecycle()
-		{
-			// It's important to clear the index on the way out (recycle) and not wait to set it on the way in (reuse)
-			// because this property is used e.g. in ItemsControl.ContainerFromIndexInner which is used by e.g.
-			// ListView to get a clicked container.
-			ClearValue(ItemsControl.IndexForItemContainerProperty);
-
-			base.PrepareForRecycle();
 		}
 
 		private protected override void OnLoaded()
