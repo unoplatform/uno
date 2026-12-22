@@ -37,10 +37,11 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			throw new NotSupportedException();
 		}
 
+		// Set here rather than by the caller: a DoubleAnimation animates floats with a CPUBoundAnimator<double>.
 		private static IValueAnimator CreateDouble(Timeline timeline, double startingValue, double targetValue)
-			=> new DispatcherDoubleAnimator(startingValue, targetValue);
+			=> new DispatcherDoubleAnimator(startingValue, targetValue) { EndsWithoutFrames = Timeline.EndsWithoutFrames(timeline.RepeatBehavior) };
 
 		private static IValueAnimator CreateColor(Timeline timeline, ColorOffset startingValue, ColorOffset targetValue)
-			=> new DispatcherColorAnimator(startingValue, targetValue);
+			=> new DispatcherColorAnimator(startingValue, targetValue) { EndsWithoutFrames = Timeline.EndsWithoutFrames(timeline.RepeatBehavior) };
 	}
 }

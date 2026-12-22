@@ -14,7 +14,7 @@ jobs:
     CI_Build: true
 
     # Use pre-defined local nuget cache for restore
-    NUGET_PACKAGES: 'C:\NugetPackages'
+    NUGET_PACKAGES: $(Agent.WorkFolder)/.nuget
     XAML_FLAVOR_BUILD: WinUI
 
 
@@ -28,7 +28,6 @@ jobs:
 
   - template: ../templates/gitversion.yml
   - template: ../templates/dotnet-install.yml
-  - template: ../templates/jdk-setup.yml
 
   # Required to build tests targeting net10.0 framework (netprevious test support)
   - task: UseDotNet@2
@@ -42,24 +41,40 @@ jobs:
   # caching issues with msbuild 17.3 or later
   - task: DotNetCoreCLI@2
     inputs:
-      workingDirectory: Build
-      arguments: Uno.UI.Build.csproj /nr:false /r /m /t:PrepareBuildAssets "/p:CombinedConfiguration=$(CombinedConfiguration)" /p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true /detailedsummary /bl:$(build.artifactstagingdirectory)\build-$(NBGV_SemVer2)-netcoremobile-prepare-$(XAML_FLAVOR_BUILD).binlog
+      workingDirectory: build
+      arguments: Uno.UI.Build.csproj /nr:false /r /m /t:PrepareBuildAssets "/p:CombinedConfiguration=$(CombinedConfiguration)" /p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true /detailedsummary /bl:$(build.artifactstagingdirectory)/build-$(NBGV_SemVer2)-netcoremobile-prepare-$(XAML_FLAVOR_BUILD).binlog
     displayName: Preparing assets
 
-  - powershell: |
-      Set-PSDebug -Trace 1
+  - script: |
       dotnet build build/Uno.UI.Build.csproj /m /t:BuildCIReference "/p:CombinedConfiguration=$(CombinedConfiguration)" -p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true /detailedsummary /bl:$(build.artifactstagingdirectory)/build-Reference-$(XAML_FLAVOR_BUILD).binlog
     displayName: Building Reference Binaries
 
   # This job builds only to run the tests, and consumes no package. Packable projects pack on
   # any Release build, and without a PackageVersion they pack at the src/Directory.Build.props
   # sentinel (255.255.255.255) - a stable version, which trips NU5104 on a prerelease dependency.
-  - pwsh: |
-      dotnet build src/Uno.UI-UnitTests-only.slnf -c Release -p:GeneratePackageOnBuild=false -p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true -bl:$(build.artifactstagingdirectory)\unit-tests-build-$(XAML_FLAVOR_BUILD).binlog
+  - script: |
+      dotnet build src/Uno.UI-UnitTests-only.slnf -c Release -p:GeneratePackageOnBuild=false -p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true -bl:$(build.artifactstagingdirectory)/unit-tests-build-$(XAML_FLAVOR_BUILD).binlog
     displayName: Build unit tests solution filter
 
-  - pwsh: |
-      dotnet test --solution src/Uno.UI-UnitTests-only.slnf -c Release -p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true -bl:$(build.artifactstagingdirectory)\unit-tests-run-$(XAML_FLAVOR_BUILD).binlog --no-build --no-progress --report-trx --results-directory $(Build.SourcesDirectory)/artifacts/TestResults
+  # Exit code 2 means that tests failed. Once each one is annotated, the step fails through task.complete:
+  # a non-zero exit would add a "Bash exited with code '2'" error to the GitHub check. Any other code, such
+  # as a crashed test host, is kept.
+  - bash: |
+      resultsDirectory="$(Build.SourcesDirectory)/artifacts/TestResults"
+      dotnet test --solution src/Uno.UI-UnitTests-only.slnf -c Release -p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true -bl:$(build.artifactstagingdirectory)/unit-tests-run-$(XAML_FLAVOR_BUILD).binlog --no-build --no-progress --report-trx --results-directory "$resultsDirectory"
+      exitCode=$?
+      if [ $exitCode -eq 0 ]; then
+        exit 0
+      fi
+
+      dotnet run --project src/Uno.NUnitTransformTool -- report-trx "$resultsDirectory"
+      reported=$?
+      if [ $exitCode -eq 2 ] && [ $reported -eq 0 ]; then
+        echo "##vso[task.complete result=Failed;]Failed tests"
+        exit 0
+      fi
+
+      exit $exitCode
     displayName: Run unit tests
 
   - task: PublishTestResults@2
@@ -72,6 +87,8 @@ jobs:
       mergeTestResults: true
     continueOnError: true
     condition: always()
+
+  - template: ../templates/report-build-errors.yml
 
   - task: PublishBuildArtifacts@1
     retryCountOnTaskFailure: 3

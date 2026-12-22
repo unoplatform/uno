@@ -29,6 +29,7 @@ using Uno.UI.Xaml.Core;
 using PointerDeviceType = Windows.Devices.Input.PointerDeviceType;
 using MuxPointerDeviceType = Microsoft.UI.Input.PointerDeviceType;
 using Microsoft.UI.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace Microsoft.UI.Xaml
 {
@@ -395,12 +396,12 @@ namespace Microsoft.UI.Xaml
 			}
 			else // i.e. args.TapCount == 2
 			{
-				that.SafeRaiseEvent(DoubleTappedEvent, new DoubleTappedRoutedEventArgs(src, args, that));
+				that.SafeRaiseEvent(DoubleTappedEvent, new DoubleTappedRoutedEventArgs(src, args));
 			}
 		};
 
 		private void RaiseTappedAfterPointerReleased(UIElement src, TappedEventArgs args)
-			=> RaiseAfterPointerReleased(() => SafeRaiseEvent(TappedEvent, new TappedRoutedEventArgs(src, args, this)));
+			=> RaiseAfterPointerReleased(() => SafeRaiseEvent(TappedEvent, new TappedRoutedEventArgs(src, args)));
 
 		private static readonly TypedEventHandler<GestureRecognizer, RightTappedEventArgs> OnRecognizerRightTapped = (sender, args) =>
 		{
@@ -410,22 +411,17 @@ namespace Microsoft.UI.Xaml
 			// Raise ContextRequested for mouse/pen input after RightTapped.
 			// For touch input, ContextRequested is raised via Holding gesture instead.
 			// This matches WinUI behavior where right-click triggers context menu.
-			// Like WinUI, the content root and the position are resolved before the delayed release, whose handlers might remove the element from the tree.
+			// Like WinUI, the content root is resolved before the delayed release, whose handlers might remove the element from the tree.
 			var contextRequestRoot = args.PointerDeviceType is MuxPointerDeviceType.Mouse or MuxPointerDeviceType.Pen
 				? VisualTree.GetContentRootForElement(src)
 				: null;
 
-			// Convert element-relative position to global (app window) coordinates.
-			// args.Position is relative to 'that' (the element with the GestureRecognizer),
-			// but ContextRequestedEventArgs.TryGetPosition expects global coordinates.
-			var contextRequestPosition = contextRequestRoot is null ? default : that.TransformToVisual(null).TransformPoint(args.Position);
-
-			that.RaiseAfterPointerReleased(() => RaiseRightTapped(that, src, args, contextRequestRoot, contextRequestPosition));
+			that.RaiseAfterPointerReleased(() => RaiseRightTapped(that, src, args, contextRequestRoot));
 		};
 
-		private static void RaiseRightTapped(UIElement that, UIElement src, RightTappedEventArgs args, ContentRoot contextRequestRoot, Point contextRequestPosition)
+		private static void RaiseRightTapped(UIElement that, UIElement src, RightTappedEventArgs args, ContentRoot contextRequestRoot)
 		{
-			var rightTappedArgs = new RightTappedRoutedEventArgs(src, args, that);
+			var rightTappedArgs = new RightTappedRoutedEventArgs(src, args);
 			that.SafeRaiseEvent(RightTappedEvent, rightTappedArgs);
 
 			// After RightTapped, if not handled, invoke OnRightTappedUnhandled on each Control in the tree.
@@ -447,9 +443,10 @@ namespace Microsoft.UI.Xaml
 				}
 			}
 
+			// ContextRequestedEventArgs.TryGetPosition expects the position in the window, where the pointer pressed.
 			contextRequestRoot?.InputManager.ContextMenuProcessor.RaiseContextRequestedEvent(
 				src,
-				contextRequestPosition,
+				args.RawPosition,
 				isTouchInput: false);
 		}
 
@@ -469,7 +466,7 @@ namespace Microsoft.UI.Xaml
 			var that = (UIElement)sender.Owner;
 			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
 
-			that.SafeRaiseEvent(HoldingEvent, new HoldingRoutedEventArgs(src, args, that));
+			that.SafeRaiseEvent(HoldingEvent, new HoldingRoutedEventArgs(src, args));
 
 			// Handle ContextRequested/ContextCanceled for touch input.
 			// This matches WinUI behavior where touch-and-hold triggers context menu.
@@ -480,11 +477,8 @@ namespace Microsoft.UI.Xaml
 				{
 					if (args.HoldingState == HoldingState.Started)
 					{
-						// Convert element-relative position to global (app window) coordinates.
-						// args.Position is relative to 'that' (the element with the GestureRecognizer),
-						// but ContextRequestedEventArgs.TryGetPosition expects global coordinates.
-						var globalPosition = that.TransformToVisual(null).TransformPoint(args.Position);
-						contentRoot.InputManager.ContextMenuProcessor.SetContextMenuOnHoldingTouchPoint(globalPosition);
+						// ContextRequestedEventArgs.TryGetPosition expects the position in the window, where the pointer pressed.
+						contentRoot.InputManager.ContextMenuProcessor.SetContextMenuOnHoldingTouchPoint(args.RawPosition);
 						contentRoot.InputManager.ContextMenuProcessor.ProcessContextRequestOnHoldingGesture(src);
 					}
 					else if (args.HoldingState == HoldingState.Canceled)
@@ -532,7 +526,8 @@ namespace Microsoft.UI.Xaml
 			var recognizer = new GestureRecognizer(this)
 			{
 				PatchCases = WinRTFeatureConfiguration.GestureRecognizer.PatchCasesForUiElement,
-				SuppressesTapOnHold = WinRTFeatureConfiguration.GestureRecognizer.SuppressTapOnHold
+				SuppressesTapOnHold = WinRTFeatureConfiguration.GestureRecognizer.SuppressTapOnHold,
+				MeasuresTapRangeInWindow = true
 			};
 
 			// Allow partial parts to subscribe to pointer events (WASM)
@@ -781,7 +776,7 @@ namespace Microsoft.UI.Xaml
 		internal void CompleteGesturesOnTree()
 		{
 			this.CompleteGesture();
-			foreach (var element in this.EnumerateAncestors())
+			foreach (var element in VisualTreeHelper.EnumerateVisualTreeAncestors(this))
 			{
 				(element as UIElement)?.CompleteGesture();
 			}
@@ -967,6 +962,10 @@ namespace Microsoft.UI.Xaml
 				OnDragStartCanceled();
 				throw new TaskCanceledException();
 			}
+
+			// A drag started from a touch hold supersedes the hold's delayed context menu (in WinUI, the drag takes the pointer capture).
+			// This only runs once DragStarting completed: a menu due before that (e.g. a long deferral) still opens.
+			VisualTree.GetContentRootForElement(this)?.InputManager.ContextMenuProcessor.StopContextMenuTimer();
 
 			var dragInfo = new CoreDragInfo(
 				source: ptArgs,
@@ -1388,6 +1387,13 @@ namespace Microsoft.UI.Xaml
 					}
 					catch (Exception e)
 					{
+						if (Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions)
+						{
+							Application.Current.RaiseUnhandledExceptionOrThrow(e, this);
+							// Reached only when an UnhandledException handler set Handled = true.
+							return args.Handled;
+						}
+
 						if (this.Log().IsEnabled(LogLevel.Error))
 						{
 							this.Log().Error($"Failed to raise '{evt.Name}': {e}");

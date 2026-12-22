@@ -58,25 +58,18 @@ build command is ran just before committing your work; this will minify the code
 folders and build the DocFx according to the `docfx.json`. The CI only runs the DocFx command, it will not regenerate
 the `styles` folder.
 
-### External docs hashes updater (CI)
+### External docs refresh (CI)
 
-The script `update_external_docs_hashes.ps1` is used by CI to keep
-`doc/import_external_docs.ps1` pinned to the latest commits of the
-external documentation repositories.
+The Azure Pipelines docs build runs on `master` every six hours (00:00, 06:00,
+12:00, and 18:00 UTC), even if Uno hasn't changed. `master` builds import the
+latest commit from each external repository's default branch and log the exact
+SHAs. A successful build deploys to the dev site without a pin-update PR.
 
-- It discovers the list of repos via `import_external_docs.ps1 -ListRepos`.
-- For normal branches (for example `master`), it uses each repo's default branch.
-- For `release/stable/*` branches, it prefers each repo's latest `release/stable/*` branch, falling back to its default branch when none exist.
-- It updates only the `ref="..."` hashes and replaces the trailing comment with `latest <branch> commit`.
-
-You can run it locally (for example, to validate changes) with:
-
-```bash
-pwsh ./update_external_docs_hashes.ps1 -Branch master -GitHubToken "$GITHUB_TOKEN"
-```
-
-When run locally, `-GitHubToken` is optional but recommended to avoid hitting
-GitHub API rate limits.
+Stable release builds still use the commits pinned in `import_external_docs.ps1`.
+Run **Update External Docs Commit Hashes** manually in GitHub Actions for a
+`release/stable/*` branch to open a pin-update PR. The updater prefers each
+external repository's highest-version `release/stable/*` branch, falling back
+to its default branch when none exist.
 
 ## Generating LLM Files
 

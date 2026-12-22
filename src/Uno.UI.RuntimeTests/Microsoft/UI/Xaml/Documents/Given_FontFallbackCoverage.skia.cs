@@ -12,6 +12,7 @@ using Windows.UI.Text;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 {
 	[TestClass]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public class Given_FontFallbackCoverage
 	{

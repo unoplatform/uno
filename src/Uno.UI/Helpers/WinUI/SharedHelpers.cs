@@ -706,6 +706,22 @@ namespace Uno.UI.Helpers.WinUI
 
 				return symbolIcon;
 			}
+			else if (iconSource is Microsoft.UI.Xaml.Controls.ImageIconSource imageIconSource)
+			{
+				ImageIcon imageIcon = new ImageIcon();
+
+				if (imageIconSource.ImageSource != null)
+				{
+					imageIcon.Source = imageIconSource.ImageSource;
+				}
+
+				if (imageIconSource.Foreground != null)
+				{
+					imageIcon.Foreground = imageIconSource.Foreground;
+				}
+
+				return imageIcon;
+			}
 			else if (iconSource is Microsoft.UI.Xaml.Controls.BitmapIconSource bitmapIconSource)
 			{
 				BitmapIcon bitmapIcon = new BitmapIcon();
@@ -742,6 +758,27 @@ namespace Uno.UI.Helpers.WinUI
 				}
 
 				return pathIcon;
+			}
+			else if (iconSource is Microsoft.UI.Xaml.Controls.AnimatedIconSource animatedIconSource)
+			{
+				AnimatedIcon animatedIcon = new AnimatedIcon();
+
+				if (animatedIconSource.Source is { } source)
+				{
+					animatedIcon.Source = source;
+				}
+
+				if (animatedIconSource.FallbackIconSource is { } fallbackIconSource)
+				{
+					animatedIcon.FallbackIconSource = fallbackIconSource;
+				}
+
+				if (animatedIconSource.Foreground is { } foreground)
+				{
+					animatedIcon.Foreground = foreground;
+				}
+
+				return animatedIcon;
 			}
 
 			return null;

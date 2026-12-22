@@ -22,7 +22,7 @@ using Uno.UI.Helpers;
 
 namespace Uno.UI.DataBinding
 {
-	[DebuggerDisplay("Path={_path} DataContext={_dataContextWeakStorage?.Target}")]
+	[DebuggerDisplay("Path={_path} DataContext={_dataContextWeakStorage?.TargetOrNull}")]
 	internal partial class BindingPath : IDisposable
 	{
 		private static List<IPropertyChangedRegistrationHandler> _propertyChangedHandlers = new List<IPropertyChangedRegistrationHandler>(2);
@@ -261,14 +261,73 @@ namespace Uno.UI.DataBinding
 
 		public Type? ValueType => _value?.PropertyType;
 
+		/// <summary>
+		/// Whether a step of the path is known to have nothing to read: its source is null, or reading it failed.
+		/// </summary>
+		/// <param name="hasUnreadableStep">
+		/// Whether a member cannot be found on its runtime type (e.g. its metadata was trimmed) while other steps
+		/// follow it: they are unknown rather than broken, and their changes cannot be observed.
+		/// </param>
+		/// <remarks>
+		/// Only meaningful for an x:Bind, whose compiled selector reads such a member anyway.
+		/// </remarks>
+		internal bool IsKnownBroken(out bool hasUnreadableStep)
+		{
+			hasUnreadableStep = false;
+
+			BindingItem? previous = null;
+
+			for (var item = _chain; item is not null; previous = item, item = item.Next)
+			{
+				if (!item.HasSource)
+				{
+					return true;
+				}
+
+				if (item.IsSourceUnset)
+				{
+					hasUnreadableStep = previous is { IsMemberUnresolved: true };
+
+					return !hasUnreadableStep;
+				}
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Finds the member the path cannot read past, unless it was already reported for its type.
+		/// </summary>
+		internal (Type SourceType, string Member)? ReportUnreadableStep()
+		{
+			for (var item = _chain; item?.Next is not null; item = item.Next)
+			{
+				if (item.IsMemberUnresolved)
+				{
+					return item.ReportUnresolvedMember() is { } sourceType ? (sourceType, item.PropertyName) : null;
+				}
+			}
+
+			return null;
+		}
+
 		internal object? DataItem => _value?.DataContext;
 
 		public object? DataContext
 		{
-			get => _dataContextWeakStorage?.Target;
-			set => SetWeakDataContext(Uno.UI.DataBinding.WeakReferencePool.RentWeakReference(this, value));
+			get => _dataContextWeakStorage?.TargetOrNull;
+			set
+			{
+				// Not rented once disposed: nothing would return it.
+				if (!_disposed)
+				{
+					SetWeakDataContext(Uno.UI.DataBinding.WeakReferencePool.RentWeakReference(this, value));
+				}
+			}
 		}
 
+		// Ownership: whoever rented the reference returns it, after everything sharing it is disposed.
+		// This path and its head item only return the references they rented; one provided by a BindingExpression is returned by it.
 		internal void SetWeakDataContext(ManagedWeakReference weakDataContext)
 		{
 			if (!_disposed)
@@ -301,6 +360,15 @@ namespace Uno.UI.DataBinding
 		internal void OnValueChanged(object? o)
 		{
 			Expression?.OnValueChanged(o);
+		}
+
+		private static void DisposeItems(BindingItem? item)
+		{
+			if (item is not null)
+			{
+				using var current = item;
+				DisposeItems(current.Next);
+			}
 		}
 
 		~BindingPath()
@@ -346,8 +414,19 @@ namespace Uno.UI.DataBinding
 
 			if (disposing)
 			{
-				_value.SafeDispose();
-				_chain.SafeDispose();
+				try
+				{
+					// Tail to head: disposing an item pushes UnsetValue to its Next, which must not re-subscribe.
+					DisposeItems(_chain);
+				}
+				finally
+				{
+					// The items no longer use the reference. Return it if this path rented it
+					// (a BindingExpression may have provided its own, which it returns itself).
+					var storage = _dataContextWeakStorage;
+					_dataContextWeakStorage = null;
+					Uno.UI.DataBinding.WeakReferencePool.ReturnWeakReference(this, storage);
+				}
 			}
 		}
 
@@ -513,12 +592,12 @@ namespace Uno.UI.DataBinding
 					{
 						if (typeof(BindingPath).Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
 						{
-							var target = dataContextReference.IsDisposed ? null : dataContextReference.Target;
+							var target = dataContextReference.TargetOrNull;
 							typeof(BindingPath).Log().Debug($"Property changed for {propertyName} on [{target?.GetType()}]");
 						}
 
-						if (!newValueActionWeak.IsDisposed
-						&& newValueActionWeak.Target is IPropertyChangedValueHandler handler)
+						// TargetOrNull: this may run off the UI thread while the subscription is being disposed.
+						if (newValueActionWeak.TargetOrNull is IPropertyChangedValueHandler handler)
 						{
 							handler.NewValue();
 						}

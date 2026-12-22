@@ -202,7 +202,7 @@ public class Given_GeneralTransform_Inverse
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	public void When_TryTransformInverse_Then_AllocatesLessThanInverse()
 	{
 		const int Iterations = 2_000;

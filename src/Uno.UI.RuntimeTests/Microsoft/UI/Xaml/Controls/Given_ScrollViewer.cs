@@ -49,7 +49,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaTvOS)] // tvOS: https://github.com/unoplatform/uno/issues/25151
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.TvOS)] // tvOS: https://github.com/unoplatform/uno/issues/25151
 		[RequiresScaling(1f)] // Asserts exact measure/arrange sizes against the requested ones.
 		public async Task When_ScrollViewer_Resized()
 		{
@@ -109,7 +109,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[RequiresScaling(1f)] // Compares the viewport against an exact pixel width.
 		public async Task When_Presenter_Doesnt_Take_Up_All_Space()
 		{
@@ -151,7 +151,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(96, 97, 14, 15)]
 		[DataRow(393, 277, 59, 42)]
 		// KeyboardHelper is a no-op on WinAppSDK.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ArrowKeys_Pressed(int width, int height, int horizontalDelta, int verticalDelta)
 		{
 			var border = new Border
@@ -391,7 +391,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		// WinAppSDK: KeyboardHelper is a no-op there.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[RequiresScaling(1f)] // Page size derives from the viewport, which is not a whole number at other scales.
 		public async Task When_Home_End_PageDown_PageUp()
 		{
@@ -451,7 +451,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		// WinAppSDK: KeyboardHelper is a no-op there.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Args_Handled_Home_End_PageDown_PageUp()
 		{
 			var SUT = new ScrollViewer
@@ -520,7 +520,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		// WinAppSDK: KeyboardHelper is a no-op there.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Args_Handled_ArrowKeys()
 		{
 			var SUT = new ScrollViewer
@@ -591,6 +591,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Scrolled_ViewportSizeLargerThanContent()
 		{
 			if (!ApiInformation.IsTypePresent("Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap, Uno.UI"))
@@ -635,6 +636,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_WheelChanged_OnlyHorizontallyScrollable()
 		{
 			var SUT = new ScrollViewer
@@ -685,11 +687,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands | RuntimeTestPlatforms.SkiaWasm)] // Flaky on Skia WPF Islands and Skia WASM #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands | RuntimeTestPlatforms.Wasm)] // Flaky on Skia WPF Islands and Skia WASM #9080
 		[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)] // Same flakiness on the GPU-less WebGPU CI agents #9080
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_Nested_ScrollViewers_WheelChanged()
 		{
 			var inner = new ScrollViewer
@@ -765,6 +768,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[Ignore("This test is flaky on CI")]
+		[PlatformSensitive]
 		public async Task When_Nested_WebView_WheelChanged()
 		{
 			var webview = new WebView2
@@ -829,7 +833,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
 		// Both iOS and macOS animation were disabled and will be fixed under uno-private#1788
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIOS | RuntimeTestPlatforms.SkiaMacOS)] // uno-private#1740 changed the way mouse wheel events are processed on iOS and macOS: Not using animations
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.IOS | RuntimeTestPlatforms.MacOS)] // uno-private#1740 changed the way mouse wheel events are processed on iOS and macOS: Not using animations
+		[PlatformSensitive]
 		public async Task When_LotOfWheelEvents_Then_IgnoreIrrelevant()
 		{
 			// A free-spinning wheel or a touchpad emits many events in quick succession. Each one must feed the
@@ -897,7 +902,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Space_Already_Handled()
 		{
 			var lv = new ListView
@@ -1061,6 +1066,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Crashes the WinUI test app: https://github.com/unoplatform/uno/issues/27539
 		public async Task When_Direct_Content_BringIntoView()
 		{
 			var scrollViewer = new ScrollViewer()
@@ -1256,7 +1262,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ChangeView_Offset()
 		{
 			const double offset = 100;
@@ -1407,10 +1413,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaX11)] // Flaky on Skia X11 #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11)] // Flaky on Skia X11 #9080
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_ReversedMouseWheel_Then_ScrollInReversedDirection()
 		{
 #if WINAPPSDK
@@ -1460,10 +1467,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22007")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaX11)] // Flaky on Skia X11 #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11)] // Flaky on Skia X11 #9080
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_Shift_MouseWheel_Then_ScrollHorizontally()
 		{
 #if WINAPPSDK
@@ -1514,7 +1522,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		// WinUI: after ScrollToVerticalOffset(50) and WaitForIdle, the content's TransformToVisual still reports no offset.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_SizeChanged_Offsets_Adjusted()
 		{
 			Rectangle rect;
@@ -1553,6 +1561,128 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.AreEqual(new Point(0, 0), rect.TransformToVisual(SUT).TransformPoint(new Point(0, 0)));
 		}
+
+#if HAS_UNO // uses internal ScrollContentPresenter.Set
+		[TestMethod]
+#if !UNO_HAS_MANAGED_SCROLL_PRESENTER
+		[Ignore("We're only testing managed scrollers.")]
+#endif
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24643")]
+		public async Task When_Viewport_Resized_During_Touch_Scroll_Then_Offset_Not_Reverted()
+		{
+			Border content;
+			var SUT = new ScrollViewer
+			{
+				Height = 300,
+				Width = 100,
+				Content = content = new Border { Height = 1000, Width = 100 }
+			};
+
+			await UITestHelper.Load(SUT);
+
+			SUT.ChangeView(null, 700, null, disableAnimation: true);
+			await WindowHelper.WaitForIdle();
+
+			var scp = SUT.FindVisualChildByType<ScrollContentPresenter>();
+
+			// A touch press drops the offset intent armed by the ChangeView above.
+			SUT.ClearOffsetIntents();
+
+			// Touch / inertia moves report intermediate offsets, which are pushed to the SV's VerticalOffset only asynchronously.
+			scp.Set(verticalOffset: 100, isIntermediate: true, isTouch: true);
+
+			// A layout pass (e.g. a collapsing header) happens before the deferred update: the content shrinks a bit and the viewport changes.
+			SUT.Height = 299;
+			content.Height = 998;
+			SUT.UpdateLayout();
+
+			Assert.AreEqual(100, scp.VerticalOffset, 0.5);
+
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(100, SUT.VerticalOffset, 0.5);
+		}
+
+		[TestMethod]
+#if !UNO_HAS_MANAGED_SCROLL_PRESENTER
+		[Ignore("We're only testing managed scrollers.")]
+#endif
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24643")]
+		public async Task When_Viewport_Resized_During_Touch_Scroll_Then_Overscroll_Trimmed_From_Presenter_Offset_Vertical()
+		{
+			Border content;
+			var SUT = new ScrollViewer
+			{
+				Height = 300,
+				Width = 100,
+				Content = content = new Border { Height = 1000, Width = 100 }
+			};
+
+			await UITestHelper.Load(SUT);
+
+			SUT.ChangeView(null, 600, null, disableAnimation: true);
+			await WindowHelper.WaitForIdle();
+
+			var scp = SUT.FindVisualChildByType<ScrollContentPresenter>();
+			SUT.ClearOffsetIntents();
+
+			// The touch move runs ahead of the (deferred) committed VerticalOffset of 600.
+			scp.Set(verticalOffset: 650, isIntermediate: true, isTouch: true);
+			Assert.AreEqual(600, SUT.VerticalOffset, 0.5);
+
+			// 650 + 299 overflows the new 939 extent by 10, so the trim must land on 640 (a trim from the committed 600 lands on 590).
+			SUT.Height = 299;
+			content.Height = 939;
+			SUT.UpdateLayout();
+
+			Assert.AreEqual(640, scp.VerticalOffset, 0.5);
+
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(640, SUT.VerticalOffset, 0.5);
+		}
+
+		[TestMethod]
+#if !UNO_HAS_MANAGED_SCROLL_PRESENTER
+		[Ignore("We're only testing managed scrollers.")]
+#endif
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24643")]
+		public async Task When_Viewport_Resized_During_Touch_Scroll_Then_Overscroll_Trimmed_From_Presenter_Offset_Horizontal()
+		{
+			Border content;
+			var SUT = new ScrollViewer
+			{
+				Height = 100,
+				Width = 300,
+				HorizontalScrollMode = ScrollMode.Enabled,
+				HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+				VerticalScrollMode = ScrollMode.Disabled,
+				VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+				Content = content = new Border { Height = 100, Width = 1000 }
+			};
+
+			await UITestHelper.Load(SUT);
+
+			SUT.ChangeView(600, null, null, disableAnimation: true);
+			await WindowHelper.WaitForIdle();
+
+			var scp = SUT.FindVisualChildByType<ScrollContentPresenter>();
+			SUT.ClearOffsetIntents();
+
+			scp.Set(horizontalOffset: 650, isIntermediate: true, isTouch: true);
+			Assert.AreEqual(600, SUT.HorizontalOffset, 0.5);
+
+			SUT.Width = 299;
+			content.Width = 939;
+			SUT.UpdateLayout();
+
+			Assert.AreEqual(640, scp.HorizontalOffset, 0.5);
+
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(640, SUT.HorizontalOffset, 0.5);
+		}
+#endif
 
 #if HAS_UNO // uses internal ToMatrix
 		[TestMethod]
@@ -1949,7 +2079,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
 		// Both iOS and macOS animation were disabled and will be fixed under uno-private#1788
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIOS | RuntimeTestPlatforms.SkiaMacOS)] // uno-private#1740 changed the way mouse wheel events are processed on iOS and macOS: Not processing them as discrete events
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.IOS | RuntimeTestPlatforms.MacOS)] // uno-private#1740 changed the way mouse wheel events are processed on iOS and macOS: Not processing them as discrete events
+		[PlatformSensitive]
 		public async Task When_ViewChanged_From_MouseWheel()
 		{
 			// setup is a 100x100 ScrollViewer with a 2000px tall Border
@@ -2072,6 +2203,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #elif !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_Fling_Then_DistanceMatchesTheGesture()
 		{
 			// Inertia distance grows with the square of the launch velocity, so a velocity taken from the
@@ -2114,7 +2246,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #elif !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // ScrollViewer.UpdatesMode is Uno-specific
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // ScrollViewer.UpdatesMode is Uno-specific
+		[PlatformSensitive]
 		public async Task When_SlowTouchDrag_Then_ScrollAdvancesEveryMove()
 		{
 #if HAS_UNO
@@ -2179,7 +2312,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #elif !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // ScrollViewer.UpdatesMode is Uno-specific
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // ScrollViewer.UpdatesMode is Uno-specific
+		[PlatformSensitive]
 		public async Task When_Flick_Released_Past_Last_Move_Then_Release_Delta_Is_Applied()
 		{
 #if HAS_UNO
@@ -2231,6 +2365,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #elif !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_Railed_Flick_Drifts_Sideways_Then_Fling_Stays_On_Its_Axis()
 		{
 #if HAS_INPUT_INJECTOR
@@ -2389,6 +2524,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_Wheel_During_Fling_Then_Offset_Never_Goes_Backwards()
 		{
 #if HAS_INPUT_INJECTOR
@@ -2528,6 +2664,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_Fling_Is_Interrupted_Then_Final_Offset_Is_Published()
 		{
 #if HAS_INPUT_INJECTOR
@@ -2706,7 +2843,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaMacOS)] // Apple wheels apply each event immediately
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.MacOS)] // Apple wheels apply each event immediately
+		[PlatformSensitive]
 		public async Task When_Wheel_Notches_In_A_Row_Then_One_Final_ViewChanged()
 		{
 #if HAS_INPUT_INJECTOR
@@ -2752,7 +2890,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaMacOS)] // Apple wheels apply each event immediately
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.MacOS)] // Apple wheels apply each event immediately
+		[PlatformSensitive]
 		public async Task When_Wheel_Delta_Too_Fine_To_Scroll_Then_It_Does_Not_Chain()
 		{
 #if HAS_INPUT_INJECTOR
@@ -2799,7 +2938,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.NativeWinUI)] // Apple wheels apply each event immediately; UpdatesMode is Uno-specific
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.WinAppSDK)] // Apple wheels apply each event immediately; UpdatesMode is Uno-specific
+		[PlatformSensitive]
 		public async Task When_Wheel_During_Animated_ChangeView_Then_It_Continues_From_The_Drawn_Offset()
 		{
 #if HAS_INPUT_INJECTOR && HAS_UNO
@@ -2874,7 +3014,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaMacOS)] // Apple wheels apply each event immediately
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.MacOS)] // Apple wheels apply each event immediately
+		[PlatformSensitive]
 		public async Task When_Unloaded_Mid_Wheel_Decay_Then_Final_Offset_Is_Published()
 		{
 #if HAS_INPUT_INJECTOR
@@ -3081,7 +3222,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ChangeView_Animated_Then_Eases_Like_WinUI()
 		{
 			// Measured on WinUI's ScrollViewer: a quartic ease-out over 475ms for a long scroll. It leaves fast: 89% of
@@ -3133,7 +3274,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ChangeView_Animated_Then_Final_Offset_Is_The_Target()
 		{
 			// The final ViewChanged reports where the animated scroll ended.
@@ -3250,10 +3391,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaMacOS)] // Apple wheels apply small deltas 1:1
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.MacOS)] // Apple wheels apply small deltas 1:1
 		[DataRow(100, 120, 1, 15)]
 		[DataRow(200, 120, 1, 30)]
 		[DataRow(600, 30, 4, 90)]
+		[PlatformSensitive]
 		public async Task When_Wheel_Then_Scrolls_A_Share_Of_The_Viewport(int height, int delta, int events, double expected)
 		{
 #if HAS_INPUT_INJECTOR
@@ -3294,7 +3436,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaMacOS)] // Apple wheels apply each event immediately
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.MacOS)] // Apple wheels apply each event immediately
+		[PlatformSensitive]
 		public async Task When_Wheel_Notches_Then_Settles_Shortly_After_The_Last()
 		{
 #if HAS_INPUT_INJECTOR
@@ -3378,6 +3521,390 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 
 			finger.Release();
+		}
+
+		// While an animated ChangeView hasn't moved the view yet, a request is compared with its target, as on WinUI
+		// (ScrollViewer::ChangeViewInternal compares with the pending target until the scroll's first frame): a request for
+		// where the view still is replaces the scroll.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_ChangeView_Back_To_Start_Before_Scroll_Moves()
+		{
+			var (sv, _, _, _) = await LoadRetargetScroller();
+			try
+			{
+				Assert.IsTrue(sv.ChangeView(1000, null, null, false));
+				Assert.IsTrue(sv.ChangeView(0, null, null, false), "the request replaces the pending scroll");
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(0, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// A repeat of a pending scroll's target is not a change (WinUI returns false); the scroll goes on to it.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[DataRow(false)]
+		[DataRow(true)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_ChangeView_Repeats_Pending_Target(bool disableAnimation)
+		{
+			var (sv, _, _, _) = await LoadRetargetScroller();
+			try
+			{
+				Assert.IsTrue(sv.ChangeView(1000, null, null, false));
+				Assert.IsFalse(sv.ChangeView(1000, null, null, disableAnimation), "the same target again");
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(1000, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// Another target replaces a pending scroll (before and after this comparison changed).
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_ChangeView_Retargets_Pending_Scroll()
+		{
+			var (sv, _, _, _) = await LoadRetargetScroller();
+			try
+			{
+				Assert.IsTrue(sv.ChangeView(1000, null, null, false));
+				Assert.IsTrue(sv.ChangeView(500, null, null, false));
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(500, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// The scroll's first ViewChanged can still report its start: a request for it is compared with the target then, and
+		// replaces the scroll (on WinUI the first ViewChanged has moved already, and the start is a change from there too).
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_ChangeView_Back_To_Start_At_First_ViewChanged()
+		{
+			var (sv, _, _, _) = await LoadRetargetScroller();
+			try
+			{
+				sv.ChangeView(1000, null, null, true);
+				await WaitForScrollToEnd(sv);
+				bool? result = null;
+				void OnViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
+				{
+					sv.ViewChanged -= OnViewChanged;
+					result = sv.ChangeView(1000, null, null, false);
+				}
+				sv.ViewChanged += OnViewChanged;
+				Assert.IsTrue(sv.ChangeView(0, null, null, false));
+				await WindowHelper.WaitFor(() => result is not null, 2000, "the scroll's first ViewChanged");
+				Assert.IsTrue(result, "back to the start, at the first ViewChanged");
+				await WaitForScrollEndingAt(sv, 1000);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// Once the scroll has moved, a request is compared with the current offset, as on WinUI: asking for it is not a
+		// change, and the scroll goes on to its target.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_ChangeView_To_Current_Offset_While_Scrolling()
+		{
+			var (sv, _, _, _) = await LoadRetargetScroller();
+			try
+			{
+				sv.ChangeView(1000, null, null, true);
+				await WaitForScrollToEnd(sv);
+				Assert.IsTrue(sv.ChangeView(0, null, null, false));
+				await WindowHelper.WaitFor(() => sv.HorizontalOffset < 1000, 2000, "the scroll has moved");
+				var at = sv.HorizontalOffset;
+				Assert.IsTrue(at > 0 && at < 1000, $"the request is made mid-scroll (offset {at})");
+				Assert.IsFalse(sv.ChangeView(sv.HorizontalOffset, null, null, false), "the current offset, mid-scroll");
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(0, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// A request for the current offset on a viewer that isn't scrolling replaces the intent of an earlier request: once
+		// the content has shrunk (clamping the offset) and grown back, the view stays where it was (WinUI).
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[DataRow(false, true)]
+		[DataRow(false, false)]
+		[DataRow(true, true)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_ChangeView_To_Current_Offset_Then_Content_Regrows(bool vertical, bool disableAnimation)
+		{
+			var panel = new Canvas { Width = vertical ? 100 : 3000, Height = vertical ? 3000 : 100, Background = new SolidColorBrush(Microsoft.UI.Colors.LightGray) };
+			var sv = new ScrollViewer
+			{
+				Width = vertical ? 100 : 200,
+				Height = vertical ? 200 : 100,
+				HorizontalScrollMode = vertical ? ScrollMode.Disabled : ScrollMode.Enabled,
+				HorizontalScrollBarVisibility = vertical ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Visible,
+				VerticalScrollMode = vertical ? ScrollMode.Enabled : ScrollMode.Disabled,
+				VerticalScrollBarVisibility = vertical ? ScrollBarVisibility.Visible : ScrollBarVisibility.Disabled,
+				Content = panel,
+			};
+			double Offset() => vertical ? sv.VerticalOffset : sv.HorizontalOffset;
+			bool ChangeView(double offset, bool noAnimation) => vertical ? sv.ChangeView(null, offset, null, noAnimation) : sv.ChangeView(offset, null, null, noAnimation);
+			void Resize(double length)
+			{
+				if (vertical)
+				{
+					panel.Height = length;
+				}
+				else
+				{
+					panel.Width = length;
+				}
+			}
+			try
+			{
+				await UITestHelper.Load(sv);
+				ChangeView(2800, true);
+				await WaitForScrollToEnd(sv);
+				Resize(2000);
+				await WindowHelper.WaitFor(() => Offset() == 1800, 2000, "clamped by the shrink");
+				Assert.IsFalse(ChangeView(Offset(), disableAnimation), "the current offset");
+				await WaitForScrollToEnd(sv);
+				Resize(3000);
+				await WindowHelper.WaitForIdle();
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(1800, Offset(), 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// A bring-into-view request before a pending scroll moves computes its minimal change from the scroll's target, as on
+		// WinUI: the element at x 20 lands at the left edge of the target view (20), rather than keeping the view at 1000.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_BringIntoView_Before_Scroll_Moves()
+		{
+			var (sv, near, _, _) = await LoadRetargetScroller();
+			try
+			{
+				Assert.IsTrue(sv.ChangeView(1000, null, null, false));
+				near.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(20, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// An element already visible at the pending scroll's target needs no change: the scroll goes on to it (WinUI).
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_BringIntoView_Visible_At_Pending_Target()
+		{
+			var (sv, _, middle, _) = await LoadRetargetScroller();
+			try
+			{
+				Assert.IsTrue(sv.ChangeView(1000, null, null, false));
+				middle.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(1000, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// A bring-into-view without animation starts from the current offsets, as on WinUI (ScrollContentPresenter::MakeVisibleImpl):
+		// the element at x 20 is visible at offset 0, so nothing is requested and the pending scroll goes on to 1000.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_BringIntoView_Without_Animation_Before_Scroll_Moves()
+		{
+			var (sv, near, _, _) = await LoadRetargetScroller();
+			try
+			{
+				Assert.IsTrue(sv.ChangeView(1000, null, null, false));
+				near.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(1000, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// And during a scroll that has moved: the element is brought into view (before and after this change).
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_BringIntoView_While_Scrolling()
+		{
+			var (sv, _, _, far) = await LoadRetargetScroller();
+			try
+			{
+				sv.ChangeView(1000, null, null, true);
+				await WaitForScrollToEnd(sv);
+				sv.ChangeView(0, null, null, false);
+				await WindowHelper.WaitFor(() => sv.HorizontalOffset < 1000, 2000, "the scroll has moved");
+				var at = sv.HorizontalOffset;
+				Assert.IsTrue(at > 0 && at < 1000, $"the request is made mid-scroll (offset {at})");
+				far.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
+				await WaitForScrollEndingAt(sv, 2350);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// Selecting the end of a long line, then its start, in the same tick: the box ends at the start (WinUI). The second
+		// scroll asks for offset 0, where the view still is while the first scroll hasn't moved it.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		// Native WinUI's text editor can crash the app when this box gets focus (a freed object read in WinUIEdit's
+		// ShowGrippersCore, twice in CI), which ends the rest of the run.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_TextBox_Selects_End_Then_Start()
+		{
+			const string text = "The quick brown fox jumps over the lazy dog, again and again, until the end";
+			var box = new TextBox { Text = text, Width = 200, FontSize = 20 };
+			try
+			{
+				await UITestHelper.Load(box);
+				var sv = box.FindVisualChildByType<ScrollViewer>();
+				box.Focus(FocusState.Programmatic);
+				await WaitForScrollToEnd(sv);
+				box.Select(text.Length, 0);
+				box.Select(0, 0);
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(0, sv.HorizontalOffset, 0.5, $"the caret at the start is in view (scrollable {sv.ScrollableWidth})");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// A 200-wide ScrollViewer over 3000 px, with elements at x 20 (visible at offset 0), 1100 (visible at 1000) and 2500.
+		// It returns once the viewer animates a ChangeView: WinUI applies the requests on a viewer that has just loaded at
+		// once, without the animation whose pending target these tests are about.
+		private static async Task<(ScrollViewer sv, Border near, Border middle, Border far)> LoadRetargetScroller()
+		{
+#if WINAPPSDK
+			// WinUI never animates a ChangeView while Windows has animations turned off (ScrollViewer::ChangeViewInternal).
+			if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+			{
+				Assert.Inconclusive("Windows has animations turned off: WinUI doesn't animate a ChangeView.");
+			}
+#endif
+
+			var panel = new Canvas { Width = 3000, Height = 100, Background = new SolidColorBrush(Microsoft.UI.Colors.LightGray) };
+			var near = new Border { Width = 50, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var middle = new Border { Width = 50, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Blue) };
+			var far = new Border { Width = 50, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Green) };
+			Canvas.SetLeft(near, 20);
+			Canvas.SetLeft(middle, 1100);
+			Canvas.SetLeft(far, 2500);
+			panel.Children.Add(near);
+			panel.Children.Add(middle);
+			panel.Children.Add(far);
+			var sv = new ScrollViewer
+			{
+				Width = 200,
+				Height = 100,
+				HorizontalScrollMode = ScrollMode.Enabled,
+				HorizontalScrollBarVisibility = ScrollBarVisibility.Visible,
+				VerticalScrollMode = ScrollMode.Disabled,
+				VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+				Content = panel,
+			};
+			await UITestHelper.Load(sv);
+			await WindowHelper.WaitForIdle();
+
+			for (var attempt = 1; ; attempt++)
+			{
+				var animated = false;
+				void OnViewChanged(object sender, ScrollViewerViewChangedEventArgs e) => animated |= e.IsIntermediate;
+				sv.ViewChanged += OnViewChanged;
+				sv.ChangeView(100, null, null, false);
+				await WaitForScrollToEnd(sv);
+				sv.ViewChanged -= OnViewChanged;
+				sv.ChangeView(0, null, null, true);
+				await WaitForScrollToEnd(sv);
+				if (animated)
+				{
+					return (sv, near, middle, far);
+				}
+				Assert.IsTrue(attempt < 20, "the viewer never animated a ChangeView");
+			}
+		}
+
+		// Until the offset reaches the expected end, then until the scroll has ended there. For a request that replaces a scroll
+		// that has moved: WinUI can raise the replaced scroll's final ViewChanged a few frames before the new scroll's first one.
+		private static async Task WaitForScrollEndingAt(ScrollViewer scrollViewer, double expected)
+		{
+			await WindowHelper.WaitFor(() => scrollViewer.HorizontalOffset, expected, offset => $"the scroll ends at {expected} (offset {offset})", (offset, end) => Math.Abs(offset - end) < 0.5, 3000);
+			await WaitForScrollToEnd(scrollViewer);
+			Assert.AreEqual(expected, scrollViewer.HorizontalOffset, 0.5);
+		}
+
+		// Until the scroll that has started, if any, has ended: the viewer's final ViewChanged, not followed by another
+		// scroll. When nothing scrolls within a second, nothing was going to.
+		private static async Task WaitForScrollToEnd(ScrollViewer scrollViewer)
+		{
+			var (any, ended) = (false, false);
+			void OnViewChanged(object sender, ScrollViewerViewChangedEventArgs e) => (any, ended) = (true, !e.IsIntermediate);
+			scrollViewer.ViewChanged += OnViewChanged;
+			try
+			{
+				var started = DateTime.UtcNow;
+				while (DateTime.UtcNow - started < TimeSpan.FromSeconds(5))
+				{
+					await WindowHelper.WaitForIdle();
+					if (ended || (!any && DateTime.UtcNow - started > TimeSpan.FromSeconds(1)))
+					{
+						await UITestHelper.WaitForRender();
+						await WindowHelper.WaitForIdle();
+						if (ended || !any)
+						{
+							return;
+						}
+					}
+					await Task.Delay(16);
+				}
+				Assert.Fail($"the scroll didn't end (offset {scrollViewer.HorizontalOffset})");
+			}
+			finally
+			{
+				scrollViewer.ViewChanged -= OnViewChanged;
+			}
 		}
 	}
 }

@@ -87,7 +87,7 @@
 						if (BrowserDragDropExtension._pendingDropId === dropId) {
 							BrowserDragDropExtension._lastAcceptedOperation = operation;
 						}
-					});
+					}).catch(() => console.warn("[DragDrop] Couldn't dispatch the drop event"));
 				} else {
 					evt.dataTransfer.dropEffect = acceptedOperation;
 				}

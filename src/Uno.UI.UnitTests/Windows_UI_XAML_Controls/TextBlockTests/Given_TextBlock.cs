@@ -200,6 +200,20 @@ namespace Uno.UI.Tests.Windows_UI_XAML_Controls.TextBlockTests
 		}
 
 		[TestMethod]
+		public void When_Selection_Is_Past_The_End_With_An_Explicit_LineBreak()
+		{
+			var textBlock = new TextBlock();
+			textBlock.Inlines.Add(new Run { Text = "a" });
+			textBlock.Inlines.Add(new LineBreak());
+			textBlock.Inlines.Add(new Run { Text = "b" });
+
+			textBlock.Selection = new(4, 10);
+
+			Assert.AreEqual("a\r\nb", textBlock.Text);
+			Assert.AreEqual(new TextBlock.Range(3, 3), textBlock.Selection);
+		}
+
+		[TestMethod]
 		public void When_Native_Accessibility_Steps_By_Word_After_An_Explicit_LineBreak()
 		{
 			var textBlock = new TextBlock();

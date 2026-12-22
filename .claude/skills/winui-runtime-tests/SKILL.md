@@ -160,7 +160,7 @@ Prints the `TOTAL / PASSED / FAILED / INCONCLUSIVE / SKIPPED` tally, then every 
 **Interpreting WinUI failures**: a test failing here reflects *native WinUI* behavior. A test that passes on Uno but fails on WinUI (or vice versa) is a parity gap. Exclude a test from WinUI with:
 ```csharp
 [TestMethod]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public void When_Test_That_Diverges_On_WinUI() { ... }
 ```
 
@@ -250,8 +250,8 @@ The filter can also arrive via the `UITEST_RUNTIME_TESTS_FILTER` environment var
 ### Versions
 | Item | Value |
 |------|-------|
-| WinAppSDK | 2.5.1 — keep the csproj, `src/Uno.Sdk/packages.json`, the CI runtime installer URL and this table in lockstep |
-| Windows App Runtime (CI) | `https://aka.ms/windowsappsdk/2.5/2.5.1/windowsappruntimeinstall-x64.exe` — pin the exact stable version; `<minor>/latest` can resolve to an experimental build whose framework fails the MSIX dependency with `0x80073CF3` |
+| WinAppSDK | 2.7.2 — keep the csproj, `src/Uno.Sdk/packages.json`, the CI runtime installer URL and this table in lockstep |
+| Windows App Runtime (CI) | `https://aka.ms/windowsappsdk/2.7/2.7.2/windowsappruntimeinstall-x64.exe` — pin the exact stable version; `<minor>/latest` can resolve to an experimental build whose framework fails the MSIX dependency with `0x80073CF3` |
 | `winapp` CLI | 0.7.x — bundled in `Microsoft.Windows.SDK.BuildTools.WinApp` (referenced by the head) |
 
 ### Inspecting a running app

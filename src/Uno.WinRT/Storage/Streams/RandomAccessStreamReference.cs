@@ -5,7 +5,6 @@ using System.IO;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.ApplicationModel;
 using Windows.Foundation;
 using Uno;
 using Uno.Extensions;
@@ -22,19 +21,11 @@ namespace Windows.Storage.Streams
 			=> new RandomAccessStreamReference(async ct
 				=>
 			{
-				if (uri.IsAppData())
+				if (uri.IsAppData() || uri.IsMsAppx())
 				{
-					var storageFile = StorageFile.GetFileFromPath(AppDataUriEvaluator.ToPath(uri));
+					// Package assets aren't files under InstalledPath on Android and WebAssembly.
+					var storageFile = await StorageFile.GetFileFromApplicationUriAsync(uri);
 					return await storageFile.OpenReadAsync();
-				}
-
-				if (uri.IsMsAppx())
-				{
-					var convertedPath =
-						Path.Combine(Package.Current.InstalledPath,
-							uri.PathAndQuery.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)
-						);
-					return await StorageFile.GetFileFromPath(convertedPath).OpenReadAsync();
 				}
 
 				var downloader = await StreamedUriDataLoader.Create(ct, uri);
@@ -44,7 +35,11 @@ namespace Windows.Storage.Streams
 		public static RandomAccessStreamReference CreateFromStream(IRandomAccessStream stream)
 			=> new RandomAccessStreamReference(ct =>
 			{
-				return Task.FromResult(stream.TrySetContentType());
+				// As on WinUI, each open clones the source, so it has its own position and lifetime, and a source that can't be cloned fails the open.
+				// No Seek(0): Uno's clones start at 0, and some Android document streams can't seek.
+				var clone = stream.CloneStream();
+				var contentType = (stream as IRandomAccessStreamWithContentType)?.ContentType ?? RandomAccessStreamWithContentType.DefaultContentType;
+				return Task.FromResult(clone.TrySetContentType(contentType));
 			});
 
 		private readonly Func<IAsyncOperation<IRandomAccessStreamWithContentType>> _open;

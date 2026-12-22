@@ -57,6 +57,8 @@
 			<_Sha1Replace Include="..\build\nuget\uno.winui.runtime-replace.targets" />
 			<_Sha1Replace Include="..\src\SourceGenerators\Uno.UI.Tasks\AssemblyName.props" />
 			<_Sha1Replace Include="..\src\SourceGenerators\Uno.UI.Tasks\Content\Uno.UI.Tasks*.*" />
+			<!-- The glob above misses it on case-sensitive file systems -->
+			<_Sha1Replace Include="..\src\SourceGenerators\Uno.UI.Tasks\Content\uno.ui.tasks.assets.targets" Exclude="@(_Sha1Replace)" />
 			<_Sha1Replace Include="..\src\Uno.Sdk\**\*" />
 		</ItemGroup>
 
@@ -140,7 +142,10 @@
 			Condition="!Exists('..\doc\articles\implemented\toc.yml') Or '$(_TocLength)' == '' Or '$(_TocLength)' == '0'"
 			Overwrite="true" />
 
-		<Exec Command="powershell .\import_external_docs.ps1" WorkingDirectory="..\doc" />
+		<PropertyGroup>
+			<_ExternalDocsArgs Condition="'$(DocsUseDefaultBranches)' == 'true'">-UseDefaultBranches</_ExternalDocsArgs>
+		</PropertyGroup>
+		<Exec Command="powershell .\import_external_docs.ps1 $(_ExternalDocsArgs)" WorkingDirectory="..\doc" />
 		<Exec Command="powershell .\generate-llms-full.ps1 -InputFolder &quot;articles&quot; -LlmsTxtOutput &quot;articles/llms/llms.txt&quot; -LlmsFullTxtOutput &quot;articles/llms/llms-full.txt&quot; -BaseContentFile &quot;articles/llms/llms.txt&quot; -TocYmlPath &quot;articles/toc.yml&quot;" WorkingDirectory="..\doc" />
 		<Exec Command="dotnet tool install --tool-path $(MSBuildThisFileDirectory)\tools docfx --version $(DocfxVersion)" Condition="!exists('$(MSBuildThisFileDirectory)\tools\docfx.exe')" />
 		<Exec Command="$(MSBuildThisFileDirectory)\tools\docfx.exe ..\doc\docfx.json --debug -o $(OutputDir)\doc" />

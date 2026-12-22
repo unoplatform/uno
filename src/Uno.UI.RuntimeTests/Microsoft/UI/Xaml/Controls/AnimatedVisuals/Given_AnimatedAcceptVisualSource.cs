@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Numerics;
 using System.Threading.Tasks;
 using Microsoft.UI.Composition;
@@ -40,6 +41,7 @@ public class Given_AnimatedAcceptVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Drawn_Checkmark_Stroke_Is_Not_Too_Thick()
 	{
@@ -74,15 +76,23 @@ public class Given_AnimatedAcceptVisualSource
 		await TestServices.WindowHelper.WaitForIdle();
 
 		AnimatedIcon.SetState(icon, "NormalOn");
-		// 1.5 s is comfortably more than the marker segment + a couple of compositor ticks for
-		// the deferred Completed callback to fire and pin Progress at the marker end.
-		await Task.Delay(TimeSpan.FromMilliseconds(1500));
-		await TestServices.WindowHelper.WaitForIdle();
+		// Composition animations only advance on host frames, and iOS CI can deliver none for many
+		// seconds, leaving the checkmark partly drawn. Re-capture until it is fully drawn.
+		RawBitmap screenshot = null!;
+		Windows.Foundation.Rect bounds = default;
+		var waited = Stopwatch.StartNew();
+		do
+		{
+			await Task.Delay(100);
+			await TestServices.WindowHelper.WaitForIdle();
 
-		var screenshot = await UITestHelper.ScreenShot(border);
+			screenshot = await UITestHelper.ScreenShot(border);
 
-		// Locate the checkmark by its bounding box of red pixels.
-		var bounds = ImageAssert.GetColorBounds(screenshot, Microsoft.UI.Colors.Red, tolerance: 200);
+			// Locate the checkmark by its bounding box of red pixels.
+			bounds = ImageAssert.GetColorBounds(screenshot, Microsoft.UI.Colors.Red, tolerance: 200);
+		}
+		while ((bounds.IsEmpty || bounds.Width < 20) && waited.ElapsedMilliseconds < 30000);
+
 		Assert.IsFalse(bounds.IsEmpty, "Expected the red checkmark to render at NormalOn state.");
 		Assert.IsTrue(bounds.Width >= 20 && bounds.Width <= 80,
 			$"Checkmark bounds width {bounds.Width} is outside the expected range — glyph likely mis-sized.");
@@ -108,6 +118,7 @@ public class Given_AnimatedAcceptVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Path_Stretched_Stroke_Stays_At_Declared_Thickness()
 	{

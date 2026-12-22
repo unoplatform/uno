@@ -26,6 +26,7 @@ using Combinatorial.MSTest;
 #if __SKIA__
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
+using Uno.UI.Extensions;
 #endif
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
@@ -51,7 +52,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if __SKIA__
 			var tb = SUT.FindChildren<TextBlock>().Single(tb => tb.Text.Length == 1 && tb.Text[0] == expectedGlyph);
 #else
-			var tb = (TextBlock)SUT.EnumerateAllChildren().SingleOrDefault(c => c is TextBlock textBlock && textBlock.Text.Length == 1 && textBlock.Text[0] == expectedGlyph);
+			var tb = (TextBlock)SUT.EnumerateRawDescendants().SingleOrDefault(c => c is TextBlock textBlock && textBlock.Text.Length == 1 && textBlock.Text[0] == expectedGlyph);
 #endif
 
 			Assert.AreEqual(12, tb.FontSize);
@@ -260,7 +261,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		// Clipboard is currently not available on skia-WASM
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
+		[PlatformSensitive]
 		public async Task When_UserInput_Paste()
 		{
 #if __SKIA__
@@ -305,7 +307,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		// Clipboard is currently not available on skia-WASM
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 #if !__SKIA__
 		[Ignore("This test specifically tests the skia-rendered TextBox")]
 #endif
@@ -969,6 +971,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Typing_Should_Keep_Focus()
 		{
 			static void GettingFocus(object sender, GettingFocusEventArgs e)
@@ -1009,6 +1013,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Choose_Selection()
 		{
 			var SUT = new AutoSuggestBox();
@@ -1056,7 +1062,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RequiresFullWindow]
 		// Flaky on Android Skia: placement is asserted before the suggestion list settles on its final height, so
 		// the popup is positioned for a shorter child. https://github.com/unoplatform/uno/issues/24480
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Android)]
 #if RUNTIME_NATIVE_AOT
 		[Ignore("TODO: figure out why this fails, how to fix")]
 #endif  // RUNTIME_NATIVE_AOT
@@ -1148,6 +1154,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RequiresFullWindow]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Popup_Below()
 		{
 			await When_Popup_Position(VerticalAlignment.Top, (SUT, popup) =>
@@ -1199,6 +1207,74 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			finally
 			{
 				button?.Focus(FocusState.Programmatic); // Unfocus the AutoSuggestBox to ensure popup is closed.
+				await WindowHelper.WaitForIdle();
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/20479")]
+		public async Task When_Popup_Open_And_Parent_ScrollViewer_Scrolls()
+		{
+			var SUT = new AutoSuggestBox
+			{
+				ItemsSource = Enumerable.Range(0, 10).ToArray(),
+				Margin = new Thickness(0, 200, 0, 0),
+			};
+			var button = new Button { Content = "Unfocus" };
+			var sv = new ScrollViewer
+			{
+				Content = new StackPanel
+				{
+					Children =
+					{
+						button,
+						SUT,
+						new Border { Height = 2000 },
+					},
+				},
+			};
+
+			try
+			{
+				await UITestHelper.Load(sv);
+
+				SUT.Focus(FocusState.Programmatic);
+				SUT.Text = "1";
+				await WindowHelper.WaitForIdle();
+
+				var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot);
+				Assert.HasCount(1, popups);
+				var popupChild = (FrameworkElement)popups[0].Child;
+				await WindowHelper.WaitFor(() => popupChild.ActualHeight > 0);
+
+				double GetOffsetFromBox() =>
+					popupChild.TransformToVisual(null).TransformPoint(default).Y - SUT.TransformToVisual(null).TransformPoint(default).Y;
+
+				var boxYBefore = SUT.TransformToVisual(null).TransformPoint(default).Y;
+				var offsetBefore = GetOffsetFromBox();
+
+				sv.ChangeView(null, 100, null, disableAnimation: true);
+				await WindowHelper.WaitFor(() => Math.Abs(sv.VerticalOffset - 100) < 1, message: "The ScrollViewer should reach VerticalOffset 100.");
+				await WindowHelper.WaitForIdle();
+
+				var boxYAfter = SUT.TransformToVisual(null).TransformPoint(default).Y;
+				Assert.AreEqual(boxYBefore - 100, boxYAfter, 1, "The AutoSuggestBox itself should have scrolled up by 100px.");
+				Assert.HasCount(1, VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot), "Suggestion list should still be open after scrolling.");
+
+				var offsetAfter = GetOffsetFromBox();
+				Assert.AreEqual(
+					offsetBefore,
+					offsetAfter,
+					1,
+					$"Suggestion list should stay anchored to the AutoSuggestBox while the parent scrolls. " +
+					$"Popup-to-box offset before scroll: {offsetBefore}, after: {offsetAfter} (box moved {boxYBefore} -> {boxYAfter}).");
+			}
+			finally
+			{
+				SUT.IsSuggestionListOpen = false;
+				button.Focus(FocusState.Programmatic);
+				WindowHelper.WindowContent = null;
 				await WindowHelper.WaitForIdle();
 			}
 		}

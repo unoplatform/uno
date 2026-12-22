@@ -10,14 +10,14 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_Web_WebView2_Core;
 
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 public class Given_CoreWebView2Profile
 {
 	private static readonly TimeSpan ClearBrowsingDataTimeout = TimeSpan.FromSeconds(30);
 
-	// The Win32 WebView2 constructor blocks the UI thread in a nested pump while the environment and
-	// controller are created; that cold start outlasts the 1s default on CI.
-	private const int LoadTimeoutMS = 10_000;
+	// The first browser in a CI process has taken 20-55s to start, so the wait must cover the whole cold start
+	// (kept under the runner's 60s per-test limit).
+	private static readonly TimeSpan BrowserStartTimeout = TimeSpan.FromSeconds(50);
 
 	/// <summary>
 	/// Undoes the footprint <see cref="CreateCoreWebView2Async"/> leaves in the visual tree.
@@ -160,10 +160,10 @@ public class Given_CoreWebView2Profile
 		border.Child = webView;
 
 		TestServices.WindowHelper.WindowContent = border;
-		await TestServices.WindowHelper.WaitForLoaded(border, timeoutMS: LoadTimeoutMS);
+		await TestServices.WindowHelper.WaitForLoaded(border);
 		await TestServices.WindowHelper.WaitForIdle();
 
-		await webView.EnsureCoreWebView2Async();
+		await webView.EnsureCoreWebView2Async().AsTask().WaitAsync(BrowserStartTimeout);
 
 		Assert.IsNotNull(webView.CoreWebView2, "The CoreWebView2 was not initialized.");
 		return webView.CoreWebView2;

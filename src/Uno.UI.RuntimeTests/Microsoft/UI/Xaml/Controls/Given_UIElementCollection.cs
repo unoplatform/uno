@@ -3,8 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Private.Infrastructure;
+using Uno.UI.RuntimeTests.Helpers;
+using Windows.Foundation;
+using Color = Windows.UI.Color;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
@@ -39,10 +45,50 @@ public class Given_UIElementCollection
 
 	[TestMethod]
 	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI throws: the element is already a child.
+	public async Task When_Set_Same_Element_Then_Stays_Attached()
+	{
+		var panel = await LoadTestPanelAsync();
+		var button = (FrameworkElement)panel.Children[2];
+
+		panel.Children[2] = button;
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreSame(button, panel.Children[2]);
+		Assert.AreSame(panel, VisualTreeHelper.GetParent(button));
+		Assert.IsTrue(button.IsLoaded);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_Set_Element_From_Other_Index_Then_Throws()
+	{
+		var panel = await LoadTestPanelAsync();
+		var children = panel.Children.ToArray();
+
+		var threw = false;
+		try
+		{
+			panel.Children[0] = panel.Children[2];
+		}
+		// Uno throws InvalidOperationException, WinUI a COMException (E_NER_INVALID_OPERATION).
+		catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
+		{
+			threw = true;
+		}
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.IsTrue(threw, "WinUI throws: the element is already a child.");
+		CollectionAssert.AreEqual(children, panel.Children.ToArray());
+		Assert.IsTrue(children.All(c => VisualTreeHelper.GetParent(c) == panel));
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
 	[DataRow(10, 10)]
 	[DataRow(2, 5)]
 	[DataRow(5, 2)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Move_To_Invalid(int from, int to)
 	{
 		var panel = await LoadTestPanelAsync();
@@ -50,6 +96,70 @@ public class Given_UIElementCollection
 		var act = () => panel.Children.Move((uint)from, (uint)to);
 		act.Should().Throw<ArgumentOutOfRangeException>();
 	}
+
+	// Red covers 0-40 and green 20-60, so the element on top owns the 20-40 overlap.
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26952")]
+	[DataRow(1, 0, null, null)]
+	[DataRow(0, 1, null, null)]
+	[DataRow(1, 0, 1, 1)]
+	[DataRow(0, 1, 1, 1)]
+	[DataRow(1, 0, 0, 1)]
+	[DataRow(1, 0, 1, 0)]
+	public async Task When_Move_Then_Drawn_And_HitTested_In_New_Order(int from, int to, int? redZIndex, int? greenZIndex)
+	{
+		var red = CreateStrip(Colors.Red, 0);
+		var green = CreateStrip(Colors.Green, 20);
+		if (redZIndex is { } redZ)
+		{
+			Canvas.SetZIndex(red, redZ);
+		}
+		if (greenZIndex is { } greenZ)
+		{
+			Canvas.SetZIndex(green, greenZ);
+		}
+		var grid = new Grid
+		{
+			Width = 100,
+			Height = 20,
+			Background = new SolidColorBrush(Colors.White),
+		};
+		grid.Children.Add(red);
+		grid.Children.Add(green);
+		await UITestHelper.Load(grid);
+
+		// [red, green] becomes [green, red] in both directions.
+		grid.Children.Move((uint)from, (uint)to);
+		await UITestHelper.WaitForIdle();
+
+		Assert.AreSame(green, grid.Children[0]);
+		var expectedTop = (greenZIndex ?? 0) > (redZIndex ?? 0) ? green : red;
+		var expectedColor = expectedTop == red ? Colors.Red : Colors.Green;
+
+		var screenshot = await UITestHelper.ScreenShot(grid);
+		ImageAssert.HasColorAt(screenshot, 30, 10, expectedColor, tolerance: 10);
+		ImageAssert.HasColorAt(screenshot, 10, 10, Colors.Red, tolerance: 10);
+		ImageAssert.HasColorAt(screenshot, 50, 10, Colors.Green, tolerance: 10);
+
+		var overlap = grid.TransformToVisual(null).TransformPoint(new Point(30, 10));
+#if HAS_UNO
+		// Uno's FindElementsInHostCoordinates lists elements in tree order, not top-most first: ask the pointer's hit-test.
+		var hit = VisualTreeHelper.HitTest(overlap, grid.XamlRoot?.VisualTree.RootElement).element;
+#else
+		var hit = VisualTreeHelper.FindElementsInHostCoordinates(overlap, grid).OfType<Border>().First();
+#endif
+		Assert.AreSame(expectedTop, hit);
+	}
+
+	private static Border CreateStrip(Color color, double left) => new()
+	{
+		Width = 40,
+		Height = 20,
+		HorizontalAlignment = HorizontalAlignment.Left,
+		Margin = new Thickness(left, 0, 0, 0),
+		Background = new SolidColorBrush(color),
+	};
 
 	private async Task<StackPanel> LoadTestPanelAsync()
 	{

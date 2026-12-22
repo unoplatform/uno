@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using MUXControlsTestApp.Utilities;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
 using static Private.Infrastructure.TestServices;
@@ -91,6 +92,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Tom_Input_Raises_Changing_Before_Changed()
 		{
 			var SUT = new RichEditBox();
@@ -128,6 +131,64 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.IsNotNull(SUT.TextDocument);
 		}
 
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26844")]
+		public async Task When_Subclassed_Then_Default_Template_Is_Applied()
+		{
+			var SUT = new DerivedRichEditBox { Width = 300, Height = 120 };
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitFor(() => SUT.IsLoaded);
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsInstanceOfType<ScrollViewer>(SUT.FindVisualChildByName("ContentElement"));
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26844")]
+		[DataRow(false, DisplayName = "Explicit style")]
+		[DataRow(true, DisplayName = "Implicit style")]
+		public async Task When_Style_Has_No_BasedOn_Then_Default_Template_Is_Applied(bool isImplicit)
+		{
+			var style = new Style(typeof(RichEditBox));
+			style.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 200d));
+			var SUT = new RichEditBox { Width = 300, Height = 120 };
+			var host = new Grid();
+			if (isImplicit)
+			{
+				host.Resources[typeof(RichEditBox)] = style;
+			}
+			else
+			{
+				SUT.Style = style;
+			}
+			host.Children.Add(SUT);
+
+			try
+			{
+				WindowHelper.WindowContent = host;
+				await WindowHelper.WaitFor(() => SUT.IsLoaded);
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(200d, SUT.MinWidth);
+				Assert.IsInstanceOfType<ScrollViewer>(SUT.FindVisualChildByName("ContentElement"));
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		private sealed partial class DerivedRichEditBox : RichEditBox
+		{
+		}
+
 #if HAS_UNO
 		[TestMethod]
 		public async Task When_SetText_Renders_In_DisplayBlock()
@@ -140,7 +201,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			SUT.Document.SetText(TextSetOptions.None, "Rendered content");
 			await WindowHelper.WaitForIdle();
 
-			var contentElement = SUT.FindFirstChild<ScrollViewer>(sv => sv.Name == "ContentElement");
+			var contentElement = SUT.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement");
 			Assert.IsNotNull(contentElement);
 
 			var displayBlock = contentElement.Content as TextBlock;
@@ -156,7 +217,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitForLoaded(SUT);
 			await WindowHelper.WaitForIdle();
 
-			var placeholder = SUT.FindFirstChild<TextBlock>(tb => tb.Name == "PlaceholderTextContentPresenter");
+			var placeholder = SUT.FindFirstDescendant<TextBlock>(tb => tb.Name == "PlaceholderTextContentPresenter");
 			Assert.IsNotNull(placeholder);
 			Assert.AreEqual(Visibility.Visible, placeholder.Visibility);
 
@@ -175,11 +236,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = SUT;
 				await WindowHelper.WaitForLoaded(SUT);
 				await WindowHelper.WaitForIdle();
-				Assert.IsNull(SUT.FindFirstChild<ContentPresenter>(cp => cp.Name == "HeaderContentPresenter"));
+				Assert.IsNull(SUT.FindFirstDescendant<ContentPresenter>(cp => cp.Name == "HeaderContentPresenter"));
 
 				SUT.Header = "A header";
 				await WindowHelper.WaitForIdle();
-				var header = SUT.FindFirstChild<ContentPresenter>(cp => cp.Name == "HeaderContentPresenter");
+				var header = SUT.FindFirstDescendant<ContentPresenter>(cp => cp.Name == "HeaderContentPresenter");
 				Assert.IsNotNull(header);
 				Assert.AreEqual(Visibility.Visible, header.Visibility);
 				Assert.AreEqual("A header", header.Content);
@@ -297,7 +358,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Automation_Text_Provider_Uses_Tom_Units_And_Active_Caret()
 		{
 			var SUT = new RichEditBox();
@@ -407,7 +468,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(5, range.EndPosition);
 
 			await WindowHelper.WaitForIdle();
-			var contentElement = SUT.FindFirstChild<ScrollViewer>(sv => sv.Name == "ContentElement");
+			var contentElement = SUT.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement");
 			var displayBlock = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
 			Assert.AreEqual("Howdy World", displayBlock.Text);
@@ -1066,7 +1127,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual("Hi there", text);
 
 			await WindowHelper.WaitForIdle();
-			var contentElement = SUT.FindFirstChild<ScrollViewer>(sv => sv.Name == "ContentElement");
+			var contentElement = SUT.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement");
 			var displayBlock = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
 			Assert.AreEqual("Hi there", displayBlock.Text);
@@ -1284,7 +1345,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			SUT.Document.Undo();
 			await WindowHelper.WaitForIdle();
 
-			var contentElement = SUT.FindFirstChild<ScrollViewer>(sv => sv.Name == "ContentElement");
+			var contentElement = SUT.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement");
 			var displayBlock = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
 			Assert.AreEqual("Hello", displayBlock.Text);
@@ -1531,7 +1592,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			doc.GetRange(0, 5).CharacterFormat.Bold = FormatEffect.On;
 			await WindowHelper.WaitForIdle();
 
-			var contentElement = SUT.FindFirstChild<ScrollViewer>(sv => sv.Name == "ContentElement");
+			var contentElement = SUT.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement");
 			var displayBlock = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
 			Assert.AreEqual("Hello World", displayBlock.Text);
@@ -1565,7 +1626,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			range.CharacterFormat.Bold = FormatEffect.Off;
 			await WindowHelper.WaitForIdle();
 
-			var contentElement = SUT.FindFirstChild<ScrollViewer>(sv => sv.Name == "ContentElement");
+			var contentElement = SUT.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement");
 			var displayBlock = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
 			Assert.AreEqual("Hello", displayBlock.Text);
@@ -1598,7 +1659,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			cf.Size = 30f;
 			await WindowHelper.WaitForIdle();
 
-			var contentElement = SUT.FindFirstChild<ScrollViewer>(sv => sv.Name == "ContentElement");
+			var contentElement = SUT.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement");
 			var displayBlock = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
 
@@ -1648,6 +1709,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Typing_Inserts_At_Caret()
 		{
 			var SUT = new RichEditBox();
@@ -1667,6 +1730,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Backspace_Deletes_Before_Caret()
 		{
 			var SUT = new RichEditBox();
@@ -1687,6 +1752,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Delete_Removes_After_Caret()
 		{
 			var SUT = new RichEditBox();
@@ -1709,6 +1776,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Left_Right_Arrows_Move_Caret()
 		{
 			var SUT = new RichEditBox();
@@ -1734,6 +1803,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Shift_Left_Extends_Selection()
 		{
 			var SUT = new RichEditBox();
@@ -1753,6 +1824,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Home_And_End_Move_Caret()
 		{
 			var SUT = new RichEditBox();
@@ -1775,6 +1848,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_CtrlA_Selects_All()
 		{
 			var SUT = new RichEditBox();
@@ -1794,6 +1869,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Typing_Replaces_Selection()
 		{
 			var SUT = new RichEditBox();
@@ -1815,6 +1892,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Ctrl_Z_And_Y_Undo_Redo()
 		{
 			var SUT = new RichEditBox();
@@ -1839,6 +1918,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Enter_Inserts_Paragraph_Break()
 		{
 			var SUT = new RichEditBox();
@@ -1859,6 +1940,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Discrete_CrLf_Input_Inserts_One_Paragraph_Break()
 		{
 			var SUT = new RichEditBox();
@@ -1889,6 +1972,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow("key", "a\r\rb")]
 		[DataRow("selection", "a\r\rb")]
 		[DataRow("text", "A\r\rb")]
@@ -1934,6 +2019,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
 		[DataRow(false)]
 		[DataRow(true)]
@@ -1988,6 +2075,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow(false)]
 		[DataRow(true)]
 		public async Task When_MaxLength_Transition_Invalidates_CrLf_Coalescing(bool transitionDuringTextChanging)
@@ -2033,6 +2122,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Focus_Transition_Invalidates_CrLf_Coalescing()
 		{
 			var SUT = new RichEditBox();
@@ -2074,6 +2165,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Repeated_Cr_Or_Lf_Input_Preserves_Two_Paragraph_Breaks()
 		{
 			var SUT = new RichEditBox();
@@ -2107,6 +2200,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ReadOnly_Ignores_Typing()
 		{
 			var SUT = new RichEditBox { IsReadOnly = true };

@@ -1,0 +1,53 @@
+﻿<!--  Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT License. See LICENSE in the project root for license information.  -->
+<!--  MUX Reference controls\dev\TeachingTip\TestUI\TeachingTipInXamlPage.xaml  -->
+<utilities:MUXTestPage
+    x:Class="UITests.Microsoft_UI_Xaml_Controls.TeachingTipTests.TeachingTipInXamlPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:utilities="using:MUXControlsTestApp.Utilities"
+    AutomationProperties.Name="TeachingTipInXamlPage"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+    mc:Ignorable="d">
+
+    <StackPanel x:Name="LayoutRoot">
+        <StackPanel Orientation="Horizontal">
+            <Button
+                x:Name="OpenButton"
+                AutomationProperties.Name="OpenButton"
+                Click="OpenTeachingTipButton_Click"
+                Content="Open tip" />
+            <Button
+                x:Name="CloseButton"
+                Margin="10,0,0,0"
+                AutomationProperties.Name="CloseButton"
+                Click="CloseTeachingTipButton_Click"
+                Content="Close tip"
+                IsTabStop="False" />
+        </StackPanel>
+
+        <TextBlock FontSize="30" Text="TeachingTipInXamlPage" />
+
+        <TeachingTip
+            x:Name="TestTeachingTip"
+            CloseButtonContent="TeachingTipCloseButton"
+            Content="TeachingTipContent"
+            IsOpen="True"
+            Target="{x:Bind CloseButton}" />
+
+        <TextBlock Margin="0,10,0,0" Text="TeachingTip status:" />
+        <CheckBox
+            x:Name="IsOpenCheckBox"
+            AutomationProperties.Name="IsOpenCheckBox"
+            Content="IsOpen"
+            IsChecked="False"
+            IsEnabled="False" />
+        <CheckBox
+            x:Name="IsIdleCheckBox"
+            AutomationProperties.Name="IsIdleCheckBox"
+            Content="IsIdle"
+            IsChecked="True"
+            IsEnabled="False" />
+    </StackPanel>
+</utilities:MUXTestPage>

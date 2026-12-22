@@ -252,8 +252,28 @@ internal partial class ContentRoot
 		RaisePendingXamlRootChangedEventIfNeeded(shouldRaiseWindowChangedEvent);
 	}
 
+	/// <summary>
+	/// Holds back XamlRoot.Changed until the returned scope ends, then raises it once for every change made meanwhile.
+	/// </summary>
+	internal IDisposable DeferXamlRootChanged()
+	{
+		_xamlRootChangedDeferrals++;
+		return Disposable.Create(() =>
+		{
+			if (--_xamlRootChangedDeferrals == 0)
+			{
+				RaisePendingXamlRootChangedEventIfNeeded(false);
+			}
+		});
+	}
+
 	internal void RaisePendingXamlRootChangedEventIfNeeded(bool shouldRaiseWindowChangedEvent)
 	{
+		if (_xamlRootChangedDeferrals > 0)
+		{
+			return;
+		}
+
 		if (_hasPendingChangedEvent)
 		{
 			_hasPendingChangedEvent = false;

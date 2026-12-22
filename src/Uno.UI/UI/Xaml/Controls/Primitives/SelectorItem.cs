@@ -195,12 +195,15 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			// Raise IsSelected property changed event for accessibility (WinUI parity).
 			// Screen readers use this to announce selection state changes.
-			if (AutomationPeer.ListenerExistsHelper(AutomationEvents.PropertyChanged))
+			// A container being prepared or recycled only mirrors its new item: that isn't a selection change.
+			if (Selector?.IsPreparingContainer != true && AutomationPeer.ListenerExistsHelper(AutomationEvents.PropertyChanged))
 			{
+				// A ListBoxItem's container peer carries the event too: Uno never recycles ListBox
+				// containers, so its IsSelected always belongs to the item it shows.
 				var peer = GetOrCreateAutomationPeer();
-				if (peer is Automation.Peers.SelectorItemAutomationPeer selectorItemPeer)
+				if (peer is Automation.Peers.SelectorItemAutomationPeer or Automation.Peers.ListBoxItemAutomationPeer)
 				{
-					selectorItemPeer.RaisePropertyChangedEvent(
+					peer.RaisePropertyChangedEvent(
 						Automation.SelectionItemPatternIdentifiers.IsSelectedProperty,
 						oldIsSelected,
 						newIsSelected);

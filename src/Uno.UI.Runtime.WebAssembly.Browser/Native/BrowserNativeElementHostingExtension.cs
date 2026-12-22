@@ -226,7 +226,7 @@ internal partial class BrowserNativeElementHostingExtension : ContentPresenter.I
 		}
 	}
 
-	public static void SetSvgClipPathForNativeElementHostAsync(string path, string fillType)
+	public static void PostSvgClipPathForNativeElementHost(string path, string fillType)
 	{
 		if (_lastSvgClipPath != (path, fillType))
 		{

@@ -307,5 +307,162 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 		public partial class SubRangeBase : Microsoft.UI.Xaml.Controls.Primitives.RangeBase { }
 		public partial class SubNavigationViewItem : NavigationViewItem { }
 
+		#region Generic.xaml Tests (Issue #4424)
+
+		[TestMethod]
+		public void When_Custom_Control_Style_In_Generic_Xaml()
+		{
+			// Test that a custom control defined in the app assembly gets its default style from Themes/Generic.xaml
+			var app = UnitTestsApp.App.EnsureApplication();
+
+			var control = new GenericXamlTestControl();
+			Assert.AreEqual("NotApplied", control.TestTag); // Before being added to visual tree
+
+			app.HostView.Children.Add(control);
+
+			Assert.AreEqual("FromGenericXaml", control.TestTag);
+			Assert.AreEqual("FromGenericXaml", control.TestTag2);
+		}
+
+		[TestMethod]
+		public void When_Style_In_MergedDictionary_Of_Generic_Xaml()
+		{
+			// Test that styles in MergedDictionaries of Generic.xaml are also found
+			var app = UnitTestsApp.App.EnsureApplication();
+
+			var control = new GenericXamlMergedControl();
+			Assert.AreEqual("NotApplied", control.TestTag); // Before being added to visual tree
+
+			app.HostView.Children.Add(control);
+
+			Assert.AreEqual("FromMergedDictionary", control.TestTag);
+		}
+
+		[TestMethod]
+		public void When_External_Library_Generic_Xaml_Still_Works_After_App_Generic_Xaml()
+		{
+			// Regression test: ensure external library Generic.xaml still works with the new app Generic.xaml support
+			var app = UnitTestsApp.App.EnsureApplication();
+
+			var extControl = new MyExtControl();
+
+			app.HostView.Children.Add(extControl);
+
+			Assert.AreEqual("FromDefaultStyle", extControl.MyTag);
+		}
+
+		[TestMethod]
+		public void When_Explicit_Style_Replaces_Implicit_Merges_Default()
+		{
+			// Test that explicit style replaces implicit but merges with default style from Generic.xaml
+			var app = UnitTestsApp.App.EnsureApplication();
+
+			var control = new GenericXamlTestControl();
+			// Set an explicit style that only sets TestTag2
+			control.Style = new Style(typeof(GenericXamlTestControl))
+			{
+				Setters = { new Setter(GenericXamlTestControl.TestTag2Property, "FromExplicitStyle") }
+			};
+
+			app.HostView.Children.Add(control);
+
+			// TestTag should come from default style (Generic.xaml) since explicit style doesn't set it
+			Assert.AreEqual("FromGenericXaml", control.TestTag);
+			// TestTag2 should come from explicit style
+			Assert.AreEqual("FromExplicitStyle", control.TestTag2);
+		}
+
+		[TestMethod]
+		public void When_Library_Without_Generic_Xaml_Falls_Back_To_App_Generic_Xaml()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+
+			var control = new Uno.UI.Tests.ViewLibraryProps.NoGenericXamlLibraryControl();
+			app.HostView.Children.Add(control);
+
+			Assert.AreEqual("FromAppGenericXaml", control.TestTag);
+		}
+
+		[TestMethod]
+		public void When_Library_Generic_Xaml_Lacks_Style_App_Generic_Xaml_Not_Used()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+
+			var control = new Uno.UI.Tests.ViewLibrary.UnstyledLibraryControl();
+			app.HostView.Children.Add(control);
+
+			Assert.AreEqual("NotApplied", control.TestTag);
+		}
+
+		[TestMethod]
+		public void When_DefaultStyleResourceUri_Set_After_Generic_Xaml_Hit()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+
+			var genericXamlControl = new GenericXamlTestControl();
+			app.HostView.Children.Add(genericXamlControl);
+			Assert.AreEqual("FromGenericXaml", genericXamlControl.TestTag);
+
+			var uriControl = new GenericXamlTestControl
+			{
+				DefaultStyleResourceUri = new Uri("ms-appx:///Themes/Controls/GenericXamlUriStyles.xaml")
+			};
+			app.HostView.Children.Add(uriControl);
+
+			Assert.AreEqual("FromResourceUri", uriControl.TestTag);
+			Assert.AreEqual("NotApplied", uriControl.TestTag2);
+		}
+
+		[TestMethod]
+		public void When_DefaultStyleResourceUri_Lacks_Style_Generic_Xaml_Not_Used()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+
+			var control = new GenericXamlTestControl
+			{
+				DefaultStyleResourceUri = new Uri("ms-appx:///Themes/Controls/GenericXamlMergedControl.xaml")
+			};
+			app.HostView.Children.Add(control);
+
+			Assert.AreEqual("NotApplied", control.TestTag);
+		}
+
+		[TestMethod]
+		public void When_DefaultStyleResourceUri_Not_Registered_Falls_Back_To_Generic_Xaml()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+
+			var control = new GenericXamlTestControl
+			{
+				DefaultStyleResourceUri = new Uri("ms-appx:///Themes/Controls/DoesNotExist.xaml")
+			};
+			app.HostView.Children.Add(control);
+
+			Assert.AreEqual("FromGenericXaml", control.TestTag);
+		}
+
+		[TestMethod]
+		public void When_Generic_Xaml_Registered_After_Missed_Lookup()
+		{
+			UnitTestsApp.App.EnsureApplication();
+
+			// The registration below can't be undone, so it targets an assembly unique to this run.
+			var assemblyName = $"GenericXamlLateRegistration_{Guid.NewGuid():N}";
+			var assembly = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(new AssemblyName(assemblyName), System.Reflection.Emit.AssemblyBuilderAccess.Run);
+			var type = assembly.DefineDynamicModule(assemblyName).DefineType("LateStyledType", TypeAttributes.Public).CreateType();
+			Assert.IsNull(Style.GetDefaultStyleForType(type));
+
+			var style = new Style();
+			ResourceDictionary styles = new() { [type] = style };
+			ResourceResolver.RegisterResourceDictionaryBySource(
+				$"ms-appx:///{type.Assembly.GetName().Name}/Themes/Generic.xaml",
+				context: null,
+				dictionary: () => styles);
+
+			Assert.AreSame(style, Style.GetDefaultStyleForType(type));
+		}
+
+		#endregion
+
 	}
 }

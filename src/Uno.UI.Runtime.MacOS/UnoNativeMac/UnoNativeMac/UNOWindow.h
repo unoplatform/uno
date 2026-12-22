@@ -102,7 +102,8 @@ void uno_window_maximize(NSWindow *window);
 void uno_window_minimize(NSWindow *window, bool activateWindow);
 void uno_window_restore(UNOWindow *window, bool activateWindow);
 
-bool uno_window_clip_svg(UNOWindow* window, const char* svg);
+/// Masks one native element to its own visible area (null: hidden), for a host that masks each element on its own.
+bool uno_window_clip_view_svg(UNOWindow* window, NSView* view, const char* _Nullable svg);
 
 void uno_window_resign_native_first_responder(UNOWindow* window);
 
@@ -372,7 +373,7 @@ struct MouseEventData {
     uint32 pid;
 };
 
-typedef int32_t (*window_key_callback_fn_ptr)(UNOWindow* window, VirtualKey key, VirtualKeyModifiers mods, uint32 scanCode, UniChar unicode);
+typedef int32_t (*window_key_callback_fn_ptr)(UNOWindow* window, VirtualKey key, VirtualKeyModifiers mods, uint32 scanCode, UniChar unicode, bool wasKeyDown);
 typedef int32_t (*window_mouse_callback_fn_ptr)(UNOWindow* window, struct MouseEventData *data);
 void uno_set_window_events_callbacks(window_key_callback_fn_ptr keyDown, window_key_callback_fn_ptr keyUp, window_mouse_callback_fn_ptr pointer, window_move_or_resize_fn_ptr move, window_move_or_resize_fn_ptr resize);
 

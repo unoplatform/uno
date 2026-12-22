@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -9,9 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Uno.Foundation.Logging;
 using Uno.UI.Xaml.Controls;
-using System.Runtime.InteropServices;
 using Windows.Graphics.Display;
-using Microsoft.UI.Composition;
 
 namespace Uno.UI
 {
@@ -259,7 +259,8 @@ namespace Uno.UI
 			/// The memory, in bytes, that decoded images nothing displays may keep (0 or more). Such an image keeps its pixels
 			/// for 1 second, as on WinUI, in case it is displayed again; past this limit the oldest are released first, at the
 			/// end of the next layout pass, and with 0 every one of them is. An image counts 4 bytes per pixel of its decoded
-			/// frames and of the texture drawn from it; images shared through the bitmap cache are not counted.
+			/// frames. Where the renderer keeps a separate copy for the texture (e.g. WebGPU), it counts too. Images shared
+			/// through the bitmap cache are not counted.
 			/// </summary>
 			/// <remarks>
 			/// Defaults: 128 MB on desktop, 64 MB on Android, iOS and tvOS, 32 MB on WebAssembly (its memory is capped at 2 GB
@@ -477,16 +478,19 @@ namespace Uno.UI
 			public static string AdditionalBrowserArguments { get; set; }
 
 			/// <summary>
-			/// Loads the content of the <see cref="Microsoft.UI.Xaml.Controls.WebView2"/> in a credentialless iframe, so
-			/// cross-origin pages can be embedded when the application is cross-origin isolated (for example when
-			/// WebAssembly threading is enabled), without requiring those pages to opt in through CORP/COEP headers.
+			/// Determines if the content of the <see cref="Microsoft.UI.Xaml.Controls.WebView2"/> is loaded in a
+			/// credentialless iframe, so cross-origin pages can be embedded when the application is cross-origin isolated
+			/// (for example when WebAssembly threading is enabled), without requiring those pages to opt in through
+			/// CORP/COEP headers.
 			/// </summary>
 			/// <remarks>
 			/// <para><b>WebAssembly only.</b> The embedded content runs in an ephemeral context without cookies, storage
-			/// or credentials, so it behaves as a logged-out session. The attribute is only applied when the application
-			/// is cross-origin isolated, and is ignored by browsers that do not support it.</para>
+			/// or credentials, so it behaves as a logged-out session. The attribute is ignored by browsers that do not
+			/// support it.</para>
+			/// <para>When <c>null</c> (the default), the iframe is credentialless only when WebAssembly threading is
+			/// enabled. Set to <c>true</c> to always use a credentialless iframe, or to <c>false</c> to never use one.</para>
 			/// </remarks>
-			public static bool Credentialless { get; set; }
+			public static bool? Credentialless { get; set; }
 		}
 
 		public static class Xaml
@@ -679,5 +683,66 @@ namespace Uno.UI
 			public static bool WaitIndefinitelyInEventTester { get; set; }
 		}
 
+		public static class UnhandledExceptionHandling
+		{
+			/// <summary>
+			/// When <c>true</c>, exceptions thrown by routed-event handlers and during input event raising
+			/// surface through <see cref="Application.UnhandledException"/>. If the app marks it
+			/// <c>Handled = true</c>, the event keeps routing to the remaining handlers; otherwise the
+			/// exception propagates (matching WinUI's fail-fast behavior on unhandled errors). When
+			/// <c>false</c> (default), the legacy behavior is preserved: such exceptions are caught and
+			/// logged, and the rest of the route is skipped.
+			/// </summary>
+			/// <remarks>
+			/// Recommended for development to surface latent crashes that today look like input
+			/// no-ops. This default may change in a future Uno Platform release.
+			/// </remarks>
+			public static bool PropagateInputExceptions { get; set; }
+
+			/// <summary>
+			/// When <c>true</c>, exceptions thrown by dispatcher work items surface through
+			/// <see cref="Application.UnhandledException"/>; if the app does not mark them
+			/// <c>Handled = true</c>, they propagate to the platform message pump (matching WinUI,
+			/// which fail-fasts on unhandled errors). When <c>false</c> (default), the dispatcher
+			/// catches and logs the exception.
+			/// </summary>
+			/// <remarks>
+			/// Recommended for development to surface latent crashes that today silently break
+			/// scheduled work. This default may change in a future Uno Platform release.
+			/// </remarks>
+			public static bool PropagateDispatcherExceptions
+			{
+				get => global::Uno.UI.Dispatching.NativeDispatcher.PropagateUnhandledExceptions;
+				set => global::Uno.UI.Dispatching.NativeDispatcher.PropagateUnhandledExceptions = value;
+			}
+		}
+
+		public static class ResourceResolution
+		{
+			/// <summary>
+			/// When <c>true</c>, resource keys that cannot be found fail like in WinUI, which raises
+			/// <c>AG_E_PARSER_FAILED_RESOURCE_FIND</c>. When <c>false</c> (default), the failure is only
+			/// logged and the property keeps its previous value.
+			/// </summary>
+			/// <remarks>
+			/// Useful during development to catch typos in resource keys and keys missing from a theme dictionary.
+			/// <para>
+			/// A <c>{StaticResource}</c> or <c>{ThemeResource}</c> still unresolved when its owner loads throws
+			/// <see cref="global::Microsoft.UI.Xaml.Markup.XamlParseException"/>. WinUI throws while parsing; Uno
+			/// resolves these keys later, once the tree scope is available, so an earlier miss proves nothing.
+			/// On load, the exception is first reported through <see cref="Application.UnhandledException"/>.
+			/// </para>
+			/// <para>
+			/// A missing binding <c>Converter</c> throws right away, as its lookup isn't repeated.
+			/// </para>
+			/// <para>
+			/// A <c>{ThemeResource}</c> whose dictionary lacks the key for a newly applied theme throws
+			/// <see cref="global::System.Runtime.InteropServices.COMException"/> (<c>0x800F1000</c>) from the theme
+			/// change, e.g. the <c>RequestedTheme</c> setter. The value is not taken from application resources
+			/// instead.
+			/// </para>
+			/// </remarks>
+			public static bool ThrowOnUnresolvedResource { get; set; }
+		}
 	}
 }

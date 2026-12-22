@@ -56,7 +56,7 @@ public class Given_ProxyLifecycleManager
 				CandidateSolutions = [],
 			});
 
-			await InvokeSetRootsAsync(subject, [$"file:///{root.Replace('\\', '/')}"]);
+			await InvokeSetRootsAsync(subject, [new Uri(root).AbsoluteUri]);
 			finder.CallCount.Should().Be(1);
 
 			await subject.SelectSolutionAsync(solutionB);
@@ -101,7 +101,7 @@ public class Given_ProxyLifecycleManager
 				CandidateSolutions = [],
 			});
 
-			await InvokeSetRootsAsync(subject, [$"file:///{root.Replace('\\', '/')}"]);
+			await InvokeSetRootsAsync(subject, [new Uri(root).AbsoluteUri]);
 			finder.CallCount.Should().Be(1);
 
 			SetPrivateField(subject, "_workspaceMutationGeneration", 1);
@@ -1362,6 +1362,72 @@ public class Given_ProxyLifecycleManager
 	}
 
 	[TestMethod]
+	[Description("A new folder is rescanned, since its files may have been written before it was watched; build and tool folders are not")]
+	public void WhenDirectoryAppearsInWorkspace_OnlySearchableOnesAreRescanned()
+	{
+		var root = CreateTempDirectory();
+		try
+		{
+			var src = Directory.CreateDirectory(Path.Combine(root, "src")).FullName;
+			var bin = Directory.CreateDirectory(Path.Combine(root, "src", "bin")).FullName;
+			var deep = Directory.CreateDirectory(Path.Combine(root, "a", "b", "c", "d", "e")).FullName;
+			var file = Path.Combine(src, "App.txt");
+			File.WriteAllText(file, string.Empty);
+
+			ProxyLifecycleManager.IsSearchableNewDirectory(src, root).Should().BeTrue();
+			ProxyLifecycleManager.IsSearchableNewDirectory(bin, root).Should().BeFalse();
+			ProxyLifecycleManager.IsSearchableNewDirectory(deep, root).Should().BeFalse();
+			ProxyLifecycleManager.IsSearchableNewDirectory(file, root).Should().BeFalse("only folders are rescanned");
+			ProxyLifecycleManager.IsSearchableNewDirectory(Path.Combine(root, "missing"), root).Should().BeFalse();
+			ProxyLifecycleManager.IsSearchableNewDirectory(src, null).Should().BeFalse();
+		}
+		finally
+		{
+			Directory.Delete(root, true);
+		}
+	}
+
+	[TestMethod]
+	[Description("A folder created with its workspace already inside (no file event reached the watcher) still starts the DevServer")]
+	public async Task WhenWatcherSeesOnlyTheNewFolder_DevServerStarts()
+	{
+		var root = CreateTempDirectory();
+		ProxyLifecycleManager? subject = null;
+
+		try
+		{
+			var created = CreateSubject();
+			subject = created.Subject;
+			SetPrivateField(subject, "_currentDirectory", root);
+			SetPrivateField(subject, "_workspaceResolution", new WorkspaceResolution
+			{
+				RequestedWorkingDirectory = root,
+				ResolutionKind = WorkspaceResolutionKind.NoCandidates,
+				CandidateSolutions = [],
+			});
+			SetPrivateField(subject, "_devServerPort", 0);
+			SetPrivateField(subject, "_forwardedArgs", new List<string>());
+
+			// The files exist before the watcher does, like on Linux when they land before the new folder is watched.
+			await CreateUnoWorkspaceAsync(root, "src", "App.slnx", "6.6.0-dev.1");
+			subject.StartWorkspaceMutationWatcher();
+			var handler = typeof(ProxyLifecycleManager).GetMethod("OnWorkspaceMutation", BindingFlags.Instance | BindingFlags.NonPublic)!;
+			handler.Invoke(subject, [null, new FileSystemEventArgs(WatcherChangeTypes.Created, root, "src")]);
+
+			await WaitUntilAsync(() => created.HealthService.DevServerStarted && subject.ConnectionState == ConnectionState.Discovering);
+		}
+		finally
+		{
+			if (subject is not null)
+			{
+				await StopWatcherAndMonitorAsync(subject);
+			}
+
+			await DeleteDirectoryWithRetriesAsync(root);
+		}
+	}
+
+	[TestMethod]
 	[Description("A live workspace watcher starts the DevServer automatically when an empty directory becomes a valid Uno workspace")]
 	public async Task WhenWatcherSeesUnoWorkspaceAppear_DevServerStarts()
 	{
@@ -1543,11 +1609,12 @@ public class Given_ProxyLifecycleManager
 			subject.StartWorkspaceMutationWatcher();
 			await CreateNonUnoWorkspaceAsync(root, "src", "App.slnx");
 
-			await WaitUntilAsync(() => subject.ConnectionState == ConnectionState.Degraded);
+			// Degraded alone may come from global.json, when the solution is written after the debounce window.
+			await WaitUntilAsync(() => subject.ConnectionState == ConnectionState.Degraded
+				&& GetPrivateField<WorkspaceResolution>(subject, "_workspaceResolution").ResolutionKind == WorkspaceResolutionKind.NoValidWorkspace);
 
 			healthService.DevServerStarted.Should().BeFalse();
 			GetPrivateField<Task?>(monitor, "_monitor").Should().BeNull();
-			GetPrivateField<WorkspaceResolution>(subject, "_workspaceResolution").ResolutionKind.Should().Be(WorkspaceResolutionKind.NoValidWorkspace);
 		}
 		finally
 		{

@@ -170,13 +170,14 @@
 		<TrimmerRootAssembly Include="Uno.UI.Extras" />
 	</ItemGroup>
 
-	<!-- Desktop framework variants + runtimes + AddIns (Win32/X11/FrameBuffer/macOS) -->
+	<!-- Desktop framework variants + runtimes + AddIns (Win32/Wayland/X11/FrameBuffer/macOS) -->
 	<ItemGroup Condition="'$(_Platform)' == 'desktop'">
 		<ProjectReference Include="..\..\Uno.Foundation\Uno.Foundation.Generic.csproj" />
 		<ProjectReference Include="..\..\Uno.WinRT\Uno.WinRT.Generic.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Dispatching\Uno.UI.Dispatching.Generic.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.Win32\Uno.UI.Runtime.Win32.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.Win32.Support\Uno.UI.Runtime.Win32.Support.csproj" />
+		<ProjectReference Include="..\..\Uno.UI.Runtime.Wayland\Uno.UI.Runtime.Wayland.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.X11\Uno.UI.Runtime.X11.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.Linux.FrameBuffer\Uno.UI.Runtime.Linux.FrameBuffer.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.MacOS\Uno.UI.Runtime.MacOS.csproj" />
@@ -294,13 +295,6 @@
 		<WasmShellLoadAllSatelliteResources>true</WasmShellLoadAllSatelliteResources>
 		<WasmShellEnableIDBFS>true</WasmShellEnableIDBFS>
 		<WasmBuildNative>true</WasmBuildNative>
-		<!-- Workaround for https://github.com/dotnet/aspnetcore/issues/63970 -->
-		<WasmFingerprintAssets>false</WasmFingerprintAssets>
-		<!--
-		Bootstrap 10.1 rewrites uno-config.js to the fingerprinted dotnet.<hash>.js on publish. With
-		assets unfingerprinted it matches dotnet.runtime.js instead and the runtime fails to start.
-		-->
-		<WasmShellEnableDotnetJsFingerprinting>false</WasmShellEnableDotnetJsFingerprinting>
 		<!--
 		This wwwroot is mounted at two roots: the runtime tests serve it at localhost:8000/ and PR
 		staging from /pr-<N>/wasm-skia/. Uno.Sdk defaults this to "/" for deep-link routing, which
@@ -414,7 +408,9 @@
 		<ApplicationId>uno.platform.samplesapp.skia</ApplicationId>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(_Platform)' == 'android' AND '$(Configuration)'=='Release'">
-		<RuntimeIdentifiers>android-x64;android-arm64</RuntimeIdentifiers>
+		<!-- CI builds only the emulator's ABI. Not -p:RuntimeIdentifiers: a global property reaches every ProjectReference. -->
+		<RuntimeIdentifiers Condition="'$(SamplesAppAndroidRuntimeIdentifiers)' != ''">$(SamplesAppAndroidRuntimeIdentifiers)</RuntimeIdentifiers>
+		<RuntimeIdentifiers Condition="'$(SamplesAppAndroidRuntimeIdentifiers)' == ''">android-x64;android-arm64</RuntimeIdentifiers>
 	</PropertyGroup>
 
 	<ItemGroup Condition="'$(_Platform)' == 'android'">
@@ -447,12 +443,13 @@
 		<SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
 		<!-- iOS 17 compatibility -->
 		<MtouchExtraArgs>$(MtouchExtraArgs) --weak-framework=NewsstandKit</MtouchExtraArgs>
-		<!-- AOT currently fails (uno-private #648): interpret instead -->
-		<MtouchUseLlvm>false</MtouchUseLlvm>
-		<UseInterpreter>true</UseInterpreter>
-		<MtouchInterpreter>all</MtouchInterpreter>
 		<!-- The samples compile into the head here, so this target now trims them too. -->
 		<NoWarn>$(NoWarn);$(_UnoTrimmingNoWarn)</NoWarn>
+	</PropertyGroup>
+	<!-- iOS runs on CoreCLR with composite ReadyToRun by default; the iOS (NativeAOT) CI stage builds with -p:SkiaPublishAot=true. -->
+	<PropertyGroup Condition="'$(_Platform)' == 'ios' AND '$(SkiaPublishAot)' == 'true'">
+		<PublishAot>true</PublishAot>
+		<NoWarn>$(NoWarn);SYSLIB1045;IL2068;IL3000;IL3002;IL3050;IL3053</NoWarn>
 	</PropertyGroup>
 
 	<!--
@@ -476,6 +473,9 @@
 	</ItemGroup>
 	<ItemGroup Condition="'$(_Platform)' == 'tvos'">
 		<TrimmerRootDescriptor Include="Platforms\tvOS\LinkerConfig.xml" />
+	</ItemGroup>
+	<ItemGroup Condition="'$(_Platform)' == 'desktop'">
+		<TrimmerRootDescriptor Include="Platforms\Desktop\LinkerConfig.xml" />
 	</ItemGroup>
 	<ItemGroup Condition="'$(_IsSkiaTfm)' == 'true'">
 		<TrimmerRootAssembly Include="SamplesApp" RootMode="All" />
@@ -668,6 +668,21 @@
 	<Target Name="BuildUnoNativeMac" BeforeTargets="Compile"
 	        Condition="'$(_Platform)' == 'desktop' AND Exists('$(_libUnoNativeMacPath)')">
 		<Copy SourceFiles="$(_libUnoNativeMacPath)" DestinationFolder="$(OutDir)runtimes\osx\native\" />
+	</Target>
+
+	<!-- The Desktop (NativeAOT) CI stages publish with -p:SkiaPublishAot=true and a runtime identifier. -->
+	<PropertyGroup Condition="'$(_Platform)' == 'desktop' AND '$(SkiaPublishAot)' == 'true'">
+		<PublishAot>true</PublishAot>
+		<!-- IL2050: the Win32 host's UI Automation interop uses built-in COM, which NativeAOT doesn't support. -->
+		<NoWarn>$(NoWarn);$(_UnoTrimmingNoWarn);SYSLIB1045;IL2050;IL2068;IL3000;IL3002;IL3050;IL3053</NoWarn>
+	</PropertyGroup>
+	<!-- A native executable loads libUnoNativeMac.dylib (universal) from its own folder; Uno.UI.Runtime.MacOS builds it on macOS. -->
+	<Target Name="_PublishUnoNativeMac" AfterTargets="ComputeResolvedFilesToPublishList"
+	        Condition="'$(_Platform)' == 'desktop' AND '$(PublishAot)' == 'true' AND $(RuntimeIdentifier.StartsWith('osx'))">
+		<Error Condition="!Exists('$(_libUnoNativeMacPath)')" Text="libUnoNativeMac.dylib was not built: $(_libUnoNativeMacPath)" />
+		<ItemGroup>
+			<ResolvedFileToPublish Include="$(_libUnoNativeMacPath)" RelativePath="libUnoNativeMac.dylib" CopyToPublishDirectory="PreserveNewest" />
+		</ItemGroup>
 	</Target>
 
 	<!--

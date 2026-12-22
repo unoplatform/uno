@@ -53,6 +53,9 @@ namespace Uno.UI
 			};
 		}
 
+		/// <summary>The content views of the popup windows this provider measures with.</summary>
+		internal IEnumerable<View> WindowContentViews => [_adjustNothingLayoutProvider.ContentView!, _adjustResizeLayoutProvider.ContentView!];
+
 		// lifecycle management
 		internal void Start(View view)
 		{
@@ -117,7 +120,11 @@ namespace Uno.UI
 
 				var orientation = DisplayInformation.GetForCurrentView().CurrentOrientation;
 
-				var keyboardRect = new Rect(0, adjustResizeFrame.Bottom, realMetrics.WidthPixels, adjustNothingFrame.Bottom);
+				// The occluded area runs to the window's bottom: edge-to-edge puts the navigation bar, under the keyboard,
+				// inside the window. Like API 30+, end it where the window ends: NativeWindowWrapper sizes it from the real metrics.
+				var keyboardRect = adjustResizeFrame.Bottom < adjustNothingFrame.Bottom
+					? new Rect(0, adjustResizeFrame.Bottom, realMetrics.WidthPixels, realMetrics.HeightPixels)
+					: new Rect(0, adjustResizeFrame.Bottom, realMetrics.WidthPixels, adjustNothingFrame.Bottom);
 
 				switch (orientation)
 				{

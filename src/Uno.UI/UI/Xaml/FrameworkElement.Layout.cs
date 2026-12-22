@@ -189,7 +189,7 @@ namespace Microsoft.UI.Xaml
 					}
 
 					addedVisuals = true;
-					AddChild(child);
+					AddTemplateChild(child);
 				}
 			}
 		}
@@ -1000,8 +1000,6 @@ namespace Microsoft.UI.Xaml
 				|| newRect.Height < 0
 				|| double.IsNaN(newRect.Width)
 				|| double.IsNaN(newRect.Height)
-				|| double.IsNaN(newRect.X)
-				|| double.IsNaN(newRect.Y)
 			)
 			{
 				throw new InvalidOperationException($"{FormatDebugName()}: Invalid frame size {newRect}. No dimension should be NaN or negative value.");
@@ -1052,6 +1050,11 @@ namespace Microsoft.UI.Xaml
 			//}
 
 			base.EnterImpl(@params, depth);
+
+			if (@params.IsLive)
+			{
+				RegisterCodeName();
+			}
 
 			////Check for focus chrome property.
 			//if (@params.IsLive)
@@ -1111,6 +1114,11 @@ namespace Microsoft.UI.Xaml
 		// UNO TODO: Not yet ported
 		internal override void LeaveImpl(LeaveParams @params)
 		{
+			if (@params.IsLive)
+			{
+				UnregisterCodeName();
+			}
+
 			// The way this works on WinUI is that when an element enters the visual tree, all values
 			// of properties that are marked with MetaDataPropertyInfoFlags::IsSparse and MetaDataPropertyInfoFlags::IsVisualTreeProperty
 			// are entered as well.

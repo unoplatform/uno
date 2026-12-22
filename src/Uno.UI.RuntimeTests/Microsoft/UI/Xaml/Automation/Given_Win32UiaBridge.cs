@@ -20,7 +20,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	public class Given_Win32UiaBridge
 	{
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 		[DataRow(AutomationTextEditChangeType.None, false)]
 		[DataRow(AutomationTextEditChangeType.AutoCorrect, true)]
 		[DataRow(AutomationTextEditChangeType.Composition, true)]
@@ -66,7 +66,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 		public async Task When_WmGetObject_For_MsaaClient_Then_Provider_Is_Served()
 		{
 			nint uiaWindow = 0;
@@ -96,7 +96,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 		public void When_ReservedNotSupportedValue_Requested_Then_Same_Sentinel_Is_Returned()
 		{
 			var interopType = Type.GetType(

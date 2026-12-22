@@ -121,12 +121,15 @@ See also: [`ListViewBase.ItemClickCommand`](xref:Uno.Development.MigratingToUno7
 
 ### `ContentControl` subclasses without a `ControlTemplate`
 
-Uno used to bypass the
-`ContentPresenter` and parent `Content` directly when a control had no template at all,
-so a custom `ContentControl` that set its own `DefaultStyleKey` but shipped no
-`Template` setter still rendered its content. That leniency is gone; as on WinUI, such a
-control now renders nothing. Give it a default style with a `Template`, or leave
-`DefaultStyleKey` alone so it inherits the `ContentControl` default template.
+Uno used to bypass the `ContentPresenter` and parent `Content` directly when a control had
+no template at all, so a custom `ContentControl` that set its own `DefaultStyleKey` but
+shipped no `Template` setter showed any content, wrapping text in an implicit `TextBlock`.
+Now, as on WinUI, such a control shows `UIElement` content as its only child, filling the
+control, but other content such as a string no longer appears: the default visuals bind
+their `TextBlock` to the `DataContext`, not to `Content`. Those default visuals come from a
+template stored in `Template`, so `UIElement` content set afterwards isn't shown either.
+Give the control a default style with a `Template`, or leave `DefaultStyleKey` alone so it
+inherits the `ContentControl` default template.
 
 List selection scrolling was also realigned with WinUI.
 
@@ -143,6 +146,16 @@ In `Multiple` mode only the first selection is brought into view. Call
 `ScrollIntoView(item)` after selecting if you need the old behavior.
 
 See also: [`ListViewBase.ItemClickCommand`](xref:Uno.Development.MigratingToUno7.RemovedApis#listviewbaseitemclickcommand-and-listviewbasecommand).
+
+### Right-to-left text alignment follows the flow direction
+
+Under `FlowDirection="RightToLeft"`, a
+`TextBlock`, `TextBox` or `RichEditBox` used to treat `TextAlignment.Left` and `Right` as the
+physical left and right edges, so a default-aligned right-to-left `TextBlock` drew its text on the
+left. Now, as on WinUI, `Left` (the default) aligns to the start edge, which is the right, and
+`Right` aligns to the left. The last line of `Justify` text, and `DetectFromContent`, now follow the
+direction of the text itself, so right-to-left script lines up on the right. If you set `TextAlignment="Right"` on right-to-left text
+only on Uno to work around the old behavior, remove it.
 
 ## `SystemBackdrop` no longer rewrites your content's backgrounds
 

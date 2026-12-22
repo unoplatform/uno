@@ -24,16 +24,7 @@ public partial class LaunchActivatedEventArgs : global::Windows.ApplicationModel
 	}
 #endif
 	// Skipping already declared property TileId
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public global::Windows.System.User User
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.ApplicationModel.Activation.LaunchActivatedEventArgs", "User");
-		}
-	}
-#endif
+	// Skipping already declared property User
 #if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
 	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
 	public global::Windows.UI.ViewManagement.ActivationViewSwitcher ViewSwitcher

@@ -263,7 +263,7 @@ public class Given_CompositionTarget
 	/// </summary>
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaFrameBuffer)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.FrameBuffer)]
 	public async Task When_FrameBuffer_Renders_Continuously_Then_Frames_Are_Paced()
 	{
 		var border = new Border { Width = 50, Height = 50, Background = new SolidColorBrush(Colors.Red) };
@@ -295,7 +295,7 @@ public class Given_CompositionTarget
 	/// </summary>
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.X11)]
 	public async Task When_Window_Closed_Then_Frame_Drivers_Dropped()
 	{
 		var secondary = new Window();
@@ -334,7 +334,7 @@ public class Given_CompositionTarget
 	/// </summary>
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.X11)]
 	public async Task When_Window_Closed_Then_Its_Animations_Stop()
 	{
 		var secondary = new Window();
@@ -381,7 +381,7 @@ public class Given_CompositionTarget
 	/// </summary>
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.X11)]
 	public async Task When_Window_Closed_Then_Later_Frame_Driver_Not_Counted()
 	{
 		var (secondary, content) = await OpenSecondaryWindow();
@@ -501,7 +501,7 @@ public class Given_CompositionTarget
 	/// </summary>
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Main_Window_Minimized_Then_Other_Window_Still_Ticks()
 	{
 		var mainPresenter = (Microsoft.UI.Windowing.OverlappedPresenter)TestServices.WindowHelper.CurrentTestWindow.AppWindow.Presenter;
@@ -743,14 +743,19 @@ public class Given_CompositionTarget
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Content_Changes_While_Minimized_Then_Restore_Presents_It()
 	{
-		// Skia-on-Metal presents into a minimized window's layer, which keeps that content when restored. WebGPU gets an
-		// Occluded surface instead and presents nothing, so its frame has to be retried once the window shows.
+		// Skia-on-Metal and Dawn present into a minimized window's layer, which keeps that content when restored.
+		// wgpu-native gets an Occluded surface instead and presents nothing, so its frame has to be retried once the window shows.
 		if (Environment.GetEnvironmentVariable("UNO_WEBGPU") is not ("1" or "true" or "neutral" or "swapchain"))
 		{
 			Assert.Inconclusive("Only WebGPU skips the present of a hidden window.");
+		}
+
+		if (RuntimeTestsBackendHelper.IsWebGpuDawn)
+		{
+			Assert.Inconclusive("Dawn presents into a hidden window's layer, like Skia-on-Metal.");
 		}
 
 		var text = new TextBlock { Text = "Before" };

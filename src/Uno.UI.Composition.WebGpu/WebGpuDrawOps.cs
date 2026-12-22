@@ -1,4 +1,4 @@
-// The encode-side shapes: what one GPU draw is (DrawOp), the geometry a replayed recording keeps on the GPU, and
+﻿// The encode-side shapes: what one GPU draw is (DrawOp), the geometry a replayed recording keeps on the GPU, and
 // the state a pass-encode carries as it walks its ops.
 #nullable disable
 using System;
@@ -71,11 +71,6 @@ internal enum DrawKind
 }
 
 /// <summary>
-/// One GPU draw of a pass: its pipeline (by kind), the vertices it draws (a range of a vertex buffer), the bind group
-/// of its texture or gradient, and the clip it draws under. Two consecutive ops merge into one draw when they differ
-/// only in their vertex range and that range is contiguous (see the encoder).
-/// </summary>
-/// <summary>
 /// A clip bind group and the dynamic offset of its uniform: one group serves every clip slot of a slab buffer, so a
 /// recording's clip is the shared group plus its slot's offset. A plain group binds at offset 0.
 /// </summary>
@@ -95,6 +90,11 @@ internal readonly unsafe struct ClipBinding : IEquatable<ClipBinding>
 	public static bool operator !=(ClipBinding a, ClipBinding b) => !a.Equals(b);
 }
 
+/// <summary>
+/// One GPU draw of a pass: its pipeline (by kind), the vertices it draws (a range of a vertex buffer), the bind group
+/// of its texture or gradient, and the clip it draws under. Two consecutive ops merge into one draw when they differ
+/// only in their vertex range and that range is contiguous (see the encoder).
+/// </summary>
 internal unsafe struct DrawOp
 {
 	public DrawKind Kind;
@@ -172,6 +172,8 @@ internal sealed class WebGpuGeometryCache
 	public bool HasPathClip;
 	// Built while the replay transform rotated or skewed, so its paths could not take the atlas; rebuilt once it settles.
 	public bool AtlasBlockedByScale;
+	// Its atlas quads or big-fill masks were placed in the texel frame of AtlasScale's signs; a replay under the other sign on either axis rebuilds.
+	public bool PlacedBySign;
 	public Vector2 AtlasScale;
 	// The subpixel placement phase the atlas masks were baked at; a replay at a different fraction rebakes.
 	public Vector2 AtlasPhase;
@@ -195,12 +197,11 @@ internal sealed class WebGpuGeometryCache
 	public long SitesFrame;
 	public long ContentKey;
 	public long IdleSince;
-	// Its bags were handed back to free atlas room; the next replay rebuilds it. See WebGpuFrame.EvictAtlasHolders.
-	public bool Evicted;
-	// Built while the atlas had no room, so some of its fills fell back to geometry: rebuilt once an eviction ran.
-	public long StarvedBeforeEviction = -1;
 	// The command list this was built from, kept for the equality check that guards against a hash collision.
 	public List<WebGpuCommand> Src;
+	// The native memory of the recording this was built from, which its ops' clips and Src point into: held for as
+	// long as the entry, since a shared entry outlives the recording that built it.
+	public NativeArena SrcArena;
 	// Set by whichever path frees the entry for good. Its holders release on the UI or finalizer thread while the
 	// render thread evicts and sweeps, and two of them can each conclude they hold the last reference.
 	private int _released;
@@ -216,8 +217,9 @@ internal sealed class WebGpuGeometryCache
 			return false;
 		}
 
-		foreach (var st in Stamps) { device.DeferCompiledRelease(null, st.Owned); device.DeferSiteRelease(st.SiteBg, st.SiteSlot); }
+		foreach (var st in Stamps) { device.DeferCompiledRelease(null, st.Owned); device.DeferSiteRelease(st.SiteBg, st.SiteSlot); device.DeferNativeFree(st.TakeKept()); }
 		device.DeferCompiledRelease(Owned, null);
+		device.DeferArenaRelease(System.Threading.Interlocked.Exchange(ref SrcArena, null));
 		return true;
 	}
 }
@@ -240,6 +242,40 @@ internal sealed unsafe class StampSlot
 	public BindGroup* SiteBg;
 	/// <summary>Its ops were built independent of where the site sits, so a move can reuse them untouched.</summary>
 	public bool SiteOps;
+
+	// Clip holds the session clip it was stamped under, compared on every later replay. The session's entries live
+	// in the frame's recording, gone once that frame is, so the stamp keeps its own copy.
+	// Swapped atomically: the entry's final release (any thread) takes it while the render thread may be growing it.
+	private nint _kept;
+	private int _keptCapacity;
+
+	public ClipData Keep(in ClipData session, WebGpuDevice device)
+	{
+		var clip = session;
+		var n = session.Entries.Length;
+		if (n == 0)
+		{
+			return clip;
+		}
+		var kept = (ClipEntry*)_kept;
+		if (kept is null || n > _keptCapacity)
+		{
+			kept = (ClipEntry*)System.Runtime.InteropServices.NativeMemory.Alloc((nuint)(n * sizeof(ClipEntry)));
+			_keptCapacity = n;
+			device.DeferNativeFree(System.Threading.Interlocked.Exchange(ref _kept, (nint)kept));
+		}
+		session.Entries.Span.CopyTo(new Span<ClipEntry>(kept, n));
+		clip.Entries = new ClipEntries(kept, n);
+		return clip;
+	}
+
+	/// <summary>Hands the copy over for a deferred free, with the stamp.</summary>
+	public nint TakeKept()
+	{
+		Clip.Entries = default;
+		_keptCapacity = 0;
+		return System.Threading.Interlocked.Exchange(ref _kept, 0);
+	}
 }
 
 /// <summary>

@@ -1,4 +1,5 @@
 ﻿#if HAS_UNO_WINUI || WINDOWS
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using AwesomeAssertions;
@@ -7,6 +8,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Private.Infrastructure;
 using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
@@ -14,6 +16,7 @@ using Uno.UI.RuntimeTests.Helpers;
 namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls;
 
 [TestClass]
+[PlatformSensitive]
 [RunsOnUIThread]
 public class Given_TitleBar
 {
@@ -80,7 +83,32 @@ public class Given_TitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.NativeWinUI)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25465")]
+	public async Task When_ImageIconSource_Set_ImageIcon_Is_Created()
+	{
+		var bitmap = new BitmapImage(new Uri("ms-appx:///Assets/StoreLogo.png"));
+		var sut = new TitleBar
+		{
+			Title = "My Title",
+			IconSource = new ImageIconSource { ImageSource = bitmap },
+		};
+
+		try
+		{
+			await UITestHelper.Load(sut);
+
+			var imageIcon = sut.FindFirstDescendant<ImageIcon>();
+			imageIcon.Should().NotBeNull();
+			imageIcon!.Source.Should().BeSameAs(bitmap);
+		}
+		finally
+		{
+			ClearPassthroughRegions(sut);
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Content_Set_Interactive_Elements_Are_Passthrough()
 	{
 		var content = new Button { Content = "Content" };
@@ -107,7 +135,7 @@ public class Given_TitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Extended_Into_TitleBar_RightHeader_Avoids_Caption_Buttons()
 	{
 		var rightHeader = new Button { Content = "Right" };
@@ -137,7 +165,7 @@ public class Given_TitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS)]
 	public async Task When_Insets_Change_Passthrough_Regions_Follow()
 	{
 		var rightHeader = new Button { Content = "Right" };
@@ -171,7 +199,7 @@ public class Given_TitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS)]
 	public async Task When_FlowDirection_Changes_Passthrough_Regions_Follow()
 	{
 		var rightHeader = new Button { Content = "Right" };
@@ -203,7 +231,7 @@ public class Given_TitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Extended_Into_TitleBar_On_MacOS_Content_Avoids_Traffic_Lights_And_Drags()
 	{
 		var content = new Button { Content = "Content" };

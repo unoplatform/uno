@@ -95,6 +95,10 @@ public sealed partial class ItemsViewSummaryPage : Page
 	public ItemsViewSummaryPage()
 	{
 		this.InitializeComponent();
+#if WINAPPSDK
+		// Not ported to Uno yet (https://github.com/unoplatform/uno/issues/27537); the stub throws from ShouldAnimateCore.
+		markupItemsView.ItemTransitionProvider = new LinedFlowLayoutItemCollectionTransitionProvider();
+#endif
 
 		UseItemsView(markupItemsView);
 

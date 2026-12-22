@@ -18,6 +18,14 @@ namespace Microsoft.UI.Xaml.Controls
 	{
 		private CalendarViewDayItemChangingEventArgs m_tpBuildTreeArgs;
 
+		/// <summary>
+		/// Initializes a new instance of the CalendarViewDayItem class.
+		/// </summary>
+		public CalendarViewDayItem()
+		{
+			DefaultStyleKey = typeof(CalendarViewDayItem);
+		}
+
 		// Handle the custom property changed event and call the OnPropertyChanged methods.
 		internal override void OnPropertyChanged2(
 			DependencyPropertyChangedEventArgs args)

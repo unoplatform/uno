@@ -22,4 +22,10 @@ internal interface IInputInjectorTarget
 	/// of the Windows implementation.
 	/// </summary>
 	bool IsActive { get; }
+
+	/// <summary>
+	/// Gets a value indicating whether the window owning this target is open and shown.
+	/// A closed window keeps its last activation state, so <see cref="IsActive"/> alone is not enough.
+	/// </summary>
+	bool IsVisible { get; }
 }

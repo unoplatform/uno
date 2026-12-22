@@ -3,10 +3,13 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -21,7 +24,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 public class Given_Win32Accessibility
 {
 	private const int UiaClickablePointPropertyId = 30014;
@@ -374,6 +377,499 @@ public class Given_Win32Accessibility
 		}
 	}
 
+	// Arranging an element with a peer but no UIA provider must not evaluate IsOffscreen: no client can
+	// receive the resulting events, and the evaluation intersects every ancestor clip path.
+	[TestMethod]
+	public async Task When_Element_Without_Provider_Moves_IsOffscreen_Is_Not_Evaluated()
+	{
+		var button = new OffscreenCountingButton
+		{
+			Content = "Subject",
+			Width = 120,
+			Height = 40,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+			Margin = new Thickness(10, 10, 0, 0),
+		};
+
+		try
+		{
+			await UITestHelper.Load(new Grid { Width = 300, Height = 200, Children = { button } });
+
+			Assert.IsNotNull(FrameworkElementAutomationPeer.CreatePeerForElement(button));
+			var accessibility = ResolveAccessibility(button)
+				?? throw new InvalidOperationException("Win32Accessibility instance not found.");
+			RequireNoProvider(accessibility, button);
+
+			button.IsOffscreenCalls = 0;
+			button.Margin = new Thickness(70, 50, 0, 0);
+			await WindowHelper.WaitForIdle();
+
+			// A UIA client on the machine (Narrator, Inspect) may have asked for the button meanwhile.
+			Assert.IsNull(TryGetExistingProvider(accessibility, button), "A UIA client created a provider during the test; the count below is not meaningful.");
+			Assert.AreEqual(0, button.IsOffscreenCalls);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// Once a provider exists, layout must keep raising IsOffscreen changes (WinUI's RaiseAutomaticPropertyChanges).
+	[TestMethod]
+	public async Task When_Element_With_Provider_Moves_Out_Of_View_IsOffscreen_Change_Is_Raised()
+	{
+		var (button, clipHost) = CreateButtonInClippedCanvas();
+		var recorder = new RecordingListener();
+
+		try
+		{
+			await UITestHelper.Load(clipHost);
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button)
+				?? throw new InvalidOperationException("Peer not created.");
+			var accessibility = ResolveAccessibility(button)
+				?? throw new InvalidOperationException("Win32Accessibility instance not found.");
+			_ = GetOrCreateProvider(accessibility, button)
+				?? throw new InvalidOperationException("Button provider not found.");
+			Assert.IsFalse(peer.IsOffscreen(), "The button starts in view.");
+
+			recorder.Attach();
+			button.IsOffscreenCalls = 0;
+			Canvas.SetTop(button, 400);
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(button.IsOffscreenCalls > 0, "Layout must re-evaluate IsOffscreen for a peer that has a provider.");
+			Assert.IsTrue(peer.IsOffscreen(), "The button moved outside its ancestor's clip.");
+			CollectionAssert.AreEqual(new[] { (false, true) }, recorder.IsOffscreenChanges(peer), "Expected one IsOffscreen false -> true change.");
+		}
+		finally
+		{
+			recorder.Detach();
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// A provider created while the element is out of view starts from what the client reads then, so moving
+	// back into view raises IsOffscreen true -> false. Without seeding, the baseline layout skipped while there
+	// was no provider still says "in view", and the change is never raised.
+	[TestMethod]
+	public async Task When_Provider_Created_While_Out_Of_View_Moving_Into_View_Raises_IsOffscreen_Change()
+	{
+		var (button, clipHost) = CreateButtonInClippedCanvas();
+		var recorder = new RecordingListener();
+
+		try
+		{
+			await UITestHelper.Load(clipHost);
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button)
+				?? throw new InvalidOperationException("Peer not created.");
+			var accessibility = ResolveAccessibility(button)
+				?? throw new InvalidOperationException("Win32Accessibility instance not found.");
+
+			// Providers can already exist once accessibility is active (e.g. materialized by structure events), and
+			// then the move below would refresh the baseline by itself. Drop it first, so only the seed can.
+			RequireNoProvider(accessibility, button);
+			Canvas.SetTop(button, 400);
+			await WindowHelper.WaitForIdle();
+			Assert.IsNull(TryGetExistingProvider(accessibility, button), "A provider appeared while the button moved out of view.");
+
+			_ = GetOrCreateProvider(accessibility, button)
+				?? throw new InvalidOperationException("Button provider not found.");
+			Assert.IsTrue(peer.IsOffscreen(), "A client creating the provider now reads IsOffscreen = true.");
+
+			recorder.Attach();
+			Canvas.SetTop(button, 10);
+			await WindowHelper.WaitForIdle();
+
+			CollectionAssert.AreEqual(new[] { (true, false) }, recorder.IsOffscreenChanges(peer), "Expected one IsOffscreen true -> false change.");
+		}
+		finally
+		{
+			recorder.Detach();
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// The mirror case: after the provider is created out of view, a layout pass that leaves the element out of
+	// view must not raise IsOffscreen with a stale old value.
+	[TestMethod]
+	public async Task When_Provider_Created_While_Out_Of_View_Layout_Without_Change_Raises_Nothing()
+	{
+		var (button, clipHost) = CreateButtonInClippedCanvas();
+		var recorder = new RecordingListener();
+
+		try
+		{
+			await UITestHelper.Load(clipHost);
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button)
+				?? throw new InvalidOperationException("Peer not created.");
+			var accessibility = ResolveAccessibility(button)
+				?? throw new InvalidOperationException("Win32Accessibility instance not found.");
+
+			// Providers can already exist once accessibility is active (e.g. materialized by structure events), and
+			// then the move below would refresh the baseline by itself. Drop it first, so only the seed can.
+			RequireNoProvider(accessibility, button);
+			Canvas.SetTop(button, 400);
+			await WindowHelper.WaitForIdle();
+			Assert.IsNull(TryGetExistingProvider(accessibility, button), "A provider appeared while the button moved out of view.");
+
+			_ = GetOrCreateProvider(accessibility, button)
+				?? throw new InvalidOperationException("Button provider not found.");
+
+			recorder.Attach();
+			button.IsOffscreenCalls = 0;
+			Canvas.SetLeft(button, 20);
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(button.IsOffscreenCalls > 0, "The move must re-evaluate IsOffscreen.");
+			Assert.AreEqual(0, recorder.IsOffscreenChanges(peer).Count, "No IsOffscreen change may be raised: the button stayed out of view.");
+		}
+		finally
+		{
+			recorder.Detach();
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// A peer whose events go to another peer's provider (EventsSource) can't be seeded when that provider is
+	// created, so the gate keeps evaluating it, as before the gate existed.
+	[TestMethod]
+	public async Task When_Peer_Has_EventsSource_With_Provider_Gate_Lets_It_Raise()
+	{
+		var source = new Button { Content = "Source", Width = 100, Height = 40 };
+		var button = new OffscreenCountingButton { Content = "Subject", Width = 100, Height = 40 };
+
+		try
+		{
+			await UITestHelper.Load(new StackPanel { Children = { source, button } });
+
+			var sourcePeer = FrameworkElementAutomationPeer.CreatePeerForElement(source)
+				?? throw new InvalidOperationException("Source peer not created.");
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button)
+				?? throw new InvalidOperationException("Peer not created.");
+			peer.EventsSource = sourcePeer;
+
+			var accessibility = ResolveAccessibility(button)
+				?? throw new InvalidOperationException("Win32Accessibility instance not found.");
+			_ = GetOrCreateProvider(accessibility, source)
+				?? throw new InvalidOperationException("Source provider not found.");
+
+			button.IsOffscreenCalls = 0;
+			button.Margin = new Thickness(30, 0, 0, 0);
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(button.IsOffscreenCalls > 0, "Layout must evaluate IsOffscreen for a peer with an EventsSource.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// A virtual (item) peer's provider is keyed by that peer. The ListViewItem's own peer has the item peer as
+	// its EventsSource, so its events go to that provider too. The gate must let both through.
+	[TestMethod]
+	public async Task When_Virtual_Item_Peer_Has_Provider_Gate_Lets_Its_Events_Through()
+	{
+		var list = new ListView { ItemsSource = new[] { "One", "Two", "Three" }, Width = 200, Height = 200 };
+
+		try
+		{
+			await UITestHelper.Load(list);
+
+			var container = list.ContainerFromIndex(0) as ListViewItem
+				?? throw new InvalidOperationException("Container not found.");
+			var containerPeer = FrameworkElementAutomationPeer.CreatePeerForElement(container)
+				?? throw new InvalidOperationException("Container peer not created.");
+			var listPeer = FrameworkElementAutomationPeer.CreatePeerForElement(list)
+				?? throw new InvalidOperationException("ListView peer not created.");
+			var itemPeer = listPeer.GetChildren()?.FirstOrDefault(p => p is ItemAutomationPeer)
+				?? throw new InvalidOperationException("Item peer not found.");
+
+			var accessibility = ResolveAccessibility(list)
+				?? throw new InvalidOperationException("Win32Accessibility instance not found.");
+
+			var itemProvider = GetProviderForPeer(accessibility, itemPeer)
+				?? throw new InvalidOperationException("Item provider not created.");
+
+			Assert.AreSame(itemProvider, FindExistingProviderForPeer(accessibility, itemPeer), "The item peer's provider is keyed by the peer.");
+			Assert.AreSame(itemProvider, FindExistingProviderForPeer(accessibility, containerPeer), "The container peer's events go to the item provider (EventsSource).");
+			Assert.IsTrue(CanReceiveAutomaticPropertyChanges(accessibility, containerPeer), "The gate must let the container peer's events through.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// A listening UIA client (Narrator, Inspect) makes ChildAdded handling create providers for elements entering
+	// the tree, so the provider of the subject is dropped to start from the no-provider state.
+	private static void RequireNoProvider(object accessibility, UIElement element)
+	{
+		var peer = element.GetOrCreateAutomationPeer();
+		foreach (var (field, key) in new (string, object?)[] { ("_providers", element), ("_peerProviders", peer) })
+		{
+			var table = accessibility.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(accessibility)
+				?? throw new InvalidOperationException($"Win32Accessibility.{field} not found.");
+			table.GetType().GetMethods().Single(m => m.Name == "Remove" && m.GetParameters().Length == 1).Invoke(table, new[] { key! });
+		}
+
+		Assert.IsNull(TryGetExistingProvider(accessibility, element), "The provider of the subject could not be dropped.");
+	}
+
+	private static (OffscreenCountingButton Button, Border ClipHost) CreateButtonInClippedCanvas()
+	{
+		var button = new OffscreenCountingButton
+		{
+			Content = "Subject",
+			Width = 120,
+			Height = 40,
+		};
+		Canvas.SetLeft(button, 10);
+		Canvas.SetTop(button, 10);
+		var clipHost = new Border
+		{
+			Width = 300,
+			Height = 200,
+			Clip = new RectangleGeometry { Rect = new Rect(0, 0, 300, 200) },
+			Child = new Canvas { Width = 300, Height = 200, Children = { button } },
+		};
+		return (button, clipHost);
+	}
+
+	// Records property-changed events, then forwards everything to the listener that was in place, so the
+	// Win32 bridge still delivers them to the provider.
+	private sealed class RecordingListener : IAutomationPeerListener
+	{
+		private readonly List<(AutomationPeer Peer, AutomationProperty Property, object OldValue, object NewValue)> _changes = new();
+		private IAutomationPeerListener? _inner;
+
+		public void Attach()
+		{
+			_inner = AutomationPeer.AutomationPeerListener;
+			AutomationPeer.TestAutomationPeerListener = this;
+		}
+
+		public void Detach() => AutomationPeer.TestAutomationPeerListener = null;
+
+		public List<(bool OldValue, bool NewValue)> IsOffscreenChanges(AutomationPeer peer)
+		{
+			var result = new List<(bool, bool)>();
+			foreach (var change in _changes)
+			{
+				if (ReferenceEquals(change.Peer, peer) && change.Property == AutomationElementIdentifiers.IsOffscreenProperty)
+				{
+					result.Add(((bool)change.OldValue, (bool)change.NewValue));
+				}
+			}
+
+			return result;
+		}
+
+		public void NotifyPropertyChangedEvent(AutomationPeer peer, AutomationProperty automationProperty, object oldValue, object newValue)
+		{
+			_changes.Add((peer, automationProperty, oldValue, newValue));
+			_inner?.NotifyPropertyChangedEvent(peer, automationProperty, oldValue, newValue);
+		}
+
+		public void NotifyAutomationEvent(AutomationPeer peer, AutomationEvents eventId) => _inner?.NotifyAutomationEvent(peer, eventId);
+
+		public void NotifyInvalidatePeer(AutomationPeer peer) => _inner?.NotifyInvalidatePeer(peer);
+
+		public void NotifyStructureChangedEvent(AutomationPeer peer, AutomationStructureChangeType structureChangeType, AutomationPeer? child)
+			=> _inner?.NotifyStructureChangedEvent(peer, structureChangeType, child);
+
+		public void NotifyTextEditTextChangedEvent(AutomationPeer peer, AutomationTextEditChangeType changeType, IReadOnlyList<string> changedData)
+			=> _inner?.NotifyTextEditTextChangedEvent(peer, changeType, changedData);
+
+		public void NotifyNotificationEvent(AutomationPeer peer, AutomationNotificationKind notificationKind, AutomationNotificationProcessing notificationProcessing, string displayString, string activityId)
+			=> _inner?.NotifyNotificationEvent(peer, notificationKind, notificationProcessing, displayString, activityId);
+
+		public void OnAutomationEvent(AutomationPeer peer, AutomationEvents eventId) => _inner?.OnAutomationEvent(peer, eventId);
+
+		public bool ListenerExistsHelper(AutomationEvents eventId) => true;
+	}
+
+	private sealed partial class OffscreenCountingButton : Button
+	{
+		public int IsOffscreenCalls;
+
+		// Page.OnLoaded focuses the first tab stop, and the focus event creates its provider.
+		public OffscreenCountingButton() => IsTabStop = false;
+
+		protected override AutomationPeer OnCreateAutomationPeer() => new CountingPeer(this);
+
+		private sealed partial class CountingPeer(OffscreenCountingButton owner) : ButtonAutomationPeer(owner)
+		{
+			protected override bool IsOffscreenCore()
+			{
+				owner.IsOffscreenCalls++;
+				return base.IsOffscreenCore();
+			}
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24753")]
+	[DataRow("TextBox")]
+	[DataRow("PasswordBox")]
+	[DataRow("TextBlock")]
+	[DataRow("RichTextBlock")]
+	[DataRow("RichEditBox")]
+	public async Task When_TextRange_BoundingRectangles_Are_In_Screen_Space(string kind)
+	{
+		var element = CreateTextElement(kind);
+
+		try
+		{
+			await UITestHelper.Load(new Grid
+			{
+				Padding = new Thickness(60, 40, 0, 0),
+				Children = { element },
+			});
+
+			var accessibility = ResolveAccessibility(element)
+				?? throw new InvalidOperationException("Win32Accessibility instance not found.");
+			var provider = GetOrCreateProvider(accessibility, element)
+				?? throw new InvalidOperationException("Text element provider not found.");
+			var bounds = GetBoundingRectangle(provider);
+			var documentRange = GetDocumentRange(provider);
+			var rectangles = InvokeTextMember<double[]>(documentRange, "GetBoundingRectangles");
+
+			Assert.IsNotEmpty(rectangles);
+			for (var i = 0; i < rectangles.Length; i += 4)
+			{
+				// Both go through the same client-logical to screen-physical mapping, so the text
+				// geometry lies within the element whatever the window position or DPI scale.
+				Assert.IsTrue(
+					rectangles[i] >= bounds.Left - 1
+						&& rectangles[i + 1] >= bounds.Top - 1
+						&& rectangles[i] + rectangles[i + 2] <= bounds.Left + bounds.Width + 1
+						&& rectangles[i + 1] + rectangles[i + 3] <= bounds.Top + bounds.Height + 1,
+					$"Text rect ({rectangles[i]}, {rectangles[i + 1]}, {rectangles[i + 2]}, {rectangles[i + 3]}) "
+						+ $"must lie within the element bounds {bounds}.");
+			}
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24753")]
+	[DataRow("RichTextBlock")]
+	[DataRow("RichEditBox")]
+	public async Task When_TextProvider_RangeFromPoint_Uses_Screen_Space(string kind)
+	{
+		var element = CreateTextElement(kind);
+
+		try
+		{
+			await UITestHelper.Load(new Grid
+			{
+				Padding = new Thickness(60, 40, 0, 0),
+				Children = { element },
+			});
+
+			var accessibility = ResolveAccessibility(element)
+				?? throw new InvalidOperationException("Win32Accessibility instance not found.");
+			var provider = GetOrCreateProvider(accessibility, element)
+				?? throw new InvalidOperationException("Text element provider not found.");
+			var bounds = GetBoundingRectangle(provider);
+			var textProvider = GetPatternProvider(provider, UiaTextPatternId)
+				?? throw new InvalidOperationException("Text pattern not found.");
+			var documentRange = GetDocumentRange(provider);
+			var lineRectangles = InvokeTextMember<double[]>(documentRange, "GetBoundingRectangles");
+			Assert.IsNotEmpty(lineRectangles);
+
+			// A screen point just inside the start of the first line, which must be inside the element's screen bounds.
+			var x = lineRectangles[0] + 3;
+			var y = lineRectangles[1] + lineRectangles[3] / 2;
+			Assert.IsTrue(
+				x > bounds.Left && x < bounds.Left + bounds.Width && y > bounds.Top && y < bounds.Top + bounds.Height,
+				$"({x}, {y}) must be inside the element bounds {bounds}.");
+
+			var range = InvokeTextMember<object>(textProvider, "RangeFromPoint", CreateUiaPoint(textProvider, x, y));
+			range.GetType().GetMethod("ExpandToEnclosingUnit")!.Invoke(range, new object[] { Microsoft.UI.Xaml.Automation.Text.TextUnit.Word });
+			var hitWord = InvokeTextMember<string>(range, "GetText", -1);
+			Assert.AreEqual("First", hitWord.Trim(), "RangeFromPoint at the first line's start must resolve the first word.");
+
+			// A point at the element's bottom-right resolves a later position, not the start.
+			var end = InvokeTextMember<object>(
+				textProvider,
+				"RangeFromPoint",
+				CreateUiaPoint(textProvider, lineRectangles[^4] + lineRectangles[^2] - 3, lineRectangles[^3] + lineRectangles[^1] / 2));
+			end.GetType().GetMethod("ExpandToEnclosingUnit")!.Invoke(end, new object[] { Microsoft.UI.Xaml.Automation.Text.TextUnit.Word });
+			Assert.AreNotEqual("First", InvokeTextMember<string>(end, "GetText", -1).Trim());
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	private const int UiaTextPatternId = 10014;
+
+	private static FrameworkElement CreateTextElement(string kind)
+	{
+		const string text = "First words. Second words wrap here.";
+		switch (kind)
+		{
+			case "TextBox":
+				return new TextBox { Text = text, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+			case "PasswordBox":
+				return new PasswordBox { Password = "secret", Width = 200, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+			case "TextBlock":
+				return new TextBlock { Text = text, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+			case "RichTextBlock":
+				var richTextBlock = new RichTextBlock { Width = 120, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+				var paragraph = new Microsoft.UI.Xaml.Documents.Paragraph();
+				paragraph.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = text });
+				richTextBlock.Blocks.Add(paragraph);
+				return richTextBlock;
+			case "RichEditBox":
+				var richEditBox = new RichEditBox { Width = 160, Height = 80, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+				richEditBox.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, text);
+				return richEditBox;
+			default:
+				throw new ArgumentOutOfRangeException(nameof(kind));
+		}
+	}
+
+	private static object GetDocumentRange(object provider)
+	{
+		var textProvider = GetPatternProvider(provider, UiaTextPatternId)
+			?? throw new InvalidOperationException("Text pattern not found.");
+		return textProvider.GetType().GetProperty("DocumentRange", BindingFlags.Instance | BindingFlags.Public)?.GetValue(textProvider)
+			?? throw new InvalidOperationException("DocumentRange not found.");
+	}
+
+	private static object? GetPatternProvider(object provider, int patternId)
+		=> provider.GetType().GetMethod("GetPatternProvider", BindingFlags.Instance | BindingFlags.Public)
+			?.Invoke(provider, new object[] { patternId });
+
+	private static object CreateUiaPoint(object textProvider, double x, double y)
+	{
+		var pointType = textProvider.GetType().Assembly.GetType("Uno.UI.Runtime.Win32.UiaPoint")
+			?? throw new InvalidOperationException("UiaPoint not found.");
+		var point = Activator.CreateInstance(pointType)!;
+		pointType.GetField("X")!.SetValue(point, x);
+		pointType.GetField("Y")!.SetValue(point, y);
+		return point;
+	}
+
+	private static T InvokeTextMember<T>(object target, string name, params object[] arguments)
+	{
+		var method = target.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.Public)
+			?? throw new InvalidOperationException($"{target.GetType().Name}.{name} not found.");
+		return (T)(method.Invoke(target, arguments)
+			?? throw new InvalidOperationException($"{target.GetType().Name}.{name} returned null."));
+	}
+
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25279")]
 	public async Task When_ItemContainer_FindItemByProperty_Matches_WinUI()
@@ -523,6 +1019,55 @@ public class Given_Win32Accessibility
 			modifiers: null)
 			?? throw new InvalidOperationException("Win32Accessibility.GetOrCreateProvider(UIElement) not found.");
 		return getOrCreateProvider.Invoke(accessibility, new object[] { element });
+	}
+
+	private static bool CanReceiveAutomaticPropertyChanges(object accessibility, AutomationPeer peer)
+	{
+		var method = accessibility.GetType().GetMethod(
+			"CanReceiveAutomaticPropertyChanges",
+			BindingFlags.Instance | BindingFlags.NonPublic,
+			binder: null,
+			types: new[] { typeof(AutomationPeer) },
+			modifiers: null)
+			?? throw new InvalidOperationException("Win32Accessibility.CanReceiveAutomaticPropertyChanges(AutomationPeer) not found.");
+		return (bool)method.Invoke(accessibility, new object[] { peer })!;
+	}
+
+	// The lookup NotifyPropertyChangedEvent uses to deliver a peer's events.
+	private static object? FindExistingProviderForPeer(object accessibility, AutomationPeer peer)
+	{
+		var method = accessibility.GetType().GetMethod(
+			"FindExistingProviderForPeer",
+			BindingFlags.Instance | BindingFlags.NonPublic,
+			binder: null,
+			types: new[] { typeof(AutomationPeer), typeof(bool) },
+			modifiers: null)
+			?? throw new InvalidOperationException("Win32Accessibility.FindExistingProviderForPeer(AutomationPeer, bool) not found.");
+		return method.Invoke(accessibility, new object[] { peer, true });
+	}
+
+	private static object? GetProviderForPeer(object accessibility, AutomationPeer peer)
+	{
+		var method = accessibility.GetType().GetMethod(
+			"GetProviderForPeer",
+			BindingFlags.Instance | BindingFlags.NonPublic,
+			binder: null,
+			types: new[] { typeof(AutomationPeer), typeof(bool) },
+			modifiers: null)
+			?? throw new InvalidOperationException("Win32Accessibility.GetProviderForPeer(AutomationPeer, bool) not found.");
+		return method.Invoke(accessibility, new object[] { peer, false });
+	}
+
+	private static object? TryGetExistingProvider(object accessibility, UIElement element)
+	{
+		var tryGetExistingProvider = accessibility.GetType().GetMethod(
+			"TryGetExistingProviderForElement",
+			BindingFlags.Instance | BindingFlags.NonPublic,
+			binder: null,
+			types: new[] { typeof(UIElement) },
+			modifiers: null)
+			?? throw new InvalidOperationException("Win32Accessibility.TryGetExistingProviderForElement(UIElement) not found.");
+		return tryGetExistingProvider.Invoke(accessibility, new object[] { element });
 	}
 
 	private static object? GetPropertyValue(object provider, int propertyId)

@@ -68,6 +68,7 @@ if (-not $NoFetch) {
         "uno.chefs"          = "main"
         "hd-docs"            = "main"
         "studio-docs"        = "main"
+        "studio"             = "main"
     }
 
     Write-Host 'Importing external repositories...' -ForegroundColor Black -BackgroundColor Green

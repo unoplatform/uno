@@ -12,7 +12,7 @@ using Uno.UI.RuntimeTests.Helpers;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 public partial class Given_UIElement_RightTappedUnhandled
 {
 	/// <summary>
