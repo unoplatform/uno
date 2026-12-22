@@ -90,7 +90,7 @@ public sealed class Given_HotReloadManager_EmitFailure
 			enc.Workspace,
 			enc.Watch,
 			handler,
-			new DelegateChangesDetector(),
+			new NoChangesDetector(),
 			updater,
 			tracker,
 			enc.Solution);
@@ -125,17 +125,5 @@ public sealed class Given_HotReloadManager_EmitFailure
 		tracker.Last!.Result.Should().Be(HotReloadOperationResult.Success, "the session survives the crash");
 		handler.Calls.Should().HaveCount(3);
 		handler.Calls[^1].Update.Deltas.Should().HaveCount(1);
-	}
-
-	private sealed class DelegateChangesDetector : IChangesDetector
-	{
-		public ValueTask<ChangeSet> DiscoverChangesAsync(Solution solution, ImmutableHashSet<string> files, CancellationToken ct)
-			=> ValueTask.FromResult(ChangeSet.IgnoreAll([]));
-	}
-
-	private sealed class DelegateSolutionUpdater(Func<Solution, SolutionUpdateResult> update) : ISolutionUpdater
-	{
-		public ValueTask<SolutionUpdateResult> UpdateAsync(Solution solution, ChangeSet changeSet, CancellationToken ct)
-			=> ValueTask.FromResult(update(solution));
 	}
 }

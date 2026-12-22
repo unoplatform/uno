@@ -98,17 +98,29 @@ public sealed class Given_HotReloadManager_Bootstrap
 		using var fixture = TwoProjectSolution.Create(temp);
 		var reporter = new RecordingReporter();
 
-		using var manager = await HotReloadManager.CreateAsync(
-			fixture.Solution,
-			_capabilities,
-			new HotReloadManagerHarness.RecordingHandler(),
-			new NoChangesDetector(),
-			new DelegateSolutionUpdater(solution => new SolutionUpdateResult(solution, ChangeSet.IgnoreAll([]))),
-			new HotReloadTracker((_, _) => ValueTask.CompletedTask, reporter: reporter),
-			ct);
+		using var manager = await CreateManagerAsync(fixture, new HotReloadManagerHarness.RecordingHandler(), ct, reporter);
 
-		reporter.Outputs.Should().ContainSingle(o => o.Contains("Other", StringComparison.Ordinal))
-			.Which.Should().NotContain("App", "only the project without an output is emitted");
+		var line = reporter.Outputs.Should().ContainSingle(o => Words(o).Contains("Other")).Subject;
+		Words(line).Should().NotContain("App", "only the project without an output is emitted");
+	}
+
+	[TestMethod]
+	[Description(
+		"An output that exists but cannot be opened right now (e.g. a build is writing it) is kept " +
+		"as the baseline: treating it as missing would rewrite a real build output.")]
+	public async Task When_AnOutputCannotBeOpened_Then_ItIsKept()
+	{
+		var ct = TestContext.CancellationTokenSource.Token;
+		using var temp = new TempDirectory();
+		using var fixture = TwoProjectSolution.Create(temp);
+		var builtBytes = File.ReadAllBytes(fixture.AppDll);
+
+		using (BlockReading(fixture.AppDll))
+		{
+			using var manager = await CreateManagerAsync(fixture, new HotReloadManagerHarness.RecordingHandler(), ct);
+		}
+
+		File.ReadAllBytes(fixture.AppDll).Should().Equal(builtBytes, "an output that could not be opened is not rewritten");
 	}
 
 	[TestMethod]
@@ -122,15 +134,7 @@ public sealed class Given_HotReloadManager_Bootstrap
 		using var fixture = TwoProjectSolution.Create(temp);
 		var builtMvid = ReadMvid(fixture.AppDll);
 
-		using var manager = await HotReloadManager.CreateAsync(
-			fixture.Solution,
-			_capabilities,
-			new HotReloadManagerHarness.RecordingHandler(),
-			new NoChangesDetector(),
-			new DelegateSolutionUpdater(solution => new SolutionUpdateResult(solution, ChangeSet.IgnoreAll([]))),
-			new HotReloadTracker((_, _) => ValueTask.CompletedTask),
-			ct,
-			forceEmitCompilationOutput: true);
+		using var manager = await CreateManagerAsync(fixture, new HotReloadManagerHarness.RecordingHandler(), ct, forceEmit: true);
 
 		ReadMvid(fixture.AppDll).Should().NotBe(builtMvid, "a forced emit rewrites every output");
 	}
@@ -138,7 +142,9 @@ public sealed class Given_HotReloadManager_Bootstrap
 	private static ValueTask<HotReloadManager> CreateManagerAsync(
 		TwoProjectSolution fixture,
 		HotReloadManagerHarness.RecordingHandler handler,
-		CancellationToken ct)
+		CancellationToken ct,
+		RecordingReporter? reporter = null,
+		bool forceEmit = false)
 		=> HotReloadManager.CreateAsync(
 			fixture.Solution,
 			_capabilities,
@@ -147,8 +153,35 @@ public sealed class Given_HotReloadManager_Bootstrap
 			new DelegateSolutionUpdater(solution => new SolutionUpdateResult(
 				solution.WithDocumentText(fixture.AppDocumentId, SourceText.From(AppSource("\"v2\""), Encoding.UTF8)),
 				ChangeSet.IgnoreAll([]))),
-			new HotReloadTracker((_, _) => ValueTask.CompletedTask),
-			ct);
+			new HotReloadTracker((_, _) => ValueTask.CompletedTask, reporter: reporter),
+			ct,
+			forceEmit);
+
+	// Windows: an exclusive handle (sharing violation). Elsewhere locks are advisory, so remove read access.
+	private static IDisposable BlockReading(string path)
+	{
+		if (OperatingSystem.IsWindows())
+		{
+			return new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+		}
+
+		var mode = File.GetUnixFileMode(path);
+		File.SetUnixFileMode(path, UnixFileMode.None);
+		return new RestoreMode(path, mode);
+	}
+
+	private sealed class RestoreMode(string path, UnixFileMode mode) : IDisposable
+	{
+		public void Dispose()
+		{
+			if (!OperatingSystem.IsWindows())
+			{
+				File.SetUnixFileMode(path, mode);
+			}
+		}
+	}
+	private static string[] Words(string text)
+		=> text.Split([' ', ',', '.', ':', '(', ')'], StringSplitOptions.RemoveEmptyEntries);
 
 	private static string AppSource(string expression)
 		=> $$"""

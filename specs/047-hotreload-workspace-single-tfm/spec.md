@@ -242,11 +242,16 @@ the other target-framework flavors of a multi-targeted library (never built by
 - `forceEmitCompilationOutput` keeps emitting every project. A host that builds its own
   baseline (for example an in-browser build with no MSBuild output on disk) passes it so the
   baseline is the module it just produced; that path is unaffected.
-- An output that exists but cannot be read as an assembly (no PE / metadata, e.g. truncated
-  by an interrupted emit) counts as missing and is emitted.
-- A built output whose sources changed afterwards is kept on purpose: it is what the app runs,
-  so the first delta carries the edits made since the build. Re-emitting it would fold those
-  edits into the baseline and they would never reach the app.
+- An output that exists but is not a valid assembly (no PE / metadata, e.g. truncated by an
+  interrupted emit) counts as missing and is emitted. An output that exists but cannot be
+  opened right now (an I/O or access error, e.g. a build writing it) is **kept**: treating it as
+  missing would rewrite a real build output, which is the defect D7 removes. It is opened with
+  read/write/delete sharing so a concurrent build is not blocked.
+- A built output whose sources changed afterwards is kept on purpose: the baseline must be the
+  module the app runs, because the client applies a delta only to the module whose MVID it
+  names. (EnC diffs later edits against the workspace snapshot taken when the session starts, so
+  edits made between the build and that snapshot are not sent either way; rebuilding the app is
+  what picks them up.)
 - A kept output's baseline PDB is the one beside it, read by EnC on the first edit of that
   module.
 - Projects added to the solution later (`TemporarySolutionAddDetector`) are not part of the
@@ -255,7 +260,8 @@ the other target-framework flavors of a multi-targeted library (never built by
   it up to date. That was already the case and is not addressed.
 
 **Diagnostics:** the init reports, at Output level through the tracker, the names of the
-projects it emitted (names only, never paths). Nothing is reported when every output exists.
+projects it emitted (names only, never paths), and at Verbose level an output it found invalid or
+could not open. Nothing is reported when every output exists and is readable.
 
 Spec 051 (baseline identity handshake) covers the general case of a baseline whose MVID is not
 the loaded module; this re-emission was one concrete cause of it.
@@ -334,8 +340,8 @@ Other compatibility notes:
   emits the missing one and leaves the built file byte-identical.
 - An edit of the built project after that init yields a delta whose `ModuleId` is the built
   MVID (the one the app loaded).
-- An unreadable output is emitted again; the init names only the emitted projects; a forced
-  emit still rewrites every output.
+- An invalid output is emitted again; an output that cannot be opened is kept; the init names
+  only the emitted projects; a forced emit still rewrites every output.
 
 **Manual QA:**
 

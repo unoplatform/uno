@@ -99,7 +99,7 @@ public sealed class HotReloadManager : IDisposable
 	// An output already on disk is the module the running app loaded: never rewrite it (spec 047, D7).
 	private static async ValueTask EmitMissingBaselinesAsync(Solution solution, IReporter reporter, CancellationToken ct)
 	{
-		var unbuilt = solution.Projects.Where(project => !HasReadableOutput(project)).ToImmutableArray();
+		var unbuilt = solution.Projects.Where(project => !HasOutput(project, reporter)).ToImmutableArray();
 		if (unbuilt.IsEmpty)
 		{
 			return;
@@ -111,7 +111,7 @@ public sealed class HotReloadManager : IDisposable
 		result.EnsureSuccess();
 	}
 
-	private static bool HasReadableOutput(Project project)
+	private static bool HasOutput(Project project, IReporter reporter)
 	{
 		if (project.CompilationOutputInfo.AssemblyPath is not { } path || !File.Exists(path))
 		{
@@ -120,14 +120,22 @@ public sealed class HotReloadManager : IDisposable
 
 		try
 		{
-			using var stream = File.OpenRead(path);
+			// Shared with a build that may be writing the file at the same time.
+			using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 			using var pe = new PEReader(stream);
 			return pe.HasMetadata && !pe.GetMetadataReader().GetModuleDefinition().Mvid.IsNil;
 		}
-		catch (Exception error) when (error is BadImageFormatException or IOException or UnauthorizedAccessException)
+		catch (BadImageFormatException error)
 		{
-			// Unreadable (e.g. truncated by an interrupted emit): treated as not built, so it is emitted again.
+			// e.g. truncated by an interrupted emit
+			reporter.Verbose($"The output of {project.Name} is not a valid assembly ({error.GetType().Name}); emitting it again.");
 			return false;
+		}
+		catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+		{
+			// A file that exists but cannot be opened now (e.g. a build is writing it) is kept: rewriting it is the bug D7 prevents.
+			reporter.Verbose($"The output of {project.Name} could not be read ({error.GetType().Name}); keeping it as the baseline.");
+			return true;
 		}
 	}
 
