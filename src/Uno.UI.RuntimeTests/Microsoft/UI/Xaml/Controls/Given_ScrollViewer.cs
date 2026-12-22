@@ -1716,6 +1716,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.AreEqual(200, SUT.VerticalOffset, 0.5, "offset snapped back to the trimmed value");
 		}
+#endif
 
 		[TestMethod]
 #if !HAS_INPUT_INJECTOR
@@ -1763,7 +1764,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.AreEqual(draggedOffset, SUT.VerticalOffset, 0.5, "offset snapped back to the trimmed value");
 		}
-#endif
 
 #if HAS_UNO // uses internal ToMatrix
 		[TestMethod]
