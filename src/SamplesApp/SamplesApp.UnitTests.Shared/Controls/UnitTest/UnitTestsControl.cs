@@ -908,10 +908,6 @@ namespace Uno.UI.Samples.Tests
 							{
 								if (test.RequiresFullWindow)
 								{
-#if WINAPPSDK
-									// The swap below detaches the runner, whose own TextBoxes may have been given the focus.
-									await ClearTextControlFocusAsync();
-#endif
 									await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 									{
 #if __ANDROID__
@@ -933,11 +929,6 @@ namespace Uno.UI.Samples.Tests
 											Private.Infrastructure.TestServices.WindowHelper.RestoreOriginalWindowContent();
 											Private.Infrastructure.TestServices.WindowHelper.UseActualWindowRoot = false;
 										});
-#if WINAPPSDK
-										// The restored shell gets the initial focus, which can land in its search box.
-										await TestServices.WindowHelper.WaitForIdle();
-										await ClearTextControlFocusAsync();
-#endif
 									});
 								}
 
@@ -1209,20 +1200,16 @@ namespace Uno.UI.Samples.Tests
 					await TestServices.WindowHelper.WaitForIdle();
 				}
 
-				var focusMoved = false;
-
 				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 				{
 					try
 					{
 						if (_focusSink is not null
 							&& TestServices.WindowHelper.XamlRoot is { } xamlRoot
-							&& FocusManager.GetFocusedElement(xamlRoot) is Control textControl and (TextBox or RichEditBox or PasswordBox))
+							&& FocusManager.GetFocusedElement(xamlRoot) is TextBox or RichEditBox or PasswordBox
+							&& !_focusSink.Focus(FocusState.Programmatic))
 						{
-							focusMoved = _focusSink.Focus(FocusState.Programmatic);
-							Console.WriteLine(focusMoved
-								? $"Moved the focus off {textControl.GetType().Name} '{textControl.Name}' (#27020)"
-								: $"Could not move the focus off {textControl.GetType().Name} '{textControl.Name}' (#27020)");
+							_log?.Warn("Could not move the focus away from the text control.");
 						}
 					}
 					catch (Exception e)
@@ -1230,12 +1217,6 @@ namespace Uno.UI.Samples.Tests
 						_log?.Warn("Could not clear the text control focus: " + e.Message);
 					}
 				});
-
-				if (focusMoved)
-				{
-					// GotFocus/LostFocus are raised asynchronously: let them run while the text control is still in the tree.
-					await TestServices.WindowHelper.WaitForIdle();
-				}
 			}
 #endif
 
