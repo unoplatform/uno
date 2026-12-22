@@ -268,15 +268,15 @@ namespace Microsoft.UI.Xaml
 		internal struct PointerEventDispatchResult
 		{
 			/// <summary>
-			/// Indicates that the visual tree has been modified in a way that the input manager must perform a complete hit-testing sequence before dispatching a new event.
+			/// Indicates that the visual tree has been modified in a way that may have taken the original source away: before dispatching another event,
+			/// the input manager must hit-test again unless that source is still live and hit-test visible.
 			/// </summary>
 			/// <remarks>
-			/// This is designed for the case where for a single native pointer event, we are dispatching multiple managed events (e.g. managed Enter/Exit when we get only a native Move)
-			/// for all other cases **a full hit test must be performed**.
-			/// This means that we must not "capture"/cache the current top-most-element (a.k.a. OriginalSource) and try to update it on the next event
-			/// as this flag does not take into consideration RenderTransform and other layout modification that does not alter the state of the pointer.
-			/// It is only set when an element is removed, collapsed or recycled, so the input manager keeps an original source that is
-			/// still live and hit-test visible.
+			/// This is designed for the case where for a single native pointer event, we are dispatching multiple managed events (e.g. managed Enter/Exit when we get only a native Move).
+			/// It is only set when an element is removed, collapsed or recycled. That can take the original source away, but not put another element
+			/// over it, so a source that is still valid is safe to keep until the end of that native event.
+			/// It must not be cached for the next native event, which always needs **a full hit test**: this flag does not take into consideration
+			/// RenderTransform and other layout modification that does not alter the state of the pointer.
 			/// </remarks>
 			/// <remarks>This is used only for managed dispatch.</remarks>
 			public bool VisualTreeAltered { get; set; }
