@@ -207,13 +207,14 @@ public partial class Given_TextBox
 	{
 		using var _ = UseTestDictionary();
 
-		var onFirstLine = await GetSquiggleRowCount("xvxvz\rTest");
-		var onLastLine = await GetSquiggleRowCount("Test\rxvxvz");
+		// The same two lines in both boxes, so the wave lands on the same pixels; only the taller box has room below them.
+		var (onLastLine, height) = await GetSquiggleRowCount(null);
+		var (withRoomBelow, _) = await GetSquiggleRowCount(height + 20);
 
-		Assert.IsTrue(onFirstLine > 0, "the misspelled word should have a squiggle");
-		Assert.AreEqual(onFirstLine, onLastLine, "the last line shouldn't clip the squiggle");
+		Assert.IsTrue(withRoomBelow > 0, "the misspelled word should have a squiggle");
+		Assert.AreEqual(withRoomBelow, onLastLine, "the last line shouldn't clip the squiggle");
 
-		static async Task<int> GetSquiggleRowCount(string text)
+		static async Task<(int rows, double height)> GetSquiggleRowCount(double? height)
 		{
 			var SUT = new TextBox
 			{
@@ -221,22 +222,29 @@ public partial class Given_TextBox
 				FontFamily = new FontFamily("Arial"),
 				FontSize = 14,
 				AcceptsReturn = true,
-				Text = text,
+				Text = "Test\rxvxvz",
 				IsSpellCheckEnabled = true,
 				Foreground = new SolidColorBrush(Colors.Black),
 				Background = new SolidColorBrush(Colors.White),
 				BorderThickness = new Thickness(0),
+				VerticalContentAlignment = VerticalAlignment.Top,
 			};
+			if (height is { } h)
+			{
+				SUT.Height = h;
+			}
 
 			await UITestHelper.Load(SUT);
 			await WindowHelper.WaitForIdle();
 
 			var bitmap = await UITestHelper.ScreenShot(SUT);
-			return Enumerable.Range(0, bitmap.Height).Count(y => Enumerable.Range(3, bitmap.Width - 6).Any(x =>
+			var rows = Enumerable.Range(0, bitmap.Height).Count(y => Enumerable.Range(3, bitmap.Width - 6).Any(x =>
 			{
 				var c = bitmap.GetPixel(x, y);
 				return c.R > c.G + 60 && c.R > c.B + 60;
 			}));
+
+			return (rows, SUT.ActualHeight);
 		}
 	}
 
