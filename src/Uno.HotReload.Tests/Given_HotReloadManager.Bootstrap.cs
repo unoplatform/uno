@@ -180,6 +180,7 @@ public sealed class Given_HotReloadManager_Bootstrap
 			}
 		}
 	}
+
 	private static string[] Words(string text)
 		=> text.Split([' ', ',', '.', ':', '(', ')'], StringSplitOptions.RemoveEmptyEntries);
 

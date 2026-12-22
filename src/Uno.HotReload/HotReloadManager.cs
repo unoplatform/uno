@@ -131,6 +131,12 @@ public sealed class HotReloadManager : IDisposable
 			reporter.Verbose($"The output of {project.Name} is not a valid assembly ({error.GetType().Name}); emitting it again.");
 			return false;
 		}
+		catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+		{
+			// Deleted after the existence check (e.g. a concurrent clean): missing, so it is emitted.
+			reporter.Verbose($"The output of {project.Name} no longer exists ({error.GetType().Name}); emitting it.");
+			return false;
+		}
 		catch (Exception error) when (error is IOException or UnauthorizedAccessException)
 		{
 			// A file that exists but cannot be opened now (e.g. a build is writing it) is kept: rewriting it is the bug D7 prevents.
