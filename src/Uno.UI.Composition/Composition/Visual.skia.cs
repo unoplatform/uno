@@ -53,7 +53,8 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 	private CompositionClip? _clip;
 	private CompositionClip? _transitionClip;
-	private Vector2 _anchorPoint = Vector2.Zero; // Backing for scroll offsets
+	private Vector2 _anchorPoint;
+	private Vector2 _scrollTranslation;
 	private int _zIndex;
 	private bool _isDrawnLast;
 	private (Matrix4x4 matrix, Matrix4x4 localMatrix) _totalMatrix = (Matrix4x4.Identity, Matrix4x4.Identity);
@@ -451,12 +452,19 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			1, 0, 0, 0,
 			0, 1, 0, 0,
 			0, 0, 1, 0,
-			totalOffset.X + AnchorPoint.X, totalOffset.Y + AnchorPoint.Y, 0, 1);
+			totalOffset.X + ScrollTranslation.X, totalOffset.Y + ScrollTranslation.Y, 0, 1);
 	}
 
 	private Matrix4x4 GetTransform()
 	{
 		var transform = TransformMatrix;
+
+		// As on WinUI, the anchor applies after TransformMatrix but before the scale and rotation.
+		if (AnchorPoint != Vector2.Zero)
+		{
+			var anchor = AnchorPoint * EffectiveSize;
+			transform *= Matrix4x4.CreateTranslation(-anchor.X, -anchor.Y, 0);
+		}
 
 		var scale = Scale;
 		if (scale != Vector3.One)
@@ -558,13 +566,22 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		set => SetProperty(ref _transitionClip, value);
 	}
 
+	/// <summary>
+	/// The point of this visual that sits at its <see cref="Offset"/>, as a fraction of its size.
+	/// </summary>
 	public Vector2 AnchorPoint
 	{
 		get => _anchorPoint;
-		set
-		{
-			SetProperty(ref _anchorPoint, value);
-		}
+		set => SetProperty(ref _anchorPoint, value);
+	}
+
+	/// <summary>
+	/// How far scrolling moves this visual, in pixels, on top of its <see cref="Offset"/>.
+	/// </summary>
+	internal Vector2 ScrollTranslation
+	{
+		get => _scrollTranslation;
+		set => SetProperty(ref _scrollTranslation, value);
 	}
 
 	internal int ZIndex
@@ -696,7 +713,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// Render a visual as if it's the root visual.
 	/// </summary>
 	/// <param name="canvas">The canvas on which this visual should be rendered.</param>
-	/// <param name="offsetOverride">The offset (from the origin) to render the Visual at. If null, the offset properties on the Visual like <see cref="Offset"/> and <see cref="AnchorPoint"/> are used.</param>
+	/// <param name="offsetOverride">The offset (from the origin) to render the Visual at. If null, the offset properties on the Visual like <see cref="Offset"/> and <see cref="ScrollTranslation"/> are used.</param>
 	internal void RenderRootVisual(IDrawingSession drawingSession, Vector2? offsetOverride, DamageRegion? damage = null)
 	{
 		if (IsRenderSuppressed)
@@ -740,7 +757,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	private Matrix4x4 GetOffsetOverrideTranslation(Vector2 offset)
 	{
 		var totalOffset = GetTotalOffset();
-		var translation = Matrix4x4.Identity with { M41 = -(offset.X + totalOffset.X + AnchorPoint.X), M42 = -(offset.Y + totalOffset.Y + AnchorPoint.Y) };
+		var translation = Matrix4x4.Identity with { M41 = -(offset.X + totalOffset.X + ScrollTranslation.X), M42 = -(offset.Y + totalOffset.Y + ScrollTranslation.Y) };
 		if (Parent is not { } parent)
 		{
 			return translation;

@@ -102,7 +102,7 @@ internal sealed class ScrollSmoothnessProbe
 	}
 
 	// What the frame just recorded, read off the content visual (composition animations tick at record start): the
-	// ScrollViewer moves its content through AnchorPoint, the ScrollView's InteractionTracker through Translation.
+	// ScrollViewer moves its content through ScrollTranslation, the ScrollView's InteractionTracker through Translation.
 	// Both lead the controls' offset properties while a move is animated.
 	private Vector2 GetRenderedOffset()
 	{
@@ -119,7 +119,7 @@ internal sealed class ScrollSmoothnessProbe
 		}
 
 		var visual = content.Visual;
-		var offset = -visual.AnchorPoint;
+		var offset = -visual.ScrollTranslation;
 		if (visual.Properties.TryGetVector3("Translation", out var translation) == Microsoft.UI.Composition.CompositionGetValueStatus.Succeeded)
 		{
 			offset -= new Vector2(translation.X, translation.Y);

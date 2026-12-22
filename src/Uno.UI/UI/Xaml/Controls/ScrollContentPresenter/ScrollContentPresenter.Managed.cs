@@ -522,9 +522,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 			// No matter the `options.DisableAnimation`, if we have an animation running (that a wheel motion is not taking over)
 			if (!options.IsWheelMotion
-				&& visual.TryGetAnimationController(nameof(Visual.AnchorPoint)) is { } controller
+				&& visual.TryGetAnimationController(nameof(Visual.ScrollTranslation)) is { } controller
 				// ... that is animating to (almost) the same target value
-				&& Vector2.DistanceSquared(visual.AnchorPoint, target) < 4
+				&& Vector2.DistanceSquared(visual.ScrollTranslation, target) < 4
 				// ... and which is about to complete (a completed one stays registered, but must not swallow this update)
 				&& controller.Remaining > TimeSpan.Zero
 				&& controller.Remaining < TimeSpan.FromMilliseconds(50))
@@ -555,10 +555,10 @@ namespace Microsoft.UI.Xaml.Controls
 			if (options is { DisableAnimation: true } or { IsTouch: true })
 			{
 				_isReplacingScrollAnimation = true;
-				visual.StopAnimation(nameof(Visual.AnchorPoint));
+				visual.StopAnimation(nameof(Visual.ScrollTranslation));
 				_isReplacingScrollAnimation = false;
 				visual.StopAnimation(nameof(Visual.Scale));
-				visual.AnchorPoint = target;
+				visual.ScrollTranslation = target;
 				visual.Scale = targetScale;
 				Updated(horizontalOffset, verticalOffset, options.IsIntermediate);
 			}
@@ -572,9 +572,9 @@ namespace Microsoft.UI.Xaml.Controls
 				var scrollAnimation = compositor.CreateVector2KeyFrameAnimation();
 				scrollAnimation.InsertKeyFrame(1.0f, target, CompositionEasingFunction.CreatePowerEasingFunction(compositor, CompositionEasingFunctionMode.Out, 4));
 
-				var physicalDistance = Vector2.Distance(visual.AnchorPoint, target) * (view.XamlRoot?.RasterizationScale ?? 1);
+				var physicalDistance = Vector2.Distance(visual.ScrollTranslation, target) * (view.XamlRoot?.RasterizationScale ?? 1);
 				scrollAnimation.Duration = TimeSpan.FromMilliseconds(Math.Clamp(physicalDistance * 1.4, 175, 475));
-				// AnchorPoint also carries the centering offset, which has to be removed to get back the logical scroll offsets.
+				// ScrollTranslation also carries the centering offset, which has to be removed to get back the logical scroll offsets.
 				var stopped = false;
 				void OnFrame(CompositionAnimation? _)
 				{
@@ -614,7 +614,7 @@ namespace Microsoft.UI.Xaml.Controls
 					}
 
 					// Having reached its target, it publishes the exact offsets rather than the pixel it is drawn at.
-					if (Vector2.DistanceSquared(visual.AnchorPoint, target) < 0.0001f)
+					if (Vector2.DistanceSquared(visual.ScrollTranslation, target) < 0.0001f)
 					{
 						Updated(horizontalOffset, verticalOffset, false);
 					}
@@ -627,15 +627,15 @@ namespace Microsoft.UI.Xaml.Controls
 				// The pixel it is drawn at can be past a fractional target, e.g. 907 before a final 906.67, or behind the
 				// fractional offset last reported: kept between the two, the reported offsets never move back.
 				var start = ScrollOffsets;
-				double GetAnimatedHorizontalOffset() => Between(Math.Round(-visual.AnchorPoint.X + centeringOffsetX), start.X, horizontalOffset);
-				double GetAnimatedVerticalOffset() => Between(Math.Round(-visual.AnchorPoint.Y + centeringOffsetY), start.Y, verticalOffset);
+				double GetAnimatedHorizontalOffset() => Between(Math.Round(-visual.ScrollTranslation.X + centeringOffsetX), start.X, horizontalOffset);
+				double GetAnimatedVerticalOffset() => Between(Math.Round(-visual.ScrollTranslation.Y + centeringOffsetY), start.Y, verticalOffset);
 				static double Between(double value, double from, double to) => Math.Clamp(value, Math.Min(from, to), Math.Max(from, to));
 				bool IsAwayFromStart(double animatedHorizontalOffset, double animatedVerticalOffset) => animatedHorizontalOffset != start.X || animatedVerticalOffset != start.Y;
 
 				scrollAnimation.Stopped += OnStopped;
 
 				_isReplacingScrollAnimation = true;
-				visual.StartAnimation(nameof(Visual.AnchorPoint), scrollAnimation);
+				visual.StartAnimation(nameof(Visual.ScrollTranslation), scrollAnimation);
 				_isReplacingScrollAnimation = false;
 				_runningScrollAnimation = scrollAnimation;
 				_runningScrollAnimationMoved = false;
@@ -842,11 +842,11 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (_runningScrollAnimation is not null && Content is UIElement { Visual: { } visual })
 			{
-				// AnchorPoint also carries the centering offset of content smaller than the viewport, cf. Update.
+				// ScrollTranslation also carries the centering offset of content smaller than the viewport, cf. Update.
 				var centeringX = Math.Max(0, (ViewportWidth - ExtentWidth * _zoomFactor) / 2);
 				var centeringY = Math.Max(0, (ViewportHeight - ExtentHeight * _zoomFactor) / 2);
 
-				return (-visual.AnchorPoint.X + centeringX, -visual.AnchorPoint.Y + centeringY);
+				return (-visual.ScrollTranslation.X + centeringX, -visual.ScrollTranslation.Y + centeringY);
 			}
 
 			return (HorizontalOffset, VerticalOffset);

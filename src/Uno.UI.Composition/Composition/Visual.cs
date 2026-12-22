@@ -274,7 +274,7 @@ namespace Microsoft.UI.Composition
 
 		private protected override void OnPropertyChangedCore(string? propertyName, bool isSubPropertyChange)
 		{
-			Compositor.InvalidateRender(this, translationOnly: propertyName is nameof(Offset) or nameof(ArrangeOffset) or nameof(AnchorPoint) or nameof(RelativeOffsetAdjustment));
+			Compositor.InvalidateRender(this, translationOnly: propertyName is nameof(Offset) or nameof(ArrangeOffset) or nameof(AnchorPoint) or "ScrollTranslation" or nameof(RelativeOffsetAdjustment));
 #if __SKIA__
 			if (propertyName == nameof(Opacity))
 			{
@@ -305,6 +305,12 @@ namespace Microsoft.UI.Composition
 			{
 				return GetVector2(subPropertyName, AnchorPoint);
 			}
+#if __SKIA__
+			else if (propertyName.Equals(nameof(ScrollTranslation), StringComparison.OrdinalIgnoreCase))
+			{
+				return GetVector2(subPropertyName, ScrollTranslation);
+			}
+#endif
 			else if (propertyName.Equals(nameof(CenterPoint), StringComparison.OrdinalIgnoreCase))
 			{
 				return GetVector3(subPropertyName, CenterPoint);
@@ -374,6 +380,12 @@ namespace Microsoft.UI.Composition
 			{
 				AnchorPoint = UpdateVector2(subPropertyName, AnchorPoint, propertyValue);
 			}
+#if __SKIA__
+			else if (propertyName.Equals(nameof(ScrollTranslation), StringComparison.OrdinalIgnoreCase))
+			{
+				ScrollTranslation = UpdateVector2(subPropertyName, ScrollTranslation, propertyValue);
+			}
+#endif
 			else if (propertyName.Equals(nameof(CenterPoint), StringComparison.OrdinalIgnoreCase))
 			{
 				CenterPoint = UpdateVector3(subPropertyName, CenterPoint, propertyValue);

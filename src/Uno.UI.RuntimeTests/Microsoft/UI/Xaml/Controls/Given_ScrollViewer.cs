@@ -864,7 +864,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			// Sample the visual position every frame so we see the motion, not the coalesced offset property.
 			var positions = new List<double>();
-			EventHandler<object> onRendering = (_, __) => positions.Add(-visual.AnchorPoint.Y);
+			EventHandler<object> onRendering = (_, __) => positions.Add(-visual.ScrollTranslation.Y);
 			Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += onRendering;
 			try
 			{
@@ -3235,7 +3235,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var visual = ElementCompositionPreview.GetElementVisual(content);
 			var stopwatch = new System.Diagnostics.Stopwatch();
 			var samples = new List<(double Ms, double Offset)>();
-			EventHandler<object> onRendering = (_, _) => samples.Add((stopwatch.Elapsed.TotalMilliseconds, -visual.AnchorPoint.Y));
+			EventHandler<object> onRendering = (_, _) => samples.Add((stopwatch.Elapsed.TotalMilliseconds, -visual.ScrollTranslation.Y));
 
 			Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += onRendering;
 			try
