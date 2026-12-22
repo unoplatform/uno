@@ -1699,6 +1699,48 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				//m_tpPopup.VerticalOffset = verticalOffset;
 			}
 
+			// Uno TODO: WinUI first restores the original placement when the presenter is still off-screen after accounting for the exclusion rect.
+			// That step is only meaningful with ExclusionRect, which isn't supported yet.
+			// Now we'll nudge the popup into view, as long as it fits in the available area
+			if (presenterSize.Width <= availableWindowRect.Width)
+			{
+				// In RTL, the horizontal offset represents the top-right corner instead of the top-left corner
+				if (flowDirection == FlowDirection.RightToLeft)
+				{
+					if (horizontalOffset - presenterSize.Width < availableWindowRect.X)
+					{
+						horizontalOffset = availableWindowRect.X + presenterSize.Width;
+					}
+					else if (horizontalOffset > availableWindowRect.X + availableWindowRect.Width)
+					{
+						horizontalOffset = availableWindowRect.X + availableWindowRect.Width;
+					}
+				}
+				else
+				{
+					if (horizontalOffset < availableWindowRect.X)
+					{
+						horizontalOffset = availableWindowRect.X;
+					}
+					else if (horizontalOffset + presenterSize.Width > availableWindowRect.X + availableWindowRect.Width)
+					{
+						horizontalOffset = availableWindowRect.X + availableWindowRect.Width - presenterSize.Width;
+					}
+				}
+			}
+
+			if (presenterSize.Height <= availableWindowRect.Height)
+			{
+				if (verticalOffset < availableWindowRect.Y)
+				{
+					verticalOffset = availableWindowRect.Y;
+				}
+				else if (verticalOffset + presenterSize.Height > availableWindowRect.Y + availableWindowRect.Height)
+				{
+					verticalOffset = availableWindowRect.Y + availableWindowRect.Height - presenterSize.Height;
+				}
+			}
+
 			double leftMostEdge = (flowDirection == FlowDirection.LeftToRight) ? horizontalOffset : horizontalOffset - presenterSize.Width;
 
 			presenterRect.X = leftMostEdge;
