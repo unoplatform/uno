@@ -172,6 +172,11 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				_currentSurface = processedData.CompositionSurface;
 				_surfaceBrush = Visual.Compositor.CreateSurfaceBrush(_currentSurface);
+
+				// ArrangeOverride sizes the surface through TransformMatrix, so the brush must draw it unstretched from the top-left.
+				_surfaceBrush.Stretch = CompositionStretch.None;
+				_surfaceBrush.HorizontalAlignmentRatio = 0;
+				_surfaceBrush.VerticalAlignmentRatio = 0;
 				_surfaceBrush.MonochromeColor = MonochromeColor;
 				_imageSprite.Brush = _surfaceBrush;
 
