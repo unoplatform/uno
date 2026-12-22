@@ -22,11 +22,11 @@ namespace Uno.UI.Tests.ItemsControlTests_CustomContainer
 		public void When_TemplateRootIsOwnContainer()
 		{
 			var count = 0;
-			var panel = new StackPanel();
+			var panel = new ItemsStackPanel(); // a container at the root of the template is only looked for by the modern panels
 
 			var SUT = new MyItemsControl()
 			{
-				ItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemTemplate = new DataTemplate(null, (_, _) =>
 				{
 					count++;
@@ -41,6 +41,7 @@ namespace Uno.UI.Tests.ItemsControlTests_CustomContainer
 			{
 				42
 			};
+			SUT.Measure(new Size(1000, 1000));
 
 			var container = SUT.ContainerFromIndex(0) as MyCustomItemContainer;
 
@@ -54,7 +55,7 @@ namespace Uno.UI.Tests.ItemsControlTests_CustomContainer
 		public void When_TemplateSelector_RootIsOwnContainer()
 		{
 			var count = 0;
-			var panel = new StackPanel();
+			var panel = new ItemsStackPanel(); // a container at the root of the template is only looked for by the modern panels
 
 			var itemsPresenter = new MyItemsControl();
 
@@ -66,7 +67,7 @@ namespace Uno.UI.Tests.ItemsControlTests_CustomContainer
 
 			var SUT = new MyItemsControl()
 			{
-				ItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemTemplateSelector = new MyDataTemplateSelector(i => itemTemplate),
 				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 			};
@@ -77,6 +78,7 @@ namespace Uno.UI.Tests.ItemsControlTests_CustomContainer
 			{
 				42
 			};
+			SUT.Measure(new Size(1000, 1000));
 
 			var container = SUT.ContainerFromIndex(0) as MyCustomItemContainer;
 
@@ -91,7 +93,7 @@ namespace Uno.UI.Tests.ItemsControlTests_CustomContainer
 		public void When_ObservableCollection()
 		{
 			var count = 0;
-			var panel = new StackPanel();
+			var panel = new ItemsStackPanel(); // a container at the root of the template is only looked for by the modern panels
 
 			var itemsPresenter = new MyItemsControl();
 
@@ -103,7 +105,7 @@ namespace Uno.UI.Tests.ItemsControlTests_CustomContainer
 
 			var SUT = new MyItemsControl()
 			{
-				ItemsPanelRoot = panel,
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => panel),
 				ItemTemplate = itemTemplate,
 				Template = new ControlTemplate(null, (_, _) => new ItemsPresenter()),
 			};

@@ -1,4 +1,5 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Windows.Foundation;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,8 +22,9 @@ namespace Uno.UI.Tests.Windows_UI_XAML_Controls.SelectorTests
 		{
 			var SUT = new OrientationProbeSelector()
 			{
-				ItemsPanelRoot = new ItemsStackPanel() { Orientation = orientation },
+				ItemsPanel = new ItemsPanelTemplate(null, (_, _) => new ItemsStackPanel() { Orientation = orientation }),
 			};
+			SUT.Measure(new Size(1000, 1000));
 
 			var (physical, logical) = SUT.Probe();
 
