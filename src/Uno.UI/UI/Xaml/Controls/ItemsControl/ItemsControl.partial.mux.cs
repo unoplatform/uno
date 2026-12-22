@@ -367,6 +367,21 @@ partial class ItemsControl : IGeneratorHost
 	//  and notify the core ItemsControl.
 	private protected virtual void OnItemsSourceChanged(object pNewValue)
 	{
+#if HAS_UNO
+		BeginHostChange();
+		try
+		{
+			OnItemsSourceChangedCore(pNewValue);
+		}
+		finally
+		{
+			EndHostChange();
+		}
+	}
+
+	private void OnItemsSourceChangedCore(object pNewValue)
+	{
+#endif
 		// Give all the existing visual children a chance to clean up in ClearContainerForItemOverride().
 #if HAS_UNO // TODO Uno: WinUI's Control::LeaveImpl moves focus off the recycled container as the refresh removes it.
 		// Uno's equivalent is the unload focus handling (#26250), so focus is restored below instead.
@@ -609,7 +624,19 @@ partial class ItemsControl : IGeneratorHost
 	{
 		if (m_tpGenerator is not null)
 		{
-			m_tpGenerator.Refresh();
+#if HAS_UNO
+			BeginHostChange();
+			try
+#endif
+			{
+				m_tpGenerator.Refresh();
+			}
+#if HAS_UNO
+			finally
+			{
+				EndHostChange();
+			}
+#endif
 		}
 		else
 		{

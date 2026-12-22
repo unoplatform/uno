@@ -7,6 +7,7 @@ using Windows.Foundation.Collections;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Uno.Disposables;
 using Uno.Extensions;
@@ -33,7 +34,12 @@ namespace Microsoft.UI.Xaml.Controls
 		private bool m_isVirtualizingPropertySetByPanel;
 
 		// Returns the ItemsPresenter, if found, that is the templated parent of the ItemsHost.
-		internal ItemsPresenter ItemsPresenter => ItemsHost?.GetTemplatedParent() as ItemsPresenter;
+		internal ItemsPresenter ItemsPresenter =>
+			ItemsHost?.GetTemplatedParent() as ItemsPresenter
+#if HAS_UNO // TODO Uno: a panel that is created by a C# template builder has no templated parent.
+			?? (ItemsHost is { } itemsHost ? VisualTreeHelper.GetParent(itemsHost) as ItemsPresenter : null)
+#endif
+			;
 
 		internal Panel ItemsHost => m_pItemsHost;
 

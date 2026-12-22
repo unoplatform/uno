@@ -107,11 +107,38 @@ partial class ItemsControl
 		// See if we need to re-generate the item visual trees.
 		if (m_bItemsHostInvalid && m_pItemsHost != null)
 		{
-			ValidateItemsHost();
+#if HAS_UNO
+			if (m_hostChangeDepth > 0)
+			{
+				m_isHostValidationPending = true;
+			}
+			else
+#endif
+			{
+				ValidateItemsHost();
+			}
 		}
 
 		base.OnBeforeMeasureOverride();
 	}
+
+#if HAS_UNO
+	private int m_hostChangeDepth;
+	private bool m_isHostValidationPending;
+
+	// TODO Uno specific: a layout that runs while a change is processed (e.g. UpdateLayout called from a VectorChanged handler)
+	// would generate containers that the generator then drops from its map. The host is only validated once the change is done.
+	internal void BeginHostChange() => m_hostChangeDepth++;
+
+	internal void EndHostChange()
+	{
+		if (--m_hostChangeDepth == 0 && m_isHostValidationPending)
+		{
+			m_isHostValidationPending = false;
+			InvalidateMeasure();
+		}
+	}
+#endif
 
 	//
 	//  CItemsControl::InvalidateItemsHost

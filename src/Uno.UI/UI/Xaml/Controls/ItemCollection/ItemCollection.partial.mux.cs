@@ -336,7 +336,13 @@ partial class ItemCollection
 		IObservableVector<object> pSender,
 		IVectorChangedEventArgs e)
 	{
-		ItemsControl spOwner;
+		ItemsControl spOwner = null;
+
+#if HAS_UNO
+		m_wrOwner?.TryGetTarget(out spOwner);
+		var changingOwner = m_bBusy ? null : spOwner;
+		changingOwner?.BeginHostChange();
+#endif
 
 		try
 		{
@@ -370,6 +376,9 @@ partial class ItemCollection
 		finally
 		{
 			m_bBusy = false;
+#if HAS_UNO
+			changingOwner?.EndHostChange();
+#endif
 		}
 	}
 
