@@ -95,6 +95,9 @@ namespace Uno.UI.Samples.Tests
 
 			this.InitializeComponent();
 			InitializeShell();
+#if WINAPPSDK
+			InitializeFocusTrace();
+#endif
 			this.Loaded += OnLoaded;
 			this.Unloaded += OnUnloaded;
 
@@ -879,6 +882,9 @@ namespace Uno.UI.Samples.Tests
 				async Task InvokeTestMethod(TestCase testCase)
 				{
 					var fullTestName = testName + testCase.ToString();
+#if WINAPPSDK
+					TraceFocusTest($"{testClassInfo.TestClassName}.{fullTestName}");
+#endif
 
 					_currentRun.Run++;
 					Interlocked.Increment(ref _progressCount);
@@ -920,7 +926,13 @@ namespace Uno.UI.Samples.Tests
 #endif
 
 										Private.Infrastructure.TestServices.WindowHelper.UseActualWindowRoot = true;
+#if WINAPPSDK
+										TraceFocusMarker("before window swap");
+#endif
 										Private.Infrastructure.TestServices.WindowHelper.SaveOriginalWindowContent();
+#if WINAPPSDK
+										TraceFocusMarker("after window swap");
+#endif
 									});
 									cleanupActions.Add(async () =>
 									{
@@ -930,7 +942,13 @@ namespace Uno.UI.Samples.Tests
 											// Restore the systray!
 											ApplicationView.GetForCurrentView().ExitFullScreenMode();
 #endif
+#if WINAPPSDK
+											TraceFocusMarker("before window restore");
+#endif
 											Private.Infrastructure.TestServices.WindowHelper.RestoreOriginalWindowContent();
+#if WINAPPSDK
+											TraceFocusMarker("after window restore");
+#endif
 											Private.Infrastructure.TestServices.WindowHelper.UseActualWindowRoot = false;
 										});
 #if WINAPPSDK
