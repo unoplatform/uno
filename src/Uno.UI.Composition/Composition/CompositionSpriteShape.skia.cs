@@ -246,15 +246,9 @@ namespace Microsoft.UI.Composition
 			return false;
 		}
 
-		// What CompositionShape.Render applies to the session before painting: the shape's CombinedTransformMatrix
-		// (Scale/Rotation/TransformMatrix around CenterPoint) and then its Offset, matching the Translate + Concat
-		// order there. BuildRenderGeometry callers must apply it too so the painted area matches the painted pixels.
-		internal Matrix3x2 GetRenderTransform()
-		{
-			var transform = CombinedTransformMatrix;
-			var offset = Offset;
-			return offset == Vector2.Zero ? transform : transform * Matrix3x2.CreateTranslation(offset);
-		}
+		// What CompositionShape.Render applies to the session before painting. BuildRenderGeometry callers must apply
+		// it too so the painted area matches the painted pixels.
+		internal Matrix3x2 GetRenderTransform() => CombinedTransformMatrix;
 
 		private StrokeStyle GetStrokeStyle(float trimStart, float trimEnd) => new()
 		{

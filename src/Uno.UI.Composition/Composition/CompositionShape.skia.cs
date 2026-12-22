@@ -24,54 +24,29 @@ public partial class CompositionShape
 
 		switch (propertyName)
 		{
-			case nameof(TransformMatrix) or nameof(Scale) or nameof(RotationAngle) or nameof(CenterPoint):
-				var transform = Matrix3x2.Identity;
-
-				if (Scale != Vector2.One)
-				{
-					transform *= Matrix3x2.CreateScale(Scale, CenterPoint);
-				}
-
-				if (RotationAngle is not 0)
-				{
-					transform *= Matrix3x2.CreateRotation(RotationAngle, CenterPoint);
-				}
-
+			case nameof(TransformMatrix) or nameof(Scale) or nameof(RotationAngle) or nameof(CenterPoint) or nameof(Offset):
 				// TransformMatrix is applied last, so Scale and RotationAngle act in the shape's own space.
 				// LottieGen relies on this: it fuses a layer's offset and scale into TransformMatrix and
 				// leaves rotation animated, which only spins in place if rotation precedes the offset.
-				transform *= TransformMatrix;
-
-				CombinedTransformMatrix = transform;
+				CombinedTransformMatrix = Transform2D.Create(default, Scale, RotationAngle, CenterPoint, Offset, TransformMatrix);
 				break;
 		}
 	}
 
 	internal virtual void Render(in Visual.PaintingSession session)
 	{
-		var offset = Offset;
 		var transform = CombinedTransformMatrix;
-		var hasOffset = offset != Vector2.Zero;
 		var hasTransform = !transform.IsIdentity;
 
-		if (hasOffset || hasTransform)
+		if (hasTransform)
 		{
 			session.Session.Save();
-
-			if (hasOffset)
-			{
-				session.Session.Translate(offset.X, offset.Y);
-			}
-
-			if (hasTransform)
-			{
-				session.Session.Concat(new Matrix4x4(transform));
-			}
+			session.Session.Concat(new Matrix4x4(transform));
 		}
 
 		Paint(in session);
 
-		if (hasOffset || hasTransform)
+		if (hasTransform)
 		{
 			session.Session.Restore();
 		}
