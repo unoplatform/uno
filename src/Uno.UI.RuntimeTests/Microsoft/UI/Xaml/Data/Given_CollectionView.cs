@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Text;
@@ -222,6 +223,47 @@ public class Given_CollectionView
 
 		CollectionAssert.AreEqual(new[] { "ItemRemoved:1", "ItemRemoved:0", "ItemInserted:0" }, changes);
 		CollectionAssert.AreEqual(new object[] { "n1", "b1", "b2" }, view.ToArray());
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI only reads the first item of a collection change that covers several.
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
+	public void When_Several_Items_Change_At_Once_Then_VectorChanged_Raised_Per_Item()
+	{
+		RangeObservableCollection source = new() { "a", "b" };
+		CollectionViewSource cvs = new() { Source = source };
+		var view = cvs.View;
+		var changes = RecordVectorChanges(view);
+
+		source.InsertRange(1, "x", "y");
+		source.RemoveRange(0, 2);
+
+		CollectionAssert.AreEqual(new[] { "ItemInserted:1", "ItemInserted:2", "ItemRemoved:0", "ItemRemoved:0" }, changes);
+		CollectionAssert.AreEqual(new object[] { "y", "b" }, view.ToArray());
+	}
+
+	private sealed class RangeObservableCollection : ObservableCollection<string>
+	{
+		public void InsertRange(int index, params string[] items)
+		{
+			for (var i = 0; i < items.Length; i++)
+			{
+				Items.Insert(index + i, items[i]);
+			}
+
+			OnCollectionChanged(new(NotifyCollectionChangedAction.Add, items, index));
+		}
+
+		public void RemoveRange(int index, int count)
+		{
+			var removed = Items.Skip(index).Take(count).ToArray();
+			for (var i = 0; i < count; i++)
+			{
+				Items.RemoveAt(index);
+			}
+
+			OnCollectionChanged(new(NotifyCollectionChangedAction.Remove, removed, index));
+		}
 	}
 
 	private int GetCount(ICollectionView view)
