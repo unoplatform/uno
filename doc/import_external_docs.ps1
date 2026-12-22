@@ -18,7 +18,7 @@ $external_docs = @{
     "figma-docs"         = @{ ref="842a2792282b88586a337381b2b3786e779973b4" }  #latest main commit
     "uno.resizetizer"    = @{ ref="1cfa3b3a4b879933f5116c392bc93d4d3659217b" }  #latest release/stable/2.0 branch commit
     "uno.uitest"         = @{ ref="4bcad47dd5b979fdfd4f659b410fac475a256c8a" }  #latest master commit
-    "uno.extensions"     = @{ ref="fa8164e1f8e291de2dc2b4701c807aabbcf94035" }  #latest main commit
+    "uno.extensions"     = @{ ref="ae7e6d9976f124339397a16379277adeff45783f" }  #latest release/stable/8.1 branch commit
     "workshops"          = @{ ref="3515c29e03dea36cf2206d797d1bf9f8620370e3" }  #latest master commit
     "uno.samples"        = @{ ref="69c81d19d719189c0f2651ba762f0eaad1929b85" }  #latest master commit
     "uno.chefs"          = @{ ref="6e0e6b6dfb04afa1962e920146740cd619613837" }  #latest main commit
