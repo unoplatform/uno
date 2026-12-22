@@ -994,7 +994,8 @@ internal partial class InputManager
 		#region Helpers
 
 		// The tree is flagged as altered when an element is removed, collapsed or recycled. A source that is still live and
-		// hit-test visible is kept, as WinUI dispatches all the events of an input from a single hit test.
+		// hit-test visible is kept: WinUI hit-tests once per input and raises enter/leave and the event itself on that same
+		// contact, without hit-testing again after the handlers (PointerInputProcessor::ProcessPointerInput).
 		private static bool IsStillHitTarget(UIElement originalSource)
 			=> originalSource.IsActiveInVisualTree && originalSource.GetHitTestVisibility() == HitTestability.Visible;
 
