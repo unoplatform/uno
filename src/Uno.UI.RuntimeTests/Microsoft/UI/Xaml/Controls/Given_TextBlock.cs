@@ -1647,6 +1647,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		public async Task When_TextTrimming_Language_Needs_Number_Substitution()
 		{
 			// CTextBlock::ResolveTextMode: a language with digit substitution opts out of the DWrite path.
+			// .NET reads it from a table of its own (IcuLocaleData), so it doesn't depend on the ICU data of the target.
 			var sut = new TextBlock
 			{
 				Text = TrimmingLongTextThenShort,
@@ -1707,6 +1708,53 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			await WindowHelper.WaitFor(() => states.Count == 2);
 			CollectionAssert.AreEqual(new[] { true, false }, states);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformSensitive]
+		[DataRow(false, 0, TextAlignment.Left)]
+		[DataRow(false, 10, TextAlignment.Left)]
+		[DataRow(false, 0, TextAlignment.Right)]
+		[DataRow(true, 0, TextAlignment.Left)]
+		[DataRow(true, 10, TextAlignment.Center)]
+		public async Task When_TextTrimming_Clip_Then_Drawing_Ends_With_Text_Area(bool useInlines, int padding, TextAlignment alignment)
+		{
+			var sut = new TextBlock
+			{
+				TextTrimming = TextTrimming.Clip,
+				TextAlignment = alignment,
+				Padding = new Thickness(padding, 0, padding, 0),
+				Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red),
+			};
+			var text = new string('M', 60);
+			if (useInlines)
+			{
+				sut.Inlines.Add(new Run { Text = text });
+			}
+			else
+			{
+				sut.Text = text;
+			}
+
+			var slot = new Border { Width = 100, Child = sut, HorizontalAlignment = HorizontalAlignment.Left };
+			var root = new Grid { Width = 300, Height = 40, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { slot } };
+			await UITestHelper.Load(root);
+
+			await AssertInkEnd(100 - padding);
+
+			// The lines stay the same, so only the end of the drawing changes.
+			slot.Width = 200;
+			await WindowHelper.WaitForIdle();
+			await AssertInkEnd(200 - padding);
+
+			async Task AssertInkEnd(int expected)
+			{
+				var screenshot = await UITestHelper.ScreenShot(root);
+				var ink = ImageAssert.GetColorBounds(screenshot, Microsoft.UI.Colors.Red, tolerance: 60);
+				// The last M may be cut in the gap between its stems.
+				Assert.IsTrue(ink.Right <= expected && ink.Right > expected - 10, $"The text should end at {expected}, was {ink.Right}.");
+			}
 		}
 
 		private sealed partial class TrimmingSizePanel : Panel
