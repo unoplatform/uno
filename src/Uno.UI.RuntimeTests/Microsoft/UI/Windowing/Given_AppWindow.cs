@@ -71,6 +71,46 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.WinAppSDK)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25453")]
+	public async Task When_MoveAndResize()
+	{
+		var appWindow = TestServices.WindowHelper.CurrentTestWindow.AppWindow;
+		var position = appWindow.Position;
+		var size = appWindow.Size;
+		RectInt32 original = new() { X = position.X, Y = position.Y, Width = size.Width, Height = size.Height };
+		RectInt32 adjusted = new() { X = position.X + 10, Y = position.Y + 20, Width = size.Width - 30, Height = size.Height - 40 };
+
+		bool HasBounds(RectInt32 bounds) =>
+			appWindow.Position.X == bounds.X && appWindow.Position.Y == bounds.Y && appWindow.Size.Width == bounds.Width && appWindow.Size.Height == bounds.Height;
+
+		try
+		{
+			appWindow.MoveAndResize(adjusted);
+			await TestServices.WindowHelper.WaitFor(() => HasBounds(adjusted));
+		}
+		finally
+		{
+			appWindow.MoveAndResize(original);
+			await TestServices.WindowHelper.WaitFor(() => HasBounds(original));
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25516")]
+	public void When_Window_Handle_Then_WindowId_Round_Trips()
+	{
+		var window = TestServices.WindowHelper.CurrentTestWindow;
+		var handle = global::WinRT.Interop.WindowNative.GetWindowHandle(window);
+
+		var id = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle);
+
+		Assert.AreEqual(window.AppWindow.Id, id);
+		Assert.AreSame(window.AppWindow, AppWindow.GetFromWindowId(id));
+		Assert.AreEqual(handle, Microsoft.UI.Win32Interop.GetWindowFromWindowId(id));
+	}
+
+	[TestMethod]
 	public async Task When_Move()
 	{
 		AssertPositioningSupport();
