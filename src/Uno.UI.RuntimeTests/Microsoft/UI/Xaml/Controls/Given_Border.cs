@@ -56,6 +56,43 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+#if HAS_UNO
+		[TestMethod]
+		public void When_Border_Is_Thick_Then_Inner_Radii_Fit_The_Inner_Area()
+		{
+			// The arcs are 50 minus half of the border, and two of them have the 60 pixels between the borders to share.
+			var inner = new CornerRadius(50).GetRadii(new Size(200, 100), new Thickness(20)).Inner;
+
+			Assert.AreEqual(new Vector2(40, 30), inner.TopLeft);
+			Assert.AreEqual(new Vector2(40, 30), inner.TopRight);
+			Assert.AreEqual(new Vector2(40, 30), inner.BottomRight);
+			Assert.AreEqual(new Vector2(40, 30), inner.BottomLeft);
+		}
+#endif
+
+#if __SKIA__
+		[TestMethod]
+		public async Task When_Thickness_Is_Set_Before_Loading_Then_Rounded_To_The_Scale()
+		{
+			try
+			{
+				WindowHelper.SetTestScaling(2.5f);
+				var border = new Border { Width = 100, Height = 50, BorderThickness = new Thickness(2.5), BorderBrush = new SolidColorBrush(Colors.Red) };
+				var visual = ((Uno.UI.Xaml.Controls.IBorderInfoProvider)border).BorderVisual;
+
+				await UITestHelper.Load(border);
+				Assert.AreEqual(2.4, visual.BorderThickness.Left, 0.001, "6 physical pixels");
+
+				WindowHelper.SetTestScaling(1.5f);
+				Assert.AreEqual(4 / 1.5, visual.BorderThickness.Left, 0.001, "4 physical pixels");
+			}
+			finally
+			{
+				WindowHelper.UnsetTestScaling();
+			}
+		}
+#endif
+
 		[TestMethod]
 		[CombinatorialData]
 		public async Task Check_Border_Margin(bool useCustomControl)
