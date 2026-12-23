@@ -183,6 +183,16 @@ partial class AppWindow
 	public void Resize(SizeInt32 size) => _nativeAppWindow.Resize(size);
 
 	/// <summary>
+	/// Moves and resizes the window to the specified bounds in screen coordinates.
+	/// </summary>
+	/// <param name="rect">The bounds to move and resize the window to in screen coordinates.</param>
+	public void MoveAndResize(RectInt32 rect)
+	{
+		Move(new() { X = rect.X, Y = rect.Y });
+		Resize(new() { Width = rect.Width, Height = rect.Height });
+	}
+
+	/// <summary>
 	/// Applies the specified presenter to the window.
 	/// </summary>
 	/// <param name="appWindowPresenter">The presenter to apply to the window.</param>

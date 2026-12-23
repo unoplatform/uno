@@ -2,25 +2,13 @@
 #pragma warning disable 108, 114 // new keyword hiding
 namespace Microsoft.UI;
 
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
+#if false || false || false || false || false || false
 [global::Uno.NotImplemented]
 #endif
 public partial class Win32Interop
 {
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public static global::Microsoft.UI.WindowId GetWindowIdFromWindow(nint hwnd)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Win32Interop", "GetWindowIdFromWindow(nint hwnd)");
-	}
-#endif
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public static nint GetWindowFromWindowId(global::Microsoft.UI.WindowId windowId)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Win32Interop", "GetWindowFromWindowId(WindowId windowId)");
-	}
-#endif
+	// Skipping already declared method Microsoft.UI.Win32Interop.GetWindowIdFromWindow(nint)
+	// Skipping already declared method Microsoft.UI.Win32Interop.GetWindowFromWindowId(Microsoft.UI.WindowId)
 #if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
 	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
 	public static global::Microsoft.UI.DisplayId GetDisplayIdFromMonitor(nint hmonitor)
