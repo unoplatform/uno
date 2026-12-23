@@ -1021,7 +1021,7 @@ internal sealed unsafe partial class WebGpuFrame
 	private void EmitLayer(LayerCmd lyr, in Matrix3x2 m, in ClipData outer, in ClipData cd, List<DrawOp> ops)
 	{
 		var content = ClampToClip(TransformBounds(CmdListBounds(lyr.Commands), m), cd);
-		bool plain = lyr.CompositeMode == 0 && lyr.ColorMatrix is null;
+		bool plain = lyr.CompositeMode == 0 && (lyr.ColorMatrix is not { } cm || (cm[15] == 0f && cm[16] == 0f && cm[17] == 0f && cm[19] == 0f));
 		// Which kind of layer the walk is actually paying for; per frame, so a reset each stats interval is right.
 		if (lyr.ShadowEffect is not null) { StatLayerShadow++; }
 		else if (lyr.ColorMatrix is not null) { StatLayerMatrix++; }
@@ -1030,7 +1030,7 @@ internal sealed unsafe partial class WebGpuFrame
 		if (plain)
 		{
 			// Content or shadow may each be empty (clipped out); an empty layer is culled, never rendered. A mask must
-			// still erase outside its content and a colour matrix can turn transparent pixels opaque, so those stay.
+			// still erase outside its content, and so must a colour matrix that turns transparent pixels opaque.
 			var vis = content;
 			if (lyr.ShadowEffect is { } sfx)
 			{
@@ -1168,8 +1168,9 @@ internal sealed unsafe partial class WebGpuFrame
 		var compClip = cd;
 		if (plain && IsFiniteAabb(content))
 		{
-			// Only what the content covers needs compositing; the scissor carries that, not the clip's rect slot.
-			compClip.Aabb = content;
+			// Only what the content covers needs compositing; the scissor carries that, not the clip's rect slot. In whole
+			// pixels: the content's edges are antialiased already, and a clip edge within a pixel would fade them again.
+			compClip.Aabb = new Vector4(MathF.Floor(content.X), MathF.Floor(content.Y), MathF.Ceiling(content.Z), MathF.Ceiling(content.W));
 			compClip.ScissorInert = false;
 			compClip.AabbInClipU = false;
 			compClip.ScissorLoadBearing = true;

@@ -21,7 +21,7 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 {
 	// A save frame carries the matrix/clip to restore. Layer frames additionally redirect emitted commands into
 	// a sub-list until Restore, which composites that sub-list (as a LayerCmd) back onto the parent.
-	private struct SaveEntry { public Matrix4x4 M; public ClipData Clip; public bool IsLayer; public List<WebGpuCommand> ParentTarget; public int CompositeMode; public float[] ColorMatrix; public WebGpuEffectFilter Effect; public float[] PendingColorMatrix; }
+	private struct SaveEntry { public Matrix4x4 M; public ClipData Clip; public bool IsLayer; public List<WebGpuCommand> ParentTarget; public int CompositeMode; public float[] ColorMatrix; public WebGpuEffectFilter Effect; }
 	private Stack<SaveEntry> _stack;
 	private Stack<SaveEntry> PushStack => _stack ??= RentStack();
 	private int Depth => _stack?.Count ?? 0;
@@ -55,7 +55,6 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 
 	// Where this recording's clip entries live: freed with the recording.
 	private NativeArena Arena => _data.Arena ??= new NativeArena();
-	private float[] _pendingColorMatrix;   // active effect colour matrix, applied per DrawImage in the image shader
 	private readonly WebGpuRenderRecord _data = new();
 	private List<WebGpuCommand> _target;   // current emit target (root command list, or a layer's list)
 
@@ -101,24 +100,21 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 	// so it must be handed the depth to restore *to* (before this save). Returning the post-push count made
 	// RestoreToCount a no-op, leaking _m/_clip across sibling visuals (identity-local visuals — e.g. opaque
 	// container backgrounds — inherited a sibling's transform and painted over content).
-	public int Save() { var pre = Depth; PushStack.Push(new SaveEntry { M = _m, Clip = _clip, PendingColorMatrix = _pendingColorMatrix }); return pre; }
+	public int Save() { var pre = Depth; PushStack.Push(new SaveEntry { M = _m, Clip = _clip }); return pre; }
 	public int SaveCount => Depth;
 	public object NativeSurface => null;
 	public IDrawingFactory Factory => _factory;
 	public void Restore()
 	{
 		if (Depth == 0) { return; }
-		var t = _stack.Pop(); _m = t.M; _clip = t.Clip; _pendingColorMatrix = t.PendingColorMatrix;
+		var t = _stack.Pop(); _m = t.M; _clip = t.Clip;
 		if (t.IsLayer)
 		{
 			var layerCmds = _target;
 			_target = t.ParentTarget;
-			// A single image can't overlap itself, so its shader applies the layer's matrix exactly and the offscreen
-			// pass is skipped (the effect-brush recipe case).
-			if (t.ColorMatrix is not null && t.CompositeMode == 0 && t.Effect is null && layerCmds is [ImageCmd { ColorMatrix: null } im])
+			if (t.ColorMatrix is { } matrix && TryFoldColorMatrix(layerCmds, matrix))
 			{
-				im.ColorMatrix = t.ColorMatrix;
-				_target.Add(im);
+				_target.AddRange(layerCmds);
 				return;
 			}
 			_target.Add(new LayerCmd { Commands = layerCmds, CompositeMode = t.CompositeMode, ColorMatrix = t.ColorMatrix, ShadowEffect = t.Effect, Clip = _clip });
@@ -128,7 +124,7 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 
 	private void PushLayer(int compositeMode, float[] colorMatrix, WebGpuEffectFilter effect = null)
 	{
-		PushStack.Push(new SaveEntry { M = _m, Clip = _clip, IsLayer = true, ParentTarget = _target, CompositeMode = compositeMode, ColorMatrix = colorMatrix, Effect = effect, PendingColorMatrix = _pendingColorMatrix });
+		PushStack.Push(new SaveEntry { M = _m, Clip = _clip, IsLayer = true, ParentTarget = _target, CompositeMode = compositeMode, ColorMatrix = colorMatrix, Effect = effect });
 		_target = new List<WebGpuCommand>();
 	}
 	public void SaveLayer() => PushLayer(0, null);
@@ -136,19 +132,7 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 	{
 		if ((colorFilter as WebGpuColorFilter)?.Matrix is { Length: >= 20 } matrix)
 		{
-			// When the matrix keeps alpha (e.g. the alpha mask), applying it to each draw equals applying it to the
-			// composited layer, so it is folded into the draws until the matching Restore. Any other matrix (an
-			// opacity fade) has to see the content as a whole, or overlapping draws stack.
-			if (KeepsAlpha(matrix))
-			{
-				PushStack.Push(new SaveEntry { M = _m, Clip = _clip, PendingColorMatrix = _pendingColorMatrix });
-				_pendingColorMatrix = matrix;
-			}
-			else
-			{
-				PushLayer(0, matrix);
-				_pendingColorMatrix = null;
-			}
+			PushLayer(0, matrix);
 			return;
 		}
 
@@ -163,7 +147,40 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 
 		PushLayer(0, null);
 	}
-	private static bool KeepsAlpha(float[] m) => m[15] == 0f && m[16] == 0f && m[17] == 0f && m[18] == 1f && m[19] == 0f;
+	// Applies a layer's matrix to the commands in it, which skips the offscreen pass, where that gives the same result.
+	private static bool TryFoldColorMatrix(List<WebGpuCommand> commands, float[] m)
+	{
+		// A single image can't overlap itself, so its shader applies any matrix exactly (the effect-brush recipe case).
+		// Otherwise only a matrix that keeps alpha can go to each draw: with a fade, overlapping draws would stack.
+		var keepsAlpha = m[15] == 0f && m[16] == 0f && m[17] == 0f && m[18] == 1f && m[19] == 0f;
+		if (!keepsAlpha && commands is not [ImageCmd])
+		{
+			return false;
+		}
+
+		foreach (var command in commands)
+		{
+			// A replayed recording is shared, so it can't be recolored. The other kinds have no matrix to apply.
+			if (command is not (RectCommand or RoundedRectCmd or PathCmd or ImageCmd { ColorMatrix: null }))
+			{
+				return false;
+			}
+		}
+
+		foreach (var command in commands)
+		{
+			switch (command)
+			{
+				case RectCommand rect: rect.Color = ApplyColorMatrix(rect.Color, m); break;
+				case RoundedRectCmd roundedRect: roundedRect.Color = ApplyColorMatrix(roundedRect.Color, m); break;
+				case PathCmd path: path.Color = ApplyColorMatrix(path.Color, m); break;
+				case ImageCmd image: image.ColorMatrix = m; break;
+			}
+		}
+
+		return true;
+	}
+
 	public void SaveLayerMask() => PushLayer(1, null);   // 1 = DstIn composite
 	public void SaveLayer(IEffectFilter filter) => PushLayer(0, null, filter as WebGpuEffectFilter);
 	// Device-space AABB of a mapped rect (its 4 corners), for the scissor / fast reject.
@@ -277,9 +294,8 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 
 	private Vector2 Map(float x, float y) => new(x * _m.M11 + y * _m.M21 + _m.M41, x * _m.M12 + y * _m.M22 + _m.M42);
 
-	// Applies an active effect colour matrix (SaveLayer(IColorFilter)) to a straight-alpha solid colour, matching
-	// the image shader's 4x5 row-major matrix+offset. DrawImage folds the matrix in the shader; solid rect/path
-	// fills fold it here so a colour-filter layer transforms ALL its content, not only images.
+	// Applies a layer's colour matrix to a straight-alpha solid colour, matching the image shader's 4x5 row-major
+	// matrix+offset.
 	private static WColor ApplyColorMatrix(WColor c, float[] m)
 	{
 		static float Cl(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
@@ -299,7 +315,7 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 		var p3 = Map((float)rect.Left, (float)rect.Bottom);
 		_target.Add(new RectCommand
 		{
-			Color = _pendingColorMatrix is { Length: >= 20 } pm ? ApplyColorMatrix(color, pm) : color,
+			Color = color,
 			Clip = RelaxedClip(p0, p1, p2, p3),
 			P0 = p0,
 			P1 = p1,
@@ -389,7 +405,6 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 
 		var rect = roundRect.Rect;
 		var radii = new Vector4(roundRect.TopLeft.X, roundRect.TopRight.X, roundRect.BottomRight.X, roundRect.BottomLeft.X);
-		if (_pendingColorMatrix is { Length: >= 20 } pm) { color = ApplyColorMatrix(color, pm); }
 		float w = (float)rect.Width, h = (float)rect.Height;
 		float maxR = MathF.Min(w, h) * 0.5f;
 		var p0 = Map((float)rect.Left, (float)rect.Top);
@@ -428,7 +443,6 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 		var inner = innerRoundRect.Rect;
 		var outerRadii = new Vector4(outerRoundRect.TopLeft.X, outerRoundRect.TopRight.X, outerRoundRect.BottomRight.X, outerRoundRect.BottomLeft.X);
 		var innerRadii = new Vector4(innerRoundRect.TopLeft.X, innerRoundRect.TopRight.X, innerRoundRect.BottomRight.X, innerRoundRect.BottomLeft.X);
-		if (_pendingColorMatrix is { Length: >= 20 } pm) { color = ApplyColorMatrix(color, pm); }
 		float ow = (float)outer.Width, oh = (float)outer.Height, iw = (float)inner.Width, ih = (float)inner.Height;
 		var oHalf = new Vector2(ow * 0.5f, oh * 0.5f); var iHalf = new Vector2(iw * 0.5f, ih * 0.5f);
 		float oMax = MathF.Min(ow, oh) * 0.5f, iMax = MathF.Min(iw, ih) * 0.5f;
@@ -461,7 +475,6 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 	// when the density it is drawn at (DPI, replay scale) is known.
 	private void AddPath(IGeometry geometry, WColor color, float stroke, StrokeJoin join)
 	{
-		if (_pendingColorMatrix is { Length: >= 20 } pm) { color = ApplyColorMatrix(color, pm); }
 		Geo.Bounds(geometry, M3, out var min, out var max);
 		if (stroke > 0f) { var half = new Vector2(stroke * 0.5f * MathF.Max(MathF.Abs(_m.M11), MathF.Abs(_m.M12)), stroke * 0.5f * MathF.Max(MathF.Abs(_m.M21), MathF.Abs(_m.M22))); min -= half; max += half; }
 		if (max.X <= min.X || max.Y <= min.Y) { return; }
@@ -628,9 +641,7 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 		if (texture is not WebGpuTexture t) { return; }
 		int w = t.PixelWidth, h = t.PixelHeight; if (w <= 0 || h <= 0) { return; }
 		TrackTexture(t);
-		var cmd = ImageQuad(t, x, y, w, h, opacity);
-		cmd.ColorMatrix = _pendingColorMatrix;
-		_target.Add(cmd);
+		_target.Add(ImageQuad(t, x, y, w, h, opacity));
 	}
 
 	// The texture's quad over x, y, qw, qh in the recording's space, and the clip relaxed to it. The texture is
@@ -683,7 +694,7 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 		}
 
 		var tc = ImageQuad(t, x, y, w, h, 1f);
-		tc.TintMode = mode; tc.Tint = tint; tc.ColorMatrix = _pendingColorMatrix;
+		tc.TintMode = mode; tc.Tint = tint;
 		_target.Add(tc);
 	}
 
