@@ -723,7 +723,37 @@ public sealed partial class UnitTestsControl
 	};
 
 	internal static string GetDisplayName(string testName)
-		=> testName.EndsWith("()", StringComparison.Ordinal) ? testName[..^2] : testName;
+		=> ToAsciiDisplay(testName.EndsWith("()", StringComparison.Ordinal) ? testName[..^2] : testName);
+
+	// The runner's own text stays ASCII: an argument such as an emoji, laid out while a font test has swapped in its own
+	// fallback, would ask that fallback for a font and change what the test counts.
+	internal static string ToAsciiDisplay(string text)
+	{
+		if (text.All(static c => c is (>= ' ' and <= '~') or '\n' or '\r' or '\t'))
+		{
+			return text;
+		}
+
+		var builder = new System.Text.StringBuilder(text.Length + 16);
+		for (var i = 0; i < text.Length; i++)
+		{
+			var c = text[i];
+			if (c is (>= ' ' and <= '~') or '\n' or '\r' or '\t')
+			{
+				builder.Append(c);
+			}
+			else if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+			{
+				builder.Append("\\U").Append(char.ConvertToUtf32(c, text[++i]).ToString("X8", CultureInfo.InvariantCulture));
+			}
+			else
+			{
+				builder.Append("\\u").Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
+			}
+		}
+
+		return builder.ToString();
+	}
 
 	private static string? FirstLine(string? text)
 	{
