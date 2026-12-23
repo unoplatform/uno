@@ -41,17 +41,6 @@ declare function updateFocusTrapChildren(
 ): void;
 
 /**
- * Handles Tab key within a focus trap.
- * Wraps focus from last → first (Tab) or first → last (Shift+Tab).
- * Called from the keydown handler on the modal container.
- *
- * @param modalHandle - Handle of the active modal
- * @param shiftKey - Whether Shift is pressed (reverse direction)
- * @returns true if focus was wrapped, false if normal Tab behavior should proceed
- */
-declare function handleTrapTab(modalHandle: number, shiftKey: boolean): boolean;
-
-/**
  * Returns whether a focus trap is currently active.
  */
 declare function isFocusTrapActive(): boolean;
