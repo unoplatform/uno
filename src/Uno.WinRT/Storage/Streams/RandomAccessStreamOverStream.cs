@@ -78,6 +78,11 @@ namespace Windows.Storage.Streams
 					return new MemoryStream(bytes).AsRandomAccessStream();
 				}
 
+				if (_stream is FileStream fileStream && TryReopen(fileStream) is { } reopened)
+				{
+					return reopened.AsRandomAccessStream();
+				}
+
 				// The copy goes to an array, which can't hold more than 2 GB.
 				if (Size > (ulong)Array.MaxLength)
 				{
@@ -87,7 +92,7 @@ namespace Windows.Storage.Streams
 				var previousPosition = _stream.Position;
 				try
 				{
-					var memoryStream = new MemoryStream((int)Size);
+					var memoryStream = new MemoryStream((int)_stream.Length);
 					_stream.Position = 0;
 					_stream.CopyTo(memoryStream);
 					memoryStream.Position = 0;
@@ -97,6 +102,28 @@ namespace Windows.Storage.Streams
 				{
 					_stream.Position = previousPosition;
 				}
+			}
+		}
+
+		// A file is cloned by opening it again rather than by copying it into memory. The clone opens whatever the path
+		// names now: if the file was replaced since (a save-by-rename), it reads the new file, not the original's content.
+		private static FileStream? TryReopen(FileStream stream)
+		{
+			try
+			{
+				if (stream.CanWrite)
+				{
+					stream.Flush();
+				}
+
+				var access = (stream.CanRead ? FileAccess.Read : 0) | (stream.CanWrite ? FileAccess.Write : 0);
+				return new FileStream(stream.Name, FileMode.Open, access, FileShare.ReadWrite | FileShare.Delete);
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+			{
+				// The original was opened without sharing, or the path is gone (a stream built from a handle is named
+				// "[Unknown]", so it lands here too): fall back to a copy.
+				return null;
 			}
 		}
 
