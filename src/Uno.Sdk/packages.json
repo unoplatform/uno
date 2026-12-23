@@ -266,14 +266,6 @@
 		"versionProperty": "AndroidXBrowserVersion"
 	},
 	{
-		"group": "AndroidXSwipeRefreshLayout",
-		"version": "1.2.0.3",
-		"packages": [
-			"Xamarin.AndroidX.SwipeRefreshLayout"
-		],
-		"versionProperty": "AndroidXSwipeRefreshLayoutVersion"
-	},
-	{
 		"group": "AndroidXLeanback",
 		"version": "1.2.0.4",
 		"packages": [
