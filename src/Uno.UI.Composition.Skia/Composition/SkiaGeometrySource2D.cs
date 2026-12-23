@@ -176,17 +176,14 @@ namespace Microsoft.UI.Composition
 						current = pts[2];
 						break;
 					case SKPathVerb.Conic:
-						{
-							// No neutral conic segment — convert to (exact) quads and emit those.
-							var quads = new SKPoint[5];
-							var count = SKPath.ConvertConicToQuads(current, pts[1], pts[2], it.ConicWeight(), quads, 1);
-							for (var i = 0; i < count; i++)
-							{
-								sink.QuadTo(new Vector2(quads[i * 2 + 1].X, quads[i * 2 + 1].Y), new Vector2(quads[i * 2 + 2].X, quads[i * 2 + 2].Y));
-							}
-							current = pts[2];
-							break;
-						}
+						StreamConic(
+							sink,
+							new Vector2(current.X, current.Y),
+							new Vector2(pts[1].X, pts[1].Y),
+							new Vector2(pts[2].X, pts[2].Y),
+							it.ConicWeight());
+						current = pts[2];
+						break;
 					case SKPathVerb.Cubic:
 						sink.CubicTo(new Vector2(pts[1].X, pts[1].Y), new Vector2(pts[2].X, pts[2].Y), new Vector2(pts[3].X, pts[3].Y));
 						current = pts[3];
@@ -198,6 +195,22 @@ namespace Microsoft.UI.Composition
 			}
 
 			if (inFigure) { sink.EndFigure(closed); }
+		}
+
+		// There is no neutral conic segment. A cubic per half is within 0.0005% of the radius of an arc.
+		private static void StreamConic(IGeometrySink sink, Vector2 start, Vector2 control, Vector2 end, float weight)
+		{
+			var scale = 1 / (1 + weight);
+			var middle = (start + (2 * weight * control) + end) * (0.5f * scale);
+			var halfWeight = MathF.Sqrt((1 + weight) * 0.5f);
+			StreamHalf(start, (start + (weight * control)) * scale, middle);
+			StreamHalf(middle, ((weight * control) + end) * scale, end);
+
+			void StreamHalf(Vector2 from, Vector2 corner, Vector2 to)
+			{
+				var reach = 4 * halfWeight / (3 * (1 + halfWeight));
+				sink.CubicTo(Vector2.Lerp(from, corner, reach), Vector2.Lerp(to, corner, reach), to);
+			}
 		}
 
 		// Curve-flattening tolerance (path units ≈ device px at typical scales). Matches SkiaSharp's default curve
