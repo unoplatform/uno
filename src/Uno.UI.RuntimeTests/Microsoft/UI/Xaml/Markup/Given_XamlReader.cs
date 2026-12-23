@@ -42,6 +42,36 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27739")]
+		[DataRow("{TemplateBinding Content}")]
+		[DataRow("{Binding Content, RelativeSource={RelativeSource TemplatedParent}}")]
+		public async Task When_ControlTemplate_Binds_Internal_DependencyProperty(string binding)
+		{
+			var template = (ControlTemplate)XamlReader.Load($$"""
+				<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="ContentControl">
+					<Border Child="{{binding}}" />
+				</ControlTemplate>
+				""");
+			var child = new Border { Width = 20, Height = 20 };
+			var control = new ContentControl { Template = template, Content = child };
+
+			try
+			{
+				WindowHelper.WindowContent = control;
+				await WindowHelper.WaitForLoaded(control);
+
+				Assert.AreSame(child, ((Border)control.GetTemplateRoot()).Child);
+				Assert.IsTrue(child.IsLoaded);
+				Assert.AreEqual(20, control.ActualWidth);
+				Assert.AreEqual(20, control.ActualHeight);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
 		[DataRow("Child.Grid.Column")]
 		[DataRow("Child.(Grid.Column)")]
 		public async Task When_VisualState_Setter_Targets_Attached_Property(string target)
