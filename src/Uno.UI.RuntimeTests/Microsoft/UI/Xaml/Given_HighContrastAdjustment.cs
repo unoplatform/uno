@@ -65,6 +65,35 @@ public class Given_HighContrastAdjustment
 
 #if HAS_UNO
 	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_HighContrastOverride_HighContrastSchemeOverride_Active()
+	{
+		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;
+		var originalScheme = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastSchemeOverride;
+		try
+		{
+			Uno.WinRTFeatureConfiguration.Accessibility.HighContrastSchemeOverride = "High Contrast Black";
+			Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride = true;
+
+			var disabledText = new TextBlock { Text = "Disabled" };
+			var host = new ContentControl { IsEnabled = false, Content = disabledText };
+			var enabledText = new TextBlock { Text = "Enabled" };
+			await UITestHelper.Load(new StackPanel { Children = { host, enabledText } });
+
+			var (foreground, _, _, _) = disabledText.GetHighContrastTextColors();
+			Assert.AreEqual(Color.FromArgb(0xFF, 0x3F, 0xF2, 0x3F), foreground);
+
+			var (enabledForeground, _, _, _) = enabledText.GetHighContrastTextColors();
+			Assert.AreEqual(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF), enabledForeground);
+		}
+		finally
+		{
+			Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride = originalHighContrast;
+			Uno.WinRTFeatureConfiguration.Accessibility.HighContrastSchemeOverride = originalScheme;
+		}
+	}
+
+	[TestMethod]
 	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Auto_Overrides_Combined_Opacity()
