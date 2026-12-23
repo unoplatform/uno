@@ -65,6 +65,9 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	// Opaque per-visual retained state owned by the rendering backend (Skia: an SKPicture). _content is
 	// this visual's own painted content; _childrenContent is a collapsed subtree cache.
 	private IRenderRecord? _content;
+	// Recordings bake in the opacity they were made at; a visual surface draws its source at another one.
+	private float _contentOpacity;
+	private float _childrenContentOpacity;
 
 	/// <summary>This visual's own recorded content, so tests can tell a re-record from a replay.</summary>
 	internal IRenderRecord? RecordedContentForTesting => _content;
@@ -223,7 +226,10 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// Nothing this visual or its subtree paints may reach the frame. Kept in one place so the paint
 	/// walks below cannot drift apart on which suppression reasons they honor.
 	/// </summary>
-	private bool IsRenderSuppressed => Opacity == 0f || !IsVisible || IsArrangePending;
+	private bool IsRenderSuppressed => Opacity == 0f || IsRenderSuppressedAsSurfaceSource;
+
+	/// <summary>A visual surface ignores its source's own opacity, so a transparent source still draws.</summary>
+	private bool IsRenderSuppressedAsSurfaceSource => !IsVisible || IsArrangePending;
 
 	/// <summary>
 	/// When true, this visual guarantees that everything <em>it itself</em> paints stays inside
@@ -680,6 +686,23 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		}
 	}
 
+	// A visual surface draws its source in the source's own space: as on WinUI, the source visual's own opacity, offset
+	// and transform don't apply, while its clip and everything below it do.
+	internal void RenderAsSurfaceSource(IDrawingSession drawingSession, Vector2 sourceOffset)
+	{
+		_factory.CreateInstance(this, drawingSession, opacity: 1.0f, damage: null, out var session);
+
+		using (session)
+		{
+			if (sourceOffset != Vector2.Zero)
+			{
+				drawingSession.Concat(Matrix4x4.CreateTranslation(-sourceOffset.X, -sourceOffset.Y, 0));
+			}
+
+			Render(session, applyChildOptimization: true, cullRect: InfiniteClipRect, inheritedClipBounds: InfiniteClipRect, isSurfaceSource: true);
+		}
+	}
+
 	private Matrix4x4 GetOffsetOverrideTranslation(Vector2 offset)
 	{
 		var totalOffset = GetTotalOffset();
@@ -712,7 +735,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// <param name="cullRect">Root-space AABB of the ancestors' rect-shaped clips; a leaf provably outside it is
 	/// skipped. <c>default</c> (empty) disables culling — recordings must contain the full subtree, since they are
 	/// replayed under other transforms later (e.g. after a scroll).</param>
-	private void Render(in PaintingSession parentSession, bool applyChildOptimization = true, Rect cullRect = default, bool ancestorClipChanged = false, Rect inheritedClipBounds = default)
+	private void Render(in PaintingSession parentSession, bool applyChildOptimization = true, Rect cullRect = default, bool ancestorClipChanged = false, Rect inheritedClipBounds = default, bool isSurfaceSource = false)
 	{
 #if TRACE_COMPOSITION
 		var indent = int.TryParse(Comment?.Split(new char[] { '-' }, 2, StringSplitOptions.TrimEntries).FirstOrDefault(), out var depth)
@@ -721,15 +744,11 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		global::System.Diagnostics.Debug.WriteLine($"{indent}{Comment} (Opacity:{parentSession.Opacity:F2}x{Opacity:F2} | IsVisible:{IsVisible})");
 #endif
 
-		if (IsRenderSuppressed)
+		if (isSurfaceSource ? IsRenderSuppressedAsSurfaceSource : IsRenderSuppressed)
 		{
 			// Became non-rendering (hidden or fully transparent) while it painted last frame: damage the area it
 			// used to occupy so the partial-repaint path clears it instead of leaving a stale ghost.
-			if (_hasLastRenderBounds)
-			{
-				parentSession.Damage?.UnionRect(_lastRenderBounds);
-				_hasLastRenderBounds = false;
-			}
+			ContributeNoLongerRenderedDamage(parentSession.Damage);
 			return;
 		}
 
@@ -743,11 +762,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		// scroll viewport). Same transition handling as the hidden path above.
 		if (!IsRectEmpty(cullRect) && IsCulledBy(cullRect))
 		{
-			if (_hasLastRenderBounds)
-			{
-				parentSession.Damage?.UnionRect(_lastRenderBounds);
-				_hasLastRenderBounds = false;
-			}
+			ContributeNoLongerRenderedDamage(parentSession.Damage);
 			return;
 		}
 
@@ -755,7 +770,10 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		// content or transform, so the signal has to reach them: it is raised where the clip is mutated and
 		// carried down this walk. Consumed here so it is reported exactly once.
 		var clipChanged = ancestorClipChanged || _clipChangedSincePaint;
-		_clipChangedSincePaint = false;
+		if (parentSession.Damage is not null)
+		{
+			_clipChangedSincePaint = false;
+		}
 
 		if ((_flags & VisualFlags.ChildrenSKPictureInvalid) == 0)
 		{
@@ -774,7 +792,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		_shadowSubtreeChangedThisFrame = (_flags & VisualFlags.ShadowCacheInvalid) != 0;
 		_flags &= ~VisualFlags.ShadowCacheInvalid;
 
-		CreateLocalSession(in parentSession, out var session);
+		CreateLocalSession(in parentSession, out var session, isSurfaceSource);
 
 		using (session)
 		{
@@ -878,10 +896,12 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			}
 			else
 			{
-				var contentChanged = (visual._flags & VisualFlags.PaintDirty) != 0;
-				if (contentChanged)
+				var paintDirty = (visual._flags & VisualFlags.PaintDirty) != 0;
+				visual._contentChangedSinceDamage |= paintDirty;
+				if (paintDirty || visual._contentOpacity != session.Opacity)
 				{
 					visual._flags &= ~VisualFlags.PaintDirty;
+					visual._contentOpacity = session.Opacity;
 
 					var recording = CreateRecording(session.Session.Factory);
 					_factory.CreateInstance(visual, recording, session.Opacity, session.Damage, out var recorderSession);
@@ -897,7 +917,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 				// Contribute damage whether or not the content was re-recorded: a moved-but-unchanged visual keeps its
 				// cached content and own-content path, but its new position still needs to be repainted (and its old one).
-				visual.ContributeDamageOnPaint(contentChanged, session.Damage, clipChanged, clipBounds);
+				visual.ContributeDamageOnPaint(visual._contentChangedSinceDamage, session.Damage, clipChanged, clipBounds);
 
 				if (visual._content is { } content)
 				{
@@ -914,7 +934,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 		static void RenderChildrenStep(Visual visual, PaintingSession session, bool applyChildOptimization, Rect cullRect, bool clipChanged, Rect clipBounds)
 		{
-			if (visual._childrenContent is { } childrenContent)
+			if (visual._childrenContent is { } childrenContent && visual._childrenContentOpacity == session.Opacity)
 			{
 				// Replaying under a changed matrix (an ancestor moved, e.g. scrolling): the skipped children
 				// can't contribute their move damage, so damage the subtree's effective clip at its previous
@@ -976,6 +996,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 				{
 					visual._childrenContent?.Dispose();
 					visual._childrenContent = content;
+					visual._childrenContentOpacity = session.Opacity;
 					// The record walk just let every child contribute damage at the current placement; seed the
 					// replay-move bookkeeping from it so the first moved replay damages this area as "previous".
 					visual._childrenContentMatrix = visual.TotalMatrix;
@@ -1674,9 +1695,9 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// <summary>
 	/// Creates a new <see cref="PaintingSession"/> set up with the local coordinates and opacity.
 	/// </summary>
-	private void CreateLocalSession(in PaintingSession parentSession, out PaintingSession session)
+	private void CreateLocalSession(in PaintingSession parentSession, out PaintingSession session, bool isSurfaceSource = false)
 	{
-		var opacity = Opacity == 1.0f ? parentSession.Opacity : parentSession.Opacity * Opacity;
+		var opacity = Opacity == 1.0f || isSurfaceSource ? parentSession.Opacity : parentSession.Opacity * Opacity;
 
 		// MUX Reference hwwalk.cpp, ShouldOverrideRenderOpacity.
 		if (IsHighContrastOpacityOverrideActive && opacity > 0 && opacity < 1.0f)
@@ -1688,7 +1709,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 		// Concatenated onto what the walk has accumulated, so a subtree draws relative to wherever it is drawn, even under
 		// a matrix that flattens Z and has no inverse. The session's save undoes it on dispose.
-		if (LocalMatrix is { IsIdentity: false } localMatrix)
+		if (!isSurfaceSource && LocalMatrix is { IsIdentity: false } localMatrix)
 		{
 			session.Session.Concat(localMatrix);
 		}
