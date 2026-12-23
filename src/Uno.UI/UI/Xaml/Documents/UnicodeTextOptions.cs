@@ -40,6 +40,12 @@ internal readonly record struct UnicodeTextOptions
 	public int? ForcedEllipsisLine { get; init; }
 
 	/// <summary>
+	/// The direction of the paragraph, whatever its content. Null detects it from the first strong character of each
+	/// paragraph, falling back to the flow direction, as before.
+	/// </summary>
+	public FlowDirection? ParagraphDirection { get; init; }
+
+	/// <summary>
 	/// Measures an <see cref="InlineUIContainer"/> found among the inlines. When set, each container takes one U+FFFC
 	/// character of the layout's text, sized by the result (null for an empty placeholder); a container before
 	/// <see cref="ResumeIndex"/> gets an empty placeholder without being measured. When null, containers take no
