@@ -41,32 +41,32 @@ partial class Storyboard
 				switch (childDurationType)
 				{
 					case DurationType.TimeSpan:
-					{
-						if (childDuration > duration)
 						{
-							duration = childDuration;
-							durationType = childDurationType;
+							if (childDuration > duration)
+							{
+								duration = childDuration;
+								durationType = childDurationType;
+							}
+							break;
 						}
-						break;
-					}
 
 					case DurationType.Forever:
-					{
-						hasInfiniteDurationChild = true;
-						duration = childDuration;
-						durationType = childDurationType;
-						break;
-					}
+						{
+							hasInfiniteDurationChild = true;
+							duration = childDuration;
+							durationType = childDurationType;
+							break;
+						}
 
 					case DurationType.Automatic:
 					default:
-					{
-						// Automatic means that the subtree could not be resolved, which cannot happen due to the recursive nature of this call:
-						//  - either the child is an animation, which will default to 1sec if automatic
-						//  - or the child is another storyboard which will recursively resolve to its child times
-						//  - or the child is another empty storyboard which will default to 0sec
-						throw new global::System.InvalidOperationException("Automatic duration is not expected here.");
-					}
+						{
+							// Automatic means that the subtree could not be resolved, which cannot happen due to the recursive nature of this call:
+							//  - either the child is an animation, which will default to 1sec if automatic
+							//  - or the child is another storyboard which will recursively resolve to its child times
+							//  - or the child is another empty storyboard which will default to 0sec
+							throw new global::System.InvalidOperationException("Automatic duration is not expected here.");
+						}
 				}
 			}
 		}

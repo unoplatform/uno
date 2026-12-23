@@ -873,9 +873,11 @@ partial class Timeline
 		}
 	}
 
+#if !HAS_UNO // Only called when a DComp animation completes.
 	private static void RequestAdditionalFrame()
 	{
 		// The browser host and/or frame scheduler can be NULL during shutdown.
 		TimeManager.RequestAdditionalFrame(0 /* immediate */);
 	}
+#endif
 }

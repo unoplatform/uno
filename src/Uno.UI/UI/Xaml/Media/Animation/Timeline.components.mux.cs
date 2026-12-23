@@ -70,34 +70,34 @@ partial class Timeline
 		switch (durationType)
 		{
 			case DurationType.TimeSpan:
-			{
-				duration = ExtendDurationWithReverse(duration, m_fAutoReverse);
-
-				var loopsInfinitely = ExtendDurationWithRepeat(ref duration, m_repeatBehavior);
-
-				if (loopsInfinitely)
 				{
-					durationType = DurationType.Forever;
-				}
-				else
-				{
-					duration = AdjustDurationWithSpeedRatio(duration, m_rSpeedRatio);
-					duration = AdjustDurationWithBeginTime(duration, m_pBeginTime);
-				}
+					duration = ExtendDurationWithReverse(duration, m_fAutoReverse);
 
-				break;
-			}
+					var loopsInfinitely = ExtendDurationWithRepeat(ref duration, m_repeatBehavior);
+
+					if (loopsInfinitely)
+					{
+						durationType = DurationType.Forever;
+					}
+					else
+					{
+						duration = AdjustDurationWithSpeedRatio(duration, m_rSpeedRatio);
+						duration = AdjustDurationWithBeginTime(duration, m_pBeginTime);
+					}
+
+					break;
+				}
 
 			case DurationType.Forever:
-			{
-				break;
-			}
+				{
+					break;
+				}
 
 			case DurationType.Automatic:
 			default:
-			{
-				throw new InvalidOperationException("Automatic duration is not expected here.");
-			}
+				{
+					throw new InvalidOperationException("Automatic duration is not expected here.");
+				}
 		}
 
 		pDurationType = durationType;

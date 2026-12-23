@@ -95,53 +95,23 @@ partial class Timeline
 							break;
 
 						case TimelineClockState.Active:
-						{
-							if (m_fUsesKeyFrames)
 							{
-								UpdateAnimationUsingKeyFrames(isIndependentAnimation);
-								if (CanRequestTicksWhileActive() && !myParams.isPaused)
-								{
-									RequestNextTickForKeyFrames(myParams, durationType, durationValue);
-								}
-							}
-							else
-							{
-								if (CanRequestTicksWhileActive() && parentParams.pFrameSchedulerNoRef != null && !myParams.isPaused)
-								{
-									// For animations w/o key frames, always request to tick again as soon as possible.
-									parentParams.pFrameSchedulerNoRef.RequestAdditionalFrame(0);
-								}
-
-								var rEasedProgress = EasingFunctionBase.EaseValue(m_pEasingFunction, m_rCurrentProgress);
-								InterpolateCurrentValue(rEasedProgress);
-								PostInterpolateValues();
-								var currentValue = ValueAssign(AssignmentOperand.CurrentValue);
-								DoAnimationValueOperation(
-									currentValue,
-									AnimationValueOperation.AnimationValueSet,
-									isIndependentAnimation);
-							}
-							break;
-						}
-
-						case TimelineClockState.Filling:
-						{
-							// This animation does not need to tick again once filling.
-							if (m_fInitialized)
-							{
-								if (!m_IsCompletedEventFired)
-								{
-									FireCompletedEvent();
-								}
-
-								// Update the filling frame
 								if (m_fUsesKeyFrames)
 								{
 									UpdateAnimationUsingKeyFrames(isIndependentAnimation);
-									// No need to schedule the next frame - this animation is filling so there isn't a next frame.
+									if (CanRequestTicksWhileActive() && !myParams.isPaused)
+									{
+										RequestNextTickForKeyFrames(myParams, durationType, durationValue);
+									}
 								}
 								else
 								{
+									if (CanRequestTicksWhileActive() && parentParams.pFrameSchedulerNoRef != null && !myParams.isPaused)
+									{
+										// For animations w/o key frames, always request to tick again as soon as possible.
+										parentParams.pFrameSchedulerNoRef.RequestAdditionalFrame(0);
+									}
+
 									var rEasedProgress = EasingFunctionBase.EaseValue(m_pEasingFunction, m_rCurrentProgress);
 									InterpolateCurrentValue(rEasedProgress);
 									PostInterpolateValues();
@@ -151,15 +121,45 @@ partial class Timeline
 										AnimationValueOperation.AnimationValueSet,
 										isIndependentAnimation);
 								}
+								break;
 							}
 
-							if (parentParams.pFrameSchedulerNoRef != null)
+						case TimelineClockState.Filling:
 							{
-								// Request a tick to the active period when running in reverse.
-								RequestTickToActivePeriodEnd(parentParams, myParams, expirationTime);
+								// This animation does not need to tick again once filling.
+								if (m_fInitialized)
+								{
+									if (!m_IsCompletedEventFired)
+									{
+										FireCompletedEvent();
+									}
+
+									// Update the filling frame
+									if (m_fUsesKeyFrames)
+									{
+										UpdateAnimationUsingKeyFrames(isIndependentAnimation);
+										// No need to schedule the next frame - this animation is filling so there isn't a next frame.
+									}
+									else
+									{
+										var rEasedProgress = EasingFunctionBase.EaseValue(m_pEasingFunction, m_rCurrentProgress);
+										InterpolateCurrentValue(rEasedProgress);
+										PostInterpolateValues();
+										var currentValue = ValueAssign(AssignmentOperand.CurrentValue);
+										DoAnimationValueOperation(
+											currentValue,
+											AnimationValueOperation.AnimationValueSet,
+											isIndependentAnimation);
+									}
+								}
+
+								if (parentParams.pFrameSchedulerNoRef != null)
+								{
+									// Request a tick to the active period when running in reverse.
+									RequestTickToActivePeriodEnd(parentParams, myParams, expirationTime);
+								}
+								break;
 							}
-							break;
-						}
 
 						default:
 							global::System.Diagnostics.Debug.Fail("Unsupported state");
