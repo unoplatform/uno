@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Internal;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Media3D;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -22,6 +23,7 @@ using Uno.UI.Helpers;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.DevTools.Input;
 using Uno.UI.Xaml.Core;
+using Uno.UI.Xaml.Input;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
 using Windows.System;
@@ -8794,6 +8796,53 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.AreNotEqual(FocusState.Unfocused, SUT.FocusState, "closing the flyout should hand focus back to the TextBox");
 			Assert.AreEqual(TextBoxCore.CaretDisplayMode.CaretWithThumbsBothEndsShowing, SUT.CaretMode, "focus coming back from the selection flyout should keep the handles");
+		}
+
+		// Like CTextBoxView::OnContextMenuOpen/OnContextMenuDismiss: the context flyout hides the handles while it has the
+		// focus, and they only come back if it was opened by touch.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop | RuntimeTestPlatforms.Android)]
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task When_Context_Flyout_Closes_Then_Thumbs_Return_Only_After_Touch(bool openedByTouch)
+		{
+			using var _ = new TextBoxFeatureConfigDisposable();
+			using var __ = new DisposableAction(() =>
+				(VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot)).ForEach((_, p) => p.IsOpen = false));
+
+			var SUT = new TextBox
+			{
+				Width = 280,
+				Text = "Some Text",
+				SelectionFlyout = null,
+				TouchSelectionConvention = TextBoxCore.TouchTextSelectionConvention.Android,
+			};
+			await UITestHelper.Load(SUT);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var finger = injector.GetFinger();
+			var center = SUT.GetAbsoluteBoundsRect().GetCenter();
+			finger.Press(center);
+			finger.Release();
+			await WindowHelper.WaitForIdle();
+			finger.Press(center);
+			finger.Release();
+			await WindowHelper.WaitFor(() => SUT.CaretMode == TextBoxCore.CaretDisplayMode.CaretWithThumbsBothEndsShowing, message: "the double-tap should select the word and show both thumbs");
+			await WindowHelper.WaitForIdle();
+
+			SUT.XamlRoot.VisualTree.ContentRoot.InputManager.LastInputDeviceType = openedByTouch ? InputDeviceType.Touch : InputDeviceType.Mouse;
+			TextControlFlyoutHelper.ShowAt(SUT.ContextFlyout, SUT, new Point(10, 10), default, FlyoutShowMode.Standard);
+			await WindowHelper.WaitFor(() => SUT.FocusState == FocusState.Unfocused, message: "the context flyout should take the focus");
+			Assert.IsFalse(HasThumbs(), "the context flyout should hide the handles");
+
+			SUT.ContextFlyout.Hide();
+			await WindowHelper.WaitFor(() => SUT.FocusState != FocusState.Unfocused, message: "closing the flyout should hand focus back to the TextBox");
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("Text", SUT.SelectedText);
+			Assert.AreEqual(openedByTouch, HasThumbs(), $"CaretMode is {SUT.CaretMode}");
+
+			bool HasThumbs() => SUT.CaretMode is TextBoxCore.CaretDisplayMode.CaretWithThumbsBothEndsShowing or TextBoxCore.CaretDisplayMode.CaretWithThumbsOnlyEndShowing;
 		}
 
 		// The grippers live in a popup that no ScrollViewer clips, so they used to keep painting at their old screen
