@@ -962,6 +962,7 @@ internal sealed class MathParsedText : IParsedText
 				TextLineBounds.Full,
 				FlowDirection.LeftToRight,
 				TextAlignment.Left,
+				ContentAlignmentRule.FirstRun, // never read: the alignment is explicit
 				TextWrapping.NoWrap,
 				TextTrimming.None,
 				isSpellCheckEnabled: false,
