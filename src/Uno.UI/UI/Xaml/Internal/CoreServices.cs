@@ -69,6 +69,9 @@ namespace Uno.UI.Xaml.Core
 			}
 		}
 
+		/// <summary>Whether a layout tick is queued and has not started yet.</summary>
+		internal static bool IsLayoutTickPending => Volatile.Read(ref _isAdditionalFrameRequested) == 1;
+
 		// Any root, not only the first: a minimized main window must not stop the others' layout and frame ticks.
 		internal static bool HasRootWithBounds()
 		{
