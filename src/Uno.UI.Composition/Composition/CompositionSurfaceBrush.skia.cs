@@ -28,6 +28,30 @@ namespace Microsoft.UI.Composition
 			_ => null
 		};
 
+		/// <summary>
+		/// Places a surface of the given size in the painted area, by the stretch and transform properties.
+		/// </summary>
+		private Matrix3x2 GetSurfaceTransform(Vector2 sourceSize, Rect bounds)
+		{
+			var area = GetArrangedImageRect(new Size(sourceSize.X, sourceSize.Y), bounds);
+			var boundsSize = new Vector2((float)bounds.Width, (float)bounds.Height);
+
+			var matrix = Matrix3x2.CreateScale((float)(area.Width / sourceSize.X), (float)(area.Height / sourceSize.Y));
+			matrix *= Matrix3x2.CreateTranslation((float)area.Left, (float)area.Top);
+			matrix *= Transform2D.Create(AnchorPoint * boundsSize, Scale, RotationAngle, CenterPoint, Offset, TransformMatrix);
+
+			// RelativeTransform is applied to the brush's output before it's mapped to the paint area;
+			// Transform is applied after. (See the WPF brush-transform docs.)
+			if (!RelativeTransform.IsIdentity)
+			{
+				matrix *= Matrix3x2.CreateScale(boundsSize).Inverse();
+				matrix *= RelativeTransform;
+				matrix *= Matrix3x2.CreateScale(boundsSize);
+			}
+
+			return matrix;
+		}
+
 		private Rect GetArrangedImageRect(Size sourceSize, Rect targetRect)
 		{
 			var size = GetArrangedImageSize(sourceSize, new Size(targetRect.Width, targetRect.Height));
@@ -99,6 +123,15 @@ namespace Microsoft.UI.Composition
 				{
 					session.SaveLayer(fade);
 				}
+				// A visual surface has a size of its own to place, while the others fill the bounds.
+				if (Surface is CompositionVisualSurface)
+				{
+					var size = paintableSurface.Size;
+					if (size.X > 0 && size.Y > 0)
+					{
+						session.Concat(new Matrix4x4(GetSurfaceTransform(size, bounds)));
+					}
+				}
 				paintableSurface.Paint(session, bounds);
 				session.RestoreToCount(count);
 				return true;
@@ -116,22 +149,12 @@ namespace Microsoft.UI.Composition
 				return true;
 			}
 
-			var backgroundArea = GetArrangedImageRect(new Size(sourceSize.X, sourceSize.Y), bounds);
-			if (backgroundArea.Width <= 0 || backgroundArea.Height <= 0)
+			if (sourceSize.X <= 0 || sourceSize.Y <= 0)
 			{
 				return true;
 			}
 
-			// RelativeTransform is applied to the brush's output before it's mapped to the paint area;
-			// Transform is applied after. (See the WPF brush-transform docs.)
-			var matrix = Matrix3x2.Identity;
-			matrix *= Matrix3x2.CreateScale((float)(backgroundArea.Width / sourceSize.X), (float)(backgroundArea.Height / sourceSize.Y));
-			matrix *= Matrix3x2.CreateTranslation((float)backgroundArea.Left, (float)backgroundArea.Top);
-			var boundsSize = new Vector2((float)bounds.Width, (float)bounds.Height);
-			matrix *= Transform2D.Create(AnchorPoint * boundsSize, Scale, RotationAngle, CenterPoint, Offset, TransformMatrix);
-			matrix *= Matrix3x2.CreateScale((float)bounds.Width, (float)bounds.Height).Inverse();
-			matrix *= RelativeTransform;
-			matrix *= Matrix3x2.CreateScale((float)bounds.Width, (float)bounds.Height);
+			var matrix = GetSurfaceTransform(sourceSize, bounds);
 
 			if (textureSurface.GetTexture(session.Factory) is not { } texture)
 			{
