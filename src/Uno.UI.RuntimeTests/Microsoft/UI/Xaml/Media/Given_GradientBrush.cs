@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -283,5 +284,198 @@ public class Given_GradientBrush
 		await WindowHelper.WaitFor(() => imageOpened);
 		var expectedBitmap = await UITestHelper.ScreenShot(expected);
 		await ImageAssert.AreSimilarAsync(actualBitmap, expectedBitmap);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformSensitive]
+	public async Task When_LinearGradientBrush_Has_No_Stops_Then_Nothing_Is_Drawn()
+	{
+		var bitmap = await RenderAsBackground(new LinearGradientBrush());
+
+		ImageAssert.HasColorAt(bitmap, 50, 50, Colors.Green, tolerance: 5);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformSensitive]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_RadialGradientBrush_Has_No_Stops_Then_Nothing_Is_Drawn(bool offsetOrigin)
+	{
+		var brush = new RadialGradientBrush { GradientOrigin = offsetOrigin ? new(0.25, 0.5) : new(0.5, 0.5) };
+
+		var bitmap = await RenderAsBackground(brush);
+
+		ImageAssert.HasColorAt(bitmap, 50, 50, Colors.Green, tolerance: 5);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformSensitive]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_GradientBrush_Has_One_Stop_Then_It_Fills_With_Its_Color(bool radial)
+	{
+		var brush = CreateGradient(radial, new GradientStop { Color = Colors.Red, Offset = 0.25 });
+		if (brush is RadialGradientBrush radialBrush)
+		{
+			radialBrush.GradientOrigin = new(0.25, 0.5);
+		}
+
+		var bitmap = await RenderAsBackground(brush);
+
+		ImageAssert.HasColorAt(bitmap, 10, 10, Colors.Red, tolerance: 5);
+		ImageAssert.HasColorAt(bitmap, 90, 90, Colors.Red, tolerance: 5);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformSensitive]
+	public async Task When_GradientStop_Added_To_Empty_Brush_After_Load()
+	{
+		var brush = new LinearGradientBrush();
+
+		var bitmap = await RenderAsBackground(
+			brush,
+			afterFirstFrame: firstFrame =>
+			{
+				ImageAssert.HasColorAt(firstFrame, 50, 50, Colors.Green, tolerance: 5);
+				brush.GradientStops.Add(new GradientStop { Color = Colors.Red, Offset = 0 });
+			});
+
+		ImageAssert.HasColorAt(bitmap, 50, 50, Colors.Red, tolerance: 5);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformSensitive]
+	// WinUI draws nothing here as well; WebGPU maps the gradient's points through the collapsed transform instead.
+	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
+	public async Task When_LinearGradientBrush_RelativeTransform_Is_Singular_Then_Nothing_Is_Drawn()
+	{
+		var brush = CreateGradient(
+			radial: false,
+			new GradientStop { Color = Colors.Red, Offset = 0 },
+			new GradientStop { Color = Colors.Blue, Offset = 1 });
+		brush.RelativeTransform = new ScaleTransform { ScaleX = 0 };
+
+		var bitmap = await RenderAsBackground(brush);
+
+		ImageAssert.HasColorAt(bitmap, 50, 50, Colors.Green, tolerance: 5);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformSensitive]
+	// WinUI refuses RelativeTransform on RadialGradientBrush.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_RadialGradientBrush_RelativeTransform_Is_Singular_Then_Nothing_Is_Drawn(bool offsetOrigin)
+	{
+		var brush = (RadialGradientBrush)CreateGradient(
+			radial: true,
+			new GradientStop { Color = Colors.Red, Offset = 0 },
+			new GradientStop { Color = Colors.Blue, Offset = 1 });
+		brush.GradientOrigin = offsetOrigin ? new(0.25, 0.5) : new(0.5, 0.5);
+		brush.RelativeTransform = new ScaleTransform { ScaleX = 0 };
+
+		var bitmap = await RenderAsBackground(brush);
+
+		ImageAssert.HasColorAt(bitmap, 50, 50, Colors.Green, tolerance: 5);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformSensitive]
+	// On WinUI the elevation extension draws a composition drop shadow only for a positive elevation.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow(-8d)]
+	[DataRow(double.NaN)]
+	public async Task When_Elevation_Is_Degenerate_On_Gradient_Content_Then_It_Still_Renders(double elevation)
+	{
+		// A gradient background can't be shadowed analytically, so the shadow goes through the drop-shadow filter.
+		var brush = CreateGradient(
+			radial: false,
+			new GradientStop { Color = Colors.Red, Offset = 0 },
+			new GradientStop { Color = Colors.Red, Offset = 1 });
+
+		var bitmap = await RenderAsBackground(brush, configure: target => Uno.UI.Xaml.UIElementExtensions.SetElevation(target, elevation));
+
+		ImageAssert.HasColorAt(bitmap, 50, 50, Colors.Red, tolerance: 5);
+	}
+
+	// RadialGradientBrush is not a GradientBrush in WinUI: it holds its own stops.
+	private static Brush CreateGradient(bool radial, params GradientStop[] stops)
+	{
+		if (radial)
+		{
+			var radialBrush = new RadialGradientBrush();
+			foreach (var stop in stops)
+			{
+				radialBrush.GradientStops.Add(stop);
+			}
+
+			return radialBrush;
+		}
+
+		var linearBrush = new LinearGradientBrush();
+		foreach (var stop in stops)
+		{
+			linearBrush.GradientStops.Add(stop);
+		}
+
+		return linearBrush;
+	}
+
+	// A frame that throws reports to Application.UnhandledException, not to the test: catch it there (which also
+	// keeps the test app alive) and fail on it.
+	private static async Task<RawBitmap> RenderAsBackground(Brush brush, Action<RawBitmap> afterFirstFrame = null, Action<Border> configure = null)
+	{
+		var target = new Border { Width = 100, Height = 100, Background = brush };
+		var host = new Border { Background = new SolidColorBrush(Colors.Green), Child = target };
+		configure?.Invoke(target);
+		Exception renderError = null;
+		void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+		{
+			renderError ??= e.Exception;
+			e.Handled = true;
+		}
+
+		Application.Current.UnhandledException += OnUnhandledException;
+		try
+		{
+			await UITestHelper.Load(host);
+			await UITestHelper.WaitForRender();
+
+			if (afterFirstFrame is not null)
+			{
+				var firstFrame = await UITestHelper.ScreenShot(host);
+				await firstFrame.Populate();
+				Assert.IsNull(renderError, $"Rendering threw: {renderError}");
+				afterFirstFrame(firstFrame);
+				await WindowHelper.WaitForIdle();
+				await UITestHelper.WaitForRender();
+			}
+
+			var bitmap = await UITestHelper.ScreenShot(host);
+			await bitmap.Populate();
+			Assert.IsNull(renderError, $"Rendering threw: {renderError}");
+			return bitmap;
+		}
+		finally
+		{
+			try
+			{
+				WindowHelper.WindowContent = null;
+				await WindowHelper.WaitForIdle();
+			}
+			finally
+			{
+				Application.Current.UnhandledException -= OnUnhandledException;
+			}
+		}
 	}
 }
