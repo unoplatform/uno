@@ -186,6 +186,7 @@ EnableMouseInPointer
 EndPaint
 EnumClipboardFormats
 EnumDisplaySettingsEx
+EnumDisplayMonitors
 EnumWindows
 ExtCreateRegion
 FindWindow
@@ -243,6 +244,7 @@ LoadCursor
 LoadRegTypeLib
 LocalFree
 MapWindowPoints
+MONITORINFOF_PRIMARY
 MonitorFromWindow
 MonitorFromPoint
 MonitorFromRect
