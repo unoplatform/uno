@@ -12,7 +12,8 @@ internal sealed class KeyFrameEvaluator<T> : IKeyFrameEvaluator
 	private readonly TimeSpan _duration;
 	private readonly int _iterationCount;
 	private readonly AnimationIterationBehavior _iterationBehavior;
-	private readonly SortedDictionary<float, AnimationKeyFrame<T>> _keyFrames;
+	private readonly float[] _keys;
+	private readonly AnimationKeyFrame<T>[] _keyFrames;
 	private readonly Func<AnimationKeyFrame<T>, AnimationKeyFrame<T>, float, T> _lerp;
 	private readonly Func<AnimationKeyFrame<T>, T> _resolve;
 	private readonly Compositor _compositor;
@@ -49,7 +50,8 @@ internal sealed class KeyFrameEvaluator<T> : IKeyFrameEvaluator
 		_duration = duration;
 		_iterationCount = Math.Max(iterationCount, 1);
 		_iterationBehavior = iterationBehavior;
-		_keyFrames = keyFrames;
+		_keys = keyFrames.Keys.ToArray();
+		_keyFrames = keyFrames.Values.ToArray();
 		_lerp = lerp;
 		_resolve = resolve;
 		_compositor = compositor;
@@ -96,32 +98,34 @@ internal sealed class KeyFrameEvaluator<T> : IKeyFrameEvaluator
 		// keyframes, which Vector3/Vector4/Boolean animations discard. Hold the final value
 		// instead of indexing into an empty sequence. Evaluate() still stops it once the
 		// duration elapses.
-		if (_keyFrames.Count == 0)
+		if (_keyFrames.Length == 0)
 		{
 			return (Resolve(_finalValue), false);
 		}
 
-		var lastKey = _keyFrames.Keys.Last();
+		var next = 0;
+		while (next < _keys.Length && _keys[next] < currentFrame)
+		{
+			next++;
+		}
+
 		// Past the final keyframe: hold the last value. Without this the math below collapses
 		// to "previousKeyFrame == nextKeyFrame", producing a divide-by-zero in the lerp ratio
 		// and returning NaN — which would make any animated property (Opacity, Scale, …) drop
 		// off into invisibility.
-		if (currentFrame >= lastKey)
+		if (next == _keys.Length)
 		{
-			return (Resolve(_keyFrames[lastKey]), false);
+			return (Resolve(_keyFrames[^1]), false);
 		}
 
-		var nextKeyFrame = _keyFrames.Keys.FirstOrDefault(k => k >= currentFrame, lastKey);
-		if (nextKeyFrame == currentFrame)
+		if (_keys[next] == currentFrame)
 		{
-			// currentFrame is one that exists in the dictionary already.
-			return (Resolve(_keyFrames[currentFrame]), false);
+			return (Resolve(_keyFrames[next]), false);
 		}
 
-		var previousKeyFrame = _keyFrames.Keys.LastOrDefault(k => k <= currentFrame);
-		var previousValue = previousKeyFrame == 0.0f ? _initialValue : _keyFrames[previousKeyFrame];
-		var nextValue = _keyFrames[nextKeyFrame];
-		var newValue = _lerp(previousValue, nextValue, (currentFrame - previousKeyFrame) / (nextKeyFrame - previousKeyFrame));
+		var previousKey = next == 0 ? 0.0f : _keys[next - 1];
+		var previousValue = previousKey == 0.0f ? _initialValue : _keyFrames[next - 1];
+		var newValue = _lerp(previousValue, _keyFrames[next], (currentFrame - previousKey) / (_keys[next] - previousKey));
 		return (newValue, false);
 	}
 
