@@ -743,6 +743,18 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#endregion
 
+		#region BackgroundSizing DependencyProperty
+
+		[GeneratedDependencyProperty(DefaultValue = default(BackgroundSizing), ChangedCallback = true)]
+		public partial BackgroundSizing BackgroundSizing { get; set; }
+
+		private void OnBackgroundSizingChanged(DependencyPropertyChangedEventArgs e)
+		{
+			base.OnBackgroundSizingChangedInner(e);
+		}
+
+		#endregion
+
 		private protected override void OnIsTabStopChanged(bool oldValue, bool newValue)
 		{
 			OnIsFocusableChanged();
