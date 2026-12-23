@@ -20,6 +20,8 @@ internal sealed class VertBuf
 {
 	public float[] A = new float[4096];
 	public int Count;
+	/// <summary>The most floats held at once since the buffer was rented, never more than the array's length.</summary>
+	public int HighWater;
 
 	public void Clear() => Count = 0;
 
@@ -27,13 +29,17 @@ internal sealed class VertBuf
 	public Span<float> Grow(int n)
 	{
 		int need = Count + n;
-		if (need > A.Length)
+		if (need > HighWater)
 		{
-			int cap = A.Length;
-			while (cap < need) { cap <<= 1; }
-			var bigger = new float[cap];
-			Array.Copy(A, bigger, Count);
-			A = bigger;
+			HighWater = need;
+			if (need > A.Length)
+			{
+				int cap = A.Length;
+				while (cap < need) { cap <<= 1; }
+				var bigger = new float[cap];
+				Array.Copy(A, bigger, Count);
+				A = bigger;
+			}
 		}
 		int at = Count;
 		Count = need;
@@ -139,8 +145,9 @@ internal unsafe struct DrawOp
 		=> new() { Kind = kind, FirstVertex = firstVertex, Count = count, Group1 = group1, Clip = clip, ClipBg = clipBg };
 
 	/// <summary>An op drawing a vertex buffer of its own from its start.</summary>
+	// A null buffer is one the pool refused: the op draws nothing, rather than reading a pass's shared buffer.
 	public static DrawOp Own(DrawKind kind, nint verts, uint count, BindGroup* group1, in ClipData clip, ClipBinding clipBg)
-		=> new() { Kind = kind, Verts = verts, Count = count, Group1 = group1, Clip = clip, ClipBg = clipBg };
+		=> new() { Kind = kind, Verts = verts, Count = verts == 0 ? 0 : count, Group1 = group1, Clip = clip, ClipBg = clipBg };
 
 	public static DrawOp Backdrop(int index, in ClipData clip)
 		=> new() { Kind = DrawKind.BackdropSegment, Count = (uint)index, Clip = clip };
