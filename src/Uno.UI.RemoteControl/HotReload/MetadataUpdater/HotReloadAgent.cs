@@ -263,11 +263,47 @@ internal sealed class HotReloadAgent : IDisposable
 		}
 	}
 
-	private static void ApplyUpdate(Assembly assembly, UpdateDelta item)
+	private void ApplyUpdate(Assembly assembly, UpdateDelta item)
 	{
+		// Workaround for a Mono hot reload defect (#27699), see specs/062-hotreload-apply-alc-resolve-warmup
+		TryWarmUpLoadContext(assembly, _log);
+
 		// Apply the deltas directly - this won't work when the debugger is attached
 		// see https://github.com/dotnet/runtime/blob/aca5f6bdd995919411448379aea3651eb1f68133/src/mono/mono/metadata/icall.c#L5505
 		System.Reflection.Metadata.MetadataUpdater.ApplyUpdate(assembly, item.MetadataDelta, item.ILDelta, item.PdbBytes ?? ReadOnlySpan<byte>.Empty);
+	}
+
+	/// <summary>
+	/// Resolves the first reference of <paramref name="assembly"/> through the assembly's own load context, so that
+	/// context's managed resolution path runs before a delta is applied rather than during it.
+	/// </summary>
+	/// <param name="assembly">The assembly a delta is about to be applied to.</param>
+	/// <param name="log">Receives a message when the resolution fails.</param>
+	/// <returns><see langword="true"/> when a reference was resolved through a non-default load context.</returns>
+	internal static bool TryWarmUpLoadContext(Assembly assembly, Action<string> log)
+	{
+		var context = AssemblyLoadContext.GetLoadContext(assembly);
+		if (context is null || context == AssemblyLoadContext.Default)
+		{
+			return false;
+		}
+
+		var references = assembly.GetReferencedAssemblies();
+		if (references.Length == 0)
+		{
+			return false;
+		}
+
+		try
+		{
+			context.LoadFromAssemblyName(references[0]);
+			return true;
+		}
+		catch (Exception ex)
+		{
+			log($"Load context warm-up before applying a delta to {assembly.GetName().Name} failed: {ex.Message}");
+			return false;
+		}
 	}
 
 	[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Hot reload is only expected to work when trimming is disabled.")]
