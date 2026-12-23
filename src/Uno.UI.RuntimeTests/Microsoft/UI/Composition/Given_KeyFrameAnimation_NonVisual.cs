@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 using System.Numerics;
 using System.Threading.Tasks;
 using Microsoft.UI.Composition;
@@ -15,6 +16,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Composition;
 // Shimmer, in Windows Community Toolkit Labs, sweeps its gradient by animating StartPoint and EndPoint.
 [TestClass]
 [RunsOnUIThread]
+[PlatformSensitive]
 public class Given_KeyFrameAnimation_NonVisual
 {
 	private static async Task<(Border Host, Grid Root, Compositor Compositor)> LoadHost()
@@ -45,9 +47,16 @@ public class Given_KeyFrameAnimation_NonVisual
 
 	private static async Task AssertBlueMiddle(Grid root)
 	{
-		await Task.Delay(600);
-		await UITestHelper.WaitForIdle();
-		var screenshot = await UITestHelper.ScreenShot(root);
+		RawBitmap screenshot;
+		var elapsed = Stopwatch.StartNew();
+		do
+		{
+			await Task.Delay(50);
+			await UITestHelper.WaitForIdle();
+			screenshot = await UITestHelper.ScreenShot(root);
+		}
+		while (screenshot.GetPixel(screenshot.Width / 2, screenshot.Height / 2) is not { R: < 10, B: > 245 } && elapsed.Elapsed < TimeSpan.FromSeconds(5));
+
 		ImageAssert.HasColorAt(screenshot, 50, 30, Microsoft.UI.Colors.Blue, tolerance: 10);
 	}
 
@@ -65,6 +74,68 @@ public class Given_KeyFrameAnimation_NonVisual
 		gradient.StartAnimation("EndPoint", SqueezeEndPoint(compositor));
 
 		await AssertBlueMiddle(root);
+	}
+
+	[TestMethod]
+	public async Task When_Gradient_Stop_Animated_Then_It_Ticks()
+	{
+		var (host, root, compositor) = await LoadHost();
+		var gradient = RedToBlue(compositor);
+		var sprite = compositor.CreateSpriteVisual();
+		sprite.Size = new Vector2(100, 60);
+		sprite.Brush = gradient;
+		ElementCompositionPreview.SetElementChildVisual(host, sprite);
+		await UITestHelper.WaitForIdle();
+
+		var animation = compositor.CreateColorKeyFrameAnimation();
+		animation.Duration = TimeSpan.FromMilliseconds(200);
+		animation.InsertKeyFrame(1, Microsoft.UI.Colors.Blue);
+		gradient.ColorStops[0].StartAnimation("Color", animation);
+
+		await AssertBlueMiddle(root);
+	}
+
+	[TestMethod]
+	public async Task When_Shape_Geometry_Animated_Then_It_Ticks()
+	{
+		var (host, root, compositor) = await LoadHost();
+		var geometry = compositor.CreateRectangleGeometry();
+		geometry.Size = new Vector2(10, 60);
+		var shape = compositor.CreateSpriteShape(geometry);
+		shape.FillBrush = compositor.CreateColorBrush(Microsoft.UI.Colors.Blue);
+		var visual = compositor.CreateShapeVisual();
+		visual.Size = new Vector2(100, 60);
+		visual.Shapes.Add(shape);
+		ElementCompositionPreview.SetElementChildVisual(host, visual);
+		await UITestHelper.WaitForIdle();
+
+		var animation = compositor.CreateVector2KeyFrameAnimation();
+		animation.Duration = TimeSpan.FromMilliseconds(200);
+		animation.InsertKeyFrame(1, new Vector2(100, 60));
+		geometry.StartAnimation("Size", animation);
+
+		await AssertBlueMiddle(root);
+	}
+
+	[TestMethod]
+	public async Task When_Animation_Stopped_Before_Brush_Is_Used_Then_It_Does_Not_Tick()
+	{
+		var (host, root, compositor) = await LoadHost();
+		var gradient = RedToBlue(compositor);
+		gradient.StartAnimation("EndPoint", SqueezeEndPoint(compositor));
+		gradient.StopAnimation("EndPoint");
+		gradient.EndPoint = new Vector2(1, 0);
+
+		var sprite = compositor.CreateSpriteVisual();
+		sprite.Size = new Vector2(100, 60);
+		sprite.Brush = gradient;
+		ElementCompositionPreview.SetElementChildVisual(host, sprite);
+
+		// Longer than the animation.
+		await Task.Delay(400);
+		await UITestHelper.WaitForIdle();
+		var screenshot = await UITestHelper.ScreenShot(root);
+		ImageAssert.HasColorAt(screenshot, 50, 30, Windows.UI.Color.FromArgb(255, 128, 0, 128), tolerance: 15);
 	}
 
 	[TestMethod]
