@@ -389,11 +389,39 @@ namespace Microsoft.UI.Text
 			return null;
 		}
 
-		private bool IsInsideLink(int position, int length, CharacterFormatState link)
-			=> position > 0
-				&& position < length
-				&& IsSameLink(GetFormatAt(position - 1), link)
-				&& IsSameLink(GetFormatAt(position), link);
+		/// <summary>
+		/// The link that text replacing [start, removeEnd) joins, or null. As in RichEdit, that is the link it is
+		/// inserted inside of, or the one all of the replaced text belongs to: text next to a link never joins it.
+		/// </summary>
+		private CharacterFormatState? GetLinkForInsertion(int start, int removeEnd, int length, bool isTyping)
+		{
+			CharacterFormatState first, last;
+			if (start == removeEnd)
+			{
+				if (start == 0 || start == length)
+				{
+					return null;
+				}
+
+				first = GetFormatAt(start - 1);
+				last = GetFormatAt(start);
+			}
+			else
+			{
+				first = GetFormatAt(start);
+				last = GetFormatAt(removeEnd - 1);
+
+				// A link replaced as a whole goes away, unless its text is typed over.
+				if (!isTyping
+					&& (start == 0 || !IsSameLink(GetFormatAt(start - 1), first))
+					&& (removeEnd == length || !IsSameLink(GetFormatAt(removeEnd), first)))
+				{
+					return null;
+				}
+			}
+
+			return first.Link is not null && IsSameLink(first, last) ? first : null;
+		}
 
 		private static bool IsSameLink(CharacterFormatState format, CharacterFormatState link)
 			=> string.Equals(format.Link, link.Link, StringComparison.Ordinal)
@@ -405,7 +433,7 @@ namespace Microsoft.UI.Text
 		/// characters at <paramref name="start"/> and inserted <paramref name="insertLength"/> new ones.
 		/// Must be called while <see cref="_runs"/> still reflect the pre-edit text length.
 		/// </summary>
-		private void SpliceRuns(int start, int removeLength, int insertLength, bool preferForwardFormat = false, bool unlink = false, bool unhide = false)
+		private void SpliceRuns(int start, int removeLength, int insertLength, bool preferForwardFormat = false, bool unlink = false, bool unhide = false, bool isTyping = false)
 		{
 			var oldLength = _runs.TotalLength;
 			start = Math.Clamp(start, 0, oldLength);
@@ -438,15 +466,12 @@ namespace Microsoft.UI.Text
 			}
 
 			insertFormat.InlineImage = null;
-			// Like RichEdit, text inserted at the start or the end of a link stays outside of it: only text
-			// inserted inside the link joins it.
-			if (inheritsNeighborFormat
-				&& removeLength == 0
-				&& insertFormat.Link is not null
-				&& !IsInsideLink(start, oldLength, insertFormat))
+			if (inheritsNeighborFormat)
 			{
-				insertFormat.Link = null;
-				insertFormat.LinkAnchor = null;
+				var link = GetLinkForInsertion(start, removeEnd, oldLength, isTyping);
+				insertFormat.Link = link?.Link;
+				insertFormat.LinkAnchor = link?.LinkAnchor;
+				insertFormat.TextObjectIdentity = link?.TextObjectIdentity;
 			}
 			if (insertFormat.Link is null)
 			{
