@@ -107,4 +107,21 @@ variables:
   NightlyLanesEnabled: $[and(ne(variables['Build.Reason'], 'PullRequest'), or(ne(variables['Build.SourceBranch'], 'refs/heads/master'), in(variables['Build.Reason'], 'Schedule', 'Manual')))]
 
 stages:
-- template: build/ci/.azure-devops-stages.yml
+- stage: Probe
+  jobs:
+  - job: Probe
+    timeoutInMinutes: 10
+    pool:
+      vmImage: 'ubuntu-24.04'
+    ${{ if and(eq(variables['Build.Reason'], 'PullRequest'), or(in(variables['System.PullRequest.TargetBranch'], 'master', 'refs/heads/master'), startsWith(variables['System.PullRequest.TargetBranch'], 'dev/'), startsWith(variables['System.PullRequest.TargetBranch'], 'refs/heads/dev/'))) }}:
+      displayName: 'Probe: one test group'
+    ${{ else }}:
+      displayName: 'Probe: several test groups'
+    steps:
+    - checkout: self
+      fetchDepth: 1
+    - bash: |
+        echo "PROBE reason=$BUILD_REASON target=$SYSTEM_PULLREQUEST_TARGETBRANCH"
+        echo "PROBE scope=$(bash build/test-scripts/pr-runtime-tests-scope.sh | base64 -d)"
+    - pwsh: ./build/ci/scripts/determine-test-scope.ps1
+    - pwsh: ./build/ci/scripts/validate-packages-json.ps1

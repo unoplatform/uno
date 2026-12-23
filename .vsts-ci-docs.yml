@@ -56,4 +56,12 @@ variables:
   netPreviousTargetFramework: 'net10.0'
 
 stages:
-- template: build/ci/.azure-devops-stages-docs.yml
+- stage: Probe
+  jobs:
+  - job: Probe
+    timeoutInMinutes: 5
+    pool:
+      vmImage: 'ubuntu-24.04'
+    steps:
+    - checkout: none
+    - bash: echo "PROBE docs reason=$BUILD_REASON target=$SYSTEM_PULLREQUEST_TARGETBRANCH"
