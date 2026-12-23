@@ -815,6 +815,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			&& textEndsInLineBreak;
 
 		// A visible empty line after a final line break is DWrite's last line, and it is never trimmed.
+		// There is at least one line here: empty text returned early.
 		IsLastLineTrimmed = textTrimming is TextTrimming.None
 			? maxLines > 0 && maxLines < actualLineCount
 			: lastTrimmedLineIndex == lines.Count - 1 && !hasEndingParagraphLine;
