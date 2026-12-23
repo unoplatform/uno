@@ -22,6 +22,16 @@ If your app used other Play Core APIs, such as in-app updates or Play Asset/Feat
 
 This change is tracked by [issue #24948](https://github.com/unoplatform/uno/issues/24948).
 
+### `RichEditBox` text coordinates
+
+The text object model of `RichEditBox` now reports positions in the same coordinates as WinUI:
+
+- **Client coordinates start at the text.** With `PointOptions.ClientCoordinates`, `GetRect`, `GetPoint`, `GetRangeFromPoint` and `SetPoint` are relative to the top-left corner of the text, before scrolling. They used to be relative to the control, border and padding included.
+- **`GetRect` always returns client coordinates**, with or without the flag. It used to return physical screen pixels without it. `GetPoint` still returns screen pixels without the flag.
+- **Screen coordinates follow scrolling.** `GetPoint` and `GetRangeFromPoint` without the flag used to ignore how far the text is scrolled.
+
+Remove any code that corrected the old values, such as subtracting the padding or the window position.
+
 ### Visual tree helpers moved to `Uno.UI.Extras`
 
 The visual tree helpers in the `Uno.UI.Extensions` namespace (`TreeGraph`, `FindFirstAncestor`, `FindFirstDescendant`, `EnumerateDescendants`, ...) and `PrettyPrint` moved from `Uno.UI` to `Uno.UI.Extras`, which ships in the `Uno.WinUI` package. They are now public on every target, WinAppSDK included, and the `ViewExtensions` class is renamed `VisualTreeExtensions`. The namespace doesn't change, so calls written as extension methods, such as `element.TreeGraph()`, compile as before. Libraries that call them need to be recompiled, since the types moved to another assembly.
