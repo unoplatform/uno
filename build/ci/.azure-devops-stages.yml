@@ -44,6 +44,14 @@ stages:
       persistCredentials: true
       fetchDepth: 0
 
+    # Every other stage waits for this one, so a draft without the ci/run-on-draft label stops here.
+    # build/master-health leaves this step out of the flaky steps by its name.
+    - task: PowerShell@2
+      displayName: Check draft pull request
+      inputs:
+        pwsh: true
+        filePath: build/ci/scripts/check-draft-pull-request.ps1
+
     - task: PowerShell@2
       name: SetScope
       displayName: Evaluate template/screenshot-impacting changes
@@ -103,7 +111,8 @@ stages:
 
 - stage: addin_version_alignment
   displayName: Tests - Add-in Version Alignment
-  dependsOn: []
+  dependsOn:
+    - Setup
 
   jobs:
 
