@@ -1607,6 +1607,8 @@ namespace DirectUI
 
 		public virtual void Clear() => _collection.Clear();
 
+		public void Reserve(int capacity) => _collection.EnsureCapacity(capacity);
+
 		public bool Contains(T item) => _collection.Contains(item);
 
 		public void CopyTo(T[] array, int arrayIndex) => _collection.CopyTo(array, arrayIndex);
