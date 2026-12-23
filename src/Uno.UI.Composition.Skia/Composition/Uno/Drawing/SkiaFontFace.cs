@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 using SkiaSharp;
@@ -31,10 +32,13 @@ internal sealed class SkiaFontFace
 	private readonly bool _needsColrOutlineSource;
 	private bool _colrOutlineSourceCreated;
 	private SkiaColrOutlineSource? _colrOutlineSource;
+	private readonly SKFontVariationAxis? _automaticOpticalSize;
+	private Dictionary<float, SkiaFontFace>? _opticalSizes;
 
-	public SkiaFontFace(SKTypeface typeface)
+	public SkiaFontFace(SKTypeface typeface, SKFontVariationAxis? automaticOpticalSize = null)
 	{
 		Typeface = typeface;
+		_automaticOpticalSize = automaticOpticalSize;
 		ShapeScale = typeface.UnitsPerEm is > 0 and var unitsPerEm ? unitsPerEm : 1000;
 		HasColorGlyphs = HasColorTables(typeface, out var colrOnly);
 
@@ -43,6 +47,28 @@ internal sealed class SkiaFontFace
 	}
 
 	public SKTypeface Typeface { get; }
+
+	/// <summary>This face at the optical size of a font size, as DirectWrite picks it; itself where the size changes nothing.</summary>
+	public SkiaFontFace ForSize(float fontSize)
+	{
+		if (_automaticOpticalSize is not { } axis)
+		{
+			return this;
+		}
+
+		// The axis is in points. Steps of a quarter keep an animated FontSize from creating a typeface per frame.
+		var opticalSize = Math.Clamp(MathF.Round(fontSize * 0.75f * 4) / 4, axis.Min, axis.Max);
+		lock (_gate)
+		{
+			_opticalSizes ??= new();
+			if (!_opticalSizes.TryGetValue(opticalSize, out var face))
+			{
+				_opticalSizes[opticalSize] = face = new SkiaFontFace(SkiaFontProvider.WithOpticalSize(Typeface, opticalSize));
+			}
+
+			return face;
+		}
+	}
 
 	public bool HasColorGlyphs { get; }
 

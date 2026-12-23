@@ -22,7 +22,6 @@ internal sealed class SkiaColrOutlineSource
 	private static readonly uint _cffTag = SkiaFontFace.Tag("CFF ");
 	private static readonly uint _cff2Tag = SkiaFontFace.Tag("CFF2");
 	private static readonly uint _ottoTag = SkiaFontFace.Tag("OTTO");
-	private static readonly uint _opszTag = SkiaFontFace.Tag("opsz");
 
 	private readonly ulong[] _colorGlyphs;
 
@@ -208,12 +207,10 @@ internal sealed class SkiaColrOutlineSource
 			return null;
 		}
 
-		// CoreText sets the optical size from the text size unless opsz is set explicitly. Font creation never sets it on the original
-		// (it leaves opsz at its default), so to keep that, the copy takes the original's variation position except opsz.
-		if (typeface.VariationDesignPosition is { Length: > 0 } position
-			&& Array.FindAll(position, c => c.Axis != _opszTag) is { Length: > 0 } axes)
+		// Includes opsz, which SkiaFontFace.ForSize sets on the original; without it CoreText would pick its own from the text size.
+		if (typeface.VariationDesignPosition is { Length: > 0 } position)
 		{
-			var positioned = copy.Clone(axes);
+			var positioned = copy.Clone(position);
 			if (!ReferenceEquals(positioned, copy))
 			{
 				copy.Dispose();

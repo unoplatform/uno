@@ -2,8 +2,10 @@
 
 using System;
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 using SkiaSharp;
 using Windows.UI.Text;
@@ -21,6 +23,7 @@ internal sealed class SkiaFontProvider : IFontProvider
 	private static readonly SKFourByteTag WidthAxis = SKFourByteTag.Parse("wdth");
 	private static readonly SKFourByteTag ItalicAxis = SKFourByteTag.Parse("ital");
 	private static readonly SKFourByteTag SlantAxis = SKFourByteTag.Parse("slnt");
+	private static readonly SKFourByteTag OpticalSizeAxis = SKFourByteTag.Parse("opsz");
 
 	// Upper bound on the number of faces probed in a font collection; guards against a malformed file
 	// (or a backend that doesn't return null past the last face) causing an unbounded loop.
@@ -113,8 +116,11 @@ internal sealed class SkiaFontProvider : IFontProvider
 			? SKTypeface.FromData(skData, 0)
 			: SelectFaceByFamily(skData, familyNameHint);
 
-		return typeface is null ? null : new SkiaFontFace(ApplyVariableFontAxes(typeface, weight, stretch, style));
+		return typeface is null ? null : CreateFace(typeface, familyNameHint, weight, stretch, style);
 	}
+
+	private static SkiaFontFace CreateFace(SKTypeface typeface, string? familyName, FontWeight weight, FontStretch stretch, FontStyle style)
+		=> new(ApplyVariableFontAxes(typeface, weight, stretch, style), GetAutomaticOpticalSize(typeface, familyName));
 
 	public IFont? MatchFamily(string familyName, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
 	{
@@ -135,13 +141,104 @@ internal sealed class SkiaFontProvider : IFontProvider
 				// the family isn't found; treat both as "not found".
 				var typeface = FamilyExists(familyName)
 					? SKTypeface.FromFamilyName(familyName, weight.ToSkiaWeight(), stretch.ToSkiaWidth(), style.ToSkiaSlant())
-					: null;
-				face = typeface is null || typeface.IsEmpty ? null : new SkiaFontFace(ApplyVariableFontAxes(typeface, weight, stretch, style));
+					: MatchTypographicFamily(familyName, weight, stretch, style);
+				face = typeface is null || typeface.IsEmpty ? null : CreateFace(typeface, familyName, weight, stretch, style);
 				_familyFaces[key] = face;
 			}
 
 			return face;
 		}
+	}
+
+	/// <summary>
+	/// Windows lists a font with optical sizes as one family per size ("Segoe UI Variable Text", "... Display"), so the
+	/// family WinUI knows ("Segoe UI Variable") has to be found by the name inside the font.
+	/// </summary>
+	private static SKTypeface? MatchTypographicFamily(string familyName, FontWeight weight, FontStretch stretch, FontStyle style)
+	{
+		if (!OperatingSystem.IsWindows())
+		{
+			return null;
+		}
+
+		foreach (var candidate in SKFontManager.Default.FontFamilies)
+		{
+			if (candidate.Length <= familyName.Length || candidate[familyName.Length] != ' ' || !candidate.StartsWith(familyName, StringComparison.OrdinalIgnoreCase))
+			{
+				continue;
+			}
+
+			var typeface = SKTypeface.FromFamilyName(candidate, weight.ToSkiaWeight(), stretch.ToSkiaWidth(), style.ToSkiaSlant());
+			if (typeface is not null && FindAxis(typeface, OpticalSizeAxis) is not null && HasTypographicFamily(typeface, familyName) is true)
+			{
+				return typeface;
+			}
+
+			typeface?.Dispose();
+		}
+
+		return null;
+	}
+
+	/// <summary>The optical size axis when it follows the font size: always, but for a family name that stands for one size.</summary>
+	private static SKFontVariationAxis? GetAutomaticOpticalSize(SKTypeface typeface, string? familyName)
+		=> FindAxis(typeface, OpticalSizeAxis) is { } axis
+			&& !(familyName is not null && string.Equals(typeface.FamilyName, familyName, StringComparison.OrdinalIgnoreCase) && HasTypographicFamily(typeface, familyName) is false)
+				? axis
+				: null;
+
+	private static SKFontVariationAxis? FindAxis(SKTypeface typeface, SKFourByteTag tag)
+	{
+		foreach (var axis in typeface.VariationDesignParameters ?? [])
+		{
+			if (axis.Tag == tag)
+			{
+				return axis;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>Whether the typographic family of a font (name 16) is the given one; null when the font doesn't state any.</summary>
+	private static bool? HasTypographicFamily(SKTypeface typeface, string familyName)
+	{
+		const int TypographicFamily = 16;
+		const int Header = 6;
+		const int RecordSize = 12;
+
+		var tag = SKFourByteTag.Parse("name");
+		if (typeface.GetTableSize(tag) < Header)
+		{
+			return null;
+		}
+
+		ReadOnlySpan<byte> table = typeface.GetTableData(tag);
+		var count = BinaryPrimitives.ReadUInt16BigEndian(table[2..]);
+		var strings = BinaryPrimitives.ReadUInt16BigEndian(table[4..]);
+		bool? result = null;
+		for (var i = 0; i < count && Header + ((i + 1) * RecordSize) <= table.Length; i++)
+		{
+			var record = table.Slice(Header + (i * RecordSize), RecordSize);
+			var platform = BinaryPrimitives.ReadUInt16BigEndian(record);
+			var start = strings + BinaryPrimitives.ReadUInt16BigEndian(record[10..]);
+			var length = BinaryPrimitives.ReadUInt16BigEndian(record[8..]);
+
+			// Platforms 0 (Unicode) and 3 (Windows) store UTF-16.
+			if (platform is not (0 or 3) || BinaryPrimitives.ReadUInt16BigEndian(record[6..]) != TypographicFamily || start + length > table.Length)
+			{
+				continue;
+			}
+
+			if (string.Equals(Encoding.BigEndianUnicode.GetString(table.Slice(start, length)), familyName, StringComparison.OrdinalIgnoreCase))
+			{
+				return true;
+			}
+
+			result = false;
+		}
+
+		return result;
 	}
 
 	private static bool FamilyExists(string familyName)
@@ -225,7 +322,12 @@ internal sealed class SkiaFontProvider : IFontProvider
 			{
 				var typeface = SKTypeface.FromFamilyName(null, weight.ToSkiaWeight(), stretch.ToSkiaWidth(), style.ToSkiaSlant())
 					?? SKTypeface.FromFamilyName(null);
-				_defaultFaces[key] = face = new SkiaFontFace(typeface);
+
+				// DirectWrite gives the regular face of the default family whatever the style, so that family is asked again.
+				face = typeface.FontStyle.Weight != weight.Weight && !string.IsNullOrEmpty(typeface.FamilyName)
+					? GetFamilyFace(typeface.FamilyName, weight, stretch, style)
+					: null;
+				_defaultFaces[key] = face ??= new SkiaFontFace(typeface);
 			}
 		}
 
@@ -239,7 +341,7 @@ internal sealed class SkiaFontProvider : IFontProvider
 		{
 			if (!_matchedFaces.TryGetValue(key, out var face))
 			{
-				_matchedFaces[key] = face = new SkiaFontFace(ApplyVariableFontAxes(typeface, weight, stretch, style));
+				_matchedFaces[key] = face = CreateFace(typeface, null, weight, stretch, style);
 			}
 
 			return face;
@@ -257,7 +359,7 @@ internal sealed class SkiaFontProvider : IFontProvider
 			return null;
 		}
 
-		var face = GetFamilyFace(familyName, weight, stretch, style);
+		var face = GetFamilyFace(familyName, weight, stretch, style)?.ForSize(fontSize);
 		if (face is null)
 		{
 			return null;
@@ -275,7 +377,11 @@ internal sealed class SkiaFontProvider : IFontProvider
 		return new SkiaFont(skFont, face);
 	}
 
-	private static IFont MakeFont(SkiaFontFace face, float fontSize) => new SkiaFont(CreateSKFont(face, fontSize), face);
+	private static IFont MakeFont(SkiaFontFace face, float fontSize)
+	{
+		face = face.ForSize(fontSize);
+		return new SkiaFont(CreateSKFont(face, fontSize), face);
+	}
 
 	private static SKFont CreateSKFont(SkiaFontFace face, float fontSize) => CreateSKFont(face.Typeface, fontSize);
 
@@ -361,7 +467,7 @@ internal sealed class SkiaFontProvider : IFontProvider
 				}
 				else
 				{
-					continue; // Leave any other axis (e.g. opsz) at its default.
+					continue; // Leave any other axis at its default; opsz follows the font size, see SkiaFontFace.ForSize.
 				}
 
 				target = Math.Clamp(target, Math.Min(axis.Min, axis.Max), Math.Max(axis.Min, axis.Max));
@@ -378,17 +484,35 @@ internal sealed class SkiaFontProvider : IFontProvider
 				return typeface; // Nothing to adjust.
 			}
 
-			var arguments = new SKFontArguments();
-			arguments.VariationDesignPosition = coordinates.ToArray();
+			return CloneAt(typeface, coordinates.ToArray());
+		}
+		catch
+		{
+			return typeface;
+		}
+	}
 
-			// For a face inside a collection (.ttc/.otc), Clone() silently ignores the requested variation
-			// unless the source face's collection index is carried in the arguments (it defaults to 0).
-			using (typeface.OpenStream(out var ttcIndex))
-			{
-				arguments.CollectionIndex = ttcIndex;
-			}
+	private static SKTypeface CloneAt(SKTypeface typeface, SKFontVariationPositionCoordinate[] position)
+	{
+		var arguments = new SKFontArguments();
+		arguments.VariationDesignPosition = position;
 
-			return typeface.Clone(arguments) ?? typeface;
+		// For a face inside a collection (.ttc/.otc), Clone() silently ignores the requested variation
+		// unless the source face's collection index is carried in the arguments (it defaults to 0).
+		using (typeface.OpenStream(out var ttcIndex))
+		{
+			arguments.CollectionIndex = ttcIndex;
+		}
+
+		return typeface.Clone(arguments) ?? typeface;
+	}
+
+	internal static SKTypeface WithOpticalSize(SKTypeface typeface, float opticalSize)
+	{
+		try
+		{
+			SKFontVariationPositionCoordinate[] others = Array.FindAll(typeface.VariationDesignPosition ?? [], c => c.Axis != OpticalSizeAxis);
+			return CloneAt(typeface, [.. others, new SKFontVariationPositionCoordinate { Axis = OpticalSizeAxis, Value = opticalSize }]);
 		}
 		catch
 		{
