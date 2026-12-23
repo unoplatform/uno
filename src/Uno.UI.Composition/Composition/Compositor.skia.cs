@@ -169,6 +169,16 @@ public partial class Compositor
 		}
 	}
 
+	/// <summary>Stops tracking a running animation until its host is displayed again.</summary>
+	internal void SuspendAnimation(CompositionAnimation animation, CompositionObject host)
+	{
+		if (_runningAnimations.ContainsKey(animation))
+		{
+			UnregisterAnimation(animation, host);
+			TrackAnimation(animation, host);
+		}
+	}
+
 	private void RemovePendingAnimation(CompositionAnimation animation)
 	{
 		if (_pendingAnimations.Count > 0)

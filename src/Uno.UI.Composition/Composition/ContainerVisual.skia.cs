@@ -51,10 +51,6 @@ public partial class ContainerVisual : Visual
 			{
 				foreach (var i in e.OldItems)
 				{
-					if (i is CompositionObject compositionObject)
-					{
-						compositionObject.StopAllAnimations();
-					}
 					// A removed visual won't be visited next frame; damage its (and its descendants') old area so
 					// the partial-repaint path clears where it used to be.
 					if (CompositionTarget is { } removalTarget && i is Visual removedVisual)

@@ -252,6 +252,28 @@ namespace Microsoft.UI.Composition
 			}
 		}
 
+#if __SKIA__
+		/// <summary>
+		/// Called when a visual leaves the tree. As on WinUI its animations go on, so that they are where they should be
+		/// if it comes back. Those that never end are only tracked again then: they would keep it alive and frames coming.
+		/// </summary>
+		private protected void SuspendEndlessAnimations()
+		{
+			if (_animations is null)
+			{
+				return;
+			}
+
+			foreach (var animation in _animations.Values)
+			{
+				if (animation is KeyFrameAnimation { IsEndless: true })
+				{
+					Compositor.SuspendAnimation(animation, this);
+				}
+			}
+		}
+#endif
+
 		internal void StopAllAnimations()
 		{
 			if (_animations is not null)

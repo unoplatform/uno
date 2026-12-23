@@ -228,20 +228,13 @@ namespace Microsoft.UI.Composition
 			get => _parent;
 			internal set
 			{
-				if (!ReferenceEquals(_parent, value))
-				{
-					// Stop tracked animations only when the visual is being detached from a
-					// parent (becoming an orphan). Stopping on attach would tear down animations
-					// that were configured before the visual was inserted into the tree (a common
-					// pattern with composition-driven animated visual sources, e.g. LottieGen).
-					if (value is null)
-					{
-						StopAllAnimations();
-					}
-				}
-
 				_parent = value;
 #if __SKIA__
+				if (value is null)
+				{
+					SuspendEndlessAnimations();
+				}
+
 				SetMatrixDirty();
 				if (_relativeSizeAdjustment != Vector2.Zero)
 				{

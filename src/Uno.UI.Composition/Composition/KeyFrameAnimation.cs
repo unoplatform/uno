@@ -127,6 +127,8 @@ namespace Microsoft.UI.Composition
 
 		internal bool IsPaused => _keyframeEvaluator?.IsPaused == true;
 
+		internal bool IsEndless => IterationBehavior == AnimationIterationBehavior.Forever || IsPaused;
+
 		// Driven by AnimationController.PlaybackRate. Stored so a rate set before Start() (before the
 		// evaluator exists) is applied on creation via the _keyframeEvaluator setter.
 		internal void SetPlaybackRate(float value)
