@@ -69,6 +69,7 @@ namespace Microsoft.UI.Xaml.Documents
 
 #nullable enable
 		private FontDetails? _fontInfo;
+		private string[]? _listedFamilies;
 
 		internal FontDetails FontInfo
 		{
@@ -77,7 +78,9 @@ namespace Microsoft.UI.Xaml.Documents
 				if (_fontInfo is null)
 				{
 					var scaledSize = Uno.UI.Xaml.Core.TextScaleHelper.GetScaledFontSize(FontSize, Uno.UI.Xaml.Core.CoreServices.Instance.FontScale, IsTextScaleFactorEnabled && !Uno.UI.FeatureConfiguration.Font.IgnoreTextScaleFactor);
-					var (details, task) = FontDetailsCache.GetFont(FontFamily?.Source, (float)scaledSize, FontWeight, FontStretch, FontStyle);
+					var fontFamily = FontFamily;
+					_listedFamilies = fontFamily?.ListedFamilies;
+					var (details, task) = FontDetailsCache.GetFont(fontFamily?.Source, (float)scaledSize, FontWeight, FontStretch, FontStyle);
 					if (task.IsCompletedSuccessfully)
 					{
 						_fontInfo = task.Result;
@@ -93,6 +96,16 @@ namespace Microsoft.UI.Xaml.Documents
 				}
 
 				return _fontInfo;
+			}
+		}
+
+		/// <summary>The families of a FontFamily list, read with <see cref="FontInfo"/>; null for a single family.</summary>
+		internal string[]? ListedFamilies
+		{
+			get
+			{
+				_ = FontInfo;
+				return _listedFamilies;
 			}
 		}
 
