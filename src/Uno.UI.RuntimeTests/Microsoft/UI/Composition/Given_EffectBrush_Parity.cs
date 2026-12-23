@@ -120,6 +120,34 @@ public class Given_EffectBrush_Parity
 	// these needs a Skia GPU/CPU path that supports SkSL runtime effects; tracked in specs/webgpu-effects/PLAN.md.
 
 	[TestMethod]
+	public async Task When_Sum_Has_Different_Amounts()
+	{
+		var compositor = TestServices.WindowHelper.XamlRoot.Compositor;
+		var effect = new ArithmeticCompositeEffect
+		{
+			Source1 = new CompositionEffectSourceParameter("first"),
+			Source2 = new CompositionEffectSourceParameter("second"),
+			Source1Amount = 1,
+			Source2Amount = 0.25f,
+			MultiplyAmount = 0,
+		};
+		var brush = compositor.CreateEffectFactory(effect).CreateBrush();
+		brush.SetSourceParameter("first", compositor.CreateColorBrush(Color.FromArgb(255, 40, 40, 40)));
+		brush.SetSourceParameter("second", compositor.CreateColorBrush(Color.FromArgb(255, 200, 200, 200)));
+
+		var sprite = compositor.CreateSpriteVisual();
+		sprite.Brush = brush;
+		sprite.Size = new Vector2(64, 64);
+		var host = new Border { Width = 64, Height = 64 };
+		ElementCompositionPreview.SetElementChildVisual(host, sprite);
+		TestServices.WindowHelper.WindowContent = host;
+		await TestServices.WindowHelper.WaitForLoaded(host);
+		await TestServices.WindowHelper.WaitForIdle();
+		var bmp = await UITestHelper.ScreenShot(host);
+		ImageAssert.HasColorAt(bmp, bmp.Width / 2, bmp.Height / 2, Color.FromArgb(255, 90, 90, 90), tolerance: 2);
+	}
+
+	[TestMethod]
 	public async Task When_Grayscale_Of_Red()
 	{
 		var effect = new GrayscaleEffect { Source = new CompositionEffectSourceParameter("source") };
