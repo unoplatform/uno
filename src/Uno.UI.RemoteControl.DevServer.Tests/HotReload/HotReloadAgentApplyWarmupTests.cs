@@ -8,32 +8,73 @@ using Uno.UI.RemoteControl.HotReload.MetadataUpdater;
 namespace Uno.UI.RemoteControl.DevServer.Tests.HotReload;
 
 /// <summary>
-/// Guards the load-context warm-up the agent runs before each MetadataUpdater.ApplyUpdate (issue #27699,
-/// specs/062-hotreload-apply-alc-resolve-warmup). On Mono, managed code compiled during an apply moves the
-/// applying thread back to the previous generation, so a nested class added by the delta can lose its
-/// enclosing type. Resolving a reference through the target's load context before the apply keeps that
-/// context's managed Load path compiled.
+/// Guards the load-context warm-up run before each delta is applied (issue #27699); see specs/062-hotreload-apply-alc-resolve-warmup.
 /// </summary>
 [TestClass]
 public class HotReloadAgentApplyWarmupTests
 {
+	private const string WarmupLogPrefix = "log:Load context warm-up";
+
 	[TestMethod]
 	public void When_DeltaAppliedToAssemblyInCustomContext_Then_ContextResolvesReferenceBeforeApply()
+	{
+		var events = new List<string>();
+		var context = new RecordingLoadContext(events, throwOnLoad: false);
+		using var agent = new HotReloadAgent(message => events.Add("log:" + message));
+		try
+		{
+			var assembly = context.LoadFromAssemblyPath(typeof(HotReloadAgent).Assembly.Location);
+
+			agent.ApplyDeltas(assembly, new[] { CreateDelta() });
+
+			var loadIndex = events.FindIndex(e => e.StartsWith("load:", StringComparison.Ordinal));
+			loadIndex.Should().BeGreaterThanOrEqualTo(0, "the agent must resolve a reference through the assembly's own load context");
+			var applyLogIndex = events.FindIndex(e => e.StartsWith("log:", StringComparison.Ordinal) && !e.StartsWith(WarmupLogPrefix, StringComparison.Ordinal));
+			applyLogIndex.Should().BeGreaterThan(loadIndex, "the warm-up must run before ApplyUpdate, whose outcome is the next log line");
+		}
+		finally
+		{
+			context.Unload();
+		}
+	}
+
+	[TestMethod]
+	public void When_TwoDeltasApplied_Then_ContextResolvesBeforeEach()
+	{
+		var events = new List<string>();
+		var context = new RecordingLoadContext(events, throwOnLoad: false);
+		using var agent = new HotReloadAgent(message => events.Add("log:" + message));
+		try
+		{
+			var assembly = context.LoadFromAssemblyPath(typeof(HotReloadAgent).Assembly.Location);
+
+			agent.ApplyDeltas(assembly, new[] { CreateDelta() });
+			agent.ApplyDeltas(assembly, new[] { CreateDelta() });
+
+			events.Count(e => e.StartsWith("load:", StringComparison.Ordinal)).Should().Be(2,
+				"a shared reference is not cached in the context, so every warm-up reaches its Load");
+		}
+		finally
+		{
+			context.Unload();
+		}
+	}
+
+	[TestMethod]
+	public void When_WarmupRuns_Then_ResolvedReferenceIsLoadedInDefaultContext()
 	{
 		var events = new List<string>();
 		var context = new RecordingLoadContext(events, throwOnLoad: false);
 		try
 		{
 			var assembly = context.LoadFromAssemblyPath(typeof(HotReloadAgent).Assembly.Location);
-			var firstReference = assembly.GetReferencedAssemblies()[0].Name;
-			var agent = new HotReloadAgent(message => events.Add("log:" + message));
 
-			agent.ApplyDeltas(assembly, new[] { CreateDelta() });
+			var warmed = HotReloadAgent.TryWarmUpLoadContext(assembly, _ => { });
 
-			var loadIndex = events.IndexOf("load:" + firstReference);
-			loadIndex.Should().BeGreaterThanOrEqualTo(0, "the agent must resolve a reference through the assembly's own load context");
-			var applyFailureIndex = events.FindIndex(e => e.StartsWith("log:", StringComparison.Ordinal) && e.Contains(nameof(InvalidOperationException)));
-			applyFailureIndex.Should().BeGreaterThan(loadIndex, "the warm-up must run before ApplyUpdate, which fails here because the test assembly is not editable");
+			warmed.Should().BeTrue();
+			var resolvedName = events.Single(e => e.StartsWith("load:", StringComparison.Ordinal))["load:".Length..];
+			AssemblyLoadContext.Default.Assemblies.Should().Contain(a => a.GetName().Name == resolvedName,
+				"resolving an already-loaded shared reference never loads a new assembly");
 		}
 		finally
 		{
@@ -56,16 +97,16 @@ public class HotReloadAgentApplyWarmupTests
 	{
 		var events = new List<string>();
 		var context = new RecordingLoadContext(events, throwOnLoad: true);
+		using var agent = new HotReloadAgent(message => events.Add("log:" + message));
 		try
 		{
 			var assembly = context.LoadFromAssemblyPath(typeof(HotReloadAgent).Assembly.Location);
-			var agent = new HotReloadAgent(message => events.Add("log:" + message));
 
 			agent.ApplyDeltas(assembly, new[] { CreateDelta() });
 
-			events.Should().Contain(e => e.StartsWith("log:", StringComparison.Ordinal) && e.Contains("warm", StringComparison.OrdinalIgnoreCase),
-				"a warm-up failure is logged");
-			events.Should().Contain(e => e.StartsWith("log:", StringComparison.Ordinal) && e.Contains(nameof(InvalidOperationException)),
+			events.Should().Contain(e => e.StartsWith(WarmupLogPrefix + " before applying", StringComparison.Ordinal) && e.Contains("failed: ", StringComparison.Ordinal) && e.Contains("Exception:", StringComparison.Ordinal),
+				"a warm-up failure is logged with its exception type");
+			events.Should().Contain(e => e.StartsWith("log:", StringComparison.Ordinal) && !e.StartsWith(WarmupLogPrefix, StringComparison.Ordinal),
 				"ApplyUpdate is still attempted after a failed warm-up");
 		}
 		finally
