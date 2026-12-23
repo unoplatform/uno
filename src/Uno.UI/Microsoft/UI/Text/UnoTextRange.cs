@@ -1394,6 +1394,10 @@ namespace Microsoft.UI.Text
 			{
 				return 1;
 			}
+			if (descriptor.Effect == global::Microsoft.UI.Text.TextRangeUnitEffect.Link)
+			{
+				return units?.GetLinkIndex(_start) ?? (_start == 0 ? 1 : 0);
+			}
 			if (descriptor.IsEffectUnit)
 			{
 				return units?.GetLeadingCompletedIndex(_start) ?? 0;
