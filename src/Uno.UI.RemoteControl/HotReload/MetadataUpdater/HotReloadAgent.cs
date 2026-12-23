@@ -317,17 +317,9 @@ internal sealed class HotReloadAgent : IDisposable
 	/// <param name="context">The load context that owns <paramref name="assembly"/>.</param>
 	/// <returns>The first matching reference, or <see langword="null"/> when there is none.</returns>
 	private static AssemblyName? FindReferenceSharedFromDefaultContext(Assembly assembly, AssemblyLoadContext context)
-	{
-		foreach (var reference in assembly.GetReferencedAssemblies())
-		{
-			if (IsLoadedIn(AssemblyLoadContext.Default, reference) && !IsLoadedIn(context, reference))
-			{
-				return reference;
-			}
-		}
-
-		return null;
-	}
+		=> assembly
+			.GetReferencedAssemblies()
+			.FirstOrDefault(reference => IsLoadedIn(AssemblyLoadContext.Default, reference) && !IsLoadedIn(context, reference));
 
 	private static bool IsLoadedIn(AssemblyLoadContext context, AssemblyName reference)
 	{
