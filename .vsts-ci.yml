@@ -41,6 +41,8 @@ pr:
       - release/stable/*
       - feature/*
       - legacy/*
+      # Stacked pull requests target the branch of the pull request below them.
+      - dev/*
       
   paths:
     include:
