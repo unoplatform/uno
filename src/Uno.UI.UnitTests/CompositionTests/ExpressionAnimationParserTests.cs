@@ -119,7 +119,9 @@ public class ExpressionAnimationParserTests
 	[TestMethod]
 	public void TestColorFunctions()
 	{
-		Assert.AreEqual(Color.FromArgb(255, 100, 50, 0), Evaluate("ColorLerp(ColorRgb(255, 0, 0, 0), ColorRgb(255, 200, 100, 0), 0.5)"));
+		// WinUI goes through HSL unless told otherwise.
+		Assert.AreEqual(Color.FromArgb(255, 75, 38, 25), Evaluate("ColorLerp(ColorRgb(255, 0, 0, 0), ColorRgb(255, 200, 100, 0), 0.5)"));
+		Assert.AreEqual(Color.FromArgb(255, 100, 50, 0), Evaluate("ColorLerpRGB(ColorRgb(255, 0, 0, 0), ColorRgb(255, 200, 100, 0), 0.5)"));
 		Assert.AreEqual(Color.FromArgb(255, 255, 0, 0), Evaluate("ColorHsl(0, 1, 0.5)"));
 	}
 
