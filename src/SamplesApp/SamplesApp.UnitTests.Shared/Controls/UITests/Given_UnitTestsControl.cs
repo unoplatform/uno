@@ -189,6 +189,7 @@ public class Given_UnitTestsControl
 
 		Assert.AreEqual("When_Tapped", UnitTestsControl.GetDisplayName("When_Tapped()"));
 		Assert.AreEqual("When_Row(1, 2)", UnitTestsControl.GetDisplayName("When_Row(1, 2)"));
+		Assert.AreEqual(@"When_Row(\U0001F44D\u200D, a\u00E9)", UnitTestsControl.GetDisplayName("When_Row(\U0001F44D\u200D, a\u00E9)"));
 	}
 
 	[TestMethod]
