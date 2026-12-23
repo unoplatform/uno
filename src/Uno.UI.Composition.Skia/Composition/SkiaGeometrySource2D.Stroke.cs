@@ -110,7 +110,7 @@ namespace Microsoft.UI.Composition
 
 			// Dashes are laid out by arc length, which Skia measures on a flattened curve: at the default resolution small
 			// arcs come out short enough to shift the pattern visibly after each corner. Measure at device resolution and finer.
-			var resScale = dashValues is not null ? MathF.Max(1f, scale) * DashMeasureResolution : 1f;
+			var resScale = MathF.Max(1f, scale) * (dashValues is not null ? DashMeasureResolution : 1f);
 			var builder = _strokeSpareBuilder;
 			builder.Reset();
 			paint.GetFillPath(_geometry, builder, resScale);
