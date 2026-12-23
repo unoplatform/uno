@@ -1,6 +1,7 @@
 ﻿#if HAS_UNO_WINUI || WINDOWS
 using System;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.UI.Input;
@@ -29,6 +30,46 @@ public class Given_AppWindowTitleBar
 	private const int ZoomShown = 1 << 4;
 	private const int ZoomEnabled = 1 << 5;
 	private const int AllShown = CloseShown | MinimizeShown | ZoomShown;
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
+	public async Task When_PreferredTheme_Then_Title_Bar_Is_Drawn_In_It()
+	{
+		var window = new Window { Content = new Grid { RequestedTheme = ElementTheme.Light } };
+		try
+		{
+			await ActivateAsync(window);
+			var handle = ((Uno.UI.NativeElementHosting.Win32NativeWindow)Uno.UI.Xaml.WindowHelper.GetNativeWindow(window)!).Hwnd;
+			IsDrawnDark(handle).Should().BeFalse("the title bar follows the content by default");
+
+			window.AppWindow.TitleBar.PreferredTheme = TitleBarTheme.Dark;
+			IsDrawnDark(handle).Should().BeTrue();
+
+			window.AppWindow.TitleBar.PreferredTheme = TitleBarTheme.Light;
+			IsDrawnDark(handle).Should().BeFalse();
+
+			((Grid)window.Content).RequestedTheme = ElementTheme.Dark;
+			IsDrawnDark(handle).Should().BeFalse("the preferred theme wins over the content's");
+
+			window.AppWindow.TitleBar.ResetToDefault();
+			IsDrawnDark(handle).Should().BeTrue();
+		}
+		finally
+		{
+			await TestServices.WindowHelper.WaitForIdle();
+			window.Close();
+		}
+
+		static bool IsDrawnDark(nint handle)
+		{
+			const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+			DwmGetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, out var value, sizeof(int)).Should().Be(0);
+			return value != 0;
+		}
+	}
+
+	[DllImport("dwmapi.dll")]
+	private static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out int value, int size);
 
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
