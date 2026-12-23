@@ -56,12 +56,11 @@ namespace Microsoft.UI.Xaml.Controls
 	/// </remarks>
 	internal sealed class TextBoxBlockFeed : ICustomTextLayout, IBlockFeed
 	{
-		// Every input of a block's layout other than its text and the values the stack decides (block 0's alignment and base
+		// Every input of a block's layout other than its text, its width and the values the stack decides (block 0's alignment and base
 		// direction, the last block's role): the run's properties (copied from the display block), the constructor's
 		// arguments, the spell-checking service, the font generation, and the ambient inputs a Run and UnicodeText read from
 		// statics: the system text scale, the text-scale opt-out, and the UI language (the ICU line-break locale).
 		internal readonly record struct Key(
-			double Width,
 			FontFamily? FontFamily,
 			double FontSize,
 			FontWeight FontWeight,
@@ -129,7 +128,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 			_text = text;
 			var key = new Key(
-				availableSize.Width,
 				block.FontFamily,
 				block.FontSize,
 				block.FontWeight,

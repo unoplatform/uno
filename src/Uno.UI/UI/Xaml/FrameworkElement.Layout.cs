@@ -26,7 +26,7 @@ namespace Microsoft.UI.Xaml
 		private bool m_firedLoadingEvent;
 		private bool m_requiresResourcesUpdate = true;
 
-		private const double SIZE_EPSILON = 0.05d;
+		internal const double SIZE_EPSILON = 0.05d;
 		private readonly Size MaxSize = new Size(double.PositiveInfinity, double.PositiveInfinity);
 
 		private protected string DepthIndentation
