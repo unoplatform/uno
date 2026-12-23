@@ -37,6 +37,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private int _runningChildren;
 		private bool _hasFillingChildren;
 		private bool _hasScheduledCompletion;
+		private bool _isStartingIteration;
 
 		public Storyboard()
 		{
@@ -135,15 +136,23 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			_runningChildren = Children?.Count ?? 0;
 			if (_runningChildren > 0)
 			{
-				for (int i = 0; i < Children.Count; i++)
+				_isStartingIteration = true;
+				try
 				{
-					ITimeline child = Children[i];
+					for (int i = 0; i < Children.Count; i++)
+					{
+						ITimeline child = Children[i];
 
-					DisposeChildRegistrations(child);
+						DisposeChildRegistrations(child);
 
-					child.RegisterListener(this);
+						child.RegisterListener(this);
 
-					child.Begin();
+						child.Begin();
+					}
+				}
+				finally
+				{
+					_isStartingIteration = false;
 				}
 			}
 			else
@@ -442,7 +451,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 			if (_runningChildren == 0)
 			{
-				if (NeedsRepeat(_activeDuration, _replayCount))
+				// Like WinUI, an iteration of zero length (every child already ended while this one was
+				// starting) is not repeated: repeating it would recurse here without end.
+				if (!_isStartingIteration && NeedsRepeat(_activeDuration, _replayCount))
 				{
 					Replay(); // replay the animation
 					return;
