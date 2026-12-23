@@ -141,7 +141,7 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 
 		// ContentEnd is the position just after the end of content. With a break the gravity is backward
 		// (the forward-gravity position lives in the next link); without one it is forward.
-		var contentEndPosition = GetContentStartPosition() + GetContentLength();
+		var contentEndPosition = GetContentEndPosition();
 		var gravity = _pBreak is null ? TextGravity.LineForwardCharacterForward : TextGravity.LineForwardCharacterBackward;
 
 		var textPosition = new PlainTextPosition(container, contentEndPosition, gravity);
@@ -157,6 +157,30 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 			MUX_ASSERT(_pMaster is not null);
 			return _pTextView!.GetContentStartPosition();
 		}
+		return 0;
+	}
+
+	// Uno: GetContentStartPosition() + GetContentLength(), without mapping the start a second time.
+	internal uint GetContentEndPosition()
+	{
+		if (_pPageNode is not null &&
+			!_pPageNode.IsMeasureDirty() &&
+			!_pPageNode.IsArrangeDirty())
+		{
+			if (OverflowContentTarget is null)
+			{
+				if (_pMaster!.Blocks.GetTextContainer() is { } container)
+				{
+					container.GetPositionCount(out var containerLength);
+					return containerLength;
+				}
+
+				return GetContentStartPosition();
+			}
+
+			return _pTextView!.GetContentEndPosition();
+		}
+
 		return 0;
 	}
 
@@ -600,9 +624,11 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 		uint newSelectionStartOffset,
 		uint newSelectionEndOffset)
 	{
+		// Uno: each element hands its content's end to the next, whose content starts there.
+		(uint End, uint EndNode)? previous = null;
 		for (var pOverflow = pFirst; pOverflow is not null; pOverflow = pOverflow.OverflowContentTarget)
 		{
-			pOverflow.OnSelectionChanged(previousSelectionStartOffset, previousSelectionEndOffset, newSelectionStartOffset, newSelectionEndOffset);
+			previous = pOverflow.OnSelectionChanged(previousSelectionStartOffset, previousSelectionEndOffset, newSelectionStartOffset, newSelectionEndOffset, previous);
 		}
 	}
 
@@ -617,14 +643,20 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 
 	// Selection changed notification from the master's TextSelectionManager. Determines whether this element
 	// is affected by the change (newly/previously selected) and invalidates its render if so.
-	internal void OnSelectionChanged(
+	// Uno: given the previous element's content end and the node position it maps from, returns this element's for the
+	// next one; where this page starts at that node, that end is this content's start, which needn't be mapped again.
+	internal (uint End, uint EndNode)? OnSelectionChanged(
 		uint previousSelectionStartOffset,
 		uint previousSelectionEndOffset,
 		uint newSelectionStartOffset,
-		uint newSelectionEndOffset)
+		uint newSelectionEndOffset,
+		(uint End, uint EndNode)? previous = null)
 	{
-		uint contentStart = GetContentStartPosition();
-		uint contentEnd = contentStart + GetContentLength();
+		var laidOut = _pPageNode is not null && !_pPageNode.IsMeasureDirty() && !_pPageNode.IsArrangeDirty();
+		uint contentStart = previous is { } known && laidOut && _pPageNode!.GetStartPosition() == known.EndNode
+			? known.End
+			: GetContentStartPosition();
+		uint contentEnd = GetContentEndPosition();
 
 		bool selected = newSelectionStartOffset < contentEnd && newSelectionEndOffset >= contentStart;
 		bool unSelected = previousSelectionStartOffset < contentEnd && previousSelectionEndOffset >= contentStart;
@@ -633,12 +665,16 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 		{
 			Visual.Compositor.InvalidateRender(Visual);
 		}
+
+		return laidOut && OverflowContentTarget is not null
+			? (contentEnd, _pPageNode!.GetStartPosition() + _pPageNode.GetContentLength())
+			: null;
 	}
 
 	internal void OnSelectionVisibilityChanged(uint selectionStartOffset, uint selectionEndOffset)
 	{
 		uint contentStart = GetContentStartPosition();
-		uint contentEnd = contentStart + GetContentLength();
+		uint contentEnd = GetContentEndPosition();
 
 		if (selectionStartOffset < contentEnd && selectionEndOffset >= contentStart)
 		{

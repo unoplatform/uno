@@ -270,18 +270,9 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		// The length of the paragraph's text, summed over its leaf inlines rather than concatenated: painting and position
-		// mapping ask for it per paragraph.
-		internal static int GetParagraphTextLength(Paragraph paragraph)
-		{
-			var length = 0;
-			foreach (var inline in paragraph.Inlines.TraversedTree.leafTree)
-			{
-				length += inline.GetText().Length;
-			}
-
-			return length;
-		}
+		// The length of the paragraph's text, which its inlines cache: painting and position mapping ask for it per
+		// paragraph.
+		internal static int GetParagraphTextLength(Paragraph paragraph) => (int)paragraph.Inlines.GetCharacterCount();
 
 		private FontDetails GetDefaultFontDetails()
 		{
@@ -536,19 +527,43 @@ namespace Microsoft.UI.Xaml.Controls
 						AppendText("\r\n", 1);
 						break;
 					case Span span:
-						foreach (var child in span.Inlines)
+						var children = span.Inlines;
+						var characters = (int)children.GetCharacterCount();
+						if (flatIndex + characters <= start)
 						{
-							AppendInline(child);
+							// All before the selection.
+							flatIndex += characters;
+							break;
+						}
+
+						for (var index = 0; index < children.Count; index++)
+						{
+							AppendInline(children[index]);
 						}
 						break;
 				}
 			}
 
-			foreach (var paragraph in Blocks.OfType<Paragraph>())
+			var blocks = Blocks;
+			for (var blockIndex = 0; blockIndex < blocks.Count && flatIndex < end; blockIndex++)
 			{
-				foreach (var inline in paragraph.Inlines)
+				if (blocks[blockIndex] is not Paragraph paragraph)
 				{
-					AppendInline(inline);
+					continue;
+				}
+
+				var inlines = paragraph.Inlines;
+				var paragraphLength = (int)inlines.GetCharacterCount() + 2;
+				if (flatIndex + paragraphLength <= start)
+				{
+					// All before the selection, its separator included.
+					flatIndex += paragraphLength;
+					continue;
+				}
+
+				for (var index = 0; index < inlines.Count; index++)
+				{
+					AppendInline(inlines[index]);
 				}
 
 				AppendText("\r\n", 2);
