@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System.Numerics;
+using Uno.UI.Composition;
 using Uno.UI.Composition.Drawing;
 using Windows.Foundation;
 using Windows.UI;
@@ -70,42 +71,8 @@ namespace Microsoft.UI.Composition
 		// "apply after" semantics used previously.
 		private protected Matrix3x2 CreateTransformMatrix(Rect bounds)
 		{
-			var transform = Matrix3x2.Identity;
-
-			// Translate to origin
-			if (CenterPoint != Vector2.Zero)
-			{
-				transform = Matrix3x2.CreateTranslation(-CenterPoint.X, -CenterPoint.Y);
-			}
-
-			// Scaling
-			if (Scale != Vector2.One)
-			{
-				transform *= Matrix3x2.CreateScale(Scale.X, Scale.Y);
-			}
-
-			// Rotating
-			if (RotationAngle != 0)
-			{
-				transform *= Matrix3x2.CreateRotation(RotationAngle);
-			}
-
-			// Translating
-			if (Offset != Vector2.Zero)
-			{
-				transform *= Matrix3x2.CreateTranslation(Offset.X, Offset.Y);
-			}
-
-			// Translate back
-			if (CenterPoint != Vector2.Zero)
-			{
-				transform *= Matrix3x2.CreateTranslation(CenterPoint.X, CenterPoint.Y);
-			}
-
-			if (!TransformMatrix.IsIdentity)
-			{
-				transform *= TransformMatrix;
-			}
+			var anchor = AnchorPoint * new Vector2((float)bounds.Width, (float)bounds.Height);
+			var transform = Transform2D.Create(anchor, Scale, RotationAngle, CenterPoint, Offset, TransformMatrix);
 
 			var relativeTransform = RelativeTransformMatrix;
 			if (!relativeTransform.IsIdentity)

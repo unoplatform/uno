@@ -7,20 +7,7 @@ namespace Microsoft.UI.Composition;
 #endif
 public partial class CompositionGradientBrush : global::Microsoft.UI.Composition.CompositionBrush
 {
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::System.Numerics.Vector2 AnchorPoint
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Composition.CompositionGradientBrush", "AnchorPoint");
-		}
-		set
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Composition.CompositionGradientBrush", "AnchorPoint");
-		}
-	}
-#endif
+	// Skipping already declared property AnchorPoint
 	// Skipping already declared property CenterPoint
 	// Skipping already declared property ColorStops
 	// Skipping already declared property ExtendMode

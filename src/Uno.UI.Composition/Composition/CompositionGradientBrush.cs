@@ -19,6 +19,7 @@ namespace Microsoft.UI.Composition
 		private float _rotationAngle;
 		private Vector2 _offset;
 		private Vector2 _centerPoint;
+		private Vector2 _anchorPoint;
 
 		internal CompositionGradientBrush(Compositor compositor)
 			: base(compositor)
@@ -70,6 +71,13 @@ namespace Microsoft.UI.Composition
 			set => SetProperty(ref _offset, value);
 		}
 
+		/// <summary>The point of the painted area, as a fraction of its size, that <see cref="Offset"/> places.</summary>
+		public Vector2 AnchorPoint
+		{
+			get => _anchorPoint;
+			set => SetProperty(ref _anchorPoint, value);
+		}
+
 		public Vector2 CenterPoint
 		{
 			get => _centerPoint;
@@ -92,6 +100,10 @@ namespace Microsoft.UI.Composition
 			if (propertyName.Equals(nameof(Offset), StringComparison.OrdinalIgnoreCase))
 			{
 				return GetVector2(subPropertyName, Offset);
+			}
+			else if (propertyName.Equals(nameof(AnchorPoint), StringComparison.OrdinalIgnoreCase))
+			{
+				return GetVector2(subPropertyName, AnchorPoint);
 			}
 			else if (propertyName.Equals(nameof(CenterPoint), StringComparison.OrdinalIgnoreCase))
 			{
@@ -124,6 +136,10 @@ namespace Microsoft.UI.Composition
 			if (propertyName.Equals(nameof(Offset), StringComparison.OrdinalIgnoreCase))
 			{
 				Offset = UpdateVector2(subPropertyName, Offset, propertyValue);
+			}
+			else if (propertyName.Equals(nameof(AnchorPoint), StringComparison.OrdinalIgnoreCase))
+			{
+				AnchorPoint = UpdateVector2(subPropertyName, AnchorPoint, propertyValue);
 			}
 			else if (propertyName.Equals(nameof(CenterPoint), StringComparison.OrdinalIgnoreCase))
 			{
