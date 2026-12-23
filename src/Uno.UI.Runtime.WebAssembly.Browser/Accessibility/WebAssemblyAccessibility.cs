@@ -473,7 +473,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			if (isChildSemantic
 				&& !_semanticParentMap.ContainsKey(parent.Visual.Handle)
 				&& child.GetOrCreateAutomationPeer()?.GetAutomationControlType() is AutomationControlType.HeaderItem
-				&& IsInTrackedGrid(parent))
+				&& CanBeColumnHeaderRow(parent))
 			{
 				var headerRowParent = FindSemanticParent(parent);
 				if (AddSemanticElement(headerRowParent, parent, null))
@@ -586,7 +586,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			_relationshipPeers.Remove(childHandle);
 			_grids.Remove(childHandle);
 			_columnHeaders.Remove(childHandle);
-			_gridItems.Remove(childHandle);
+			var hadBrowserFocus = _gridItems.Remove(childHandle) && NativeMethods.IsSemanticElementFocused(childHandle);
 			if (_semanticParentMap.TryGetValue(childHandle, out var semanticParent))
 			{
 				if (this.Log().IsEnabled(LogLevel.Trace))
@@ -597,6 +597,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				_semanticParentMap.Remove(childHandle);
 				_prunedHandles.Remove(childHandle);
 				_genericPathHandles.Remove(childHandle);
+			}
+			if (hadBrowserFocus)
+			{
+				RestoreFocusFromRemovedGridItem(child);
 			}
 			QueueRelationshipRefresh();
 			if (refreshGrids)
@@ -609,6 +613,24 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			if (this.Log().IsEnabled(LogLevel.Error))
 			{
 				this.Log().Error($"[A11y] OnChildRemoved failed for {child.GetType().Name}: {ex.Message}", ex);
+			}
+		}
+	}
+
+	/// <summary>
+	/// A grid keeps XAML focus on itself while browser focus is on its current cell. Scrolling that cell out of
+	/// view removes its node without any XAML focus change, which would leave browser focus on the page body.
+	/// </summary>
+	private void RestoreFocusFromRemovedGridItem(UIElement removed)
+	{
+		if (removed.XamlRoot is { } xamlRoot
+			&& FocusManager.GetFocusedElement(xamlRoot) is UIElement focused
+			&& !IsSelfOrDescendant(focused, removed))
+		{
+			var handle = ResolveToSemanticHandle(focused);
+			if (handle != IntPtr.Zero)
+			{
+				MirrorFocusToBrowser(handle);
 			}
 		}
 	}
@@ -1105,6 +1127,12 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 					}
 					var shownParentHandle = shownParent is not null ? FindSemanticParent(shownParent) : _rootElementHandle;
 					BuildSemanticsTreeRecursive(shownParentHandle, changedElement);
+					if (_grids.ContainsKey(shownParentHandle))
+					{
+						// A recycled row shown again was added last and before it was arranged.
+						QueueSemanticPositioning(changedElement, wholeSubtree: true);
+						QueueGridRefresh();
+					}
 					return;
 				}
 
@@ -1181,6 +1209,31 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			if (!IsCoveredByQueuedAncestor(element, wholeSubtree, pending, hasWholeSubtree))
 			{
 				UpdateSemanticPositioning(element, wholeSubtree, pending, positioned);
+			}
+		}
+
+		OrderGridRows(positioned);
+	}
+
+	/// <summary>
+	/// Puts the rows of the grids that had one positioned back in reading order: a virtualized grid reuses its
+	/// row containers for any row and adds new ones last, so their tree order is not the order on screen.
+	/// </summary>
+	private void OrderGridRows(HashSet<IntPtr> positioned)
+	{
+		if (_grids.Count == 0)
+		{
+			return;
+		}
+
+		HashSet<IntPtr>? grids = null;
+		foreach (var handle in positioned)
+		{
+			if (_semanticParentMap.TryGetValue(handle, out var parentHandle)
+				&& _grids.ContainsKey(parentHandle)
+				&& (grids ??= new()).Add(parentHandle))
+			{
+				NativeMethods.OrderGridRows(parentHandle);
 			}
 		}
 	}
@@ -2157,6 +2210,12 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		// registered, so sources built before their targets (e.g. a following-sibling labeller) resolve.
 		QueueRelationshipRefresh();
 
+		// A grid scrolled before accessibility was enabled already has its rows out of order.
+		foreach (var gridHandle in _grids.Keys)
+		{
+			NativeMethods.OrderGridRows(gridHandle);
+		}
+
 		if (this.Log().IsEnabled(LogLevel.Debug))
 		{
 			this.Log().Debug($"[A11y] CreateAOM complete");
@@ -2300,6 +2359,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			return;
 		}
 
+		UpdateGrids();
+	}
+
+	private void UpdateGrids()
+	{
 		foreach (var (handle, state) in _grids.ToArray())
 		{
 			if (!HasSemanticElement(handle) || !state.Peer.TryGetTarget(out var peer))
@@ -2388,7 +2452,28 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 	// The children scan creates their peers, so it only runs inside a tracked grid, the only place a header row is valid.
 	private bool IsColumnHeaderRow(UIElement element)
-		=> IsInTrackedGrid(element) && AriaMapper.IsColumnHeaderRow(element);
+		=> CanBeColumnHeaderRow(element) && AriaMapper.IsColumnHeaderRow(element);
+
+	// Only directly under the grid: data rows and row group headers have a header of their own (the toolkit's
+	// DataGridRowHeader is a HeaderItem too, and visible until its row is set up), and a row in them would be nested.
+	private bool CanBeColumnHeaderRow(UIElement element)
+	{
+		if (_grids.Count == 0)
+		{
+			return false;
+		}
+
+		for (var current = element.GetParent() as UIElement; current is not null; current = current.GetParent() as UIElement)
+		{
+			var handle = current.Visual.Handle;
+			if (HasSemanticElement(handle))
+			{
+				return _grids.ContainsKey(handle);
+			}
+		}
+
+		return false;
+	}
 
 	private void UpdateColumnHeaderSort(IntPtr handle)
 	{
@@ -3267,11 +3352,43 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			}
 		}
 
-		// A grid raises its selection and focus events on peers that have no element of their own, so a
-		// selection change is only observable through them.
-		QueueGridRefreshForPeer(peer);
-
 		base.NotifyAutomationEvent(peer, eventId);
+	}
+
+	/// <summary>
+	/// A grid's rows and cells raise no property change when the selection moves: it is only observable
+	/// through the events the grid raises on its cells and on itself.
+	/// </summary>
+	private void RefreshGridsForEvent(AutomationPeer peer, AutomationEvents eventId)
+	{
+		if (!_isAccessibilityEnabled || IsDisposed)
+		{
+			return;
+		}
+
+		if (eventId is AutomationEvents.AutomationFocusChanged or AutomationEvents.SelectionPatternOnInvalidated)
+		{
+			// Assistive technology reads the cell as soon as browser focus reaches it, so the grid must be up to date by then.
+			if (_gridItems.Count > 0 && TryGetPeerOwner(peer, out var owner) && IsInTrackedGrid(owner))
+			{
+				try
+				{
+					UpdateGrids();
+				}
+				catch (Exception ex)
+				{
+					// This runs inside the control's input handling, which a failing peer must not interrupt.
+					if (this.Log().IsEnabled(LogLevel.Error))
+					{
+						this.Log().Error($"[A11y] Refreshing the grids for {eventId} failed: {ex.Message}", ex);
+					}
+				}
+			}
+		}
+		else
+		{
+			QueueGridRefreshForPeer(peer);
+		}
 	}
 
 	private void QueueGridRefreshForPeer(AutomationPeer peer)
@@ -3667,6 +3784,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		{
 			this.Log().Trace($"OnAutomationEvent: eventId={eventId}, peer={peer.GetType().Name}");
 		}
+
+		RefreshGridsForEvent(peer, eventId);
 
 		switch (eventId)
 		{
@@ -4293,6 +4412,9 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateGridCounts")]
 		internal static partial void UpdateGridCounts(IntPtr handle, int rowCount, int columnCount);
+
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.orderGridRows")]
+		internal static partial void OrderGridRows(IntPtr handle);
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateGridRowState")]
 		internal static partial void UpdateGridRowState(IntPtr handle, int rowIndex, bool selectable, bool selected);

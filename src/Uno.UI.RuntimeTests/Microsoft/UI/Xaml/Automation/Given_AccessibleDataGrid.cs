@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Private.Infrastructure;
 using Uno.UI;
 using Uno.UI.RuntimeTests.Helpers;
@@ -760,6 +761,197 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 				timeoutMS: 5000,
 				message: "The recycled row and cell must report the new item's name, index and selection.");
 		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		[DataRow(AutomationEvents.AutomationFocusChanged, false, true)]
+		[DataRow(AutomationEvents.SelectionPatternOnInvalidated, true, true)]
+		[DataRow(AutomationEvents.SelectionItemPatternOnElementSelected, false, false)]
+		public async Task When_Grid_Raises_An_Event_For_A_New_Selection_Then_Both_Rows_Follow(AutomationEvents eventId, bool raisedByGrid, bool isSynchronous)
+		{
+			var (first, second) = (CreateCell(0), CreateCell(1));
+			second.CellSelected = true;
+			var (firstRow, secondRow) = (new PlainGridRowPanel { Children = { first } }, new PlainGridRowPanel { Children = { second } });
+			var grid = new GridPanelControl { Children = { firstRow, secondRow } };
+
+			await LoadAccessibleGrid(grid, secondRow);
+			Assert.AreEqual("false,true", Selection());
+
+			// Like the toolkit grid on an arrow key: the peers report the new selection, and the only sign of it is an event.
+			(first.CellSelected, second.CellSelected) = (true, false);
+			((UIElement)(raisedByGrid ? grid : first)).GetOrCreateAutomationPeer().RaiseAutomationEvent(eventId);
+
+			if (isSynchronous)
+			{
+				Assert.AreEqual("true,false", Selection(), "The selection must be up to date when browser focus reaches the new cell.");
+			}
+			else
+			{
+				await UITestHelper.WaitFor(() => Selection() == "true,false", timeoutMS: 5000, message: "The rows must follow the new selection.");
+			}
+
+			string Selection() => GetSemanticAttribute(firstRow, "aria-selected") + "," + GetSemanticAttribute(secondRow, "aria-selected");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Rows_Are_Realized_Or_Recycled_Out_Of_Order_Then_Dom_Follows_The_Screen()
+		{
+			var grid = new GridCanvasControl();
+			var header = new StackPanel { Children = { new ColumnHeaderControl() } };
+			var row3 = CreateRow(3);
+			var row4 = CreateRow(4);
+			var group = new Button { Content = "Group", Height = MockHeight };
+			grid.Children.Add(row4);
+			grid.Children.Add(row3);
+			grid.Children.Add(new ScrollBar { Orientation = Orientation.Vertical, Height = 100, Maximum = 100 });
+			grid.Children.Add(header);
+
+			await LoadAccessibleGrid(grid, row3);
+			Assert.AreEqual("header,3,4,scrollbar", Order(), "Rows already out of order when accessibility is enabled.");
+
+			// Scrolling up adds the new row last in the tree.
+			var row2 = CreateRow(2);
+			grid.Children.Add(row2);
+			await WaitForOrder("header,2,3,4,scrollbar", "A realized row.");
+
+			// Scrolling down reuses the first container for the last row.
+			var cell = (ConfiguredGridCellControl)row2.Children[0];
+			cell.Row = 4;
+			Canvas.SetTop(row2, 5 * MockHeight);
+			((GridPeer)grid.GetOrCreateAutomationPeer()).RaiseScrolled();
+			await WaitForOrder("header,3,4,5,scrollbar", "A recycled row.");
+
+			// The toolkit collapses the containers it doesn't need and shows them again.
+			row4.Visibility = Visibility.Collapsed;
+			await WaitForOrder("header,3,5,scrollbar", "A collapsed row.");
+			row4.Visibility = Visibility.Visible;
+			await WaitForOrder("header,3,4,5,scrollbar", "A row shown again.");
+
+			// A row group header has no index, and a tall row can start above the header row.
+			Canvas.SetTop(group, 4.5 * MockHeight);
+			grid.Children.Add(group);
+			Canvas.SetTop(row3, -MockHeight);
+			await WaitForOrder("header,3,4,button,5,scrollbar", "A group header.");
+
+			string Order() => InvokeBrowserJs($"Array.from(document.getElementById('{GetSemanticElementId(grid)}').children, e => e.getAttribute('aria-rowindex') ?? (e.getAttribute('role') === 'row' ? 'header' : e.getAttribute('role') ?? e.tagName.toLowerCase())).join(',')");
+
+			Task WaitForOrder(string expected, string message) => UITestHelper.WaitFor(() => Order() == expected, timeoutMS: 5000, message: $"{message} Expected {expected}.");
+
+			static PlainGridRowPanel CreateRow(int index)
+			{
+				var row = new PlainGridRowPanel { Children = { CreateCell(index - 1) } };
+				Canvas.SetTop(row, index * MockHeight);
+				return row;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Rows_Have_No_Index_Yet_Then_They_Stay_Below_Their_Group_Header()
+		{
+			// The toolkit rows are first positioned before their cells give them an index.
+			var header = new StackPanel { Children = { new ColumnHeaderControl() } };
+			var group = new GroupHeaderPanel { Children = { new StackPanel { Children = { new ColumnHeaderControl() } } } };
+			var row = new PlainGridRowPanel { Height = MockHeight, Width = MockWidth };
+			var grid = new GridCanvasControl { Children = { row, group, header } };
+			Canvas.SetTop(group, MockHeight);
+			Canvas.SetTop(row, 2 * MockHeight);
+
+			await LoadAccessibleGrid(grid, row);
+
+			Assert.AreEqual(
+				string.Join(",", GetSemanticElementId(header), GetSemanticElementId(group), GetSemanticElementId(row)),
+				InvokeBrowserJs($"Array.from(document.getElementById('{GetSemanticElementId(grid)}').children, e => e.id).join(',')"));
+			Assert.IsFalse(SemanticElementExists(group.Children[0]), "The panel inside a row group header is not a row.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Rows_Are_Reordered_Then_The_Focused_Cell_Keeps_Focus()
+		{
+			var (first, second) = (CreateCell(0), CreateCell(1));
+			var (firstRow, secondRow) = (new PlainGridRowPanel { Children = { first } }, new PlainGridRowPanel { Children = { second } });
+			var grid = new GridCanvasControl { Children = { firstRow, secondRow } };
+			Canvas.SetTop(secondRow, MockHeight);
+
+			await LoadAccessibleGrid(grid, secondRow);
+			first.GetOrCreateAutomationPeer().RaiseAutomationEvent(AutomationEvents.AutomationFocusChanged);
+			Assert.AreEqual(GetSemanticElementId(first), GetActiveElementId());
+
+			Canvas.SetTop(firstRow, 2 * MockHeight);
+			await UITestHelper.WaitFor(
+				() => InvokeBrowserJs($"document.getElementById('{GetSemanticElementId(grid)}').lastElementChild.id") == GetSemanticElementId(firstRow),
+				timeoutMS: 5000,
+				message: "The rows must be reordered.");
+
+			Assert.AreEqual(GetSemanticElementId(first), GetActiveElementId());
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_The_Focused_Cell_Leaves_The_Grid_Then_Focus_Returns_To_The_Grid()
+		{
+			var cell = CreateCell(0);
+			var row = new PlainGridRowPanel { Children = { cell } };
+			var grid = new FocusableGridControl { Content = new StackPanel { Children = { row } } };
+
+			await LoadAccessibleGrid(grid, row);
+			Assert.IsTrue(grid.Focus(FocusState.Programmatic));
+			await UITestHelper.WaitForIdle();
+			cell.GetOrCreateAutomationPeer().RaiseAutomationEvent(AutomationEvents.AutomationFocusChanged);
+			Assert.AreEqual(GetSemanticElementId(cell), GetActiveElementId());
+
+			row.Visibility = Visibility.Collapsed;
+			await UITestHelper.WaitFor(() => !SemanticElementExists(row), timeoutMS: 5000, message: "The collapsed row must leave the semantic tree.");
+
+			Assert.AreEqual(GetSemanticElementId(grid), GetActiveElementId(), "Browser focus must not fall back to the page body.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_A_Row_Has_A_Row_Header_Then_No_Row_Is_Nested_In_It(bool addedAfterAccessibilityIsOn)
+		{
+			// The toolkit row template lays out its DataGridRowHeader, visible until the row is set up, and its cells in one panel.
+			var cell = CreateCell(0);
+			var root = new StackPanel { Children = { new ColumnHeaderControl(), cell } };
+			var row = new PlainGridRowPanel { Children = { root } };
+			var grid = new GridPanelControl();
+
+			if (addedAfterAccessibilityIsOn)
+			{
+				await LoadAccessibleGrid(grid, grid);
+				grid.Children.Add(row);
+				await UITestHelper.WaitFor(() => SemanticElementExists(cell), timeoutMS: 5000, message: "Timed out waiting for the cell semantic element.");
+			}
+			else
+			{
+				grid.Children.Add(row);
+				await LoadAccessibleGrid(grid, cell);
+			}
+
+			Assert.IsFalse(SemanticElementExists(root), "The panel inside a data row is not a row.");
+			Assert.AreEqual(GetSemanticElementId(row), GetSemanticParentId(cell));
+		}
+
+		private static ConfiguredGridCellControl CreateCell(int row)
+			=> new() { ControlType = AutomationControlType.Text, Row = row, CellName = $"Row {row + 1:000}" };
+
+		private static async Task LoadAccessibleGrid(FrameworkElement grid, UIElement awaited)
+		{
+			await UITestHelper.Load(grid, x => x.IsLoaded);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(awaited), timeoutMS: 5000, message: "Timed out waiting for the grid's semantic elements.");
+			await UITestHelper.WaitForIdle();
+		}
 #endif
 
 #if HAS_UNO
@@ -807,6 +999,28 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			public int RowCountValue { get; set; } = 500;
 			public int ColumnCountValue { get; set; } = 3;
 			public bool CanSelectMultipleValue => true;
+
+			protected override AutomationPeer OnCreateAutomationPeer() => new GridPeer(this);
+		}
+
+		// A grid that places its rows itself, so their order on screen is not their order in the tree.
+		private sealed partial class GridCanvasControl : Canvas, IGridCounts
+		{
+			public GridCanvasControl() => (Width, Height) = (300, 300);
+
+			public int RowCountValue => 500;
+			public int ColumnCountValue => 3;
+			public bool CanSelectMultipleValue => false;
+
+			protected override AutomationPeer OnCreateAutomationPeer() => new GridPeer(this);
+		}
+
+		// A grid that takes focus itself, as the toolkit DataGrid does for its current cell.
+		private sealed partial class FocusableGridControl : ContentControl, IGridCounts
+		{
+			public int RowCountValue => 500;
+			public int ColumnCountValue => 3;
+			public bool CanSelectMultipleValue => false;
 
 			protected override AutomationPeer OnCreateAutomationPeer() => new GridPeer(this);
 		}
@@ -1098,6 +1312,19 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			public PlainGridRowPeer(FrameworkElement owner) : base(owner) { }
 
 			protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.DataItem;
+		}
+
+		// Shaped like the toolkit's DataGridRowGroupHeader: a Group peer.
+		private sealed partial class GroupHeaderPanel : StackPanel
+		{
+			protected override AutomationPeer OnCreateAutomationPeer() => new GroupHeaderPeer(this);
+		}
+
+		private sealed partial class GroupHeaderPeer : FrameworkElementAutomationPeer
+		{
+			public GroupHeaderPeer(FrameworkElement owner) : base(owner) { }
+
+			protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
 		}
 
 		// Shaped like the toolkit's DataGridColumnHeadersPresenter: a Header peer, made Raw by the DataGrid template.

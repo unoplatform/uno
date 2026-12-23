@@ -1186,6 +1186,43 @@ namespace Uno.UI.Runtime {
 		}
 
 		/**
+		 * Reorders the rows of a grid by their position on screen, after the header row and before the scrollbars.
+		 * Position rather than aria-rowindex, so that row group headers, which have no index, are ordered too.
+		 */
+		public static orderGridRows(handle: number): void {
+			const grid = document.getElementById(`uno-semantics-${handle}`);
+			if (!grid) {
+				return;
+			}
+
+			const position = (element: HTMLElement): number => {
+				const role = element.getAttribute('role');
+				if (role === 'scrollbar') {
+					return Number.MAX_VALUE;
+				}
+				// A tall row scrolled partly under the header row can start above it.
+				return role === 'row' && element.querySelector(':scope > [role="columnheader"]') ? -Number.MAX_VALUE : parseFloat(element.style.top) || 0;
+			};
+
+			const children = Array.from(grid.children, child => ({ element: child as HTMLElement, position: position(child as HTMLElement) }));
+			if (children.every((child, i) => i === 0 || children[i - 1].position <= child.position)) {
+				return;
+			}
+
+			children.sort((left, right) => left.position - right.position);
+
+			// Moving a node blurs the focus inside it, so the others are moved around the focused one.
+			let next: Element | null = null;
+			for (let i = children.length - 1; i >= 0; i--) {
+				const element = children[i].element;
+				if (element.nextElementSibling !== next && !element.contains(document.activeElement)) {
+					grid.insertBefore(element, next);
+				}
+				next = element;
+			}
+		}
+
+		/**
 		 * Re-applies a grid row's index and selection after it was recycled or its selection changed.
 		 */
 		public static updateGridRowState(handle: number, rowIndex: number, selectable: boolean, selected: boolean): void {
