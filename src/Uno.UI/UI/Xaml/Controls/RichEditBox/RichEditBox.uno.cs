@@ -15,6 +15,7 @@ using Uno.Foundation.Logging;
 using Uno.UI.Xaml.Controls.Extensions;
 using Uno.UI;
 using Uno.UI.Xaml.Core;
+using Uno.UI.Xaml.Input;
 using Uno.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.UI.Text;
@@ -205,7 +206,15 @@ namespace Microsoft.UI.Xaml.Controls
 		private void OnGotFocusManaged(RoutedEventArgs e)
 		{
 			_imeFocusOrigin = VisualTree.GetFocusManagerForElement(this)!.GetRealFocusStateForFocusedElement();
-			_forceFocusedVisualState = false;
+			if (_forceFocusedVisualState)
+			{
+				_forceFocusedVisualState = false;
+				if (m_shouldHideGrippersOnFlyoutOpening)
+				{
+					OnContextMenuDismiss();
+				}
+			}
+
 			UpdateSelectionHighlightColor();
 			UpdateVisualState();
 			if (!IsReadOnly)
@@ -222,12 +231,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void OnLostFocusManaged(RoutedEventArgs e)
 		{
-			if (_forceFocusedVisualState
-				&& m_shouldHideGrippersOnFlyoutOpening
-				&& CaretMode is RichEditCaretDisplayMode.CaretWithThumbsOnlyEndShowing
-					or RichEditCaretDisplayMode.CaretWithThumbsBothEndsShowing)
+			if (_forceFocusedVisualState && m_shouldHideGrippersOnFlyoutOpening)
 			{
-				CaretMode = RichEditCaretDisplayMode.ThumblessCaretShowing;
+				OnContextMenuOpen();
 			}
 			_textBoxView?.OnFocusStateChanged(FocusState);
 			UpdateSelectionHighlightColor();
@@ -238,6 +244,31 @@ namespace Microsoft.UI.Xaml.Controls
 				StopCaret();
 				TextControlFlyoutHelper.CloseIfOpen(SelectionFlyout);
 			}
+		}
+
+		private bool m_showGrippersOnCMDismiss;
+
+		// TextBoxView.cpp, lines 3836-3845.
+		private void OnContextMenuOpen()
+		{
+			m_showGrippersOnCMDismiss = VisualTree.GetContentRootForElement(this)?.InputManager.LastInputDeviceType == InputDeviceType.Touch;
+			if (CaretMode is RichEditCaretDisplayMode.CaretWithThumbsOnlyEndShowing or RichEditCaretDisplayMode.CaretWithThumbsBothEndsShowing)
+			{
+				CaretMode = RichEditCaretDisplayMode.ThumblessCaretShowing;
+			}
+		}
+
+		// TextBoxView.cpp, lines 3816-3829, and ShowSelectionGrippers, lines 3785-3796.
+		private void OnContextMenuDismiss()
+		{
+			if (m_showGrippersOnCMDismiss && !IsEmpty())
+			{
+				CaretMode = _selection.length > 0
+					? RichEditCaretDisplayMode.CaretWithThumbsBothEndsShowing
+					: RichEditCaretDisplayMode.CaretWithThumbsOnlyEndShowing;
+			}
+
+			m_showGrippersOnCMDismiss = false;
 		}
 
 		private protected override void OnLoaded()
