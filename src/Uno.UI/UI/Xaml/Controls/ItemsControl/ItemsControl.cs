@@ -639,7 +639,26 @@ namespace Microsoft.UI.Xaml.Controls
 				return; // nothing
 			}
 
+			_displayMemberTemplate = null;
 			Refresh();
+		}
+
+		private DisplayMemberTemplate _displayMemberTemplate;
+
+		/// <summary>
+		/// The template that shows <see cref="DisplayMemberPath"/> of an item, or null when the item is shown another way:
+		/// no path, an item that is an element (placed as is), or an item template or selector.
+		/// </summary>
+		/// <remarks>WinUI ItemsControl::PrepareContainerForItemOverrideImpl; all containers share one template.</remarks>
+		internal DataTemplate GetDisplayMemberTemplate(object item)
+		{
+			var displayMemberPath = DisplayMemberPath;
+			if (string.IsNullOrEmpty(displayMemberPath) || item is UIElement || ItemTemplate is not null || ItemTemplateSelector is not null)
+			{
+				return null;
+			}
+
+			return _displayMemberTemplate ??= new DisplayMemberTemplate(displayMemberPath);
 		}
 
 		protected virtual void OnItemsSourceChanged(DependencyPropertyChangedEventArgs e)
@@ -1049,6 +1068,20 @@ namespace Microsoft.UI.Xaml.Controls
 			object LocalCreateContainer(int index)
 			{
 				var container = GetContainerForIndex(index);
+				if (container is UIElement element && element.GetParentElement() is { } parent && !ReferenceEquals(parent, ItemsPanelRoot))
+				{
+					// Uno specific: an item that is its own container already lives in another panel. WinUI's layout fails here
+					// (measured); Uno logs it and gives the item an empty container, so that the other items are still shown.
+					if (this.Log().IsEnabled(LogLevel.Error))
+					{
+						this.Log().LogError($"Failed to show the item at index {index}: it is already the child of another element.");
+					}
+
+					container = new ContentPresenter();
+					container.SetValue(IndexForItemContainerProperty, Boxer.Box(index));
+					return container;
+				}
+
 				PrepareContainerForIndex(container, index);
 				return container;
 			}
@@ -1126,13 +1159,26 @@ namespace Microsoft.UI.Xaml.Controls
 
 					LocalCleanupContainer(container);
 
-					ItemsPanelRoot.Children[index] = (UIElement)LocalCreateContainer(index);
+					// Not the indexer: it rejects an item that is its own container being set to itself.
+					ItemsPanelRoot.Children.RemoveAt(index);
+					ItemsPanelRoot.Children.Insert(index, (UIElement)LocalCreateContainer(index));
 					RequestLayoutPartial();
 					return;
 				}
 			}
 
 			// Generic implementation when fast paths cannot be used (e.g. when the ItemsSource is assigned)
+
+			// An element item has one parent: the containers about to be replaced let go of it before new ones take it.
+			HashSet<UIElement> released = null;
+			foreach (var child in ItemsPanelRoot.Children)
+			{
+				if (child is ContentControl { IsOwnContainer: false, Content: UIElement } or ContentPresenter { IsOwnContainer: false, Content: UIElement })
+				{
+					LocalCleanupContainer(child);
+					(released ??= new()).Add(child);
+				}
+			}
 
 			var containers =
 				(GetItems() ?? Enumerable.Empty<object>())
@@ -1143,7 +1189,10 @@ namespace Microsoft.UI.Xaml.Controls
 
 			foreach (var removed in results.Removed)
 			{
-				LocalCleanupContainer(removed);
+				if (released?.Contains(removed) != true)
+				{
+					LocalCleanupContainer(removed);
+				}
 			}
 
 			RequestLayoutPartial();
@@ -1236,7 +1285,7 @@ namespace Microsoft.UI.Xaml.Controls
 					// This way, if the contentControl contains a ContentPresenter with a template/selector, changing
 					// the content doesn't cause the selector to reevaluate (or the template to respond to changes).
 					// When_TemplateSelector_And_List_Reloaded asserts against this.
-					if (contentControl.ContentTemplate is { } ct && ct == ItemTemplate)
+					if (contentControl.ContentTemplate is { } ct && (ct == ItemTemplate || ct is DisplayMemberTemplate))
 					{
 						ClearPropertyWhenNoExpression(contentControl, ContentControl.ContentTemplateProperty);
 					}
@@ -1290,22 +1339,40 @@ namespace Microsoft.UI.Xaml.Controls
 		protected virtual void PrepareContainerForItemOverride(DependencyObject element, object item)
 		{
 			var isOwnContainer = ReferenceEquals(element, item);
+			var displayMemberTemplate = GetDisplayMemberTemplate(item);
 
 			void SetContent(UIElement container, DependencyProperty contentProperty)
 			{
 				var displayMemberPath = DisplayMemberPath;
-				if (string.IsNullOrEmpty(displayMemberPath))
+				var bindsPath = !string.IsNullOrEmpty(displayMemberPath) && displayMemberTemplate is null && item is not UIElement;
+				try
 				{
-					container.SetValue(contentProperty, item);
-				}
-				else
-				{
-					container.SetBindingInternal(contentProperty, new Binding
+					if (bindsPath)
 					{
-						Path = displayMemberPath,
-						Source = item
-					});
+						// Uno specific: with an item template or selector too (which WinUI rejects), the template gets the value.
+						container.SetBindingInternal(contentProperty, new Binding
+						{
+							Path = displayMemberPath,
+							Source = item
+						});
+					}
+					else
+					{
+						container.SetValue(contentProperty, item);
+					}
+				}
+				catch (ArgumentException error) when (UIElement.IsAlreadyChildError(error))
+				{
+					// Uno specific: the item already has a parent (WinUI's layout fails there, measured), or, with an item template
+					// beside the path, the element the path points at does. The container stays empty; the others go on.
+					if (this.Log().IsEnabled(LogLevel.Error))
+					{
+						this.Log().LogError($"Failed to show {(bindsPath ? $"[{displayMemberPath}] of " : "")}an item ({error.Message})", error);
+					}
+				}
 
+				if (bindsPath)
+				{
 					container.SetValue(ItemHasManualBindingExpressionProperty, true);
 				}
 			}
@@ -1324,7 +1391,7 @@ namespace Microsoft.UI.Xaml.Controls
 					{
 						containerAsContentPresenter.SuppressSetUpdateTemplate = true;
 						SetContent(containerAsContentPresenter, ContentPresenter.ContentProperty);
-						containerAsContentPresenter.ContentTemplate = ItemTemplate;
+						containerAsContentPresenter.ContentTemplate = displayMemberTemplate ?? ItemTemplate;
 						containerAsContentPresenter.ContentTemplateSelector = ItemTemplateSelector;
 					}
 					finally
@@ -1345,7 +1412,7 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					if (!containerAsContentControl.IsContainerFromTemplateRoot)
 					{
-						containerAsContentControl.ContentTemplate = ItemTemplate;
+						containerAsContentControl.ContentTemplate = displayMemberTemplate ?? ItemTemplate;
 						containerAsContentControl.ContentTemplateSelector = ItemTemplateSelector;
 					}
 

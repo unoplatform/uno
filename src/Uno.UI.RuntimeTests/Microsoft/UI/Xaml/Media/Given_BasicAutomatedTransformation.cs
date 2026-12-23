@@ -193,6 +193,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 
 		private async Task<RawBitmap> Arrange(FrameworkElement SUT)
 		{
+			// The host is a child of a panel of the sample page, which never enters the tree: it leaves that panel first.
+			(SUT.Parent as Microsoft.UI.Xaml.Controls.Panel)?.Children.Remove(SUT);
 			await UITestHelper.Load(SUT);
 			var result = await UITestHelper.ScreenShot(SUT);
 			await WindowHelper.WaitForIdle();

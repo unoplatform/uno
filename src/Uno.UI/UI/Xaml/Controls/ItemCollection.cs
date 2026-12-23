@@ -59,6 +59,7 @@ namespace Microsoft.UI.Xaml.Controls
 		public void Add(object item)
 		{
 			ThrowIfItemsSourceSet();
+			UIElement.EnsureCanBeChild(item as UIElement);
 			_inner.Add(item);
 			(VectorChanged, _untypedVectorChanged).TryRaiseInserted(this, _inner.Count - 1);
 		}
@@ -134,6 +135,13 @@ namespace Microsoft.UI.Xaml.Controls
 		public void Insert(int index, object item)
 		{
 			ThrowIfItemsSourceSet();
+			// The index first, as WinUI's ItemCollection::InsertAt.
+			if ((uint)index > (uint)_inner.Count)
+			{
+				throw new ArgumentOutOfRangeException(nameof(index));
+			}
+
+			UIElement.EnsureCanBeChild(item as UIElement);
 			_inner.Insert(index, item);
 			(VectorChanged, _untypedVectorChanged).TryRaiseInserted(this, index);
 		}
@@ -151,6 +159,14 @@ namespace Microsoft.UI.Xaml.Controls
 			set
 			{
 				ThrowIfItemsSourceSet();
+				// The index first, as WinUI's ItemCollection::SetAt.
+				if ((uint)index >= (uint)_inner.Count)
+				{
+					throw new ArgumentOutOfRangeException(nameof(index));
+				}
+
+				UIElement.EnsureCanBeChild(value as UIElement);
+
 				var oldItem = _inner[index];
 				_inner[index] = value;
 				try
