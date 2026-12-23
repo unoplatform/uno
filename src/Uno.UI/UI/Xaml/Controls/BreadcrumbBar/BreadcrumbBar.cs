@@ -195,7 +195,8 @@ public partial class BreadcrumbBar : Control
 			if (m_itemsRepeater is { } itemsRepeater)
 			{
 				m_itemsIterable = new BreadcrumbIterable(ItemsSource);
-				itemsRepeater.ItemsSource = m_itemsIterable;
+				// Uno specific: a view, as the repeater would pass its DataContext on to elements in a list that another bar shows.
+				itemsRepeater.ItemsSource = new InspectingDataSource(m_itemsIterable);
 			}
 
 			if (m_breadcrumbItemsSourceView != null)
@@ -216,7 +217,7 @@ public partial class BreadcrumbBar : Control
 			// A new BreadcrumbIterable must be created as ItemsRepeater compares if the previous
 			// itemsSource is equals to the new one
 			m_itemsIterable = new BreadcrumbIterable(ItemsSource);
-			itemsRepeater.ItemsSource = m_itemsIterable;
+			itemsRepeater.ItemsSource = new InspectingDataSource(m_itemsIterable);
 
 			// For some reason, when interacting with keyboard, the last element doesn't raise the OnPrepared event
 			ForceUpdateLastElement();
@@ -225,7 +226,8 @@ public partial class BreadcrumbBar : Control
 
 	private void ResetLastBreadcrumbBarItem()
 	{
-		if (m_lastBreadcrumbBarItem is { } lastItem)
+		// Uno specific: an item of the app may be in another bar by now.
+		if (m_lastBreadcrumbBarItem is { } lastItem && lastItem.IsInBreadcrumb(this))
 		{
 			var lastItemImpl = lastItem;
 			lastItemImpl.ResetVisualProperties();
