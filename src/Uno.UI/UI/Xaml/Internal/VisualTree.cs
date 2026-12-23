@@ -733,7 +733,8 @@ namespace Uno.UI.Xaml.Core
 
 				if (currentAncestor is Popup popup)
 				{
-					//TODO Uno: Popup.GetToolTipOwner is not available
+					//TODO Uno: Popup.GetToolTipOwner is not available. ToolTip gives its popup the owner's XamlRoot before
+					// opening it, so a tooltip's visual tree is already known and the walk ends before this step.
 					//if (CDependencyObject * owner = popup->GetToolTipOwner())
 					//{
 					//	nextAncestor = owner;

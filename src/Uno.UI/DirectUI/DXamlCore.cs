@@ -15,6 +15,7 @@ using Uno.UI.Xaml.Core.Scaling;
 using Windows.Devices.Input;
 using Uno;
 using Windows.Foundation;
+using static Microsoft.UI.Xaml.Controls._Tracing;
 
 namespace DirectUI
 {
@@ -121,7 +122,13 @@ namespace DirectUI
 			}
 
 			// TODO Uno: ignoreIHM and inDesktopCoordinates (UWPWindowImpl::GetVisibleBounds) are not supported for the CoreWindow root.
-			return VisualTree.GetForElement(dependencyObject)?.VisibleBounds ?? default;
+			if (VisualTree.GetForElement(dependencyObject) is { } visualTree)
+			{
+				return visualTree.VisibleBounds;
+			}
+
+			MUX_ASSERT(false); // HasBounds should always be called before retrieving bounds
+			return default;
 		}
 
 		// Returns the XamlIslandRoot bounds if Xaml is in XamlIslandRoot host mode. Some elements such as connected animations
