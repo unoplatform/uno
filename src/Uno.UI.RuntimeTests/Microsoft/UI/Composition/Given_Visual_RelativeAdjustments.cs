@@ -12,6 +12,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Composition;
 
 [TestClass]
 [RunsOnUIThread]
+[PlatformSensitive]
 public class Given_Visual_RelativeAdjustments
 {
 	private static async Task<(Border Host, Grid Root, Compositor Compositor)> LoadHost()
@@ -94,6 +95,66 @@ public class Given_Visual_RelativeAdjustments
 
 		await AssertRedRange(root, 0, 100, 200);
 	}
+
+	[TestMethod]
+	public async Task When_Parent_Resizes_Then_Relative_Offset_Follows()
+	{
+		var (host, root, compositor) = await LoadHost();
+		var sprite = RedSprite(compositor);
+		sprite.Size = new Vector2(20, 60);
+		sprite.RelativeOffsetAdjustment = new Vector3(0.5f, 0, 0);
+		ElementCompositionPreview.SetElementChildVisual(host, sprite);
+		await UITestHelper.WaitForIdle();
+
+		await AssertRedRange(root, 50, 70, 100);
+
+		host.Width = 200;
+		await UITestHelper.WaitForIdle();
+
+		await AssertRedRange(root, 100, 120, 200);
+	}
+
+	[TestMethod]
+	public async Task When_InsetClip_Then_Insets_Apply_To_Relative_Size()
+	{
+		var (host, root, compositor) = await LoadHost();
+		var sprite = RedSprite(compositor);
+		sprite.RelativeSizeAdjustment = Vector2.One;
+		sprite.Clip = compositor.CreateInsetClip(10, 0, 30, 0);
+		ElementCompositionPreview.SetElementChildVisual(host, sprite);
+		await UITestHelper.WaitForIdle();
+
+		await AssertRedRange(root, 10, 70, 100);
+
+		host.Width = 200;
+		await UITestHelper.WaitForIdle();
+
+		await AssertRedRange(root, 10, 170, 200);
+	}
+
+#if HAS_UNO
+	// The visual holding the child is as large as the element, but hit testing only asks the elements' own visuals.
+	[TestMethod]
+	public async Task When_Child_Visual_Set_Then_Hit_Testing_Is_Unchanged()
+	{
+		var inner = new Border { Width = 40, Height = 40, Background = new SolidColorBrush(Microsoft.UI.Colors.Blue) };
+		// No background, so the host itself can't be hit.
+		var host = new Grid { Width = 100, Height = 60, Children = { inner } };
+		await UITestHelper.Load(host);
+		var compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
+		var sprite = RedSprite(compositor);
+		sprite.RelativeSizeAdjustment = Vector2.One;
+		ElementCompositionPreview.SetElementChildVisual(host, sprite);
+		await UITestHelper.WaitForIdle();
+
+		var bounds = host.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, 100, 60));
+		UIElement HitAt(double x, double y)
+			=> VisualTreeHelper.HitTest(new(bounds.X + x, bounds.Y + y), host.XamlRoot.VisualTree.RootElement).element;
+
+		Assert.AreEqual(inner, HitAt(50, 30));
+		Assert.AreNotEqual(host, HitAt(5, 5));
+	}
+#endif
 
 	[TestMethod]
 	public async Task When_Parent_Is_ContainerVisual_Then_Relative_To_Its_Size()
