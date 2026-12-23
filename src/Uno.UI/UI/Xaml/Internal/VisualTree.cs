@@ -725,40 +725,42 @@ namespace Uno.UI.Xaml.Core
 					nextAncestor = currentAncestor.GetParentInternal(false /* public parent only */);
 				}
 
+				//
+				// We have a few tricks to figure out which VisualTree an element may be associated with.
+				// There is now a cached weak VisualTree pointer on each DO that we update when we do a live
+				// enter, so we may be able to remove some of these lookups.  Let's investigate this with bug 19548424.
+				//
+
+				if (currentAncestor is Popup popup)
+				{
+					//TODO Uno: Popup.GetToolTipOwner is not available. ToolTip gives its popup the owner's XamlRoot before
+					// opening it, so a tooltip's visual tree is already known and the walk ends before this step.
+					//if (CDependencyObject * owner = popup->GetToolTipOwner())
+					//{
+					//	nextAncestor = owner;
+					//}
+
+					if (popup.AssociatedFlyout is { } flyout)
+					{
+						if (GetForElement(flyout, options) is { } flyoutVisualTree)
+						{
+							return flyoutVisualTree;
+						}
+					}
+
+					if (nextAncestor == null && popup.IsOpen)
+					{
+						// If the popup is open, its child will be parented to a PopupRoot.  We
+						// can quickly fine the root from there.
+						// Uno specific: the child is parented to the PopupPanel, which is the one parented to the PopupRoot.
+						if (popup.Child is not null)
+						{
+							nextAncestor = popup.PopupPanel?.GetParentInternal(false /* public parent only */);
+						}
+					}
+				}
+
 				//TODO Uno: Uncomment and implement
-				////
-				//// We have a few tricks to figure out which VisualTree an element may be associated with.
-				//// There is now a cached weak VisualTree pointer on each DO that we update when we do a live
-				//// enter, so we may be able to remove some of these lookups.  Let's investigate this with bug 19548424.
-				////
-
-				//if (Popup popup = do_pointer_cast<CPopup>(currentAncestor))
-				//{
-				//	if (CDependencyObject * owner = popup->GetToolTipOwner())
-				//	{
-				//		nextAncestor = owner;
-				//	}
-
-				//	if (CFlyoutBase * flyout = popup->GetAssociatedFlyoutNoRef())
-				//	{
-				//		if (VisualTree * visualTree = VisualTree::GetForElementNoRef(flyout))
-				//		{
-				//			return visualTree;
-				//		}
-				//	}
-
-				//	if (nextAncestor == null && popup->IsOpen())
-				//	{
-				//		// If the popup is open, its child will be parented to a PopupRoot.  We
-				//		// can quickly fine the root from there.
-				//		CUIElement* popupChild = popup->GetChildNoRef();
-				//		if (popupChild)
-				//		{
-				//			nextAncestor = popupChild->GetParentInternal(false /* public parent only */);
-				//		}
-				//	}
-				//}
-
 				//if (nextAncestor == null)
 				//{
 				//	if (CCollection * collection = do_pointer_cast<CCollection>(currentAncestor))
@@ -767,16 +769,14 @@ namespace Uno.UI.Xaml.Core
 				//	}
 				//}
 
-				//// If the next visual parent is null, check the logical parent. Popups are connected to their child with
-				//// a logical link. Only allow the walk up if the logical parent is a popup.
-				//if (nextAncestor == null)
-				//{
-				//	if (CUIElement * currentUIE = do_pointer_cast<CUIElement>(currentAncestor))
-				//	{
-				//		CPopup* nextAncestorPopup = do_pointer_cast<CPopup>(currentUIE->GetLogicalParentNoRef());
-				//		nextAncestor = nextAncestorPopup;
-				//	}
-				//}
+				// If the next visual parent is null, check the logical parent. Popups are connected to their child with
+				// a logical link. Only allow the walk up if the logical parent is a popup.
+				if (nextAncestor == null)
+				{
+					// Uno specific: the visual parent of a popup's child is the PopupPanel, so the logical link starts there.
+					nextAncestor = (currentAncestor as PopupPanel)?.Popup
+						?? (currentAncestor as FrameworkElement)?.LogicalParentOverride as Popup;
+				}
 
 				currentAncestor = nextAncestor;
 			}
