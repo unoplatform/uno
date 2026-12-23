@@ -595,6 +595,7 @@ internal sealed partial class TextBoxCore
 
 		// Ensures we don't keep a reference to a textBoxView that exists in a previous template
 		_textBoxView = null;
+		_spellCheckWordInProgressStart = null;
 
 		_placeHolder = owner.GetTemplateChild(TextBoxConstants.PlaceHolderPartName) as IFrameworkElement;
 		_contentElement = owner.GetTemplateChild(TextBoxConstants.ContentElementPartName) as ContentControl;

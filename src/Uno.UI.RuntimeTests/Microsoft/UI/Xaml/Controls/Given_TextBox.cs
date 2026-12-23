@@ -1227,33 +1227,46 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[PlatformSensitive]
 		[DataRow(14)]
 		[DataRow(20)]
-		public async Task When_SpellCheck_Squiggle_Is_Below_Descenders(double fontSize)
+		public async Task When_SpellCheck_Squiggle_Is_Under_The_Baseline(double fontSize)
 		{
-			var SUT = new TextBox
-			{
-				Width = 300,
-				FontSize = fontSize,
-				Text = "gfxygib", // misspelled, with descenders
-				IsSpellCheckEnabled = true,
-				Foreground = new SolidColorBrush(Colors.Black),
-				Background = new SolidColorBrush(Colors.White),
-				BorderThickness = new Thickness(0),
-			};
+			// Misspelled words: one sitting on the baseline, one with descenders.
+			var (baselineRow, squiggleTopRow) = await GetSquiggleRows("xvxvz");
+			var (descenderBottomRow, descenderSquiggleTopRow) = await GetSquiggleRows("gfxygib");
 
-			await UITestHelper.Load(SUT);
-			await WindowHelper.WaitForIdle();
-
-			var (lowestTextRow, highestSquiggleRow) = FindTextAndSquiggleRows(await UITestHelper.ScreenShot(SUT));
-
-			if (highestSquiggleRow is null)
+			if (squiggleTopRow is null || descenderSquiggleTopRow is null)
 			{
 				Assert.Inconclusive("No spell-check squiggle was drawn (spell-check service unavailable on this host?).");
 			}
 
-			Assert.IsNotNull(lowestTextRow, "the text should be drawn");
 			Assert.IsTrue(
-				highestSquiggleRow > lowestTextRow,
-				$"the squiggle (top row {highestSquiggleRow}) should be below the text's descenders (bottom row {lowestTextRow})");
+				squiggleTopRow > baselineRow,
+				$"the squiggle (top row {squiggleTopRow}) should be below the baseline (row {baselineRow})");
+			Assert.IsTrue(
+				squiggleTopRow - baselineRow <= Math.Ceiling(fontSize / 6),
+				$"the squiggle (top row {squiggleTopRow}) should be right under the baseline (row {baselineRow})");
+			Assert.AreEqual(squiggleTopRow, descenderSquiggleTopRow, "descenders shouldn't move the squiggle");
+			Assert.IsTrue(
+				descenderBottomRow > descenderSquiggleTopRow,
+				$"the descenders (bottom row {descenderBottomRow}) should cross the squiggle (top row {descenderSquiggleTopRow})");
+
+			async Task<(int? lowestTextRow, int? highestSquiggleRow)> GetSquiggleRows(string text)
+			{
+				var SUT = new TextBox
+				{
+					Width = 300,
+					FontSize = fontSize,
+					Text = text,
+					IsSpellCheckEnabled = true,
+					Foreground = new SolidColorBrush(Colors.Black),
+					Background = new SolidColorBrush(Colors.White),
+					BorderThickness = new Thickness(0),
+				};
+
+				await UITestHelper.Load(SUT);
+				await WindowHelper.WaitForIdle();
+
+				return FindTextAndSquiggleRows(await UITestHelper.ScreenShot(SUT));
+			}
 		}
 
 		[TestMethod]

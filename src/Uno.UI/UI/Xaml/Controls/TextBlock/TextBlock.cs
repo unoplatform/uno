@@ -1704,6 +1704,22 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
+		private int? _spellCheckWordInProgress;
+
+		/// <summary>The end of the word being typed, which isn't flagged as misspelled yet; null if none.</summary>
+		internal int? SpellCheckWordInProgress
+		{
+			get => _spellCheckWordInProgress;
+			set
+			{
+				if (_spellCheckWordInProgress != value)
+				{
+					_spellCheckWordInProgress = value;
+					InvalidateInlineAndRequireRepaint();
+				}
+			}
+		}
+
 		private float _defaultTabStop = 48;
 
 		internal float DefaultTabStop
