@@ -99,8 +99,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		public static KeySpline FromString(string input)
 		{
 			var tokens = input
-				.Split(',', ' ')
-				.Where(t => !t.IsNullOrEmpty())
+				.Split(',')
+				.SelectMany(part => part.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)) // null: any whitespace
 				.ToList();
 
 			if (tokens.Count != 4)
