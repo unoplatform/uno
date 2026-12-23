@@ -8,14 +8,20 @@ namespace Microsoft.UI.Composition
 {
 	public partial class CompositionMaskBrush : CompositionBrush
 	{
-		internal override bool RequiresRepaintOnEveryFrame => Source is not null && Mask is not null && (Source.RequiresRepaintOnEveryFrame || Mask.RequiresRepaintOnEveryFrame);
+		internal override bool RequiresRepaintOnEveryFrame => Source is not null && (Source.RequiresRepaintOnEveryFrame || (Mask?.RequiresRepaintOnEveryFrame ?? false));
 		internal override float DamageRegionSamplingMargin => global::System.Math.Max(Source?.DamageRegionSamplingMargin ?? 0, Mask?.DamageRegionSamplingMargin ?? 0);
 
 		internal override bool TryPaint(IDrawingSession session, float opacity, Rect bounds)
 		{
-			if (Source is null || Mask is null)
+			if (Source is null)
 			{
 				return true;
+			}
+
+			// Without a mask, WinUI draws the source as it is.
+			if (Mask is null)
+			{
+				return Source.TryPaint(session, opacity, bounds);
 			}
 
 			// The first SaveLayer + Clear creates a clean offscreen surface for the source, without having to
