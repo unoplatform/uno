@@ -1240,6 +1240,38 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/8634")]
+		[DataRow("tr-TR", CharacterCasing.Upper, "IIİI")]
+		[DataRow("tr-TR", CharacterCasing.Lower, "iiiı")]
+		[DataRow("az", CharacterCasing.Upper, "IIİI")]
+		[DataRow("az", CharacterCasing.Lower, "iiiı")]
+		public async Task When_CharacterCasing_Ignores_The_Culture(string culture, CharacterCasing casing, string expected)
+		{
+			var saved = CultureInfo.CurrentCulture;
+			CultureInfo.CurrentCulture = new CultureInfo(culture);
+			try
+			{
+				var SUT = new RichEditBox();
+				SUT.CharacterCasing = casing;
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+
+				SUT.Focus(FocusState.Programmatic);
+				await WindowHelper.WaitForIdle();
+
+				// As on WinUI, i and I map to each other in every culture; İ and ı have one case each.
+				await TypeAsync(SUT, "iIİı");
+
+				GetTextWithoutFinalEop(SUT.Document, out var text);
+				Assert.AreEqual(expected, text);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = saved;
+			}
+		}
+
+		[TestMethod]
 		public async Task When_CharacterCasing_Follows_Current_Value_Per_Character()
 		{
 			// Mirrors WinUI RichEditBoxTests.cs:236 RichEditBoxCharacterCasingTest: casing applies to the

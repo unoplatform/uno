@@ -50,6 +50,7 @@
 		// The input's value as last synced with the TextBox, either way. A commit the browser applied without an input
 		// event yet leaves the value ahead of it.
 		private static syncedValue: string | null = null;
+		private static readonly wordCharacter = new RegExp("[\\p{L}\\p{N}\\p{M}]", "u");
 		// Counts the UI thread's writes to the focused input (text, selection), by the TextBox or by accessibility for
 		// the semantic input. A notification queued for the UI thread carries the count it was taken at, so the TextBox
 		// can tell it is behind one of them (see getSelectionState).
@@ -237,7 +238,7 @@
 			document.addEventListener("click", swallow, { capture: true });
 		}
 
-		private static createInput(isPasswordBox: boolean, text: string, acceptsReturn: boolean, inputMode: string, enterKeyHint: string) {
+		private static createInput(isPasswordBox: boolean, text: string, acceptsReturn: boolean, inputMode: string, enterKeyHint: string, autocapitalize: string) {
 			BrowserInvisibleTextBoxViewExtension.acceptsReturn = acceptsReturn;
 			// A previous input may have been removed mid-composition without a compositionend;
 			// never carry that state over to a fresh element.
@@ -275,9 +276,13 @@
 			input.style.left = "0px";
 			input.value = text;
 			BrowserInvisibleTextBoxViewExtension.pushGeneration++;
+			BrowserInvisibleTextBoxViewExtension.syncedValue = input.value;
 
 			input.setAttribute("inputmode", inputMode);
 			input.setAttribute("enterkeyhint", enterKeyHint);
+			if (autocapitalize) {
+				input.setAttribute("autocapitalize", autocapitalize);
+			}
 
 			let activeCompositionGeneration = 0;
 			// A replaced input, or a composition superseded by invalidateComposition, must not reach the TextBox that
@@ -287,7 +292,7 @@
 
 			// The input's value is the source of truth for the text, composition included: browsers apply the
 			// composition to the value themselves, and event order around compositionend varies by browser.
-			input.oninput = ev => {
+			input.oninput = (ev: InputEvent) => {
 				let input = ev.target as HTMLInputElement;
 				if (input !== BrowserInvisibleTextBoxViewExtension.inputElement) {
 					// A replaced input would push its text into the TextBox that now owns the shared input.
@@ -296,7 +301,11 @@
 				if (BrowserInvisibleTextBoxViewExtension.isComposing && isActiveComposition()) {
 					BrowserInvisibleTextBoxViewExtension.syncCompositionFromInput(input);
 				} else {
-					BrowserInvisibleTextBoxViewExtension.syncTextFromInput(input);
+					const caret = input.selectionStart ?? input.value.length;
+					const insertedLength = ev.data?.length ?? 0;
+					BrowserInvisibleTextBoxViewExtension.syncTextFromInput(
+						input,
+						BrowserInvisibleTextBoxViewExtension.getEdit(input, caret - insertedLength, insertedLength, ev.data ?? null, ev.inputType ?? ""));
 				}
 			};
 
@@ -410,10 +419,10 @@
 						BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionCanceled();
 					}
 				}
-				if (textDiffers) {
+				if (textDiffers && input === BrowserInvisibleTextBoxViewExtension.inputElement) {
 					// The TextBox re-applies its edits (a TextChanging filter, MaxLength) to the committed value and
 					// pushes the result to the input.
-					BrowserInvisibleTextBoxViewExtension.syncTextFromInput(input);
+					BrowserInvisibleTextBoxViewExtension.syncTextFromInput(input, null);
 				}
 			});
 
@@ -463,18 +472,78 @@
 		private static syncCompositionFromInput(input: HTMLInputElement | HTMLTextAreaElement) {
 			// Before the text sync, so the TextBox knows the change belongs to the composition.
 			BrowserInvisibleTextBoxViewExtension.reportComposition(input);
-			BrowserInvisibleTextBoxViewExtension.syncTextFromInput(input);
+			BrowserInvisibleTextBoxViewExtension.syncTextFromInput(
+				input,
+				BrowserInvisibleTextBoxViewExtension.getEdit(
+					input,
+					BrowserInvisibleTextBoxViewExtension.compositionStart,
+					BrowserInvisibleTextBoxViewExtension.compositionText.length));
 		}
 
-		private static syncTextFromInput(input: HTMLInputElement | HTMLTextAreaElement) {
+		// What an input event changed in the value, as [start, removed text, length of the inserted text]. The event gives the
+		// text it inserted at start; when it doesn't (a deletion, a line break) or the value doesn't have it there, the edit is
+		// the part that differs from the value last synced, up to the caret. Undo and redo give no reliable range, and a
+		// replacement replaces whole words. WebKit removes the composition before it inserts the committed text, so the value can
+		// be too short for the composition's range.
+		private static getEdit(input: HTMLInputElement | HTMLTextAreaElement, start: number, insertedLength: number, data: string | null = null, inputType = ""): [number, string, number] {
+			const oldValue = BrowserInvisibleTextBoxViewExtension.syncedValue ?? "";
+			const value = input.value;
+			const replacesOldValue = (from: number, to: number) => from >= 0
+				&& to <= value.length
+				&& oldValue.length - (value.length - to) >= from
+				&& oldValue.startsWith(value.substring(0, from))
+				&& oldValue.endsWith(value.substring(to));
+			let end = start + insertedLength;
+			const isHistory = inputType.startsWith("history");
+			if (isHistory || (inputType === "insertReplacementText" && (data === null || !replacesOldValue(start, end)))) {
+				start = 0;
+				while (start < value.length && start < oldValue.length && value[start] === oldValue[start]) {
+					start++;
+				}
+				let suffix = 0;
+				while (suffix < value.length - start && suffix < oldValue.length - start
+					&& value[value.length - 1 - suffix] === oldValue[oldValue.length - 1 - suffix]) {
+					suffix++;
+				}
+				if (!isHistory) {
+					const isWordCharacter = (c: string) => BrowserInvisibleTextBoxViewExtension.wordCharacter.test(c);
+					while (start > 0 && isWordCharacter(value[start - 1])) {
+						start--;
+					}
+					while (suffix > 0 && isWordCharacter(value[value.length - suffix])) {
+						suffix--;
+					}
+				}
+				return [start, oldValue.substring(start, oldValue.length - suffix), value.length - suffix - start];
+			}
+			if (insertedLength === 0
+				|| !replacesOldValue(start, end)
+				|| (data !== null && value.substring(start, end) !== data)) {
+				end = input.selectionEnd ?? value.length;
+				if (!replacesOldValue(0, end)) {
+					end = value.length;
+				}
+				const maxStart = Math.min(end, oldValue.length - (value.length - end));
+				start = 0;
+				while (start < maxStart && value[start] === oldValue[start]) {
+					start++;
+				}
+			}
+			return [start, oldValue.substring(start, oldValue.length - (value.length - end)), end - start];
+		}
+
+		// edit: what the user changed (see getEdit), or null when the TextBox is only told the value again.
+		private static syncTextFromInput(input: HTMLInputElement | HTMLTextAreaElement, edit: [number, string, number] | null) {
+			const [editStart, removedText, insertedLength] = edit ?? [0, null, 0];
+			const isComposing = BrowserInvisibleTextBoxViewExtension.isComposing;
 			BrowserInvisibleTextBoxViewExtension.syncedValue = input.value;
 			const [start, length] = BrowserInvisibleTextBoxViewExtension.selectionOf(input);
 			if (WebAssemblyThreading.isThreadingEnabled()) {
 				const value = input.value;
 				const generation = BrowserInvisibleTextBoxViewExtension.pushGeneration;
-				BrowserInvisibleTextBoxViewExtension.enqueue(() => BrowserInvisibleTextBoxViewExtension._exports.OnInputTextChangedAsync(value, start, length, generation));
+				BrowserInvisibleTextBoxViewExtension.enqueue(() => BrowserInvisibleTextBoxViewExtension._exports.OnInputTextChangedAsync(value, start, length, editStart, removedText, insertedLength, isComposing, generation));
 			} else {
-				BrowserInvisibleTextBoxViewExtension._exports.OnInputTextChanged(input.value, start, length);
+				BrowserInvisibleTextBoxViewExtension._exports.OnInputTextChanged(input.value, start, length, editStart, removedText, insertedLength, isComposing);
 			}
 		}
 
@@ -628,7 +697,7 @@
 			}
 		}
 
-		public static focus(handle: number, isPassword: boolean, text: string, acceptsReturn: boolean, inputMode: string, enterKeyHint: string): boolean {
+		public static focus(handle: number, isPassword: boolean, text: string, acceptsReturn: boolean, inputMode: string, enterKeyHint: string, autocapitalize: string): boolean {
 			// Supersede any detach a preceding managed blur scheduled: focus is moving between
 			// TextBoxes, and detaching in between would dismiss the soft keyboard (see blur).
 			BrowserInvisibleTextBoxViewExtension.detachGeneration++;
@@ -640,7 +709,7 @@
 			}
 
 			const existingInput = BrowserInvisibleTextBoxViewExtension.inputElement;
-			if (existingInput != null && BrowserInvisibleTextBoxViewExtension.canRetarget(existingInput, isPassword, acceptsReturn)) {
+			if (existingInput != null && BrowserInvisibleTextBoxViewExtension.canRetarget(existingInput, isPassword, acceptsReturn, autocapitalize)) {
 				// Reuse the shared input in place: mobile browsers keep the soft keyboard up across
 				// a TextBox-to-TextBox move only while an editable element stays focused throughout.
 				BrowserInvisibleTextBoxViewExtension.acceptsReturn = acceptsReturn;
@@ -656,13 +725,13 @@
 				}
 			}
 			else {
-				// The element kind must change (input/textarea/password), or an IME composition is in
-				// progress and must not leak into the next TextBox. Focus the new element BEFORE
+				// The element kind must change (input/textarea/password), its capitalization hint must (see canRetarget),
+				// or an IME composition is in progress and must not leak into the next TextBox. Focus the new element BEFORE
 				// removing the old one so focus hands off editable-to-editable without a gap that
 				// would dismiss the soft keyboard. The implicit blur of the old element is
 				// managed-initiated, so suppress its notification.
 				existingInput?.removeAttribute("id");
-				this.createInput(isPassword, text, acceptsReturn, inputMode, enterKeyHint);
+				this.createInput(isPassword, text, acceptsReturn, inputMode, enterKeyHint, autocapitalize);
 				BrowserInvisibleTextBoxViewExtension.runSuppressingBlur(() => {
 					BrowserInvisibleTextBoxViewExtension.inputElement.focus(BrowserInvisibleTextBoxViewExtension.focusOptions);
 					existingInput?.remove();
@@ -688,8 +757,13 @@
 
 		// The shared input can be handed to another TextBox without being recreated only when the
 		// element kind it was created with still matches the target TextBox.
-		private static canRetarget(input: HTMLInputElement | HTMLTextAreaElement, isPassword: boolean, acceptsReturn: boolean): boolean {
+		private static canRetarget(input: HTMLInputElement | HTMLTextAreaElement, isPassword: boolean, acceptsReturn: boolean, autocapitalize: string): boolean {
 			if (BrowserInvisibleTextBoxViewExtension.isComposing) {
+				return false;
+			}
+			// An open keyboard (Gboard in Chrome) reads the hint when an element gets focus and ignores a later change of
+			// the attribute, so the next TextBox would be typed in with this one's capitals.
+			if ((input.getAttribute("autocapitalize") ?? "") !== autocapitalize) {
 				return false;
 			}
 			const needsTextArea = acceptsReturn && !isPassword;

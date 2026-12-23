@@ -120,6 +120,15 @@ internal partial class SinglelineInvisibleTextBoxView : UITextField, IInvisibleT
 		}
 	}
 
+	// UIKit replaces a word like this for a spelling suggestion, without asking the delegate.
+	public override void ReplaceText(UITextRange range, string text)
+	{
+		var start = (int)GetOffsetFromPosition(BeginningOfDocument, range.Start);
+		var length = (int)GetOffsetFromPosition(range.Start, range.End);
+		TextBoxViewExtension?.OnNativeEdit(Text, new NSRange(start, length), text);
+		base.ReplaceText(range, text);
+	}
+
 	public bool IsComposing => ImeExtension?.IsComposing == true;
 
 	private AppleUIKitImeTextBoxExtension? ImeExtension => TextBoxViewExtension?.GetImeExtension(this);
@@ -146,7 +155,12 @@ internal partial class SinglelineInvisibleTextBoxView : UITextField, IInvisibleT
 		OnTextChanged();
 	}
 
-	private void OnTextChanged()
+	private void OnEditingDidEnd(object? sender, EventArgs e)
+	{
+		OnTextChanged(isTextEdit: false);
+	}
+
+	private void OnTextChanged(bool isTextEdit = true)
 	{
 		if (_settingTextFromManaged)
 		{
@@ -155,7 +169,7 @@ internal partial class SinglelineInvisibleTextBoxView : UITextField, IInvisibleT
 
 		if (_textBoxViewExtension?.GetTarget() is { } textBoxView)
 		{
-			textBoxView.ProcessNativeTextInput(this, Text);
+			textBoxView.ProcessNativeTextInput(this, Text, isTextEdit);
 		}
 	}
 
@@ -175,13 +189,13 @@ internal partial class SinglelineInvisibleTextBoxView : UITextField, IInvisibleT
 	private void StartEditing()
 	{
 		this.EditingChanged += OnEditingChanged;
-		this.EditingDidEnd += OnEditingChanged;
+		this.EditingDidEnd += OnEditingDidEnd;
 	}
 
 	private void EndEditing()
 	{
 		this.EditingChanged -= OnEditingChanged;
-		this.EditingDidEnd -= OnEditingChanged;
+		this.EditingDidEnd -= OnEditingDidEnd;
 	}
 
 	//Forces the secure UITextField to maintain its current value upon regaining focus

@@ -1087,7 +1087,7 @@ internal sealed partial class TextBoxCore
 		}
 
 		SetPendingSelection(value.Length, 0);
-		ProcessTextInput(value);
+		ProcessTextInput(CharacterCasing.Apply(value));
 	}
 
 	/// <summary>
@@ -1106,7 +1106,7 @@ internal sealed partial class TextBoxCore
 		var start = Math.Clamp(selectionStart, 0, text.Length);
 		var end = Math.Clamp(selectionEnd, start, text.Length);
 		SetPendingSelection(start, end - start);
-		ProcessTextInput(text, out var applied);
+		ProcessTextInput(ApplyCasingToNativeEdit(text, start, end - start, edits: null), out var applied);
 		return applied;
 	}
 
@@ -1138,6 +1138,7 @@ internal sealed partial class TextBoxCore
 		var selectionStart = SelectionStart;
 		var selectionLength = SelectionLength;
 		var text = Text;
+		clipboardText = CharacterCasing.Apply(clipboardText);
 		var adjustedClipboardText = clipboardText;
 
 		if (MaxLength > 0)

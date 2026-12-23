@@ -425,7 +425,14 @@ internal sealed class WaylandImeTextBoxExtension : IImeTextBoxExtension
 			return;
 		}
 		var selectionLength = after.Start - before.Start - before.Length;
-		host.UpdateTextFromNative(text.Remove(after.Start, after.Length).Remove(before.Start, before.Length), before.Start, selectionLength);
+		host.UpdateTextFromNative(
+			text.Remove(after.Start, after.Length).Remove(before.Start, before.Length),
+			before.Start,
+			selectionLength,
+			[
+				new NativeTextEdit(after.Start, text.Substring(after.Start, after.Length), string.Empty),
+				new NativeTextEdit(before.Start, text.Substring(before.Start, before.Length), string.Empty),
+			]);
 	}
 
 	internal bool TryCommitKeyboardText(IImeSessionHost host, string text)

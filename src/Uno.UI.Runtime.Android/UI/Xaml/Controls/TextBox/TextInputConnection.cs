@@ -5,6 +5,7 @@
 // Ported to C# from https://github.com/flutter/flutter/blob/ea4cdcf39e935bb643b1294abe52c45063597caf/engine/src/flutter/shell/platform/android/io/flutter/plugin/editing/InputConnectionAdaptor.java
 
 using System;
+using System.Linq;
 using Android.Content;
 using Android.OS;
 using Android.Text;
@@ -101,6 +102,8 @@ class TextInputConnection : BaseInputConnection
 						_activeHost.SelectionStart,
 						_activeHost.SelectionStart + _activeHost.SelectionLength);
 				}
+
+				_editable?.ClearBatchDeltas();
 			}
 			finally
 			{
@@ -176,10 +179,12 @@ class TextInputConnection : BaseInputConnection
 		_duringHostStateUpdate = true;
 		try
 		{
-			if (!string.Equals(text, _editable.ToString(), StringComparison.Ordinal))
+			var editableText = _editable.ToString();
+			if (!string.Equals(text, editableText, StringComparison.Ordinal) && !IsCasedComposition(editableText, text))
 			{
 				_editable.Clear();
 				_editable.Append(text);
+				_editable.ClearBatchDeltas();
 			}
 
 			var length = _editable.Length() + 1;
@@ -194,6 +199,13 @@ class TextInputConnection : BaseInputConnection
 		}
 	}
 
+	// The TextBox cases a composition as it comes, while the IME keeps composing the text it gave: replacing the editable's
+	// text would end the composition mid-word. The TextBox gives the cased text back once the composition is over.
+	private bool IsCasedComposition(string editableText, string hostText)
+		=> GetComposingRange() is not null
+			&& _activeHost is { CharacterCasing: not CharacterCasing.Normal }
+			&& CharacterCasingExtensions.EqualsIgnoringCase(editableText, hostText);
+
 	public override bool EndBatchEdit()
 	{
 		_batchEditNestDepth -= 1;
@@ -206,6 +218,16 @@ class TextInputConnection : BaseInputConnection
 			var selectionStart = Selection.GetSelectionStart(_editable);
 			var selectionEnd = Selection.GetSelectionEnd(_editable);
 
+			// None when the batch only moved the selection or finished a composition.
+			var edits = _editable.ExtractBatchTextEditingDeltas()
+				.Where(d => d.DeltaEnd > d.DeltaStart || d.DeltaText.Length > 0)
+				.Select(d => new NativeTextEdit(
+					d.DeltaStart,
+					d.OldText.Substring(d.DeltaStart, d.DeltaEnd - d.DeltaStart),
+					d.DeltaText,
+					IsComposing: d.NewComposingStart >= 0))
+				.ToArray();
+
 			this.LogDebug()?.Debug($"EndBatchEdit: length={_editable?.Length() ?? 0} ({selectionStart}->{selectionEnd})");
 
 			if (ActiveHost is not null && !_duringHostStateUpdate)
@@ -213,7 +235,8 @@ class TextInputConnection : BaseInputConnection
 				ActiveHost.UpdateTextFromNative(
 					_editable?.ToString() ?? string.Empty,
 					selectionStart,
-					selectionEnd - selectionStart);
+					selectionEnd - selectionStart,
+					edits);
 			}
 
 			_endingBatch = false;
