@@ -116,6 +116,12 @@ partial class StackLayout
 				{
 					stackState.OnElementSizesReset();
 				}
+#if HAS_UNO
+				else if (ShouldResetExtentOriginForItemsChange(stackState.FlowAlgorithm, args))
+				{
+					stackState.ResetExtentOrigin();
+				}
+#endif
 
 				var flowAlgorithm = stackState.FlowAlgorithm;
 				flowAlgorithm.OnItemsSourceChanged(source, args, context);
