@@ -461,6 +461,51 @@ public class Given_Composition_Rendering
 	}
 
 	[TestMethod]
+	public async Task When_Images_Are_Drawn_At_Once()
+	{
+		// 4 x 4 pixels of red, of blue and of white.
+		var pixels = new byte[12 * 4 * 4];
+		for (var i = 0; i < pixels.Length; i += 4)
+		{
+			var color = (i / 4 % 12 / 4) switch { 0 => Colors.Red, 1 => Colors.Blue, _ => Colors.White };
+			(pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (color.B, color.G, color.R, color.A);
+		}
+
+		var factory = TestServices.WindowHelper.XamlRoot.VisualTree.RootElement.Visual.CompositionTarget.Renderer;
+		using var texture = factory.CreateTexture(12, 4, pixels);
+		CompositionGraphicsDevice device = new(Compositor);
+		var surface = device.CreateDrawingSurface2(new SizeInt32(100, 100), DirectXPixelFormat.B8G8R8A8UIntNormalized, DirectXAlphaMode.Premultiplied);
+		Rect redAndBlue = new(0, 0, 8, 4), white = new(8, 0, 4, 4);
+		var large = Matrix3x2.CreateScale(5);
+		surface.BeginDraw().DrawImages(texture,
+		[
+			new(redAndBlue, large, Colors.White),
+			new(redAndBlue, Matrix3x2.CreateScale(-5, 5) * Matrix3x2.CreateTranslation(100, 0), Colors.White),
+			new(redAndBlue, large * Matrix3x2.CreateRotation(MathF.PI / 2) * Matrix3x2.CreateTranslation(80, 40), Colors.White),
+			new(white, large * Matrix3x2.CreateTranslation(-40, 40), Colors.Red),
+			new(white, large * Matrix3x2.CreateTranslation(-20, 40), Colors.Blue),
+			// Invisible, so it doesn't cover the red one.
+			new(white, large * Matrix3x2.CreateTranslation(-40, 40), Color.FromArgb(0, 0, 0, 255)),
+			new(white, large * Matrix3x2.CreateTranslation(-40, 80), Colors.Red),
+			new(white, large * Matrix3x2.CreateTranslation(-40, 80), Colors.Blue),
+		]);
+		surface.EndDraw();
+
+		await AssertPicture(Sprite(0, 0, 100, 100, Compositor.CreateSurfaceBrush(surface)), """
+			##bb..bb##
+			##bb..bb##
+			..........
+			..........
+			##bb..##..
+			##bb..##..
+			......bb..
+			......bb..
+			bb........
+			bb........
+			""");
+	}
+
+	[TestMethod]
 	public async Task When_Path_Comes_From_Another_Library()
 	{
 		using var square = GeometryFactory.Current.CreateRectangleGeometry(new Rect(30, 30, 40, 40));
