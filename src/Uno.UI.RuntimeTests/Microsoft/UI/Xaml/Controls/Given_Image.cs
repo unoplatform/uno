@@ -883,9 +883,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var border = new Border() { Background = new SolidColorBrush(Colors.White), Child = image };
 			await UITestHelper.Load(border);
 
-#if HAS_UNO
 			await AssertCenterColor(border, Color.FromArgb(255, 128, 128, 128));
-#endif
 		}
 
 		[TestMethod]
@@ -901,9 +899,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var border = new Border() { Background = new SolidColorBrush(Colors.White), Child = image };
 			await UITestHelper.Load(border);
 
-#if HAS_UNO
 			await AssertCenterColor(border, Color.FromArgb(255, 128, 128, 128));
-#endif
 		}
 
 		private static Windows.Storage.Streams.IRandomAccessStream CreateSvgStream(string fill)
