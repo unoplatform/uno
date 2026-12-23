@@ -111,15 +111,19 @@ public partial struct CornerRadius : IEquatable<CornerRadius>
 			return FullCornerRadius.None;
 		}
 
+		var innerSize = new Size(
+			Math.Max(0, elementSize.Width - borderThickness.Left - borderThickness.Right),
+			Math.Max(0, elementSize.Height - borderThickness.Top - borderThickness.Bottom));
+
 		var outer = GetRadii(elementSize, borderThickness, true);
-		var inner = GetRadii(elementSize, borderThickness, false);
+		var inner = GetRadii(innerSize, borderThickness, false);
 		return new FullCornerRadius(outer, inner);
 	}
 
 	/// <summary>
 	/// Retrieves the non-uniform radii for a border.
 	/// </summary>
-	/// <param name="elementSize">Element size.</param>
+	/// <param name="elementSize">Size of the element for the outer radii, without the border for the inner ones.</param>
 	/// <param name="borderThickness">Border thickness.</param>
 	/// <param name="outer">True to return outer corner radii, false for inner.</param>
 	/// <returns>Radii.</returns>
