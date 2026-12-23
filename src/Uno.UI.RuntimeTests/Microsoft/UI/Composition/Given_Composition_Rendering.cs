@@ -442,6 +442,25 @@ public class Given_Composition_Rendering
 	}
 
 	[TestMethod]
+	public async Task When_Drawing_Surface_Is_Updated_Many_Times()
+	{
+		CompositionGraphicsDevice device = new(Compositor);
+		var surface = device.CreateDrawingSurface2(new SizeInt32(100, 100), DirectXPixelFormat.B8G8R8A8UIntNormalized, DirectXAlphaMode.Premultiplied);
+		var host = await Show(Sprite(0, 0, 100, 100, Compositor.CreateSurfaceBrush(surface)));
+
+		// Shown after each update, so that all of them build on what was there before.
+		for (var i = 0; i < 100; i++)
+		{
+			Rect cell = new(i % 10 * 10, i / 10 * 10, 10, 10);
+			surface.BeginDraw(cell).DrawRect(cell, i % 10 < 5 ? Colors.Red : Colors.Blue);
+			surface.EndDraw();
+			await TestServices.WindowHelper.WaitForIdle();
+		}
+
+		AssertPicture(await UITestHelper.ScreenShot(host), LeftRedRightBlue);
+	}
+
+	[TestMethod]
 	public async Task When_Path_Comes_From_Another_Library()
 	{
 		using var square = GeometryFactory.Current.CreateRectangleGeometry(new Rect(30, 30, 40, 40));
@@ -509,9 +528,10 @@ public class Given_Composition_Rendering
 		return bitmap;
 	}
 
-	private static async Task AssertPicture(Visual visual, string expected)
+	private static async Task AssertPicture(Visual visual, string expected) => AssertPicture(await Render(visual), expected);
+
+	private static void AssertPicture(RawBitmap bitmap, string expected)
 	{
-		var bitmap = await Render(visual);
 		StringBuilder actual = new();
 		for (var y = 5; y < 100; y += 10)
 		{
