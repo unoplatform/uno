@@ -51,6 +51,11 @@ namespace Uno.UI.Runtime {
 		}
 
 		public static blitSoftware(instance: SoftwareBrowserRenderer, width: number, height: number) {
+			// A heap growth between acquire and present detaches the view, leaving it zero-length, which makes
+			// ImageData throw. The pixels keep their address, so the view is rebuilt on the current heap.
+			if (!SoftwareBrowserRenderer.isPixelBufferValid(instance)) {
+				instance.clampedArray = new Uint8ClampedArray(Module.HEAPU8.buffer, instance.pixelBuffer, width * height * 4);
+			}
 			const imageData = new ImageData(
 				instance.clampedArray,
 				width,
