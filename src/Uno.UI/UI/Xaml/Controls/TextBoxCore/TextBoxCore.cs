@@ -2,6 +2,7 @@
 
 using System;
 using System.Linq;
+using DirectUI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml.Automation;
@@ -852,6 +853,19 @@ internal sealed partial class TextBoxCore
 
 	internal void OnMaxLengthChanged(int newValue) => OnMaxLengthChangedPartial(newValue);
 
+	// MUX Reference TextBoxBase.cpp, tag winui3/release/1.8.2, CTextBoxBase::TxNotify (EN_MAXTEXT)
+	private void RaiseMaxCharacterCountReached()
+	{
+		if (Owner.CachedAutomationPeer is { } automationPeer)
+		{
+			automationPeer.RaiseNotificationEvent(
+				AutomationNotificationKind.ActionAborted,
+				AutomationNotificationProcessing.MostRecent,
+				DXamlCore.Current.GetLocalizedResourceString("UIA_TEXT_MAX_CHARACTER_COUNT_REACHED"),
+				"MaxCharacterCountReached");
+		}
+	}
+
 	internal void OnAcceptsReturnChanged(bool newValue)
 	{
 		if (!newValue)
@@ -973,6 +987,7 @@ internal sealed partial class TextBoxCore
 			_pendingSelection = null;
 #endif
 			applied = false;
+			RaiseMaxCharacterCountReached();
 			if (isPlatformSync)
 			{
 				OnPlatformSyncRefused();
@@ -1144,6 +1159,12 @@ internal sealed partial class TextBoxCore
 		{
 			var clipboardRangeToBePasted = Math.Max(0, Math.Min(clipboardText.Length, MaxLength - (text.Length - selectionLength)));
 			adjustedClipboardText = clipboardText[..clipboardRangeToBePasted];
+
+			if (clipboardRangeToBePasted < clipboardText.Length)
+			{
+				// The rich edit also sends EN_MAXTEXT when it truncates an insertion.
+				RaiseMaxCharacterCountReached();
+			}
 		}
 
 		var currentText = string.Concat(text.AsSpan(0, selectionStart), adjustedClipboardText, text.AsSpan(selectionStart + selectionLength));
