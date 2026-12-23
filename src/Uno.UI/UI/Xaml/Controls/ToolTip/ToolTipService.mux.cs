@@ -49,8 +49,7 @@ partial class ToolTipService
 		{
 			if (objectIn is FrameworkElement frameworkElement)
 			{
-				var objectInParent = objectIn.GetParent();
-				if (objectInParent is ToolTip parentToolTip)
+				if (GetHoldingToolTip(frameworkElement) is { } parentToolTip)
 				{
 					// Uno specific: shared by more than one owner, so it must no longer be reused in place.
 					parentToolTip.IsImplicitToolTip = false;
@@ -69,6 +68,16 @@ partial class ToolTipService
 
 		return toolTip;
 	}
+
+	// Uno specific: WinUI reads the element's logical parent (get_Parent), which stays the ToolTip once its template shows
+	// the element; Uno's parent is then the ToolTip's ContentPresenter.
+	private static ToolTip? GetHoldingToolTip(FrameworkElement element)
+		=> element.GetParent() switch
+		{
+			ToolTip toolTip => toolTip,
+			ContentPresenter presenter => UIElement.GetLogicalContentHolder(presenter, element) as ToolTip,
+			_ => null,
+		};
 
 	internal static ToolTip? GetActualToolTipObject(DependencyObject element)
 	{

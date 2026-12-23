@@ -1049,6 +1049,20 @@ namespace Microsoft.UI.Xaml.Controls
 			object LocalCreateContainer(int index)
 			{
 				var container = GetContainerForIndex(index);
+				if (container is UIElement element && element.GetParentElement() is { } parent && !ReferenceEquals(parent, ItemsPanelRoot))
+				{
+					// Uno specific: an item that is its own container already lives in another panel. WinUI's layout fails here
+					// (measured); Uno logs it and gives the item an empty container, so that the other items are still shown.
+					if (this.Log().IsEnabled(LogLevel.Error))
+					{
+						this.Log().LogError($"Failed to show the item at index {index}: it is already the child of another element.");
+					}
+
+					container = new ContentPresenter();
+					container.SetValue(IndexForItemContainerProperty, Boxer.Box(index));
+					return container;
+				}
+
 				PrepareContainerForIndex(container, index);
 				return container;
 			}
@@ -1126,13 +1140,26 @@ namespace Microsoft.UI.Xaml.Controls
 
 					LocalCleanupContainer(container);
 
-					ItemsPanelRoot.Children[index] = (UIElement)LocalCreateContainer(index);
+					// Not the indexer: it rejects an item that is its own container being set to itself.
+					ItemsPanelRoot.Children.RemoveAt(index);
+					ItemsPanelRoot.Children.Insert(index, (UIElement)LocalCreateContainer(index));
 					RequestLayoutPartial();
 					return;
 				}
 			}
 
 			// Generic implementation when fast paths cannot be used (e.g. when the ItemsSource is assigned)
+
+			// An element item has one parent: the containers about to be replaced let go of it before new ones take it.
+			HashSet<UIElement> released = null;
+			foreach (var child in ItemsPanelRoot.Children)
+			{
+				if (child is ContentControl { IsOwnContainer: false, Content: UIElement } or ContentPresenter { IsOwnContainer: false, Content: UIElement })
+				{
+					LocalCleanupContainer(child);
+					(released ??= new()).Add(child);
+				}
+			}
 
 			var containers =
 				(GetItems() ?? Enumerable.Empty<object>())
@@ -1143,7 +1170,10 @@ namespace Microsoft.UI.Xaml.Controls
 
 			foreach (var removed in results.Removed)
 			{
-				LocalCleanupContainer(removed);
+				if (released?.Contains(removed) != true)
+				{
+					LocalCleanupContainer(removed);
+				}
 			}
 
 			RequestLayoutPartial();
@@ -1294,18 +1324,34 @@ namespace Microsoft.UI.Xaml.Controls
 			void SetContent(UIElement container, DependencyProperty contentProperty)
 			{
 				var displayMemberPath = DisplayMemberPath;
-				if (string.IsNullOrEmpty(displayMemberPath))
+				var hasPath = !string.IsNullOrEmpty(displayMemberPath);
+				try
 				{
-					container.SetValue(contentProperty, item);
-				}
-				else
-				{
-					container.SetBindingInternal(contentProperty, new Binding
+					if (hasPath)
 					{
-						Path = displayMemberPath,
-						Source = item
-					});
+						container.SetBindingInternal(contentProperty, new Binding
+						{
+							Path = displayMemberPath,
+							Source = item
+						});
+					}
+					else
+					{
+						container.SetValue(contentProperty, item);
+					}
+				}
+				catch (Exception error) when (UIElement.IsAlreadyChildError(error))
+				{
+					// Uno specific: the item, or the element its path points at, already has a parent. WinUI's layout fails for
+					// an element item (measured) and shows a path's value through a template. The container stays empty; the others go on.
+					if (this.Log().IsEnabled(LogLevel.Error))
+					{
+						this.Log().LogError($"Failed to show {(hasPath ? $"[{displayMemberPath}] of " : "")}an item ({error.Message})", error);
+					}
+				}
 
+				if (hasPath)
+				{
 					container.SetValue(ItemHasManualBindingExpressionProperty, true);
 				}
 			}
@@ -1690,6 +1736,8 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (ItemsPresenter != itemsPresenter)
 			{
+				// As WinUI's CItemsControl does when its Template changes (ItemsPresenter::Dispose).
+				ItemsPresenter?.ReleaseHeaderAndFooter();
 				ItemsPresenter = itemsPresenter;
 				ItemsPresenter?.CreateHeaderAndFooter();
 

@@ -139,9 +139,12 @@ public partial class ContentControl
 		// If we're changing the template and the content is a UI element
 		// then we need to ensure that the UI element is not associated with anything
 		// Uno: not the Content getter, which returns the DataContext when Content isn't set.
+		// Uno specific: Uno presenters take their content at once, not at measure, so before the first template (a control made
+		// in code gets its default style on load) another presenter may already show it (TabView); leave it there.
 		if (e.OldValue != e.NewValue &&
 			GetValue(ContentProperty) is UIElement ui &&
-			ui.GetParent() is UIElement parent)
+			ui.GetParent() is UIElement parent &&
+			(e.OldValue is not null || ReferenceEquals(parent, this)))
 		{
 			parent.RemoveChild(ui);
 		}

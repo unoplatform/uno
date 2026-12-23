@@ -186,6 +186,8 @@ namespace Microsoft.UI.Xaml.Controls
 					ApplicationView.GetForWindowId(XamlRoot.HostWindow.AppWindow.Id).TryEnterFullScreenMode();
 
 					_mediaPlayerPresenter?.RequestFullScreen();
+					// The full-window root takes the layout root, which the element gets back on exit.
+					this.RemoveChild(_layoutRoot);
 					XamlRoot.VisualTree.FullWindowMediaRoot.DisplayFullscreen(_layoutRoot);
 				}
 				else
@@ -392,7 +394,8 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			_transportControlsPresenter = this.GetTemplateChild(TransportControlsPresenterName) as ContentPresenter;
-			_transportControlsPresenter.Content = TransportControls;
+			// WinUI fails here with an unhandled ArgumentException for transport controls that have a parent (measured); Uno logs it.
+			UIElement.SetTemplatePartValue(_transportControlsPresenter, ContentPresenter.ContentProperty, TransportControls);
 			TransportControls.ApplyTemplate();
 
 			if (MediaPlayer == null)

@@ -102,6 +102,7 @@ public partial class TabView : Control
 	{
 		base.OnApplyTemplate();
 
+		var oldListView = m_listView;
 		UnhookEventsAndClearFields();
 
 		m_isItemBeingDragged = false;
@@ -208,6 +209,13 @@ public partial class TabView : Control
 			return listView;
 		}
 		m_listView = GetListView();
+
+		// Uno specific: OnListViewLoaded hands the tabs to the new template's list while the old one still shows them; the old
+		// list lets go of them first, as WinUI's would once its template is freed.
+		if (oldListView is not null && !ReferenceEquals(oldListView, m_listView))
+		{
+			ReleaseTabs(oldListView);
+		}
 
 		Button GetAddButton()
 		{
@@ -580,6 +588,30 @@ public partial class TabView : Control
 	private void OnUnloaded(object sender, RoutedEventArgs e)
 	{
 		UpdateTabViewWithTearOutList();
+	}
+
+	private static void ReleaseTabs(ListView oldListView)
+	{
+		foreach (var item in oldListView.Items)
+		{
+			if (item is UIElement tab && IsShownBy(tab, oldListView))
+			{
+				tab.RemoveFromParentElement();
+			}
+		}
+
+		static bool IsShownBy(UIElement element, UIElement ancestor)
+		{
+			for (var parent = element.GetParentElement(); parent is not null; parent = parent.GetParentElement())
+			{
+				if (ReferenceEquals(parent, ancestor))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
 	}
 
 	private void OnListViewLoaded(object sender, RoutedEventArgs args)
