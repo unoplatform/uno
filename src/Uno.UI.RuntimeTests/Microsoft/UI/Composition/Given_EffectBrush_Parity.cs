@@ -147,6 +147,47 @@ public class Given_EffectBrush_Parity
 		ImageAssert.HasColorAt(bmp, bmp.Width / 2, bmp.Height / 2, Color.FromArgb(255, 90, 90, 90), tolerance: 2);
 	}
 
+	// WebGPU draws effects that read the backdrop only when they are an acrylic.
+	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
+	[TestMethod]
+	[DataRow(0.25f, 40)]
+	[DataRow(0.75f, 60)]
+	[DataRow(1f, 80)]
+	public async Task When_Sum_Above_One_Is_Faded_Then_Clamped_After_The_Opacity(float opacity, int expected)
+	{
+		// The backdrop is added to itself, which makes an alpha of 2. As on WinUI, that hides twice as much of what is
+		// behind, so there is nothing to see up to an opacity of a half.
+		var compositor = TestServices.WindowHelper.XamlRoot.Compositor;
+		var effect = new ArithmeticCompositeEffect
+		{
+			Source1 = new CompositionEffectSourceParameter("backdrop"),
+			Source2 = new CompositionEffectSourceParameter("backdrop"),
+			Source1Amount = 1,
+			Source2Amount = 1,
+			MultiplyAmount = 0,
+		};
+		var brush = compositor.CreateEffectFactory(effect).CreateBrush();
+		brush.SetSourceParameter("backdrop", compositor.CreateBackdropBrush());
+
+		var root = compositor.CreateContainerVisual();
+		var background = compositor.CreateSpriteVisual();
+		background.Brush = compositor.CreateColorBrush(Color.FromArgb(255, 40, 40, 40));
+		var sprite = compositor.CreateSpriteVisual();
+		sprite.Brush = brush;
+		sprite.Opacity = opacity;
+		background.Size = sprite.Size = new Vector2(64, 64);
+		root.Children.InsertAtTop(background);
+		root.Children.InsertAtTop(sprite);
+
+		var host = new Border { Width = 64, Height = 64 };
+		ElementCompositionPreview.SetElementChildVisual(host, root);
+		TestServices.WindowHelper.WindowContent = host;
+		await TestServices.WindowHelper.WaitForLoaded(host);
+		await TestServices.WindowHelper.WaitForIdle();
+		var bmp = await UITestHelper.ScreenShot(host);
+		ImageAssert.HasColorAt(bmp, bmp.Width / 2, bmp.Height / 2, Color.FromArgb(255, (byte)expected, (byte)expected, (byte)expected), tolerance: 2);
+	}
+
 	[TestMethod]
 	public async Task When_Grayscale_Of_Red()
 	{
