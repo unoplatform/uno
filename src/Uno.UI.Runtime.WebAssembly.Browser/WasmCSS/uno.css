@@ -73,7 +73,8 @@ input::-ms-clear {
   height: 1px;
 }
 
-#uno-enable-accessibility {
+#uno-enable-accessibility,
+#uno-enable-accessibility-end {
   position: absolute;
   left: -1px;
   top: -1px;

@@ -605,7 +605,7 @@ namespace Uno.UI.Runtime {
 
 		private onPointerEventReceived(evt: PointerEvent | WheelEvent): void {
 			let id = (evt.target as HTMLElement)?.id;
-			if (id === "uno-enable-accessibility") {
+			if (id === "uno-enable-accessibility" || id === "uno-enable-accessibility-end") {
 				// We have a div to enable accessibility (see enableA11y in WebAssemblyWindowWrapper).
 				// Pressing space on keyboard to click it will trigger pointer event which we want to ignore.
 				return;

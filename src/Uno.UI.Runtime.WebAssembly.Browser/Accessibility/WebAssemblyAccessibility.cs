@@ -1405,6 +1405,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	private static readonly int MaxEnableAccessibilityRetries = 20; // ~2 seconds with 100ms delay
 	private static readonly int EnableAccessibilityRetryDelayMs = 100;
 
+	/// <summary>
+	/// Called from TypeScript when the "Enable Accessibility" button is activated by a click, Enter or Space.
+	/// A key press that activates it stays with the button and does not reach the app.
+	/// </summary>
 	[JSExport]
 	public static async Task EnableAccessibilityAsync()
 	{

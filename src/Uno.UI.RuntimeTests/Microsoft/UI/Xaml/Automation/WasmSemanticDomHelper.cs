@@ -163,6 +163,45 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			=> InvokeBrowserJs("(function(){return document.getElementById('uno-input') ? '1' : '0';})()") == "1";
 
 		/// <summary>
+		/// Makes focus() and blur() raise their events in a page without the system focus as they do in one that has it, for the
+		/// runtime's own focus moves too. A key only reaches a focused page, but on CI the page can lose the system focus, and
+		/// DOM focus then moves without events. Undo it with <see cref="StopRaisingFocusEvents"/>.
+		/// </summary>
+		public static void RaiseFocusEventsInUnfocusedPage()
+			=> InvokeBrowserJs("""
+				(function(){
+					if (window.unoTestRestoreFocusMoves) { return 'ok'; }
+					const prototype = HTMLElement.prototype;
+					const { focus, blur } = prototype;
+					const focused = () => document.activeElement === document.body ? null : document.activeElement;
+					const raise = (element, type, relatedTarget) =>
+						element?.dispatchEvent(new FocusEvent(type, { relatedTarget, bubbles: type === 'focusin' || type === 'focusout' }));
+					const move = change => {
+						const from = focused();
+						change();
+						const to = focused();
+						if (document.hasFocus() || from === to) { return; }
+						raise(from, 'blur', to);
+						raise(from, 'focusout', to);
+						if (focused() !== to) { return; }
+						raise(to, 'focus', from);
+						raise(to, 'focusin', from);
+					};
+					prototype.focus = function(options) { move(() => focus.call(this, options)); };
+					prototype.blur = function() { move(() => blur.call(this)); };
+					window.unoTestRestoreFocusMoves = () => {
+						prototype.focus = focus;
+						prototype.blur = blur;
+						delete window.unoTestRestoreFocusMoves;
+					};
+					return 'ok';
+				})()
+				""");
+
+		public static void StopRaisingFocusEvents()
+			=> InvokeBrowserJs("(function(){window.unoTestRestoreFocusMoves?.(); return 'ok';})()");
+
+		/// <summary>
 		/// Invokes <c>Uno.Foundation.WebAssemblyRuntime.InvokeJS</c> via reflection. The runtime
 		/// assembly isn't a direct reference of the runtime-tests project, so the lookup is kept
 		/// here in one place — and intentionally fails fast (<c>Assert.IsNotNull</c>) so a
