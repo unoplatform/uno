@@ -34,6 +34,7 @@ namespace Microsoft.UI.Xaml.Controls
 		private bool _hasTopContent;
 		private bool _hasBottomContent;
 		private bool _isReady; // Template applied
+		private bool _isSwipeManipulating; // Between the content's ManipulationStarted and ManipulationCompleted, unlike m_isInteracting which also covers animations
 
 		[Conditional("DEBUG")]
 		private static void SWIPECONTROL_TRACE_INFO(SwipeControl that, [CallerLineNumber] int TRACE_MSG_METH = -1, [CallerMemberName] string METH_NAME = null, SwipeControl _ = null)
@@ -97,6 +98,8 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 #endif
+
+			_isSwipeManipulating = true;
 
 			if (m_isIdle)
 			{
@@ -264,6 +267,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private async void OnSwipeManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
 		{
+			if (e is not null)
+			{
+				_isSwipeManipulating = false;
+			}
+
 			try
 			{
 #if !DEBUG
@@ -290,39 +298,68 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 				else
 				{
-					var swipeContentStackPanel = m_swipeContentStackPanel;
-					if (swipeContentStackPanel != null)
-					{
-						swipeContentStackPanel.Background = null;
-						var swipeContentStackPanelChildren = swipeContentStackPanel.Children;
-						if (swipeContentStackPanelChildren != null)
-						{
-							swipeContentStackPanelChildren.Clear();
-						}
-					}
-					var swipeContentRoot = m_swipeContentRoot;
-					if (swipeContentRoot != null)
-					{
-						swipeContentRoot.Background = null;
-					}
-
-					m_currentItems = null;
-					m_createdContent = CreatedContent.None;
+					ClearSwipeContent();
 				}
 
-				if (!m_isIdle)
-				{
-					m_isIdle = true;
-					var globalTestHooks = SwipeTestHooks.GetGlobalTestHooks();
-					if (globalTestHooks != null)
-					{
-						globalTestHooks.NotifyIdleStatusChanged(this);
-					}
-				}
+				EnterIdle();
 			}
 			catch (Exception ex)
 			{
 				Application.Current.RaiseRecoverableUnhandledException(ex);
+			}
+		}
+
+		/// <summary>
+		/// Ends a swipe the content left the tree in the middle of (unloaded or recycled): its manipulation then ends without a ManipulationCompleted.
+		/// The swipe ends closed, as its item is gone (a recycled container shows another one), and never runs an Execute item.
+		/// </summary>
+		private void EndSwipeOnUnload()
+		{
+			if (!_isSwipeManipulating)
+			{
+				return;
+			}
+
+			_isSwipeManipulating = false;
+			m_isInteracting = false;
+			CloseWithoutAnimation();
+			UpdateIsOpen(false);
+			ClearSwipeContent();
+			EnterIdle();
+		}
+
+		private void ClearSwipeContent()
+		{
+			var swipeContentStackPanel = m_swipeContentStackPanel;
+			if (swipeContentStackPanel != null)
+			{
+				swipeContentStackPanel.Background = null;
+				var swipeContentStackPanelChildren = swipeContentStackPanel.Children;
+				if (swipeContentStackPanelChildren != null)
+				{
+					swipeContentStackPanelChildren.Clear();
+				}
+			}
+			var swipeContentRoot = m_swipeContentRoot;
+			if (swipeContentRoot != null)
+			{
+				swipeContentRoot.Background = null;
+			}
+
+			m_currentItems = null;
+			m_createdContent = CreatedContent.None;
+		}
+
+		private void EnterIdle()
+		{
+			if (!m_isIdle)
+			{
+				m_isIdle = true;
+				var globalTestHooks = SwipeTestHooks.GetGlobalTestHooks();
+				if (globalTestHooks != null)
+				{
+					globalTestHooks.NotifyIdleStatusChanged(this);
+				}
 			}
 		}
 

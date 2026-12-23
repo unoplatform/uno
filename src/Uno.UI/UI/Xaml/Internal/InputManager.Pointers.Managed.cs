@@ -172,7 +172,7 @@ internal partial class InputManager
 			try
 			{
 				_directManipulations.ClearForFatalError();
-				_gestureRecognizers.ClearForFataError();
+				_presses.Clear();
 				PointerCapture.ClearForFatalError();
 				_reRouted = null;
 			}
@@ -265,10 +265,15 @@ internal partial class InputManager
 							new PointerRoutedEventArgs(reRouted.Args.CoreArgs, reRouted.To) { CanBubbleNatively = false });
 					}
 
+					if (Event == Pressed)
+					{
+						_manager.SetPressSource(reRouted.Args.CoreArgs.CurrentPoint.Pointer, reRouted.To);
+					}
+
 					result += _manager.Raise(
 						Event,
 						new VisualTreeHelper.Branch(reRouted.From, reRouted.To),
-						new PointerRoutedEventArgs(reRouted.Args.CoreArgs, reRouted.To) { CanBubbleNatively = false });
+						new PointerRoutedEventArgs(reRouted.Args.CoreArgs, reRouted.To) { CanBubbleNatively = false, PressId = reRouted.Args.PressId });
 				}
 
 				return result;
@@ -483,7 +488,15 @@ internal partial class InputManager
 			HitTestIfStale(result, routedArgs, ref originalSource, "after_enter");
 
 			// Second raise the PointerPressed event
+			if (_pressedElements.ContainsKey(routedArgs.Pointer))
+			{
+				var lostPressResult = EndLostPress(routedArgs);
+				result += lostPressResult;
+				HitTestIfStale(lostPressResult, routedArgs, ref originalSource, "after_lost_press");
+			}
+
 			_pressedElements[routedArgs.Pointer] = originalSource;
+			StartPress(args.CurrentPoint.Pointer, originalSource);
 			result += Raise(Pressed, originalSource, routedArgs);
 
 			AfterPressForDirectManipulation(args);
@@ -550,6 +563,7 @@ internal partial class InputManager
 
 			var routedArgs = new PointerRoutedEventArgs(args, originalSource) { IsInjected = isInjected };
 			var hadCapture = PointerCapture.TryGet(args.CurrentPoint.Pointer, out var capture) && capture.IsImplicitOnly is false;
+			SetPressLastHit(args.CurrentPoint.Pointer, originalSource);
 
 			var result = RaiseReleasedThenGestures(originalSource, routedArgs);
 
@@ -725,6 +739,7 @@ internal partial class InputManager
 
 			var routedArgs = new PointerRoutedEventArgs(args, originalSource) { IsInjected = isInjected };
 			var result = default(PointerEventDispatchResult);
+			SetPressLastHit(args.CurrentPoint.Pointer, originalSource);
 
 			// Raise enter/exit events
 			result += RaiseLeaveEnter(routedArgs, overStaleBranch, ref originalSource, needsNonStaleOriginalSource: true);
@@ -783,12 +798,17 @@ internal partial class InputManager
 				// (This will also raise the leave on the "main" branch)
 				result += RaiseUsingCaptures(Cancelled, originalSource, routedArgs, setCursor: false);
 
+				// A held button lost its capture to the menu its hold opened, so it doesn't get the cancel: the clean below would complete its hold.
+				EndUnreachedGestures(routedArgs.Pointer.UniqueId);
+
 				// Finally we also make sure to clean the pressed state if any branch was not detected.
 				result += CleanPressedState(routedArgs);
 			}
 
 			// Note: No ReleaseCaptures(routedArgs);, the cancel automatically raise it
 			SetSourceCursor(originalSource);
+
+			_inputManager.ContextMenuProcessor.CancelContextMenuOnHolding(originalSource);
 
 			args.DispatchResult = result;
 		}

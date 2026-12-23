@@ -127,6 +127,26 @@ namespace Microsoft.UI.Xaml
 		}
 		#endregion
 
+		#region IsDoubleTapEnabled (DP)
+		public static DependencyProperty IsDoubleTapEnabledProperty { get; } = DependencyProperty.Register(
+			nameof(IsDoubleTapEnabled),
+			typeof(bool),
+			typeof(UIElement),
+			new FrameworkPropertyMetadata(BoolBoxes.True));
+
+		/// <summary>
+		/// Gets or sets whether two quick taps on this element make a <see cref="DoubleTapped"/> instead of a second <see cref="Tapped"/>.
+		/// </summary>
+		/// <remarks>
+		/// Like on WinUI, it is read on each press from the element under the pointer, whether or not anything listens to <see cref="DoubleTapped"/>.
+		/// </remarks>
+		public bool IsDoubleTapEnabled
+		{
+			get => (bool)GetValue(IsDoubleTapEnabledProperty);
+			set => SetValue(IsDoubleTapEnabledProperty, value);
+		}
+		#endregion
+
 		#region AllowDrop (DP)
 		public static DependencyProperty AllowDropProperty { get; } = DependencyProperty.Register(
 			nameof(AllowDrop),
@@ -236,13 +256,59 @@ namespace Microsoft.UI.Xaml
 		private static readonly RoutedEventHandler ClearPointersStateOnUnload = (object sender, RoutedEventArgs args) =>
 		{
 			_currentPointerEventDispatch.VisualTreeAltered = true;
-			(sender as UIElement)?.ClearPointerState();
+			if (sender is UIElement elt)
+			{
+				elt.ClearPointerState();
+				elt.CancelGestureOnLeave(isRecycled: false);
+			}
 		};
 
 		private partial void ClearPointerStateOnRecycle()
 		{
 			_currentPointerEventDispatch.VisualTreeAltered = true;
 			ClearPointerState();
+			CancelGestureOnLeave(isRecycled: true);
+		}
+
+		/// <summary>
+		/// Prevents this element and its descendants from being the source of the gestures of a press made before they were recycled.
+		/// Must be invoked for elements that are reused without leaving the tree.
+		/// </summary>
+		internal void ForgetPressOnRecycle()
+		{
+#if UNO_HAS_MANAGED_POINTERS
+			XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.OnElementRecycled(this);
+#endif
+		}
+
+		/// <summary>
+		/// Drops the gesture and manipulation of the presses this element tracks, without raising any event,
+		/// e.g. a list item removed by a DoubleTapped handler of the press its drag was armed for. A drag already started stays with the drag and drop manager.
+		/// </summary>
+		private void CancelGestureOnLeave(bool isRecycled)
+		{
+			if (!IsGestureRecognizerCreated)
+			{
+				return;
+			}
+
+			// Silently (see DropGesture): a ManipulationCompleted or a Holding raised from here would look to handlers like the user letting go.
+			var recognizer = GestureRecognizer;
+			if (recognizer is { IsActive: true, IsDragging: false })
+			{
+				recognizer.DropGesture();
+			}
+
+			// Like WinUI, which drops the element's tracker when it leaves the tree (CInputServices::CleanPointerElementObject), its next press
+			// doesn't pair with a tap made before; but an element back in the tree once the pointer event is processed (brought to front by a handler) keeps it.
+			if (_isDispatchingPointerEvent && !isRecycled)
+			{
+				(_leftTreeDuringPointerDispatch ??= new()).Add(this);
+			}
+			else
+			{
+				recognizer.ForgetLastTap();
+			}
 		}
 
 		internal void ClearPointerState()
@@ -259,11 +325,35 @@ namespace Microsoft.UI.Xaml
 		[ThreadStatic]
 		private static PointerEventDispatchResult _currentPointerEventDispatch;
 
+		[ThreadStatic]
+		private static bool _isDispatchingPointerEvent;
+
+		[ThreadStatic]
+		private static List<UIElement> _leftTreeDuringPointerDispatch;
+
 		internal static void BeginPointerEventDispatch()
-			=> _currentPointerEventDispatch = new();
+		{
+			_currentPointerEventDispatch = new();
+			_isDispatchingPointerEvent = true;
+		}
 
 		internal static PointerEventDispatchResult EndPointerEventDispatch()
-			=> _currentPointerEventDispatch; // No need to clean it right now, we can safely wait for the next sequence to do it.
+		{
+			_isDispatchingPointerEvent = false;
+			if (_leftTreeDuringPointerDispatch is { Count: > 0 } left)
+			{
+				foreach (var element in left)
+				{
+					if (!element.IsActiveInVisualTree)
+					{
+						element.GestureRecognizer.ForgetLastTap();
+					}
+				}
+				left.Clear();
+			}
+
+			return _currentPointerEventDispatch; // No need to clean it right now, we can safely wait for the next sequence to do it.
+		}
 
 		internal struct PointerEventDispatchResult
 		{
@@ -326,38 +416,56 @@ namespace Microsoft.UI.Xaml
 		#region GestureRecognizer wire-up
 
 		#region Event to RoutedEvent handler adapters
-		// Note: For the manipulation and gesture event args, the original source has to be the element that raise the event
-		//		 As those events are bubbling in managed only, the original source will be right one for all.
+		// Like WinUI, which raises them on the element of the tracker (CInputServices::ProcessGestureInput, ProcessManipulationStartedInput):
+		// a manipulation comes from the element that manipulates, and a gesture from the element the press hit, whatever the other pointers did since.
+
+		/// <summary>
+		/// The element the press of the gesture hit. If it left the tree since, even if it is back (e.g. a list reused it for another item),
+		/// the element the pointer last hit, or else the recognizer's own.
+		/// </summary>
+		private static UIElement GetGestureSource(UIElement that, MuxPointerDeviceType type, uint pointerId)
+		{
+#if UNO_HAS_MANAGED_POINTERS
+			var pointer = new PointerIdentifier((PointerDeviceType)type, pointerId);
+			if (that.XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers is { } pointers)
+			{
+				if (pointers.GetPressSource(pointer) is { } pressed)
+				{
+					return pressed;
+				}
+
+				// The pointer didn't move since: its last event is the one that hit the element that is gone.
+				if (PointerRoutedEventArgs.LastPointerEvent is { } last
+					&& last.Pointer.UniqueId == pointer
+					&& pointers.GetElementUnder(last.CoreArgs) is { } current)
+				{
+					return current;
+				}
+			}
+#endif
+			return that;
+		}
 
 		private static readonly TypedEventHandler<GestureRecognizer, ManipulationStartingEventArgs> OnRecognizerManipulationStarting = (sender, args) =>
 		{
 			var that = (UIElement)sender.Owner;
-			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
 
-			that.SafeRaiseEvent(ManipulationStartingEvent, new ManipulationStartingRoutedEventArgs(src, that, args));
-#if UNO_HAS_MANAGED_POINTERS
-			if (args.Settings is not GestureSettings.None)
-			{
-				that.XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.RegisterUiElementManipulationRecognizer(args.Pointer, that, sender);
-			}
-#endif
+			that.SafeRaiseEvent(ManipulationStartingEvent, new ManipulationStartingRoutedEventArgs(that, that, args));
 		};
 
 		private static readonly TypedEventHandler<GestureRecognizer, ManipulationStartedEventArgs> OnRecognizerManipulationStarted = (sender, args) =>
 		{
 			var that = (UIElement)sender.Owner;
-			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
 
 			that.CancelAllDirectManipulations(args.Pointers);
-			that.SafeRaiseEvent(ManipulationStartedEvent, new ManipulationStartedRoutedEventArgs(src, that, sender, args));
+			that.SafeRaiseEvent(ManipulationStartedEvent, new ManipulationStartedRoutedEventArgs(that, that, sender, args));
 		};
 
 		private static readonly TypedEventHandler<GestureRecognizer, ManipulationUpdatedEventArgs> OnRecognizerManipulationUpdated = (sender, args) =>
 		{
 			var that = (UIElement)sender.Owner;
-			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
 
-			that.SafeRaiseEvent(ManipulationDeltaEvent, new ManipulationDeltaRoutedEventArgs(src, that, sender, args));
+			that.SafeRaiseEvent(ManipulationDeltaEvent, new ManipulationDeltaRoutedEventArgs(that, that, sender, args));
 		};
 
 		private static readonly TypedEventHandler<GestureRecognizer, ManipulationInertiaStartingEventArgs> OnRecognizerManipulationInertiaStarting = (sender, args) =>
@@ -365,32 +473,26 @@ namespace Microsoft.UI.Xaml
 			args.UseCompositionTimer = WinRTFeatureConfiguration.GestureRecognizer.UseCompositionTimerForUiElement;
 
 			var that = (UIElement)sender.Owner;
-			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
 
-			that.SafeRaiseEvent(ManipulationInertiaStartingEvent, new ManipulationInertiaStartingRoutedEventArgs(src, that, args));
+			that.SafeRaiseEvent(ManipulationInertiaStartingEvent, new ManipulationInertiaStartingRoutedEventArgs(that, that, args));
 		};
 
 		private static readonly TypedEventHandler<GestureRecognizer, ManipulationCompletedEventArgs> OnRecognizerManipulationCompleted = (sender, args) =>
 		{
 			var that = (UIElement)sender.Owner;
-			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
 
 			foreach (var pointer in args.Pointers)
 			{
 				that.ReleasePointerCapture(pointer, muteEvent: true, PointerCaptureKind.Implicit);
 			}
 
-			that.SafeRaiseEvent(ManipulationCompletedEvent, new ManipulationCompletedRoutedEventArgs(src, that, args));
-
-#if UNO_HAS_MANAGED_POINTERS
-			that.XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.UnregisterUiElementManipulationRecognizer(args.Pointers, sender);
-#endif
+			that.SafeRaiseEvent(ManipulationCompletedEvent, new ManipulationCompletedRoutedEventArgs(that, that, args));
 		};
 
 		private static readonly TypedEventHandler<GestureRecognizer, TappedEventArgs> OnRecognizerTapped = (sender, args) =>
 		{
 			var that = (UIElement)sender.Owner;
-			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
+			var src = GetGestureSource(that, args.PointerDeviceType, args.PointerId);
 
 			if (args.TapCount == 1)
 			{
@@ -398,6 +500,16 @@ namespace Microsoft.UI.Xaml
 			}
 			else // i.e. args.TapCount == 2
 			{
+				// Like on WinUI, which tracks gestures per hit element, the second press of a double-tap on one element is part of it
+				// for every other recognizer on its route that hasn't raised a double-tap of its own. Joined before the handlers can change the tree.
+				if (args.IsDoubleTapOfSameElement
+					&& PointerRoutedEventArgs.LastPointerEvent is { } press
+					&& press.Pointer.UniqueId == new PointerIdentifier((PointerDeviceType)args.PointerDeviceType, args.PointerId))
+				{
+					press.IsPartOfDoubleTap = true;
+					JoinDoubleTapOnRoute(press.OriginalSource as UIElement, press.Pointer.UniqueId);
+				}
+
 				that.SafeRaiseEvent(DoubleTappedEvent, new DoubleTappedRoutedEventArgs(src, args));
 			}
 		};
@@ -408,7 +520,7 @@ namespace Microsoft.UI.Xaml
 		private static readonly TypedEventHandler<GestureRecognizer, RightTappedEventArgs> OnRecognizerRightTapped = (sender, args) =>
 		{
 			var that = (UIElement)sender.Owner;
-			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
+			var src = GetGestureSource(that, args.PointerDeviceType, args.PointerId);
 
 			// Raise ContextRequested for mouse/pen input after RightTapped.
 			// For touch input, ContextRequested is raised via Holding gesture instead.
@@ -466,7 +578,7 @@ namespace Microsoft.UI.Xaml
 		private static readonly TypedEventHandler<GestureRecognizer, HoldingEventArgs> OnRecognizerHolding = (sender, args) =>
 		{
 			var that = (UIElement)sender.Owner;
-			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
+			var src = GetGestureSource(that, args.PointerDeviceType, args.PointerId);
 
 			that.SafeRaiseEvent(HoldingEvent, new HoldingRoutedEventArgs(src, args));
 
@@ -480,30 +592,8 @@ namespace Microsoft.UI.Xaml
 					if (args.HoldingState == HoldingState.Started)
 					{
 						// ContextRequestedEventArgs.TryGetPosition expects the position in the window, where the pointer pressed.
-						contentRoot.InputManager.ContextMenuProcessor.SetContextMenuOnHoldingTouchPoint(args.RawPosition);
+						contentRoot.InputManager.ContextMenuProcessor.SetContextMenuOnHoldingTouchPoint(args.RawPosition, args.PointerId);
 						contentRoot.InputManager.ContextMenuProcessor.ProcessContextRequestOnHoldingGesture(src);
-					}
-					else if (args.HoldingState == HoldingState.Canceled)
-					{
-						// Cancel context menu if holding was canceled (e.g., user moved finger)
-						// Ported from WinUI PointerInputProcessor.cpp:494-509
-						if (contentRoot.InputManager.ContextMenuProcessor.IsContextMenuOnHolding)
-						{
-							// Check if we're in a flyout/popup layer
-							if (src.GetRootOfPopupSubTree() != null)
-							{
-								// In flyout layer - close the topmost light-dismiss popup
-								var popupRoot = VisualTree.GetPopupRootForElement(src);
-								popupRoot?.CloseTopmostPopup(FocusState.Programmatic, PopupRoot.PopupFilter.LightDismissOnly);
-							}
-							else
-							{
-								// Not in flyout - raise ContextCanceled event
-								var cancelArgs = new RoutedEventArgs { OriginalSource = src };
-								src.RaiseEvent(ContextCanceledEvent, cancelArgs);
-							}
-							contentRoot.InputManager.ContextMenuProcessor.SetIsContextMenuOnHolding(false);
-						}
 					}
 					else if (args.HoldingState == HoldingState.Completed)
 					{
@@ -803,6 +893,31 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
+		private static void JoinDoubleTapOnRoute(UIElement originalSource, PointerIdentifier pointer)
+		{
+			// Joins the recognizers that processed the press already; the others join through IsPartOfDoubleTap.
+			var element = originalSource;
+			while (element is not null)
+			{
+				if (element.IsGestureRecognizerCreated)
+				{
+					element.GestureRecognizer.JoinDoubleTap(pointer);
+				}
+
+				element = element.GetManagedBubblingParent();
+			}
+		}
+
+		/// <summary>
+		/// Like on WinUI, where the hit element tracks the gesture, a press that the hit element will pair with a tap on itself
+		/// is part of its double-tap for the ancestors, which process the press before it.
+		/// </summary>
+		private bool WillHitElementPairDoubleTap(PointerRoutedEventArgs args, GestureRecognizer recognizer, global::Microsoft.UI.Input.PointerPoint point, object source)
+			=> recognizer.CanBeDoubleTap(point, source) // Only matters when this recognizer would pair the press, and spares the hit element's point otherwise.
+				&& args.OriginalSource is UIElement { IsGestureRecognizerCreated: true, _isGestureCompleted: false, IsActiveInVisualTree: true } hit // One whose press handlers ended its gesture or removed it won't process the press (OnPointerDown), so it would never raise.
+				&& hit != this
+				&& hit.GestureRecognizer.CanBeDoubleTapOfSameSource(args.GetCurrentPoint(hit), source);
+
 		private void UpdateRaisedGestureEventsFlag(PointerRoutedEventArgs args)
 		{
 			if (!IsGestureRecognizerCreated)
@@ -967,7 +1082,11 @@ namespace Microsoft.UI.Xaml
 
 			// A drag started from a touch hold supersedes the hold's delayed context menu (in WinUI, the drag takes the pointer capture).
 			// This only runs once DragStarting completed: a menu due before that (e.g. a long deferral) still opens.
-			VisualTree.GetContentRootForElement(this)?.InputManager.ContextMenuProcessor.StopContextMenuTimer();
+			if (VisualTree.GetContentRootForElement(this)?.InputManager is { } inputManager)
+			{
+				inputManager.ContextMenuProcessor.StopContextMenuTimer();
+				inputManager.ContextMenuProcessor.CancelContextMenuOnHolding(inputManager.Pointers.GetElementUnder(ptArgs.CoreArgs) ?? this);
+			}
 
 			var dragInfo = new CoreDragInfo(
 				source: ptArgs,
@@ -1155,6 +1274,7 @@ namespace Microsoft.UI.Xaml
 		internal bool OnPointerDown(PointerRoutedEventArgs args, BubblingContext ctx = default)
 		{
 			_isGestureCompleted = false;
+			args.PressId = GestureRecognizer.OnElementPress(args.PressId);
 
 			// "forceRelease: true": as we are in pointer pressed, if the pointer is already captured,
 			// it due to an invalid state. So here we make sure to not stay in an invalid state that would
@@ -1181,6 +1301,13 @@ namespace Microsoft.UI.Xaml
 				return handledInManaged; // always false, as the 'pressed' event was mute
 			}
 
+			if (!IsActiveInVisualTree)
+			{
+				// Removed from the live tree by a handler of this press before its turn: like on unload, it keeps nothing of the press.
+				ClearPointerState();
+				return handledInManaged;
+			}
+
 			if (!_isGestureCompleted && IsGestureRecognizerCreated)
 			{
 				// We need to process only events that are bubbling natively to this control,
@@ -1189,12 +1316,34 @@ namespace Microsoft.UI.Xaml
 
 				var recognizer = GestureRecognizer;
 				var point = args.GetCurrentPoint(this);
+				var source = (args.OriginalSource as DependencyObject)?.SelfWeakReference;
 
-				recognizer.ProcessDownEvent(point);
+				// Like on WinUI, the element under the pointer decides whether a press can make a double-tap (CInputServices::ProcessPointerMessagesWithInteractionEngine).
+				// It is the element WinUI tracks the press on as long as IsTapEnabled, IsRightTapEnabled and IsHoldingEnabled, which Uno doesn't implement, stay on.
+				var isDoubleTapEnabled = (args.OriginalSource as UIElement ?? this).IsDoubleTapEnabled;
 
-				if (recognizer.PendingManipulation?.IsActive(point.Pointer) ?? false)
+				recognizer.ProcessDownEvent(
+					point,
+					isDoubleTapEnabled,
+					args.IsPartOfDoubleTap || (isDoubleTapEnabled && WillHitElementPairDoubleTap(args, recognizer, point, source)),
+					source);
+
+				if (!IsActiveInVisualTree)
 				{
-					Capture(args.Pointer, PointerCaptureKind.Implicit, default, args);
+					// A handler raised by this press (DoubleTapped, ManipulationStarting) removed the element from the live tree.
+					recognizer.DropGesture();
+				}
+				else
+				{
+#if UNO_HAS_MANAGED_POINTERS
+					// Every move of the press must reach the recognizer, not only once a manipulation starts: moving out of the tap range ends a tap or a hold.
+					XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.RegisterElementRecognizer(point.Pointer, recognizer);
+#endif
+
+					if (recognizer.PendingManipulation?.IsActive(point.Pointer) ?? false)
+					{
+						Capture(args.Pointer, PointerCaptureKind.Implicit, default, args);
+					}
 				}
 			}
 

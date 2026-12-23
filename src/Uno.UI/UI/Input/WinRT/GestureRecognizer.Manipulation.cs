@@ -345,6 +345,45 @@ namespace Windows.UI.Input
 				}
 			}
 
+			/// <summary>
+			/// Ends the given pointer, whose release never came: like a release of it, a manipulation that started completes.
+			/// One still starting is dropped, as no position of that pointer can be trusted to start it.
+			/// </summary>
+			public void EndLostPointer(PointerIdentifier pointer)
+			{
+				if (!IsActive(pointer))
+				{
+					return;
+				}
+
+				switch (_status)
+				{
+					case ManipulationStatus.Starting:
+						Drop();
+						break;
+
+					// A drag ends with its own drop, through the drag and drop manager.
+					case ManipulationStatus.Started when !IsDragManipulation:
+						Complete();
+						break;
+				}
+			}
+
+			/// <summary>
+			/// Ends the manipulation without raising anything, and stops its inertia.
+			/// </summary>
+			public void Drop()
+			{
+				StopDragTimer();
+				_inertia?.Dispose();
+				_status = ManipulationStatus.Completed;
+
+				if (_recognizer._manipulation == this)
+				{
+					_recognizer._manipulation = null;
+				}
+			}
+
 			public void RunInertiaSync()
 				=> _inertia?.RunSync();
 

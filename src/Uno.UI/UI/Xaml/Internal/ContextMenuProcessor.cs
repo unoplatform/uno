@@ -5,10 +5,12 @@
 #nullable enable
 
 using System;
+using Windows.Devices.Input;
 using Windows.Foundation;
 using Windows.System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Uno.UI.Xaml.Core;
 
 namespace Uno.UI.Xaml.Internal;
@@ -28,6 +30,7 @@ internal partial class ContextMenuProcessor
 	private bool _isContextMenuOnHolding;
 	private DispatcherTimer? _contextMenuTimer;
 	private Point _contextMenuOnHoldingTouchPoint = new(-1, -1);
+	private uint _contextMenuOnHoldingPointerId;
 
 	public ContextMenuProcessor(ContentRoot contentRoot)
 	{
@@ -165,6 +168,47 @@ internal partial class ContextMenuProcessor
 	public void SetIsContextMenuOnHolding(bool value) => _isContextMenuOnHolding = value;
 
 	/// <summary>
+	/// Ends the press of the given pointer. What its hold requested stays: a later cancel or pan has nothing to undo.
+	/// </summary>
+	/// <remarks>Only for the touch that held: another pointer pressed or released meanwhile doesn't end that hold.</remarks>
+	public void EndContextMenuOnHolding(PointerIdentifier pointer)
+	{
+		if (pointer.Type is PointerDeviceType.Touch && pointer.Id == _contextMenuOnHoldingPointerId)
+		{
+			_isContextMenuOnHolding = false;
+		}
+	}
+
+	/// <summary>
+	/// Undoes what a touch hold requested, once that touch is cancelled or taken by a pan or a drag: closes the menu the finger
+	/// is now over, or raises ContextCanceled if there is none.
+	/// </summary>
+	/// <param name="elementUnderPointer">The element now under the pointer.</param>
+	/// <remarks>
+	/// Ported from WinUI PointerInputProcessor.cpp (PointerInputProcessor::ProcessPointerInput). Neither the release nor a small
+	/// move of the finger does it: the menu stays open. Unlike WinUI, it also runs when an element still has the pointer captured:
+	/// otherwise the menu of an element that captures on press and keeps the capture would stay open while the list under it pans.
+	/// </remarks>
+	public void CancelContextMenuOnHolding(UIElement elementUnderPointer)
+	{
+		if (!_isContextMenuOnHolding)
+		{
+			return;
+		}
+
+		_isContextMenuOnHolding = false;
+
+		if (elementUnderPointer.GetRootOfPopupSubTree() is not null)
+		{
+			VisualTree.GetPopupRootForElement(elementUnderPointer)?.CloseTopmostPopup(FocusState.Pointer, PopupRoot.PopupFilter.LightDismissOnly);
+		}
+		else
+		{
+			elementUnderPointer.RaiseEvent(UIElement.ContextCanceledEvent, new RoutedEventArgs { OriginalSource = elementUnderPointer });
+		}
+	}
+
+	/// <summary>
 	/// Gets the context menu timer.
 	/// </summary>
 	public DispatcherTimer? GetContextMenuTimer() => _contextMenuTimer;
@@ -190,7 +234,11 @@ internal partial class ContextMenuProcessor
 	}
 
 	/// <summary>
-	/// Sets the touch point for context menu on holding gesture.
+	/// Sets the touch point for context menu on holding gesture, and the touch that holds.
 	/// </summary>
-	public void SetContextMenuOnHoldingTouchPoint(Point point) => _contextMenuOnHoldingTouchPoint = point;
+	public void SetContextMenuOnHoldingTouchPoint(Point point, uint pointerId)
+	{
+		_contextMenuOnHoldingTouchPoint = point;
+		_contextMenuOnHoldingPointerId = pointerId;
+	}
 }
