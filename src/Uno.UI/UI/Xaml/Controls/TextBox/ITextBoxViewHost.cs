@@ -62,6 +62,12 @@ namespace Microsoft.UI.Xaml.Controls
 		bool IsTextAlignmentSetToDefault { get; }
 
 		/// <summary>
+		/// Whether the <see cref="TextBoxView.DisplayBlock"/>'s text is left empty because its layout reads the host's
+		/// content directly, so the block's own selected text has nothing to read.
+		/// </summary>
+		bool DisplayBlockHoldsNoText => false;
+
+		/// <summary>
 		/// Runs the host's text-input pipeline (BeforeTextChanging, TextChanging, DP coercion, etc.)
 		/// on <paramref name="newText"/> and returns the resulting (possibly modified) text.
 		/// </summary>
