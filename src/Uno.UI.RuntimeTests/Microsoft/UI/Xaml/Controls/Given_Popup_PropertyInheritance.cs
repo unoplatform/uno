@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using Microsoft.UI;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -171,6 +172,34 @@ public class Given_Popup_PropertyInheritance
 			popup.IsOpen = false;
 		}
 	}
+
+#if HAS_UNO
+	// CInputServices::UpdateCursor walks the visual parents, and those of a popup's child lead to the PopupRoot.
+	[TestMethod]
+	public async Task When_Host_Has_ProtectedCursor_Then_Child_Does_Not_Use_It()
+	{
+		var text = new TextBlock { Text = "text" };
+		var child = new Border { Child = text };
+		var (host, popup) = CreateHost(child);
+		await UITestHelper.Load(host);
+		try
+		{
+			popup.IsOpen = true;
+			await UITestHelper.WaitForLoaded(text);
+
+			host.SetProtectedCursor(InputSystemCursor.Create(InputSystemCursorShape.Hand));
+			Assert.AreEqual(InputSystemCursorShape.Hand, popup.CalculatedFinalCursor);
+			Assert.AreEqual(InputSystemCursorShape.Arrow, text.CalculatedFinalCursor);
+
+			child.SetProtectedCursor(InputSystemCursor.Create(InputSystemCursorShape.IBeam));
+			Assert.AreEqual(InputSystemCursorShape.IBeam, text.CalculatedFinalCursor);
+		}
+		finally
+		{
+			popup.IsOpen = false;
+		}
+	}
+#endif
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/588")]
