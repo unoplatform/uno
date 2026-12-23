@@ -43,6 +43,9 @@ Remaining failure modes this addresses (all silent today, even after the alignme
 4. **Configuration mismatch** — Release-deployed app against a Debug workspace baseline (and
    vice versa): readable, wrong, silent.
 
+A cause removed since: the init emit-check re-emitted every project, built ones included,
+when any project had no output, replacing the head's baseline with a new MVID (spec 047, D7).
+
 ## Proposal
 
 ### 1. Protocol — `ConfigureServer` additions
