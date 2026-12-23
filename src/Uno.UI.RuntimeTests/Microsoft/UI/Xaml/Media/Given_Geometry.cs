@@ -188,6 +188,22 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 			Assert.AreEqual(1000, sink.Largest, 0.01f);
 		}
 
+		[TestMethod]
+		public void When_Stroke_Is_Outlined_For_A_Scale_Then_It_Is_As_Accurate()
+		{
+			using var builder = new SKPathBuilder();
+			builder.AddCircle(0, 0, 1000);
+			using var circle = builder.Detach();
+			Uno.UI.Composition.Drawing.IGeometry geometry = new Microsoft.UI.Composition.SkiaGeometrySource2D(circle);
+
+			using var stroke = geometry.GetStrokeFillGeometry(new Uno.UI.Composition.Drawing.StrokeStyle { Thickness = 500, MiterLimit = 1 }, 100);
+			RadiusSink sink = new();
+			stroke.StreamSegments(sink);
+
+			Assert.AreEqual(750, sink.Smallest, 0.01f);
+			Assert.AreEqual(1250, sink.Largest, 0.01f);
+		}
+
 		/// <summary>Tracks how far the points of the curves are from the origin.</summary>
 		private sealed class RadiusSink : Uno.UI.Composition.Drawing.IGeometrySink
 		{
