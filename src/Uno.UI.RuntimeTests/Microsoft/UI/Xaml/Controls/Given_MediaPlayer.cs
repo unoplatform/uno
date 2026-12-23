@@ -85,6 +85,36 @@ public class Given_MediaPlayer
 
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_Sound_Starts_Then_It_Does_Not_Start_Over()
+	{
+		var path = Path.Combine(Path.GetTempPath(), $"uno-silence-{Guid.NewGuid():N}.wav");
+		WriteSilence(path, seconds: 10);
+		using _MediaPlayer player = new() { IsMuted = true };
+		var failed = false;
+		player.MediaFailed += (_, _) => failed = true;
+		try
+		{
+			player.Source = MediaSource.CreateFromUri(new Uri(path));
+			player.Play();
+
+			// An app that is still starting: the sound is well under way when the UI thread hears that it was loaded.
+			Thread.Sleep(1500);
+			await Task.Delay(400);
+			if (failed)
+			{
+				Assert.Inconclusive("The machine can't play sounds.");
+			}
+
+			Assert.IsGreaterThan(1, player.PlaybackSession.Position.TotalSeconds);
+		}
+		finally
+		{
+			Release(player, path);
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Disposed_With_Position_Reports_Pending_Then_They_Are_Ignored()
 	{
 		var path = Path.Combine(Path.GetTempPath(), $"uno-silence-{Guid.NewGuid():N}.wav");
