@@ -21,6 +21,9 @@ namespace Microsoft.UI.Composition
 
 		internal override bool RequiresRepaintOnEveryFrame => Surface is IPaintableSurface;
 
+		// An SVG surface paints itself too, but its document never changes.
+		internal override bool HasLiveContent => Surface is CompositionVisualSurface or AlphaMaskSurface;
+
 		Vector2? ISizedBrush.Size => Surface switch
 		{
 			CompositionImageSurface { Size: { } sz } => sz,

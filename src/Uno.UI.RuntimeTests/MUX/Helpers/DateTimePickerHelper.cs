@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
 using MUXControlsTestApp.Utilities;
+using Uno.UI.RuntimeTests.Helpers;
 using Private.Infrastructure;
 using Microsoft.UI.Xaml;
 using Windows.Foundation;
@@ -109,6 +110,35 @@ internal static class DateTimePickerHelper
 		await ControlHelper.ClickFlyoutCloseButton(dateTimePicker, true /* isAccept */);
 	}
 #endif
+
+	// Each overlay shows the part of its LoopingSelector that the highlight covers, in the highlight's foreground color.
+	internal static async Task VerifyHighlightShowsSelectedValues()
+	{
+		var presenter = FlyoutHelper.GetOpenFlyoutPresenter();
+		var highlightRect = (Grid)TreeHelper.GetVisualChildByName(presenter, "HighlightRect");
+		var highlightColor = ((SolidColorBrush)highlightRect.Background).Color;
+		var overlays = VisualTreeUtils.FindVisualChildrenByType<MonochromaticOverlayPresenter>(presenter);
+		VERIFY_ARE_EQUAL(3, overlays.Count);
+
+		// The overlays rebuild their brush on the next rendering tick.
+		await UITestHelper.WaitForRender(2);
+		await WindowHelper.WaitForIdle();
+		var screenshot = await UITestHelper.ScreenShot(presenter);
+
+		foreach (var overlay in overlays)
+		{
+			var bounds = overlay.TransformToVisual(presenter).TransformBounds(new Rect(0, 0, overlay.ActualWidth, overlay.ActualHeight));
+
+			// Above the text, only the highlight shows. The selected item adds a subtle fill of its own.
+			ImageAssert.HasColorAt(screenshot, (float)(bounds.X + bounds.Width / 2), (float)bounds.Top + 5, highlightColor, tolerance: 20);
+			// Thin glyphs hardly have a fully covered pixel.
+			ImageAssert.HasColorInRectangle(
+				screenshot,
+				new System.Drawing.Rectangle((int)bounds.X, (int)bounds.Y, (int)bounds.Width, (int)bounds.Height),
+				overlay.ReplacementColor,
+				tolerance: 40);
+		}
+	}
 
 	internal static async Task OpenDateTimePicker(FrameworkElement dateTimePicker)
 	{

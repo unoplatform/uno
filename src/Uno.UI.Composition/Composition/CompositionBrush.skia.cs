@@ -72,6 +72,12 @@ namespace Microsoft.UI.Composition
 
 		internal virtual bool RequiresRepaintOnEveryFrame => false;
 
+		/// <summary>
+		/// True when what this brush paints can change without the brush raising a change, as a visual surface does.
+		/// Pixels rasterized from such a brush can't be cached.
+		/// </summary>
+		internal virtual bool HasLiveContent => false;
+
 		internal virtual float DamageRegionSamplingMargin => 0;
 	}
 }

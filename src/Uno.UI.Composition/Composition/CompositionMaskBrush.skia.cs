@@ -9,6 +9,7 @@ namespace Microsoft.UI.Composition
 	public partial class CompositionMaskBrush : CompositionBrush
 	{
 		internal override bool RequiresRepaintOnEveryFrame => Source is not null && Mask is not null && (Source.RequiresRepaintOnEveryFrame || Mask.RequiresRepaintOnEveryFrame);
+		internal override bool HasLiveContent => Source is not null && Mask is not null && (Source.HasLiveContent || Mask.HasLiveContent);
 		internal override float DamageRegionSamplingMargin => global::System.Math.Max(Source?.DamageRegionSamplingMargin ?? 0, Mask?.DamageRegionSamplingMargin ?? 0);
 
 		internal override bool TryPaint(IDrawingSession session, float opacity, Rect bounds)
@@ -26,7 +27,8 @@ namespace Microsoft.UI.Composition
 			session.Clear(global::Microsoft.UI.Colors.Transparent);
 			Source.TryPaint(session, opacity, bounds);
 			session.SaveLayerMask();
-			Mask.TryPaint(session, opacity, bounds);
+			// The source has the opacity already, and the mask multiplies it.
+			Mask.TryPaint(session, 1f, bounds);
 			session.Restore();
 			session.Restore();
 			return true;

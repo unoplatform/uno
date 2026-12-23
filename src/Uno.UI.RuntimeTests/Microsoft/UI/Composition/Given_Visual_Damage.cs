@@ -258,6 +258,54 @@ public class Given_Visual_Damage
 #endif
 	}
 
+	// A visual surface can paint its source before the frame gets to the source itself.
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	public async Task When_Source_Is_Painted_By_Visual_Surface_First_Then_It_Is_Damaged()
+	{
+#if __SKIA__
+		var compositor = Compositor.GetSharedCompositor();
+
+		var root = compositor.CreateContainerVisual();
+		root.Size = new Vector2(200, 200);
+
+		var source = compositor.CreateSpriteVisual();
+		source.Brush = compositor.CreateColorBrush(Colors.Magenta);
+		source.Size = new Vector2(50, 50);
+		source.Offset = new Vector3(100, 0, 0);
+
+		var surface = compositor.CreateVisualSurface();
+		surface.SourceVisual = source;
+		surface.SourceSize = new Vector2(50, 50);
+
+		var effectBrush = compositor.CreateEffectFactory(
+			new Microsoft.Graphics.Canvas.Effects.GaussianBlurEffect { BlurAmount = 1, Source = new CompositionEffectSourceParameter("source") }).CreateBrush();
+		effectBrush.SetSourceParameter("source", compositor.CreateSurfaceBrush(surface));
+
+		var mirror = compositor.CreateSpriteVisual();
+		mirror.Brush = effectBrush;
+		mirror.Size = new Vector2(50, 50);
+
+		root.Children.InsertAtTop(mirror);
+		root.Children.InsertAtTop(source);
+
+		using var damage = new DamageRegion();
+		RenderFrame(root, damage);
+		damage.Reset();
+
+		source.Brush = compositor.CreateColorBrush(Colors.Blue);
+		RenderFrame(root, damage);
+
+		using var reported = SnapshotDamage(damage);
+		Assert.IsTrue(
+			reported.FillContains(new Vector2(125, 25)),
+			$"The source changed, but its own region is not damaged (damage bounds: {reported.Bounds}).");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
 	// BorderVisual is the visual that the moved-visual fast path actually applies to: it has an exact content
 	// path (so it would otherwise take the expensive branch) and guarantees it paints within its Size (so the
 	// cheap branch is allowed to answer for it). Moving it must still damage both positions in full.
