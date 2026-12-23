@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference MonochromaticOverlayPresenter.cpp, tag winui3/release/2.7.2, commit 1b5b1a0ccc0
+// MUX Reference MonochromaticOverlayPresenter.cpp
 
 #nullable enable
 
@@ -54,6 +54,7 @@ partial class MonochromaticOverlayPresenter
 				if (weakThis.TryGetTarget(out var strongThis))
 				{
 					strongThis.UpdateBrush();
+					// TODO Uno specific: WinUI resets this even when the element is gone. Capturing this here would keep it alive.
 					strongThis._needsBrushUpdate = false;
 				}
 			});
