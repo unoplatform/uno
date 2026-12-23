@@ -27,6 +27,7 @@ using System.Runtime.InteropServices.JavaScript;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
 using Uno.UI.Xaml.Controls;
 using Uno.UI.Xaml.Core;
+using Uno.UI.Xaml.Input;
 using Uno.Foundation;
 using Windows.ApplicationModel.DataTransfer;
 using DispatcherQueuePriority = Microsoft.UI.Dispatching.DispatcherQueuePriority;
@@ -618,7 +619,17 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 		if (focusState != FocusState.Unfocused)
 		{
-			CaretMode = CaretDisplayMode.ThumblessCaretShowing;
+			// Like TextBoxBase.cpp OnGotFocus: focus coming back from a text flyout isn't a new focus session. The thumbs
+			// stay through a transient selection flyout, and come back after a context flyout that was opened by touch.
+			if (_forceFocusedVisualState && _shouldHideGrippersOnFlyoutOpening)
+			{
+				OnContextMenuDismiss();
+			}
+			else if (!_forceFocusedVisualState || !AreGrippersVisible)
+			{
+				CaretMode = CaretDisplayMode.ThumblessCaretShowing;
+			}
+
 			RequestPlatformTextInput(focusState);
 			UpdateCanPasteClipboardContent();
 			Clipboard.ContentChanged += OnClipboardContentChanged;
@@ -634,11 +645,10 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 			// Ported from: TextBoxBase.cpp UpdateFocusState (lines 5009-5016)
 			// Hide touch caret thumbs when context flyout is opening.
-			if (_forceFocusedVisualState && ShouldHideGrippersOnFlyoutOpening()
-				&& CaretMode is CaretDisplayMode.CaretWithThumbsOnlyEndShowing
-					or CaretDisplayMode.CaretWithThumbsBothEndsShowing)
+			_shouldHideGrippersOnFlyoutOpening = ShouldHideGrippersOnFlyoutOpening();
+			if (_forceFocusedVisualState && _shouldHideGrippersOnFlyoutOpening)
 			{
-				CaretMode = CaretDisplayMode.ThumblessCaretShowing;
+				OnContextMenuOpen();
 			}
 		}
 
@@ -770,6 +780,37 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	private bool ShouldHideGrippersOnFlyoutOpening()
 	{
 		return TextControlFlyoutHelper.IsGettingFocus(ContextFlyout, Owner);
+	}
+
+	private bool _shouldHideGrippersOnFlyoutOpening;
+	private bool _showGrippersOnContextMenuDismiss;
+
+	private bool AreGrippersVisible
+		=> CaretMode is CaretDisplayMode.CaretWithThumbsOnlyEndShowing or CaretDisplayMode.CaretWithThumbsBothEndsShowing;
+
+	// Ported from: TextBoxView.cpp OnContextMenuOpen (lines 3836-3845)
+	private void OnContextMenuOpen()
+	{
+		_showGrippersOnContextMenuDismiss = Owner.XamlRoot?.VisualTree.ContentRoot.InputManager.LastInputDeviceType == InputDeviceType.Touch;
+		if (AreGrippersVisible)
+		{
+			CaretMode = CaretDisplayMode.ThumblessCaretShowing;
+		}
+	}
+
+	// Ported from: TextBoxView.cpp OnContextMenuDismiss (lines 3816-3829) and ShowSelectionGrippers (lines 3785-3796)
+	private void OnContextMenuDismiss()
+	{
+		var showGrippers = _showGrippersOnContextMenuDismiss && !string.IsNullOrEmpty(Text);
+		_showGrippersOnContextMenuDismiss = false;
+
+		CaretMode = showGrippers switch
+		{
+			true when SelectionLength > 0 => CaretDisplayMode.CaretWithThumbsBothEndsShowing,
+			// iOS shows a bare caret, without a thumb, when nothing is selected.
+			true when TouchSelectionConvention != TouchTextSelectionConvention.iOS => CaretDisplayMode.CaretWithThumbsOnlyEndShowing,
+			_ => CaretDisplayMode.ThumblessCaretShowing,
+		};
 	}
 
 	// Ported from: TextBoxBase.cpp DismissAllFlyouts (lines 5566-5574)
