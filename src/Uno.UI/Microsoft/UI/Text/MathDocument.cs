@@ -553,8 +553,20 @@ internal sealed class MathDocument
 				superscript is null ? null : EnsureRow(superscript)));
 		}
 
+		// Arguments nest like parenthesized expressions, so a chain of radicals can't recurse past MaxDepth.
 		private MathNode ParseScriptArgument()
-			=> ParsePrimary();
+		{
+			if (++_depth > MaxDepth)
+			{
+				_failed = true;
+				_depth--;
+				return EmptyRow();
+			}
+
+			var argument = ParsePrimary();
+			_depth--;
+			return argument;
+		}
 
 		private MathNode ParsePrimary()
 		{
