@@ -76,7 +76,7 @@ namespace Microsoft.UI.Xaml
 		/// Gets or sets the time that it takes to move from one state to another, for the animations VisualStateManager
 		/// generates between the states.
 		/// </summary>
-		public Duration GeneratedDuration { get; set; } = new Duration(TimeSpan.Zero);
+		public Duration GeneratedDuration { get; set; } = Duration.Automatic;
 
 		/// <summary>
 		/// Gets or sets the easing function applied to the generated animations.

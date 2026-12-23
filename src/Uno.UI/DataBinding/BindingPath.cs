@@ -443,28 +443,6 @@ namespace Uno.UI.DataBinding
 			Dispose(false);
 		}
 
-		public bool PrefixOfOrEqualTo(BindingPath? that)
-		{
-			if (that == null || DependencyObject.AreDifferent(this.DataContext, that.DataContext))
-			{
-				return false;
-			}
-
-			var currentLeft = this._chain;
-			var currentRight = that._chain;
-			while (currentLeft != null)
-			{
-				if (!currentLeft.Equals(currentRight))
-				{
-					return false;
-				}
-				currentLeft = currentLeft.Next;
-				currentRight = currentRight.Next;
-			}
-
-			return true;
-		}
-
 		// We define Equals to be based on Path, so `RuntimeHelpers.GetHashCode(path)` doesn't work,
 		// since we need the hashes must match if the two BindingPaths are Equal.
 		public override int GetHashCode() => RuntimeHelpers.GetHashCode(Path);

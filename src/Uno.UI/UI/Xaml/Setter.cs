@@ -165,6 +165,14 @@ namespace Microsoft.UI.Xaml
 			{
 				RefreshBindingPath();
 
+				if (Value == DependencyProperty.UnsetValue)
+				{
+					// Allow and no-op unset VisualState setters
+					return;
+				}
+
+				TakeOverFromActiveAnimation();
+
 				if (ThemeResourceKey.HasValue && ResourceResolver.ApplyVisualStateSetter(ThemeResourceKey.Value, ThemeResourceContext, path, DependencyPropertyValuePrecedences.Animations, ResourceBindingUpdateReason))
 				{
 					// Applied as theme binding, no need to do more
@@ -263,7 +271,40 @@ namespace Microsoft.UI.Xaml
 
 		internal void ClearValue()
 		{
+			TakeOverFromActiveAnimation();
 			_bindingPath?.ClearValue();
+		}
+
+		/// <summary>
+		/// Tells the animation running on the target to give up its control, and removes it from the time manager: when the
+		/// storyboard of the previous state stops later, it must not clear the value of this setter
+		/// (VisualStateSetterHelper::PerformAnimatedValueOperation).
+		/// </summary>
+		private void TakeOverFromActiveAnimation()
+		{
+			if (!TryGetLeafTarget(out var targetObject, out var targetProperty))
+			{
+				return;
+			}
+
+			var timeManager = Media.Animation.TimeManager.Instance;
+			if (timeManager.GetAnimationOnProperty(targetObject, targetProperty) is { } activeAnimation)
+			{
+				timeManager.ClearAnimationOnProperty(targetObject, targetProperty);
+				activeAnimation.ReleaseControlOfTarget();
+			}
+
+			Uno.UI.Xaml.Core.CoreServices.Instance.RemoveMatchingDeferredAnimationOperations(targetObject, targetProperty);
+		}
+
+		/// <summary>
+		/// The object and property a visual state setter targets.
+		/// </summary>
+		internal bool TryResolveTarget(IFrameworkElement owner, [NotNullWhen(true)] out DependencyObject? targetObject, [NotNullWhen(true)] out DependencyProperty? targetProperty)
+		{
+			targetObject = null;
+			targetProperty = null;
+			return TryGetOrCreateBindingPath(owner) is not null && TryGetLeafTarget(out targetObject, out targetProperty);
 		}
 
 		/// <summary>
@@ -298,6 +339,29 @@ namespace Microsoft.UI.Xaml
 		}
 
 		/// <summary>
+		/// Leaves it to the next tick to apply the value (VisualStateSetterHelper::PerformAnimatedValueOperation with
+		/// forceDeferOperation).
+		/// </summary>
+		internal void DeferApplyValue(IFrameworkElement owner, Action reapplyThemeResource)
+		{
+			if (!TryResolveVisualStateSetter(owner, out var resolved))
+			{
+				ApplyValue(owner);
+				return;
+			}
+
+			TakeOverFromActiveAnimation();
+			Uno.UI.Xaml.Core.CoreServices.Instance.EnqueueDeferredAnimationOperation(
+				new(
+					(resolved.TargetObject, resolved.TargetProperty),
+					resolved.Value,
+					Media.Animation.DeferredAnimationOperation.DeferredOperation.Set,
+					this,
+					ThemeResourceKey.HasValue ? reapplyThemeResource : null));
+			Media.Animation.TimeManager.RequestAdditionalFrame(0);
+		}
+
+		/// <summary>
 		/// The object and property a visual state setter targets, with its value converted to the type of the property
 		/// (VisualStateSetterHelper::ResolvedVisualStateSetter).
 		/// </summary>
@@ -305,7 +369,7 @@ namespace Microsoft.UI.Xaml
 		{
 			resolved = default;
 
-			if (TryGetOrCreateBindingPath(owner) is null || !TryGetLeafTarget(out var targetObject, out var targetProperty))
+			if (!TryResolveTarget(owner, out var targetObject, out var targetProperty))
 			{
 				return false;
 			}
