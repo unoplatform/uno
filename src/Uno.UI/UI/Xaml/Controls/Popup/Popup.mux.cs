@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 // Popup.h, Popup.cpp
 
+using System;
 using DirectUI;
 using Uno.UI.Xaml.Controls;
 using static Uno.UI.FeatureConfiguration;
@@ -78,5 +79,56 @@ public partial class Popup
 		}
 
 		return handled;
+	}
+
+	/// <summary>
+	/// Shortens a default automation name taken from content: it ends at the first line break or after twenty words.
+	/// </summary>
+	internal static string TruncateAutomationName(string stringToTruncate)
+	{
+		if (string.IsNullOrEmpty(stringToTruncate))
+		{
+			return stringToTruncate;
+		}
+
+		var wordCount = 0;
+		var isInSpace = true;
+		var shouldTruncate = false;
+		var truncatePosition = 0;
+		var lastWordEndPosition = 0;
+
+		for (var i = 0; i < stringToTruncate.Length; i++)
+		{
+			var c = stringToTruncate[i];
+			if (c is '\n' or '\r')
+			{
+				shouldTruncate = true;
+				truncatePosition = i;
+				break;
+			}
+
+			if (isInSpace && !IsSpace(c))
+			{
+				isInSpace = false;
+				wordCount++;
+
+				if (wordCount > 20)
+				{
+					shouldTruncate = true;
+					truncatePosition = lastWordEndPosition;
+					break;
+				}
+			}
+			else if (!isInSpace && IsSpace(c))
+			{
+				isInSpace = true;
+				lastWordEndPosition = i;
+			}
+		}
+
+		return shouldTruncate ? string.Concat(stringToTruncate.AsSpan(0, truncatePosition), "...") : stringToTruncate;
+
+		// C's isspace, which WinUI uses.
+		static bool IsSpace(char c) => c is ' ' or '\t' or '\n' or '\v' or '\f' or '\r';
 	}
 }
