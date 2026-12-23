@@ -1910,14 +1910,17 @@ namespace Microsoft.UI.Xaml.Controls
 
 			var result = base.ArrangeOverride(finalSize);
 
+			// PageNode::ArrangeCore takes the padding out of the final size; ParagraphNode collapses lines to that width.
+			var collapsingWidth = Math.Max(0, availableSizeWithoutPadding.Width);
+			UpdateClipTrimmingWidth(collapsingWidth, arrangedSize.Width);
+
 			if (_textMode == TextMode.DWriteLayout)
 			{
 				UpdateIsTextTrimmedFastPath();
 			}
 			else
 			{
-				// PageNode::ArrangeCore takes the padding out of the final size; ParagraphNode collapses lines to that width.
-				UpdateIsTextTrimmedSlowPath(Math.Max(0, availableSizeWithoutPadding.Width), arrangedSize.Width);
+				UpdateIsTextTrimmedSlowPath(collapsingWidth, arrangedSize.Width);
 			}
 
 			return result;
@@ -1952,6 +1955,12 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			session.Session.Save();
 			session.Session.Translate((float)Padding.Left, (float)Padding.Top);
+			if (double.IsFinite(_clipTrimmingWidth))
+			{
+				// Only the width is cut: glyphs may reach above or below the lines.
+				var unbounded = Microsoft.UI.Composition.Visual.InfiniteClipRect;
+				session.Session.ClipRect(new Rect(0, unbounded.Y, _clipTrimmingWidth, unbounded.Height));
+			}
 			// Like CTextBlock::UpdateSelectionHighlightColor, a null brush means the default selection color.
 			var selectionHighlightColor = SelectionHighlightColor ?? DefaultBrushes.SelectionHighlightColor;
 			var highligherters = _renderSelection && selectionHighlightColor.Color.A != 0 ? TextHighlighters.Append(new TextHighlighter
