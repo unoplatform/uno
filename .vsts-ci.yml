@@ -113,13 +113,17 @@ stages:
     timeoutInMinutes: 10
     pool:
       vmImage: 'ubuntu-24.04'
-    ${{ if and(eq(variables['Build.Reason'], 'PullRequest'), or(in(variables['System.PullRequest.TargetBranch'], 'master', 'refs/heads/master'), startsWith(variables['System.PullRequest.TargetBranch'], 'dev/'), startsWith(variables['System.PullRequest.TargetBranch'], 'refs/heads/dev/'))) }}:
-      displayName: 'Probe: one test group'
-    ${{ else }}:
-      displayName: 'Probe: several test groups'
+    displayName: "Probe r=[${{ variables['Build.Reason'] }}] t=[${{ variables['System.PullRequest.TargetBranch'] }}] tn=[${{ variables['System.PullRequest.TargetBranchName'] }}] s=[${{ variables['Build.SourceBranch'] }}]"
     steps:
     - checkout: self
       fetchDepth: 1
+    - bash: |
+        echo "PROBE runtime reason=$(Build.Reason) target=$(System.PullRequest.TargetBranch) targetName=$(System.PullRequest.TargetBranchName)"
+        echo "PROBE compile reason=${{ variables['Build.Reason'] }} target=${{ variables['System.PullRequest.TargetBranch'] }}"
+        echo "PROBE isPR=${{ eq(variables['Build.Reason'], 'PullRequest') }} startsWith=${{ startsWith(variables['System.PullRequest.TargetBranch'], 'dev/') }}"
+        cat <<'EOF'
+        PROBEVARS ${{ convertToJson(variables) }}
+        EOF
     - bash: |
         echo "PROBE reason=$BUILD_REASON target=$SYSTEM_PULLREQUEST_TARGETBRANCH"
         echo "PROBE scope=$(bash build/test-scripts/pr-runtime-tests-scope.sh | base64 -d)"
