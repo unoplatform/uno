@@ -24,6 +24,11 @@ internal sealed class SkiaDrawingFactory :
 {
 	private const long WebGlResourceCacheBytes = 256 * 1024 * 1024;
 
+	// Skia keeps GPU resources until its cache is full (256 MB), however long they haven't been drawn.
+	private const long UnusedResourceLifetimeMs = 2000;
+	private const long CleanupIntervalMs = 1000;
+	private long _lastCleanup;
+
 	// GL state (built lazily on the first GL present, once the host's GL context is current; per backend
 	// instance, i.e. per graphics context). Null for the software / host-canvas cases.
 	private GRContext? _glContext;
@@ -99,6 +104,8 @@ internal sealed class SkiaDrawingFactory :
 
 		_vulkanContext.ResetContext();
 
+		ReleaseUnusedResources(_vulkanContext);
+
 		if (_vulkanSurface is null || _vulkanImage != vk.Image || vk.Width != _vulkanWidth || vk.Height != _vulkanHeight)
 		{
 			// Drop the cache (fields and keys together) before rebuilding: a failed wrap must leave nothing behind
@@ -142,6 +149,16 @@ internal sealed class SkiaDrawingFactory :
 		}
 
 		return SkiaPresentSession.ForCachedGpuSurface(_vulkanSurface, _vulkanContext, this);
+	}
+
+	private void ReleaseUnusedResources(GRContext context)
+	{
+		var now = Environment.TickCount64;
+		if (now - _lastCleanup >= CleanupIntervalMs)
+		{
+			_lastCleanup = now;
+			context.PurgeUnusedResources(UnusedResourceLifetimeMs);
+		}
 	}
 
 	// Build/reuse a GRContext-Metal and wrap the host's per-frame MTLTexture as an SKSurface. Present flushes the
@@ -231,6 +248,11 @@ internal sealed class SkiaDrawingFactory :
 		// framebuffer is bound and draws into the default one instead — the window then freezes on the last frame
 		// the blit legitimately copied.
 		_glContext.ResetContext();
+
+		if (_glDevice!.Kind == GraphicsContextKind.OpenGL)
+		{
+			ReleaseUnusedResources(_glContext);
+		}
 
 		// Straight into whatever framebuffer the host handed over; retention (so the damage region survives the
 		// host's present) is the host's business, not the backend's.
