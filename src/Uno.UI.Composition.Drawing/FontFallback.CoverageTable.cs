@@ -31,7 +31,14 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 	private readonly IReadOnlyList<FontFallbackCoverageRange> _coverageTable;
 	private readonly Func<string, FontWeight, FontStretch, FontStyle, CancellationToken, Task<Stream?>> _fontStreamProvider;
 	private readonly HashSet<int> _missingCodepoints = new();
+	// Families a preload asked for, fetched with the codepoints' families.
+	private readonly HashSet<string> _requestedFamilies = new();
+	private HashSet<string>? _knownFamilies;
+	// A family's bytes, or null when it failed to load. Empty once they were handed out: the caller keeps them in the file it
+	// loads, so the service keeps them only weakly from then on (see GetFontStreamForFontFamily).
 	private readonly Dictionary<string, byte[]?> _fetchedFonts = new();
+	private readonly Dictionary<string, WeakReference<byte[]>> _handedOutFonts = new();
+	private readonly Dictionary<string, Task<byte[]?>> _refetches = new();
 	private readonly Dictionary<int, Task<string?>> _familyForCodepoint = new();
 	private Task? _fetchTask;
 
@@ -42,6 +49,13 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		"Noto Sans Math",
 		"Noto Sans Symbols",
 		"Noto Music",
+	};
+
+	// Added after the others, so they only serve what no other family covers, or what a family that failed to load covered:
+	// text that one of the others drew keeps its font.
+	private static readonly HashSet<string> _lastResortFamilies = new(StringComparer.Ordinal)
+	{
+		"Noto Sans Symbols 2",
 	};
 
 	/// <summary>
@@ -80,23 +94,128 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		}
 	}
 
-	public async Task<Stream?> GetFontStreamForFontFamily(string fontFamily, FontWeight weight, FontStretch stretch, FontStyle style)
+	/// <summary>
+	/// Fetches a family the table knows, for a preload: <c>true</c> once it is loaded, <c>false</c> if it failed to load, and
+	/// <c>null</c>, with no request, for a family the table doesn't know. The fetch is the one the codepoints use, so a preload
+	/// and the text that needs the family make one request, and a family that failed to load isn't asked for again.
+	/// </summary>
+	public async Task<bool?> FetchFontFamily(string fontFamily)
 	{
-		NativeDispatcher.CheckThreadAccess();
-		if (_fetchedFonts.TryGetValue(fontFamily, out var bytes))
-		{
-			return bytes is null ? null : new MemoryStream(bytes, writable: false);
-		}
-
-		if (_fetchTask is null)
+		// Any other name (a URI font, say) is preloaded as before, from whatever thread.
+		if (!KnownFamilies.Contains(fontFamily))
 		{
 			return null;
 		}
 
-		await _fetchTask;
-		return _fetchedFonts.TryGetValue(fontFamily, out bytes) && bytes is not null
-			? new MemoryStream(bytes, writable: false)
-			: null;
+		NativeDispatcher.CheckThreadAccess();
+
+		// Each fetch records an outcome for every family asked for before it started, so this ends.
+		while (!_fetchedFonts.ContainsKey(fontFamily))
+		{
+			_requestedFamilies.Add(fontFamily);
+			if (_fetchTask is null)
+			{
+				var fetchTask = FetchFontsForMissingCodepoints();
+				if (!fetchTask.IsCompleted)
+				{
+					_fetchTask = fetchTask;
+					await fetchTask;
+				}
+			}
+			else
+			{
+				await _fetchTask;
+			}
+		}
+
+		return IsLoaded(fontFamily);
+	}
+
+	public void MarkFailedToLoad(string fontFamily)
+	{
+		NativeDispatcher.CheckThreadAccess();
+		if (!_fetchedFonts.ContainsKey(fontFamily))
+		{
+			return;
+		}
+
+		_fetchedFonts[fontFamily] = null;
+		_handedOutFonts.Remove(fontFamily);
+		lock (_familyForCodepoint)
+		{
+			foreach (var (codepoint, task) in _familyForCodepoint.ToArray())
+			{
+				if (task.IsCompletedSuccessfully && task.Result == fontFamily)
+				{
+					_familyForCodepoint.Remove(codepoint);
+				}
+			}
+		}
+	}
+
+	private HashSet<string> KnownFamilies => _knownFamilies ??= _coverageTable.SelectMany(range => range.Families).ToHashSet(StringComparer.Ordinal);
+
+	public async Task<Stream?> GetFontStreamForFontFamily(string fontFamily, FontWeight weight, FontStretch stretch, FontStyle style)
+	{
+		NativeDispatcher.CheckThreadAccess();
+		if (!_fetchedFonts.ContainsKey(fontFamily))
+		{
+			if (_fetchTask is null)
+			{
+				return null;
+			}
+
+			await _fetchTask;
+		}
+
+		if (!_fetchedFonts.TryGetValue(fontFamily, out var bytes) || bytes is null)
+		{
+			return null;
+		}
+
+		if (bytes.Length > 0)
+		{
+			_fetchedFonts[fontFamily] = [];
+			_handedOutFonts[fontFamily] = new WeakReference<byte[]>(bytes);
+			return new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
+		}
+
+		// Asked again after the first caller let go of them (another font provider): fetch them again, once for all who ask.
+		if (!_handedOutFonts.TryGetValue(fontFamily, out var handedOut) || !handedOut.TryGetTarget(out bytes))
+		{
+			if (!_refetches.TryGetValue(fontFamily, out var refetch))
+			{
+				_refetches[fontFamily] = refetch = Refetch(fontFamily, weight, stretch, style);
+			}
+
+			bytes = await refetch;
+		}
+
+		return bytes is null ? null : new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
+	}
+
+	private async Task<byte[]?> Refetch(string fontFamily, FontWeight weight, FontStretch stretch, FontStyle style)
+	{
+		byte[]? bytes = null;
+		try
+		{
+			using var stream = await _fontStreamProvider(fontFamily, weight, stretch, style, CancellationToken.None);
+			bytes = stream is null ? null : await ReadAllBytesAsync(stream);
+		}
+		catch (Exception e)
+		{
+			this.LogError()?.Error($"Font stream provider failed for {fontFamily}", e);
+		}
+
+		await NativeDispatcher.Main.EnqueueAsync(() =>
+		{
+			_refetches.Remove(fontFamily);
+			if (bytes is not null)
+			{
+				_handedOutFonts[fontFamily] = new WeakReference<byte[]>(bytes);
+			}
+		});
+		return bytes;
 	}
 
 	private async Task<string?> GetFontFamilyForCodepointInternal(int codepoint)
@@ -149,14 +268,22 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		return null;
 	}
 
+	private bool IsLoaded(string family) => _fetchedFonts.TryGetValue(family, out var bytes) && bytes is not null;
+
 	/// <summary>
-	/// The families that cover <paramref name="codepoint"/>, leaving out the ones that failed to load. For a letter or
-	/// mark, script fonts come first and symbol fonts last.
+	/// The families that cover <paramref name="codepoint"/>, leaving out the ones that failed to load, and the last-resort ones
+	/// while another remains. For a letter or mark, script fonts come first and symbol fonts last.
 	/// </summary>
 	private IEnumerable<string> GetCandidateFamilies(int codepoint, bool isText)
 	{
 		var families = GetFamiliesForCodepoint(codepoint, _coverageTable)
-			.Where(family => !_fetchedFonts.TryGetValue(family, out var bytes) || bytes is not null);
+			.Where(family => !_fetchedFonts.TryGetValue(family, out var bytes) || bytes is not null)
+			.ToList();
+		if (families.Any(family => !_lastResortFamilies.Contains(family)))
+		{
+			families.RemoveAll(_lastResortFamilies.Contains);
+		}
+
 		return isText ? families.OrderBy(_symbolFamilies.Contains) : families;
 	}
 
@@ -192,7 +319,9 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		var missingCodepoints = _missingCodepoints.ToList();
 		_missingCodepoints.Clear();
 
-		var families = SelectMinimalCoveringFamilies(missingCodepoints);
+		var families = _requestedFamilies.Where(family => !_fetchedFonts.ContainsKey(family)).ToList();
+		families.AddRange(SelectMinimalCoveringFamilies(missingCodepoints).Where(family => !families.Contains(family)));
+		_requestedFamilies.Clear();
 		foreach (var family in families)
 		{
 			Stream? stream = null;
@@ -248,7 +377,7 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 			});
 		}
 
-		if (_missingCodepoints.Count > 0)
+		if (_missingCodepoints.Count > 0 || _requestedFamilies.Count > 0)
 		{
 			await FetchFontsForMissingCodepoints();
 		}
