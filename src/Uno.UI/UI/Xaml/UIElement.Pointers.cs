@@ -903,7 +903,8 @@ namespace Microsoft.UI.Xaml
 				// But: (1.) on UWP only the top-most draggable element starts the drag operation;
 				// (2.) as CoreDragDropManager.AreConcurrentOperationsEnabled is false by default, the parent would cancel the drag of its child
 				// So here we allow only one "starting" per "FrameId".
-				|| args.Pointer.FrameId <= _lastDragStartFrameId)
+				// Note: This is an equality check as FrameId is not guaranteed to be monotonic (it can wrap around).
+				|| args.Pointer.FrameId == _lastDragStartFrameId)
 			{
 				return;
 			}
