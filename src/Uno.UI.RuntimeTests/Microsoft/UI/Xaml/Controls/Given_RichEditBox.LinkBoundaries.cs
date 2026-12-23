@@ -82,17 +82,18 @@ public partial class Given_RichEditBox
 	// RichEdit stores a link's address as hidden text in front of it, so positions after it are shifted on WinUI.
 	private static int GetVisiblePosition(RichEditBox sut, int visibleIndex)
 	{
-		var position = 0;
-		while (true)
+		var end = sut.Document.GetRange(0, int.MaxValue).EndPosition;
+		var visible = 0;
+		for (var position = 0; position < end; position++)
 		{
 			sut.Document.GetRange(position, position + 1).GetText(TextGetOptions.NoHidden, out var text);
-			if (!string.IsNullOrEmpty(text) && visibleIndex-- == 0)
+			if (!string.IsNullOrEmpty(text) && visible++ == visibleIndex)
 			{
 				return position;
 			}
-
-			position++;
 		}
+
+		throw new AssertFailedException($"The document has only {visible} visible characters, looking for index {visibleIndex}.");
 	}
 
 	private static string GetLinkMap(RichEditBox sut)
