@@ -749,14 +749,14 @@ public class Given_Visual_Damage
 #endif
 	}
 
-	// A visual moved by its own translation (Offset; ArrangeOffset, set by arrange; AnchorPoint, set by scrolling) keeps
+	// A visual moved by its own translation (Offset; ArrangeOffset, set by arrange; ScrollTranslation) keeps
 	// its recording, so its damage can't come from a re-record: the move itself must damage both placements.
 	[TestMethod]
 	[RunsOnUIThread]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	[DataRow("Offset")]
 	[DataRow("ArrangeOffset")]
-	[DataRow("AnchorPoint")]
+	[DataRow("ScrollTranslation")]
 	public async Task When_Visual_Is_Translated_Then_It_Keeps_Its_Recording_And_Damages_Both_Positions(string property)
 	{
 #if __SKIA__
@@ -786,7 +786,7 @@ public class Given_Visual_Damage
 				border.ArrangeOffset = new Vector3(0, 100, 0);
 				break;
 			default:
-				border.AnchorPoint = new Vector2(0, 100);
+				border.ScrollTranslation = new Vector2(0, 100);
 				break;
 		}
 

@@ -427,9 +427,10 @@ public class Given_CompositionSpriteShape
 		var (visual, shape) = CreateUnitRectShapeVisual(20, 10);
 		shape.CenterPoint = new Vector2(10, 5);
 		shape.RotationAngleInDegrees = 90;
+		shape.Offset = new Vector2(50, 50);
 
-		// A 20x10 rect rotated 90° about its centre (10,5) becomes a 10x20 AABB centred at (10,5).
-		var expected = new Rect(5, -5, 10, 20);
+		// A 20x10 rect rotated 90° about its centre (60,55) becomes a 10x20 AABB centred at (60,55).
+		var expected = new Rect(55, 45, 10, 20);
 
 		Assert.IsTrue(visual.TryGetLocalContentBounds(out var rotated));
 		AssertRectClose(expected, rotated);

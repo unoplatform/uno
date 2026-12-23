@@ -294,7 +294,7 @@ public partial class Given_KeyFrameAnimation
 
 #if __SKIA__
 	// An animation that runs out between two frames (a slow renderer) ends on its first evaluation. ScrollContentPresenter
-	// reads the animated AnchorPoint in Stopped to report the final scroll offset, so it must already hold the final value.
+	// reads the animated ScrollTranslation in Stopped to report the final scroll offset, so it must already hold the final value.
 	[TestMethod]
 	public async Task When_KeyFrameAnimation_Ends_On_First_Frame_Then_Stopped_Sees_Final_Value()
 	{
@@ -316,11 +316,11 @@ public partial class Given_KeyFrameAnimation
 		animation.Duration = TimeSpan.FromTicks(1);
 
 		Vector2? valueWhenStopped = null;
-		animation.Stopped += (_, _) => valueWhenStopped = sprite.AnchorPoint;
+		animation.Stopped += (_, _) => valueWhenStopped = sprite.ScrollTranslation;
 
 		try
 		{
-			sprite.StartAnimation(nameof(Visual.AnchorPoint), animation);
+			sprite.StartAnimation(nameof(Visual.ScrollTranslation), animation);
 
 			// One frame, but a software-rendered host (SwiftShader WebGPU) can take seconds to present it.
 			await TestServices.WindowHelper.WaitFor(() => valueWhenStopped is not null, timeoutMS: 30000, message: "the animation should stop on its first frame");
@@ -328,7 +328,7 @@ public partial class Given_KeyFrameAnimation
 		}
 		finally
 		{
-			sprite.StopAnimation(nameof(Visual.AnchorPoint));
+			sprite.StopAnimation(nameof(Visual.ScrollTranslation));
 			TestServices.WindowHelper.WindowContent = null;
 		}
 	}
