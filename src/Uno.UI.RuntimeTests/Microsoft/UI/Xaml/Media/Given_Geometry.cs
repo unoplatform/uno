@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
 #if __SKIA__
+using System.Numerics;
 using SkiaSharp;
 using Uno.Media;
 using Uno.UI.RuntimeTests.Helpers;
@@ -172,6 +173,55 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 		}
 
 #if __SKIA__
+		[TestMethod]
+		public void When_Circle_Is_Streamed_Then_Its_Curves_Stay_On_The_Circle()
+		{
+			using var builder = new SKPathBuilder();
+			builder.AddCircle(0, 0, 1000);
+			using var circle = builder.Detach();
+			Uno.UI.Composition.Drawing.IGeometry geometry = new Microsoft.UI.Composition.SkiaGeometrySource2D(circle);
+
+			RadiusSink sink = new();
+			geometry.StreamSegments(sink);
+
+			Assert.AreEqual(1000, sink.Smallest, 0.01f);
+			Assert.AreEqual(1000, sink.Largest, 0.01f);
+		}
+
+		/// <summary>Tracks how far the points of the curves are from the origin.</summary>
+		private sealed class RadiusSink : Uno.UI.Composition.Drawing.IGeometrySink
+		{
+			private Vector2 _current;
+
+			public float Smallest { get; private set; } = float.MaxValue;
+
+			public float Largest { get; private set; }
+
+			public void BeginFigure(Vector2 start) => _current = start;
+
+			public void LineTo(Vector2 point) => CubicTo(Vector2.Lerp(_current, point, 1 / 3f), Vector2.Lerp(_current, point, 2 / 3f), point);
+
+			public void QuadTo(Vector2 control, Vector2 point) => CubicTo(Vector2.Lerp(_current, control, 2 / 3f), Vector2.Lerp(point, control, 2 / 3f), point);
+
+			public void CubicTo(Vector2 control1, Vector2 control2, Vector2 point)
+			{
+				for (var i = 0; i <= 32; i++)
+				{
+					var t = i / 32f;
+					var u = 1 - t;
+					var radius = ((u * u * u * _current) + (3 * u * u * t * control1) + (3 * u * t * t * control2) + (t * t * t * point)).Length();
+					Smallest = Math.Min(Smallest, radius);
+					Largest = Math.Max(Largest, radius);
+				}
+
+				_current = point;
+			}
+
+			public void EndFigure(bool closed)
+			{
+			}
+		}
+
 		[TestMethod]
 		public void StreamGeometry_GetGeometry_CheckFillType()
 		{
