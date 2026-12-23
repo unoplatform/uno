@@ -977,6 +977,8 @@ function New-StepRecord {
 		param($t)
 		foreach ($f in @(Get-BuildFailures -Timeline $t -FailedResults $FailedResults -Runs $Runs)) {
 			if ($f.Kind -eq 'test') { continue }
+			# Fails on a draft and passes once it's ready for review, on the same commit.
+			if ($f.TaskName -eq 'Check draft pull request') { continue }
 			[pscustomobject]@{
 				Signature = $f.Signature
 				Title     = Format-StepName $f
