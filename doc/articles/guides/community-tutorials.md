@@ -11,8 +11,8 @@ This page lists links to our community provided tutorials.
 
 - [A Quick Look at Uno Platform Development](https://jamesmccaffrey.wordpress.com/2021/05/31/a-quick-look-at-uno-platform-development/), by James D. McCaffrey.
 - [Why I wrote (and you should buy) a book about Uno Platform when there are free resources available](https://www.mrlacey.com/2022/02/why-i-wrote-and-you-should-buy-book.html), by Matt Lacey
-- [Uno Platform Getting Started with New Projects](https://web.archive.org/web/20240910095311/https://www.andrewhoefling.com/Blog/Post/uno-platform-getting-started-with-new-projects), by Skye Hoefling
-- [Uno Platform - Build a Todo App](https://steven-giesel.com/searchByTag/UNO%20Platform), by Steven Giesel
+- [Uno Platform Getting Started series](https://web.archive.org/web/20240919030057/https://www.andrewhoefling.com/Blog/Post/uno-platform-getting-started-series) (archived), by Skye Hoefling
+- [Uno Platform - Build a Todo App](https://steven-giesel.com/blogPost/b2234ada-0978-4c7b-841e-ca6a255247b0) (series, starting at Part 1), by Steven Giesel
 - [Uno Platform on Surface Duo](https://devblogs.microsoft.com/surface-duo/tag/uno-platform/), by Craig Dunn
 - [Introduction to Uno Platform](https://ronicasingh.hashnode.dev/introduction-to-uno-platform), by Ronica Singh
 - [Creating your First Uno Platform Application](https://ronicasingh.hashnode.dev/creating-your-first-uno-platform-application), by Ronica Singh
