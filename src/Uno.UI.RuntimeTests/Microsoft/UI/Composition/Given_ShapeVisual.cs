@@ -31,8 +31,7 @@ public class Given_ShapeVisual
 
 		// runtime test version of the ShapeVisualClipping sample
 
-		// The reference images are currently not very accurate due to the commented clipping line in ShapeVisual.Paint.
-		// Restoring that line gives results identical to WinUI.
+		// The reference images were rendered by WinUI.
 		var counter = 1;
 		foreach (var shapeVisualSize in (int[])[20, 40, 80])
 		{
