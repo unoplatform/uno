@@ -60,15 +60,23 @@ public partial class Visual
 
 	internal void ContributeDamageOnPaint(bool contentChanged, DamageRegion? damage, bool clipChanged, Rect clipRect)
 	{
+		var shadowSilhouetteChanged = ShadowState is not null && _subtreeChangedThisFrame;
+
 		if (damage is null)
 		{
+			if (contentChanged || clipChanged || shadowSilhouetteChanged)
+			{
+				_flags |= VisualFlags.DamagePending;
+			}
+
 			return;
 		}
 
+		contentChanged |= (_flags & VisualFlags.DamagePending) != 0;
+		_flags &= ~VisualFlags.DamagePending;
+
 		var matrix = TotalMatrix;
 		var moved = !_hasLastRenderBounds || matrix != _lastRenderMatrix;
-
-		var shadowSilhouetteChanged = ShadowState is not null && _subtreeChangedThisFrame;
 
 		// The clip in effect for this visual's own content, in root coordinates, threaded down the walk by the
 		// caller. It used to be recomputed here by walking every ancestor, which is O(depth) per visual per frame
