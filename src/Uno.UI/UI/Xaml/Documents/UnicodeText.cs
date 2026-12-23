@@ -62,6 +62,25 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		return ICU.GetMethod<ICU.ubidi_getParaLevel>()(bidi) is UBIDI_RTL;
 	}
 
+	// The direction of the first strong character of the text's first paragraph, or null when it has none: ICU's
+	// detection agrees with itself whatever its default only when a strong character decides.
+	internal static bool? GetFirstStrongRightToLeft(string text)
+	{
+		if (text.Length == 0)
+		{
+			return null;
+		}
+
+		var fromLeftToRight = GetParaLevel(text, UBIDI_DEFAULT_LTR);
+		return fromLeftToRight == GetParaLevel(text, UBIDI_DEFAULT_RTL) ? fromLeftToRight is UBIDI_RTL : null;
+
+		static byte GetParaLevel(string text, byte paraLevel)
+		{
+			using var _ = ICU.CreateBiDiAndSetPara(text, 0, text.Length, paraLevel, out var bidi);
+			return ICU.GetMethod<ICU.ubidi_getParaLevel>()(bidi);
+		}
+	}
+
 	// The direction the content reads in, for a layout given an explicit ParagraphDirection.
 	internal bool IsContentRightToLeft(FlowDirection flowDirection) => GetContentDirection(_text, flowDirection) is FlowDirection.RightToLeft;
 
@@ -317,6 +336,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	private readonly bool _rtl;
 	// The element's FlowDirection, as opposed to _rtl, the base direction detected from the text.
 	private readonly bool _flowRightToLeft;
+	// UnicodeTextOptions.ParagraphDirectionFromRuns: a RichEditBox's layout, which also hit-tests beside a line as RichEdit does.
+	private readonly bool _paragraphDirectionFromRuns;
 	private readonly List<(int start, int end, Hyperlink hyperlink)> _hyperlinkRanges;
 
 	// The lookups below run per pointer move: a comparer made per call would allocate each time.
@@ -407,6 +428,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		_defaultForeground = defaultForeground;
 		_alignmentIncludesTrailingWhitespace = alignmentIncludesTrailingWhitespace;
 		_flowRightToLeft = flowDirection is FlowDirection.RightToLeft;
+		_paragraphDirectionFromRuns = options.ParagraphDirectionFromRuns;
 		if (textAlignment is TextAlignment.DetectFromContent)
 		{
 			textAlignment = null;
@@ -418,12 +440,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		// The size of an InlineUIContainer is measured when shaping, so a shaping that holds one isn't reused.
 		if (previousLayout is not null && inlines is Inline[] inlineArray && inlineContainers is null)
 		{
-			shaped = ShapedText.GetOrCreate(previousLayout is UnicodeText previous ? previous._shapedText : null, inlineArray, flowDirection, options.ParagraphDirection, fontListener, shapingCache, out fresh);
+			shaped = ShapedText.GetOrCreate(previousLayout is UnicodeText previous ? previous._shapedText : null, inlineArray, flowDirection, options.ParagraphDirectionFromRuns, options.ParagraphDirection, fontListener, shapingCache, out fresh);
 			_shapedText = shaped.IsReusable ? shaped : null;
 		}
 		else
 		{
-			shaped = ShapedText.CreateOnce(inlines, flowDirection, options.ParagraphDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
+			shaped = ShapedText.CreateOnce(inlines, flowDirection, options.ParagraphDirectionFromRuns, options.ParagraphDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
 			_shapedText = null;
 		}
 		using var freshBiDi = fresh?.BiDi ?? default;
@@ -444,7 +466,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			_lines = [];
 			_firstResumedLine = 0;
 			_defaultFontDetails = defaultFontDetails;
-			_rtl = (options.ParagraphDirection ?? flowDirection) is FlowDirection.RightToLeft;
+			_rtl = (options.ParagraphDirection ?? flowDirection) is FlowDirection.RightToLeft && !options.ParagraphDirectionFromRuns;
 			_textAlignment = textAlignment ?? TextAlignment.Left;
 			var (naturalHeight, naturalBaseline) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, defaultFontDetails, true, true);
 			_endingNewLineLineHeight = endingParagraphLayout is null
@@ -489,7 +511,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		textAlignment ??= shaped.AlignmentFromText;
 		// The per-line reordering below reads the paragraph bidi, which isn't kept with the shaping (it's native): a fresh
 		// shaping has just opened one, otherwise it is opened again here.
-		using var reusedShapingBiDi = trivialLtr || fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection, options.ParagraphDirection);
+		using var reusedShapingBiDi = trivialLtr || fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection, options.ParagraphDirectionFromRuns, options.ParagraphDirection);
 		var bidi = fresh is not null ? freshBiDi.Handle : reusedShapingBiDi.Handle;
 		// Null when ICU reads _text itself; otherwise the index in ICU's text of each index in _text (see ParagraphBiDi.Create).
 		var textToBidi = fresh is not null ? freshBiDi.TextToBidi : reusedShapingBiDi.TextToBidi;
@@ -3536,6 +3558,18 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		var caretX = cluster.rtl
 			? characterRect.Right - (characterRect.Width * fraction)
 			: characterRect.Left + (characterRect.Width * fraction);
+		if (_paragraphDirectionFromRuns && cluster.rtl && index == cluster.start)
+		{
+			// RichEdit puts the caret at the start of a left-to-right paragraph on the line's left end, even before a
+			// right-to-left character, whose leading edge is on its right (measured on WinUI).
+			ref readonly var line = ref CollectionsMarshal.AsSpan(_lines)[cluster.lineIndex];
+			if (index == line.start
+				&& !IsLineRightToLeft(line)
+				&& (index == 0 || global::Microsoft.UI.Text.TextUnitNavigation.IsParagraphBreakAt(_text, index)))
+			{
+				caretX = GetAlignmentOffsetForLine(in line);
+			}
+		}
 		var kind = TextGeometryPositionKind.Text | TextGeometryPositionKind.Caret;
 		if (GetInlineObject(cluster, _inlineObjects) is not null)
 		{
@@ -3584,8 +3618,9 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		var indexInLine = cluster.indexInLine;
 		var alignmentOffset = GetAlignmentOffsetForLine(line);
 		var y = GetLineContentTop(lineIndex);
+		// indexInLine counts from the left whatever the line's direction, as the draw does.
 		var unalignedX = indexInLine == 0
-			? (IsLineRightToLeft(line) ? line.width : 0)
+			? 0
 			: _xyTable[lineIndex].prefixSummedWidths[indexInLine - 1].sumUntilAfterCluster;
 		return new Rect(alignmentOffset + unalignedX, y, cluster.width, line.lineHeight);
 	}
@@ -3715,6 +3750,11 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 		var line = _xyTable[lineIndex].line;
 		var alignmentOffset = GetAlignmentOffsetForLine(line);
+
+		if (_paragraphDirectionFromRuns && extendedSelection && (p.X < alignmentOffset || p.X >= alignmentOffset + line.width))
+		{
+			return GetIndexBesideLine(lineIndex, rightSide: p.X >= alignmentOffset, ignoreEndingNewLine);
+		}
 
 		if (p.X < alignmentOffset)
 		{
@@ -3932,6 +3972,34 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		return ret;
 	}
 
+	// As RichEdit hit-tests beside a line (measured on WinUI): on the side a paragraph ends, its last line ends with the
+	// paragraph mark, which takes the click; elsewhere the click lands next to the nearest character, on the side of it
+	// facing the click by that character's direction. A right-to-left line's trailing spaces, which UAX #9 L1 moves to its
+	// left end but RichEdit leaves beside the text, are passed over.
+	private int GetIndexBesideLine(int lineIndex, bool rightSide, bool ignoreEndingNewLine)
+	{
+		var line = _xyTable[lineIndex].line;
+		var lineRightToLeft = IsLineRightToLeft(line);
+		var lineBreakLength = TrailingCRLFInLine(line);
+		var contentEnd = line.end - lineBreakLength;
+		if (rightSide != lineRightToLeft && (lineBreakLength > 0 || line.end == _text.Length))
+		{
+			return line.end - (ignoreEndingNewLine ? lineBreakLength : 0);
+		}
+
+		var widths = _xyTable[lineIndex].prefixSummedWidths;
+		for (var i = 0; i < widths.Count; i++)
+		{
+			var cluster = widths[rightSide ? widths.Count - 1 - i : i].cluster.Value;
+			if (cluster.start < contentEnd && !(lineRightToLeft && cluster.containsOnlyWhitespace))
+			{
+				return rightSide != cluster.rtl ? cluster.end : cluster.start;
+			}
+		}
+
+		return rightSide != lineRightToLeft ? contentEnd : line.start;
+	}
+
 	private int TrailingCRLFInLine(Line? line)
 	{
 		if (_text.Length == 0)
@@ -3994,7 +4062,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 	// WinUI mirrors a RightToLeft text element, so its Left/Right mean start/end. Lines here are laid out
 	// unmirrored (see UIElement.GetFlowDirectionTransform), so map them to visual sides.
-	// Paragraph alignments use the element's flow too, so uniform and mixed RichEditBox paragraphs agree.
+	// Paragraph alignments are read the same way; a RichEditBox maps its physical ones to that first.
 	private TextAlignment ToPhysicalAlignment(TextAlignment alignment)
 		=> _flowRightToLeft
 			? alignment switch

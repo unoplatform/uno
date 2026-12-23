@@ -47,6 +47,11 @@ partial class RichEditBox
 
 		owner._textBoxView?.SetTextAlignment();
 		owner.DispatchUpdateScrolling();
+		// CTextBoxBase::OnTextAlignmentChanged updates the keyboard's paragraph direction too.
+		if (owner.FocusState != FocusState.Unfocused)
+		{
+			owner.UpdateCaretParagraphDirection();
+		}
 	}
 
 	private static void OnIsSpellCheckEnabledChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)

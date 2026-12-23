@@ -417,13 +417,14 @@ namespace Microsoft.UI.Text
 			SyncParagraphRunsToLength(_textBuffer.Length);
 			var transformedStates = new Dictionary<ParagraphFormatState, ParagraphFormatState>();
 			var transformedTabs = new Dictionary<IReadOnlyList<ParagraphTab>, ParagraphFormatState>(ReferenceEqualityComparer.Instance);
+			var controlCentered = paragraphFormat.AlignsToDirection && _owner.TextAlignment is global::Microsoft.UI.Xaml.TextAlignment.Center;
 
 			ParagraphFormatState Transform(ParagraphFormatState source)
 			{
 				if (!transformedStates.TryGetValue(source, out var format))
 				{
 					format = source.Clone();
-					paragraphFormat.ApplyScalarsTo(format);
+					paragraphFormat.ApplyScalarsTo(format, controlCentered);
 					if (paragraphFormat.UpdatesTabs && transformedTabs.TryGetValue(source.Tabs, out var sharedTabs))
 					{
 						format.ShareTabsFrom(sharedTabs);
@@ -593,6 +594,13 @@ namespace Microsoft.UI.Text
 			}
 
 			return format;
+		}
+
+		/// <summary>Whether <see cref="SetParagraphFormatOverRange"/> can change the paragraphs touched by [start, end) without throwing.</summary>
+		internal bool CanSetParagraphFormatOverRange(int start, int end)
+		{
+			TryGetParagraphSpan(start, end, out var paragraphStart, out var paragraphEnd, out _);
+			return !IsOwnerReadOnly && !IsRangeProtected(paragraphStart, paragraphEnd);
 		}
 
 		/// <summary>Applies the defined properties of <paramref name="format"/> over every paragraph touched by [start, end).</summary>
