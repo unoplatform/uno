@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -118,7 +119,6 @@ internal class SharedMediaPlayerExtension : IMediaPlayerExtension
 	}
 
 	private bool? _isVideo;
-	private bool _updatingPositionFromNative;
 	internal event EventHandler<bool?>? IsVideoChanged;
 	public bool? IsVideo
 	{
@@ -271,7 +271,7 @@ internal class SharedMediaPlayerExtension : IMediaPlayerExtension
 		get => TimeSpan.FromMilliseconds(Math.Max(0, VlcPlayer.Position * NaturalDuration.TotalMilliseconds));
 		set
 		{
-			if (!_updatingPositionFromNative && NaturalDuration.TotalMilliseconds > 0)
+			if (NaturalDuration.TotalMilliseconds > 0)
 			{
 				VlcPlayer.Position = (float)(value.TotalMilliseconds / (float)NaturalDuration.TotalMilliseconds);
 			}
@@ -479,14 +479,16 @@ internal class SharedMediaPlayerExtension : IMediaPlayerExtension
 		}
 	}
 
-	private void OnTimeChanged(object? _, MediaPlayerTimeChangedEventArgs _1)
+	private void OnTimeChanged(object? _, MediaPlayerTimeChangedEventArgs args)
 	{
+		var timestamp = Stopwatch.GetTimestamp();
+		var time = TimeSpan.FromMilliseconds(args.Time);
 		NativeDispatcher.Main.Enqueue(() =>
 		{
-			var oldValue = _updatingPositionFromNative;
-			_updatingPositionFromNative = true; // RaisePositionChanged will set Position, so we need a way to flag this so we can ignore it
-			Events?.RaisePositionChanged();
-			_updatingPositionFromNative = oldValue;
+			if (!Volatile.Read(ref _isDisposed))
+			{
+				Player.PlaybackSession.ReportPosition(time, timestamp, VlcPlayer.Rate);
+			}
 		});
 	}
 
