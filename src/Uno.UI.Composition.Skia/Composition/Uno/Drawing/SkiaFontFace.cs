@@ -21,8 +21,8 @@ internal sealed class SkiaFontFace
 	private static readonly uint _sbixTag = Tag("sbix");
 	private static readonly uint _svgTag = Tag("SVG ");
 
-	// HarfBuzz shapes in font-design units at this fixed scale; SkiaFont converts the output to pixels for its size.
-	internal const int ShapeScale = 512;
+	// HarfBuzz positions are integers: shaping in the font's own units keeps them exact, SkiaFont converts them to pixels.
+	internal int ShapeScale { get; }
 
 	// Guards the lazily built HarfBuzz font and COLR outline source.
 	private readonly object _gate = new();
@@ -35,6 +35,7 @@ internal sealed class SkiaFontFace
 	public SkiaFontFace(SKTypeface typeface)
 	{
 		Typeface = typeface;
+		ShapeScale = typeface.UnitsPerEm is > 0 and var unitsPerEm ? unitsPerEm : 1000;
 		HasColorGlyphs = HasColorTables(typeface, out var colrOnly);
 
 		// Skia's CoreText scaler treats the font-level colour flag as per glyph, so it gives no outline for any glyph of a COLR font.

@@ -28,9 +28,6 @@ namespace Uno.UI.Composition.Drawing;
 /// </remarks>
 internal sealed class ManagedFont : IFont
 {
-	// HarfBuzz shapes in font-design units at this fixed scale; Shape() converts the output back to pixels.
-	private const int ShapeScale = 512;
-
 	private readonly byte[] _data;
 	private readonly float _pixelSize;
 	private readonly int _unitsPerEm;
@@ -222,7 +219,7 @@ internal sealed class ManagedFont : IFont
 		var offsets = new Vector2[count];
 		var advances = new float[count];
 		var clusters = new int[count];
-		var scale = _pixelSize / ShapeScale;
+		var scale = _pixelSize / _unitsPerEm;
 		for (var i = 0; i < count; i++)
 		{
 			glyphs[i] = (ushort)infos[i].Codepoint;
@@ -242,7 +239,8 @@ internal sealed class ManagedFont : IFont
 			var face = new HbFace((_, tag) => CreateTableBlob((uint)tag));
 			face.UnitsPerEm = _unitsPerEm;
 			var font = new HbFont(face);
-			font.SetScale(ShapeScale, ShapeScale);
+			// HarfBuzz positions are integers: shaping in the font's own units keeps them exact.
+			font.SetScale(_unitsPerEm, _unitsPerEm);
 			font.SetFunctionsOpenType();
 			_hbFont = font;
 		}

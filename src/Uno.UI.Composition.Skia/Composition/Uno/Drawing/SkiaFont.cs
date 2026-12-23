@@ -148,7 +148,7 @@ internal sealed class SkiaFont : IFont
 		var offsets = new Vector2[count];
 		var advances = new float[count];
 		var clusters = new int[count];
-		var scale = _font.Size / (float)SkiaFontFace.ShapeScale;
+		var scale = _font.Size / _face.ShapeScale;
 		for (var i = 0; i < count; i++)
 		{
 			glyphs[i] = (ushort)infos[i].Codepoint;
