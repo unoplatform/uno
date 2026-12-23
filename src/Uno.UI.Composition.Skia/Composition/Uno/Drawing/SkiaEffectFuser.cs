@@ -467,7 +467,8 @@ internal sealed class SkiaEffectFuser
 					}
 
 					_isSource = false;
-					return SKImageFilter.CreateArithmetic(arithmetic.Multiply, arithmetic.Source1, arithmetic.Source2, arithmetic.Offset, false, background, foreground, bounds);
+					// Skia takes the factor of the foreground first.
+					return SKImageFilter.CreateArithmetic(arithmetic.Multiply, arithmetic.Source2, arithmetic.Source1, arithmetic.Offset, false, background, foreground, bounds);
 				}
 
 			case CrossFadeEffectNode crossFade:

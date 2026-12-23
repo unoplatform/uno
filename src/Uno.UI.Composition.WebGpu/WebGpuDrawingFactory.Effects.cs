@@ -214,7 +214,7 @@ public sealed partial class WebGpuDrawingFactory
 				{
 					if (TryEvaluateTree(ar.Foreground, bounds, scale) is not WebGpuTexture fg) { return null; }
 					if (TryEvaluateTree(ar.Background, bounds, scale) is not WebGpuTexture bg) { fg.Release(); return null; }
-					var result = RunCombine(fg, bg, ar.Source1, ar.Source2, ar.Multiply, ar.Offset, alphaMask: false);
+					var result = RunCombine(bg, fg, ar.Source1, ar.Source2, ar.Multiply, ar.Offset, alphaMask: false);
 					fg.Release();
 					bg.Release();
 					return result;

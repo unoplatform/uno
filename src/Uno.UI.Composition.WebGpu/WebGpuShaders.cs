@@ -385,7 +385,7 @@ fn bnonsep(cb: vec3<f32>, cs: vec3<f32>, mode: i32) -> vec3<f32> {
   return vec4<f32>(co, sa + da * (1.0 - sa));
 }";
 	// Two-texture combine: out = k.x*A + k.y*B + k.z*(A*B) + k.w (premultiplied, clamped) — covers CrossFade
-	// (k=(1-w,w,0,0)) and ArithmeticComposite (A=fg,B=bg, k=(s1,s2,m,off)). flag.x>0.5 = AlphaMask: A masked by B's alpha.
+	// (k=(1-w,w,0,0)) and ArithmeticComposite (A=bg,B=fg, k=(s1,s2,m,off)). flag.x>0.5 = AlphaMask: A masked by B's alpha.
 	private const string EffectCombineWgsl = @"
 struct KU { k: vec4<f32>, flag: vec4<f32> };
 @group(0) @binding(0) var a: texture_2d<f32>;
