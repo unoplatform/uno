@@ -223,7 +223,9 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// Nothing this visual or its subtree paints may reach the frame. Kept in one place so the paint
 	/// walks below cannot drift apart on which suppression reasons they honor.
 	/// </summary>
-	private bool IsRenderSuppressed => Opacity == 0f || !IsVisible || IsArrangePending;
+	private bool IsRenderSuppressed => Opacity == 0f || IsRenderSuppressedIgnoringOpacity;
+
+	private bool IsRenderSuppressedIgnoringOpacity => !IsVisible || IsArrangePending;
 
 	/// <summary>
 	/// When true, this visual guarantees that everything <em>it itself</em> paints stays inside
@@ -657,16 +659,16 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// </summary>
 	/// <param name="canvas">The canvas on which this visual should be rendered.</param>
 	/// <param name="offsetOverride">The offset (from the origin) to render the Visual at. If null, the offset properties on the Visual like <see cref="Offset"/> and <see cref="AnchorPoint"/> are used.</param>
-	internal void RenderRootVisual(IDrawingSession drawingSession, Vector2? offsetOverride, DamageRegion? damage = null)
+	internal void RenderRootVisual(IDrawingSession drawingSession, Vector2? offsetOverride, DamageRegion? damage = null, float? opacityOverride = null)
 	{
-		if (IsRenderSuppressed)
+		if (opacityOverride is null ? IsRenderSuppressed : IsRenderSuppressedIgnoringOpacity)
 		{
 			return;
 		}
 
 		// The walk concatenates each visual's own transform, so it starts from wherever the canvas already is (e.g. scaled
 		// for dpi, or a VisualSurface's transform): there is nothing of the parent's to take back out.
-		_factory.CreateInstance(this, drawingSession, opacity: 1.0f, damage, out var session);
+		_factory.CreateInstance(this, drawingSession, opacityOverride ?? 1.0f, damage, out var session);
 
 		using (session)
 		{
@@ -676,7 +678,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			}
 
 			// Live (non-recorded) walk: leaf culling is armed and narrows at each rect-shaped clip below.
-			Render(session, applyChildOptimization: true, cullRect: InfiniteClipRect, inheritedClipBounds: InfiniteClipRect);
+			Render(session, applyChildOptimization: true, cullRect: InfiniteClipRect, inheritedClipBounds: InfiniteClipRect, ignoreOpacity: opacityOverride is not null);
 		}
 	}
 
@@ -712,7 +714,8 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// <param name="cullRect">Root-space AABB of the ancestors' rect-shaped clips; a leaf provably outside it is
 	/// skipped. <c>default</c> (empty) disables culling — recordings must contain the full subtree, since they are
 	/// replayed under other transforms later (e.g. after a scroll).</param>
-	private void Render(in PaintingSession parentSession, bool applyChildOptimization = true, Rect cullRect = default, bool ancestorClipChanged = false, Rect inheritedClipBounds = default)
+	/// <param name="ignoreOpacity">Whether to render at the session's opacity as is, without this visual's own.</param>
+	private void Render(in PaintingSession parentSession, bool applyChildOptimization = true, Rect cullRect = default, bool ancestorClipChanged = false, Rect inheritedClipBounds = default, bool ignoreOpacity = false)
 	{
 #if TRACE_COMPOSITION
 		var indent = int.TryParse(Comment?.Split(new char[] { '-' }, 2, StringSplitOptions.TrimEntries).FirstOrDefault(), out var depth)
@@ -721,7 +724,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		global::System.Diagnostics.Debug.WriteLine($"{indent}{Comment} (Opacity:{parentSession.Opacity:F2}x{Opacity:F2} | IsVisible:{IsVisible})");
 #endif
 
-		if (IsRenderSuppressed)
+		if (ignoreOpacity ? IsRenderSuppressedIgnoringOpacity : IsRenderSuppressed)
 		{
 			// Became non-rendering (hidden or fully transparent) while it painted last frame: damage the area it
 			// used to occupy so the partial-repaint path clears it instead of leaving a stale ghost.
@@ -774,7 +777,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		_shadowSubtreeChangedThisFrame = (_flags & VisualFlags.ShadowCacheInvalid) != 0;
 		_flags &= ~VisualFlags.ShadowCacheInvalid;
 
-		CreateLocalSession(in parentSession, out var session);
+		CreateLocalSession(in parentSession, ignoreOpacity, out var session);
 
 		using (session)
 		{
@@ -1674,17 +1677,9 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// <summary>
 	/// Creates a new <see cref="PaintingSession"/> set up with the local coordinates and opacity.
 	/// </summary>
-	private void CreateLocalSession(in PaintingSession parentSession, out PaintingSession session)
+	private void CreateLocalSession(in PaintingSession parentSession, bool ignoreOpacity, out PaintingSession session)
 	{
-		var opacity = Opacity == 1.0f ? parentSession.Opacity : parentSession.Opacity * Opacity;
-
-		// MUX Reference hwwalk.cpp, ShouldOverrideRenderOpacity.
-		if (IsHighContrastOpacityOverrideActive && opacity > 0 && opacity < 1.0f)
-		{
-			opacity = 1.0f;
-		}
-
-		_factory.CreateInstance(this, parentSession.Session, opacity, parentSession.Damage, out session);
+		_factory.CreateInstance(this, parentSession.Session, ignoreOpacity ? parentSession.Opacity : GetOpacityIn(parentSession.Opacity), parentSession.Damage, out session);
 
 		// Concatenated onto what the walk has accumulated, so a subtree draws relative to wherever it is drawn, even under
 		// a matrix that flattens Z and has no inverse. The session's save undoes it on dispose.
@@ -1693,6 +1688,22 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			session.Session.Concat(localMatrix);
 		}
 	}
+
+	private float GetOpacityIn(float parentOpacity)
+	{
+		var opacity = Opacity == 1.0f ? parentOpacity : parentOpacity * Opacity;
+
+		// MUX Reference hwwalk.cpp, ShouldOverrideRenderOpacity.
+		if (IsHighContrastOpacityOverrideActive && opacity > 0 && opacity < 1.0f)
+		{
+			opacity = 1.0f;
+		}
+
+		return opacity;
+	}
+
+	/// <summary>The opacity this visual is rendered with: its own, combined with that of all of its ancestors.</summary>
+	internal float GetTotalOpacity() => GetOpacityIn(Parent?.GetTotalOpacity() ?? 1.0f);
 
 	internal void PrintSubtree(StringBuilder sb, int indent = 0)
 	{
