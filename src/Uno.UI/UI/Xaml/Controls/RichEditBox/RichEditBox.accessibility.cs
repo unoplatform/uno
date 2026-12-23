@@ -78,6 +78,12 @@ namespace Microsoft.UI.Xaml.Controls
 				&& (selectionStart == selectionEnd || actualIsBackward == isBackward);
 		}
 
+		internal TextBlock? AccessibilityDisplayBlock => _textBoxView?.DisplayBlock;
+
+		// What the spelling annotations come from: the display's layout, by its version (holding no layout).
+		internal (TextBlock? Block, long LayoutVersion) AccessibilitySpellingSource
+			=> IsSpellCheckEnabled && _textBoxView?.DisplayBlock is { } block ? (block, block.TextLayoutVersion) : (null, -1);
+
 		internal IReadOnlyList<Documents.RichEditSpellingAnnotationInfo> GetAccessibilitySpellingAnnotations()
 		{
 			if (!IsSpellCheckEnabled
