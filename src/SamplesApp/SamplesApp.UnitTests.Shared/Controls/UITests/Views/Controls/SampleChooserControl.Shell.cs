@@ -262,6 +262,12 @@ partial class SampleChooserControl
 
 		VisualStateManager.GoToState(this, state, useTransitions);
 
+#if WINAPPSDK
+		// WinUI briefly focuses the search box when the runner detaches the shell for a full-window test, and can
+		// crash when a text control loses the focus: https://github.com/unoplatform/uno/issues/27020
+		SearchBox.IsEnabled = ShellPaneSearchBox.IsEnabled = _shellViewModel is not { IsAutomationRun: true };
+#endif
+
 		// Phones reach the rail's destinations from the browser pane; the hidden pane keeps the zero-width rail from drawing over the content.
 		// Matches the chrome states' setters, so the result never depends on setter vs local precedence (WinUI kept this local True).
 		var hasRail = state == "ChromeNormalState" && !_isNarrow;
