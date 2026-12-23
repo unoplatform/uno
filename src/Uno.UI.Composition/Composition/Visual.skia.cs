@@ -625,12 +625,18 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			: Size + _relativeSizeAdjustment * parent.EffectiveSize;
 
 	partial void OnRelativeSizeAdjustmentChanged()
-		=> OnEffectiveSizeChanged();
+	{
+		VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+		OnEffectiveSizeChanged();
+	}
+
+	partial void OnRelativeOffsetAdjustmentChanged()
+		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
 
 	// Children sized or placed relative to this visual follow its rendered size.
 	private void OnEffectiveSizeChanged()
 	{
-		if (this is not ContainerVisual { Children: { Count: > 0 } children })
+		if (this is not ContainerVisual { Children.InnerList: { Count: > 0 } children })
 		{
 			return;
 		}
@@ -640,7 +646,9 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			var relativeSize = child._relativeSizeAdjustment != Vector2.Zero;
 			if (relativeSize || child._relativeOffsetAdjustment != Vector3.Zero)
 			{
+				// Also dirties the child's matrix, which holds its relative offset.
 				Compositor.InvalidateRender(child, translationOnly: !relativeSize);
+				VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(child);
 				if (relativeSize)
 				{
 					child.OnEffectiveSizeChanged();

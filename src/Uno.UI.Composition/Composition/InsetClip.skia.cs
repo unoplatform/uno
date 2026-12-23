@@ -11,11 +11,12 @@ partial class InsetClip
 
 	private protected override Rect? GetBoundsCore(Visual visual)
 	{
+		var size = visual.EffectiveSize;
 		return new Rect(
 			x: LeftInset,
 			y: TopInset,
-			width: visual.Size.X - LeftInset - RightInset,
-			height: visual.Size.Y - TopInset - BottomInset);
+			width: size.X - LeftInset - RightInset,
+			height: size.Y - TopInset - BottomInset);
 	}
 
 	internal override IGeometry? GetClipPath(Visual visual)
