@@ -976,7 +976,11 @@ namespace Microsoft.UI.Xaml.Controls
 			UpdateComputedVerticalScrollability(invalidate: false);
 			UpdateComputedHorizontalScrollability(invalidate: false);
 
-			ApplyScrollContentPresenterContent(Content);
+			if (_presenter is not null)
+			{
+				// WinUI moves content that has a parent to the presenter here (measured).
+				UIElement.SetTemplatePartValue(_presenter, ContentPresenter.ContentProperty, Content as View, takesElement: true);
+			}
 
 			OnApplyTemplatePartial();
 

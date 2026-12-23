@@ -214,13 +214,14 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (e.OldValue != e.NewValue)
 			{
-				// Reset the template bindings for this control
-				//ClearPropertySubscriptions();
-
 				// When the control template property is set, we clear the visual children
 				var pUIElement = this.GetFirstChild();
 				if (pUIElement is { })
 				{
+					// Reset the template bindings for this control (CControl::ClearPropertySubscriptions): the parts of the dropped
+					// template stop following its properties.
+					ClearTemplateBindings(pUIElement);
+
 					//CFrameworkTemplate* pNewTemplate = NULL;
 					//if (e.NewValue?.GetType() == valueObject)
 					//{
@@ -232,7 +233,31 @@ namespace Microsoft.UI.Xaml.Controls
 					//}
 					RemoveChild(pUIElement);
 					//IFC(GetContext()->RemoveNameScope(this, Jupiter::NameScoping::NameScopeType::TemplateNameScope));
+					_droppedTemplateRoots.AddOrUpdate(pUIElement, null);
 				}
+			}
+		}
+
+		// Template roots that OnTemplateChanged took out of their control, for UIElement.EnsureCanBeContent.
+		private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, object> _droppedTemplateRoots = new();
+
+		internal static bool IsDroppedTemplateRoot(UIElement root) => _droppedTemplateRoots.TryGetValue(root, out _);
+
+		private void ClearTemplateBindings(UIElement element)
+		{
+			if (ReferenceEquals(element.GetTemplatedParent(), this))
+			{
+				element.ClearTemplateBindings();
+			}
+
+			foreach (var child in element.GetChildren())
+			{
+				ClearTemplateBindings(child);
+			}
+
+			if (element is Primitives.Popup { Child: { } popupChild })
+			{
+				ClearTemplateBindings(popupChild);
 			}
 		}
 
