@@ -140,6 +140,8 @@
 		<!-- Pure logic split out of the iOS photo picker, which needs a photo library. -->
 		<Compile Include="..\Uno.WinRT\Storage\Pickers\Internal\PhotoPickerRepresentation.iOS.cs" Link="Windows_Storage\PhotoPickerRepresentation.iOS.cs" />
 		<Compile Include="..\Uno.WinRT\Storage\Pickers\Internal\PhotoPickerType.iOS.cs" Link="Windows_Storage\PhotoPickerType.iOS.cs" />
+		<!-- Pure logic split out of the Android launcher file provider, which needs another app to open its files. -->
+		<Compile Include="..\Uno.WinRT\Storage\Internal\LauncherFileAccess.Android.cs" Link="Windows_Storage\LauncherFileAccess.Android.cs" />
 	</ItemGroup>
 	<ItemGroup>
 		<!--
