@@ -64,6 +64,9 @@ public partial class FadeOutThemeAnimation : Timeline
 
 		SetTargetProperty(TransitionTarget.OpacityProperty);
 
+		// FeatureConfiguration.ThemeAnimation.DefaultThemeAnimationDuration unless it was set.
+		m_duration = Duration;
+
 		base.OnBegin();
 	}
 
