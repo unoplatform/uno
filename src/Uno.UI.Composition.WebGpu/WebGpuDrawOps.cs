@@ -139,8 +139,9 @@ internal unsafe struct DrawOp
 		=> new() { Kind = kind, FirstVertex = firstVertex, Count = count, Group1 = group1, Clip = clip, ClipBg = clipBg };
 
 	/// <summary>An op drawing a vertex buffer of its own from its start.</summary>
+	// A null buffer is one the pool refused: the op draws nothing, rather than reading a pass's shared buffer.
 	public static DrawOp Own(DrawKind kind, nint verts, uint count, BindGroup* group1, in ClipData clip, ClipBinding clipBg)
-		=> new() { Kind = kind, Verts = verts, Count = count, Group1 = group1, Clip = clip, ClipBg = clipBg };
+		=> new() { Kind = kind, Verts = verts, Count = verts == 0 ? 0 : count, Group1 = group1, Clip = clip, ClipBg = clipBg };
 
 	public static DrawOp Backdrop(int index, in ClipData clip)
 		=> new() { Kind = DrawKind.BackdropSegment, Count = (uint)index, Clip = clip };
