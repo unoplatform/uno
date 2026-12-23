@@ -14,6 +14,29 @@ namespace Microsoft.UI.Xaml.Media
 			GradientStops = new GradientStopCollection();
 		}
 
+		// CGradientBrush copy constructor
+		private protected void CopyFrom(GradientBrush original)
+		{
+			Opacity = original.Opacity;
+			Transform = original.Transform?.Clone()!;
+			RelativeTransform = original.RelativeTransform?.Clone()!;
+			FallbackColor = original.FallbackColor;
+			MappingMode = original.MappingMode;
+			SpreadMethod = original.SpreadMethod;
+
+			if (original.GradientStops is { } stops)
+			{
+				foreach (var stop in stops)
+				{
+					GradientStops.Add(new GradientStop { Color = stop.Color, Offset = stop.Offset });
+				}
+			}
+			else
+			{
+				GradientStops = null!;
+			}
+		}
+
 		public static DependencyProperty FallbackColorProperty { get; } = DependencyProperty.Register(
 			"FallbackColor", typeof(Color), typeof(GradientBrush), new FrameworkPropertyMetadata(default(Color)));
 

@@ -2093,7 +2093,7 @@ namespace Microsoft.UI.Xaml
 		{
 			var propertyMetadata = property.Metadata;
 
-			SharedParentAssociations.Update(actualInstanceAlias, previousValue, newValue);
+			SharedParentAssociations.Update(actualInstanceAlias, property, previousValue, previousPrecedence, newValue, newPrecedence);
 
 			if (propertyMetadata is FrameworkPropertyMetadata frameworkPropertyMetadata)
 			{

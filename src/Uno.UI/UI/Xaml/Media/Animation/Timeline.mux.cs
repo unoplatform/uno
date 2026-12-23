@@ -378,8 +378,8 @@ partial class Timeline
 	internal DependencyObject? ResolveName(string strName, Timeline? pParentTimeline)
 	{
 		// TODO Uno: WinUI resolves through the namescope of the timeline (or of the DynamicTimeline proxy), using the
-		// templated parent for template namescope members. Uno resolves from the nearest element up the parent chain.
-		return ResolveNameFromParents(strName, pParentTimeline);
+		// templated parent for template namescope members. Uno has no namescope owner to ask for a timeline.
+		return ResolveNameInScope(strName, pParentTimeline);
 	}
 
 	internal void RequestTickForPendingThemeChange()
@@ -734,7 +734,7 @@ partial class Timeline
 		global::System.Diagnostics.Debug.Assert(!IsCompletedEventFired());
 
 		// See if we have an event handler for "Completed"
-		if (_completedHandlers is { } handlers)
+		if (_completedHandlers is not null)
 		{
 			// Events MAY BE synchronous, so if anything RESETS this state inside the event
 			//   this value will be incorrect if we set this later
@@ -742,13 +742,15 @@ partial class Timeline
 
 			// ... And fire it!
 			// CEventManager::Raise posts the event to the dispatcher (it is not raised synchronously), so the handlers
-			// run after the tick, once every timeline has applied its values.
-			var handlersSnapshot = handlers.ToArray();
+			// run after the tick, once every timeline has applied its values. A handler removed in between isn't called.
 			global::Uno.UI.Dispatching.NativeDispatcher.Main.Enqueue(() =>
 			{
-				foreach (var handler in handlersSnapshot)
+				if (_completedHandlers is { } handlers)
 				{
-					handler(this, null!);
+					foreach (var handler in handlers.ToArray())
+					{
+						handler(this, null!);
+					}
 				}
 			}, global::Uno.UI.Dispatching.NativeDispatcherPriority.Normal);
 		}

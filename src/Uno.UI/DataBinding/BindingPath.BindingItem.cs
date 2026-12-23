@@ -18,6 +18,7 @@ namespace Uno.UI.DataBinding
 
 			private readonly SerialDisposable _propertyChanged = new SerialDisposable();
 			private readonly bool _forAnimations;
+			private readonly string _step;
 			private ValueGetterHandler? _valueGetter;
 			private ValueGetterHandler? _substituteValueGetter;
 			private ValueSetterHandler? _valueSetter;
@@ -48,7 +49,7 @@ namespace Uno.UI.DataBinding
 			internal BindingItem(BindingItem? next, string property, bool forAnimations, bool allowPrivateMembers)
 			{
 				Next = next;
-				PropertyName = property;
+				PropertyName = _step = property;
 				_forAnimations = forAnimations;
 				AllowPrivateMembers = allowPrivateMembers;
 			}
@@ -83,7 +84,9 @@ namespace Uno.UI.DataBinding
 			internal bool IsForAnimations => _forAnimations;
 
 			public BindingItem? Next { get; }
-			public string PropertyName { get; }
+
+			// The step as written in the path; for animations, the property it means for the current DataContext.
+			public string PropertyName { get; private set; }
 
 			public BindingPath? Path { get; set; }
 
@@ -229,6 +232,11 @@ namespace Uno.UI.DataBinding
 					_substituteValueGetter = null;
 					_valueSetter = null;
 					_valueUnsetter = null;
+				}
+
+				if (_forAnimations && _dataContextType != currentType)
+				{
+					PropertyName = ResolveTypedStep(currentType, _step);
 				}
 
 				_dataContextType = currentType;

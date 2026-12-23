@@ -10,6 +10,8 @@ namespace Microsoft.UI.Xaml.Media.Animation;
 partial class Timeline : IThemeChangeAware
 {
 	private BindingPath? _propertyPath;
+	private ElementNameSubject? _targetNameSubject;
+	private string? _targetNameSubjectName;
 
 	/// <summary>
 	/// The target set by <see cref="Storyboard.SetTarget(Timeline, DependencyObject)"/> (the manual target).
@@ -21,26 +23,18 @@ partial class Timeline : IThemeChangeAware
 	}
 
 	/// <summary>
-	/// Sets the manual target through an ElementNameSubject, for a target materialized lazily (x:Load, ElementStub).
+	/// The namescope the timeline was parsed in, when its XAML was loaded at run time.
+	/// </summary>
+	internal NameScope? ParsedNameScope { get; set; }
+
+	/// <summary>
+	/// Sets the element that compiled XAML found for <c>Storyboard.TargetName</c>. The subject gets it later when it is
+	/// materialized lazily (x:Load, ElementStub).
 	/// </summary>
 	internal void SetElementNameTarget(ElementNameSubject subject)
 	{
-		ElementNameSubject.ElementInstanceChangedHandler? handler = null;
-
-		handler = (s, e) =>
-		{
-			Target = e as DependencyObject;
-
-			// An ElementStub is replaced by the real element later; anything else is final.
-			if (Target is not null && e is not ElementStub)
-			{
-				subject.ElementInstanceChanged -= handler;
-			}
-		};
-
-		Target = subject.ElementInstance as DependencyObject;
-
-		subject.ElementInstanceChanged += handler;
+		_targetNameSubject = subject;
+		_targetNameSubjectName = Storyboard.GetTargetName(this);
 	}
 
 	/// <summary>The resolved target object (m_targetObjectWeakRef).</summary>
@@ -112,23 +106,27 @@ partial class Timeline : IThemeChangeAware
 				return null;
 			}
 
-			var target = Target ?? ResolveNameFromParents(Storyboard.GetTargetName(this), GetTimingParent());
+			var target = Target ?? (Storyboard.GetTargetName(this) is { Length: > 0 } name ? ResolveName(name, GetTimingParent()) : null);
 
 			return target is null ? null : GetPropertyPath(targetProperty, target);
 		}
 	}
 
-	private DependencyObject? ResolveNameFromParents(string? name, Timeline? parentTimeline)
+	private DependencyObject? ResolveNameInScope(string name, Timeline? parentTimeline)
 	{
-		if (string.IsNullOrEmpty(name))
+		for (var timeline = this; timeline is not null; timeline = timeline == this ? parentTimeline : timeline.GetTimingParent())
 		{
-			return null;
+			// The name may have been changed from code since the XAML was parsed.
+			if (timeline._targetNameSubjectName == name && timeline._targetNameSubject?.ElementInstance is DependencyObject target)
+			{
+				return target;
+			}
 		}
 
-		var resolved = FindNameFrom(this, name!);
+		var resolved = ParsedNameScope?.FindName(name) as DependencyObject ?? FindNameFrom(this, name);
 		if (resolved is null && parentTimeline is not null)
 		{
-			resolved = FindNameFrom(parentTimeline, name!);
+			resolved = FindNameFrom(parentTimeline, name);
 		}
 
 		if (resolved is null && this.Log().IsEnabled(LogLevel.Debug))
@@ -145,7 +143,8 @@ partial class Timeline : IThemeChangeAware
 			{
 				if (current is FrameworkElement fe)
 				{
-					return fe.FindName(name) as DependencyObject;
+					// The namescope the timeline was parsed in. FindName only sees the elements below fe.
+					return (NameScope.GetNameScope(fe)?.FindName(name) ?? fe.FindName(name)) as DependencyObject;
 				}
 			}
 
@@ -187,12 +186,16 @@ partial class Timeline : IThemeChangeAware
 	{
 		// A no-op for objects that already have the theme.
 		NotifyThemeChanged(theme);
+		NotifyChildrenOfThemeChange(theme, forceRefresh: false);
+	}
 
+	private void NotifyChildrenOfThemeChange(Theme theme, bool forceRefresh)
+	{
 		if (KeyFrames_Core is { } keyFrames)
 		{
 			foreach (var keyFrame in keyFrames)
 			{
-				(keyFrame as DependencyObject)?.NotifyThemeChanged(theme);
+				(keyFrame as DependencyObject)?.NotifyThemeChanged(theme, forceRefresh);
 			}
 		}
 
@@ -200,7 +203,8 @@ partial class Timeline : IThemeChangeAware
 		{
 			foreach (var child in storyboard.Children)
 			{
-				child.EstablishTheme(theme);
+				child.NotifyThemeChanged(theme, forceRefresh);
+				child.NotifyChildrenOfThemeChange(theme, forceRefresh: false);
 			}
 		}
 	}
@@ -210,6 +214,12 @@ partial class Timeline : IThemeChangeAware
 	// CDependencyObject::NotifyThemeChangedCore
 	private protected virtual void NotifyThemeChangedCore()
 	{
+		if (IsProcessingThemeWalk)
+		{
+			// Not all of these are dependency properties, so the property walk doesn't reach them. A no-op for those it did.
+			NotifyChildrenOfThemeChange(WalkTheme, WalkForceRefresh);
+		}
+
 		// TODO Uno specific: CAnimation is folded into Timeline.
 		if (IsAnimation())
 		{

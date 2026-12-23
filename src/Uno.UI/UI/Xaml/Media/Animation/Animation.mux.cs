@@ -633,7 +633,7 @@ partial class Timeline
 		m_hasControlOfTarget = true;
 	}
 
-	private void ReleaseControlOfTarget()
+	internal void ReleaseControlOfTarget()
 	{
 #if !HAS_UNO
 		DetachDCompAnimationInstancesFromTarget();
@@ -1003,6 +1003,13 @@ partial class Timeline
 				m_fFiredDependentAnimationWarning = true;
 			}
 		}
+
+#if HAS_UNO
+		if (!tickOnUIThread)
+		{
+			TimeManager.Instance.HasSkippedAnimations = true;
+		}
+#endif
 
 		pTickOnUIThread = tickOnUIThread;
 		pIsIndependentAnimation = isIndependentAnimation;

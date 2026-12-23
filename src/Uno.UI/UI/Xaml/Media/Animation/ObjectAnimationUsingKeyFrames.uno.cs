@@ -27,8 +27,8 @@ partial class ObjectAnimationUsingKeyFrames
 			: value;
 
 	/// <summary>
-	/// Resolves the key frames' theme resources against the target element's effective theme, so they match it even when
-	/// they were materialized in another theme context.
+	/// Resolves the key frames' theme resources again, as they may have been materialized in another theme context. The
+	/// theme is the one of the storyboard, or that of the target when the storyboard has none (it never entered a tree).
 	/// </summary>
 	private void EnsureKeyFrameThemeResources()
 	{
@@ -37,12 +37,13 @@ partial class ObjectAnimationUsingKeyFrames
 			return;
 		}
 
-		// Resolve against the target's effective (inherited) theme, not its own per-object theme: a template child is
-		// usually None even inside a themed subtree. preferAppResourceOverride lets an app-level key override win over the
-		// generic template default (WinUI GetKeyOverrideFromApplicationResourcesNoRef).
+		Theme? storyboardTheme = GetTheme() is var theme && theme != Theme.None ? theme : null;
+
+		// preferAppResourceOverride lets an app-level key override win over the generic template default (WinUI
+		// GetKeyOverrideFromApplicationResourcesNoRef).
 		foreach (var keyFrame in KeyFrames.Items)
 		{
-			keyFrame.UpdateAllThemeReferences(targetElement, preferAppResourceOverride: true);
+			keyFrame.UpdateAllThemeReferences(targetElement, ownerThemeOverride: storyboardTheme, preferAppResourceOverride: true);
 		}
 	}
 }

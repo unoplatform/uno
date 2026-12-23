@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 using Uno.UI.Media;
 using Windows.Foundation;
@@ -65,7 +66,13 @@ partial class UIElement
 
 	internal void OnTransitionTargetClipDirty() => UpdateTransitionClip();
 
-	internal void OnTransitionTargetOpacityDirty() => UpdateOpacity();
+	internal void OnTransitionTargetOpacityDirty()
+	{
+		UpdateOpacity();
+
+		// Native views follow the opacity of their ancestors.
+		ContentPresenter.UpdateNativeHostContentPresentersOpacities();
+	}
 
 	// MUX Reference HWCompNodeWinRT.cpp (UpdateTransitionClipVisual), tag winui3/release/2.5.1, commit ba3a8d59e
 	private void UpdateTransitionClip()

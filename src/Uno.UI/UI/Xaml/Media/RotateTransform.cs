@@ -23,6 +23,14 @@ namespace Microsoft.UI.Xaml.Media
 			return Matrix3x2.CreateRotation(angle, centerPoint);
 		}
 
+		private protected override Transform CloneCore()
+			=> new RotateTransform
+			{
+				Angle = Angle,
+				CenterX = CenterX,
+				CenterY = CenterY,
+			};
+
 		internal override Matrix3x2 ToMatrix(Point absoluteOrigin)
 			=> GetMatrix(absoluteOrigin.X + CenterX, absoluteOrigin.Y + CenterY, Angle);
 

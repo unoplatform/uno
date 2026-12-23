@@ -89,9 +89,10 @@ namespace Microsoft.UI.Xaml.Media
 
 				case NotifyCollectionChangedAction.Reset:
 					// Clear() does not report the removed items: drop every registration and register what is left.
-					foreach (var (_, registration) in _childRegistrations)
+					foreach (var (child, registration) in _childRegistrations)
 					{
 						registration.Dispose();
+						SharedParentAssociations.Remove(this, child);
 					}
 
 					_childRegistrations.Clear();
@@ -116,6 +117,7 @@ namespace Microsoft.UI.Xaml.Media
 		{
 			// Weak registration: a child transform shared across groups must not root the discarded ones.
 			_childRegistrations.Add((transform, transform.RegisterChanged(OnChildTransformChanged)));
+			SharedParentAssociations.Add(this, transform);
 		}
 
 		private void OnChildRemoved(Transform transform)
@@ -125,11 +127,26 @@ namespace Microsoft.UI.Xaml.Media
 			{
 				_childRegistrations[index].Registration.Dispose();
 				_childRegistrations.RemoveAt(index);
+				SharedParentAssociations.Remove(this, transform);
 			}
 		}
 
 		private void OnChildTransformChanged(object sender, EventArgs e)
 			=> NotifyChanged();
+
+		private protected override Transform CloneCore()
+		{
+			TransformGroup clone = new();
+			if (Children is { } children)
+			{
+				foreach (var child in children)
+				{
+					clone.Children.Add(child.Clone());
+				}
+			}
+
+			return clone;
+		}
 
 		public Matrix Value => new Matrix(MatrixCore);
 

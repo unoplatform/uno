@@ -477,7 +477,7 @@ partial class Storyboard
 	// Synchronously moves the current time to the fill portion of the storyboard.
 	// No-ops for Storyboard's with no finite expiration time, or Storyboards that are not
 	// running.
-	private void SkipToFillPrivate()
+	internal void SkipToFillPrivate()
 	{
 		if (!m_fIsStopped)
 		{
@@ -578,6 +578,7 @@ partial class Storyboard
 		Uno.UI.Xaml.Core.CoreServices.Instance.FlushDeferredAnimationOperationQueue();
 	}
 
+#if !HAS_UNO // Unused in WinUI as well: the public SkipToFill() doesn't go through this one.
 	// Synchronously moves the current time to the fill portion of the storyboard.
 	// No-ops for Storyboard's with no finite expiration time.
 	private void SkipToFillPublic()
@@ -589,6 +590,7 @@ partial class Storyboard
 
 		Uno.UI.Xaml.Core.CoreServices.Instance.FlushDeferredAnimationOperationQueue();
 	}
+#endif
 
 	// Static wrapper to Pause the Storyboard
 	private void PauseCore()

@@ -46,6 +46,7 @@ partial class Timeline
 		// timelines, so that the storyboards containing them still run and complete.
 		if (IsUnportedThemeTimeline())
 		{
+			ResetCompletedEventFired();
 			return;
 		}
 #endif

@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+using Uno.UI.DataBinding;
 
 namespace Microsoft.UI.Xaml;
 
@@ -17,33 +19,59 @@ namespace Microsoft.UI.Xaml;
 /// </remarks>
 internal static class SharedParentAssociations
 {
-	private static readonly ConditionalWeakTable<DependencyObject, List<WeakReference<DependencyObject>>> _parents = new();
+	private static readonly ConditionalWeakTable<DependencyObject, Holders> _holders = new();
 
-	internal static void Update(DependencyObject owner, object? previousValue, object? newValue)
+	/// <summary>
+	/// Moves the association of <paramref name="owner"/> from the previous to the new effective value of a property.
+	/// </summary>
+	internal static void Update(
+		DependencyObject owner,
+		DependencyProperty property,
+		object? previousValue,
+		DependencyPropertyValuePrecedences previousPrecedence,
+		object? newValue,
+		DependencyPropertyValuePrecedences newPrecedence)
 	{
-		if (ReferenceEquals(previousValue, newValue))
+		// An inherited value belongs to the ancestor that sets it (e.g. Foreground), as in WinUI, where only setting a
+		// value associates it.
+		var previous = previousPrecedence == DependencyPropertyValuePrecedences.Inheritance ? null : AsTracked(previousValue);
+		var current = newPrecedence == DependencyPropertyValuePrecedences.Inheritance ? null : AsTracked(newValue);
+
+		if (ReferenceEquals(previous, current)
+			// A custom property doesn't parent its value.
+			|| property.OwnerType.Assembly != typeof(SharedParentAssociations).Assembly)
 		{
 			return;
 		}
 
-		if (IsTracked(previousValue) && _parents.TryGetValue((DependencyObject)previousValue!, out var previousParents))
+		if (previous is not null)
 		{
-			// One entry per property value, so an object used by two properties of the same owner keeps one.
-			for (var i = 0; i < previousParents.Count; i++)
-			{
-				if (previousParents[i].TryGetTarget(out var parent) && ReferenceEquals(parent, owner))
-				{
-					previousParents.RemoveAt(i);
-					break;
-				}
-			}
+			Remove(owner, previous);
 		}
 
-		if (IsTracked(newValue))
+		if (current is not null)
 		{
-			var parents = _parents.GetOrCreateValue((DependencyObject)newValue!);
-			parents.RemoveAll(static parent => !parent.TryGetTarget(out _));
-			parents.Add(new WeakReference<DependencyObject>(owner));
+			Add(owner, current);
+		}
+	}
+
+	/// <summary>
+	/// Associates <paramref name="value"/> with one more property (or collection item) of <paramref name="owner"/>.
+	/// </summary>
+	internal static void Add(DependencyObject owner, DependencyObject value)
+	{
+		_holders.GetOrCreateValue(value).Add(owner.SelfWeakReference);
+		TimeManager.OnObjectAssociated();
+	}
+
+	/// <summary>
+	/// Removes one association, so an object used by two properties of the same owner keeps the other.
+	/// </summary>
+	internal static void Remove(DependencyObject owner, DependencyObject value)
+	{
+		if (_holders.TryGetValue(value, out var holders))
+		{
+			holders.Remove(owner.SelfWeakReference);
 		}
 	}
 
@@ -52,18 +80,56 @@ internal static class SharedParentAssociations
 	/// </summary>
 	internal static void AddParents(DependencyObject value, List<DependencyObject> destination, DependencyObject? except)
 	{
-		if (_parents.TryGetValue(value, out var parents))
+		if (_holders.TryGetValue(value, out var holders))
 		{
-			foreach (var parent in parents)
+			holders.CopyTo(destination, except);
+		}
+	}
+
+	private static DependencyObject? AsTracked(object? value)
+		=> value is IMultiParentShareableDependencyObject or Geometry or Projection ? (DependencyObject)value : null;
+
+	private sealed class Holders
+	{
+		private readonly List<ManagedWeakReference> _references = new(1);
+		private int _pruneThreshold = 8;
+
+		internal void Add(ManagedWeakReference holder)
+		{
+			// Pruning on every addition would be quadratic for a brush shared by thousands of elements.
+			if (_references.Count >= _pruneThreshold)
 			{
-				if (parent.TryGetTarget(out var target) && !ReferenceEquals(target, except))
+				_references.RemoveAll(static reference => !reference.IsAlive);
+				_pruneThreshold = Math.Max(8, _references.Count * 2);
+			}
+
+			_references.Add(holder);
+		}
+
+		internal void Remove(ManagedWeakReference holder)
+		{
+			// The latest holders are the most likely to go first.
+			for (var i = _references.Count - 1; i >= 0; i--)
+			{
+				if (ReferenceEquals(_references[i], holder))
 				{
-					destination.Add(target);
+					// The order doesn't matter: don't shift the items of a large list.
+					_references[i] = _references[^1];
+					_references.RemoveAt(_references.Count - 1);
+					return;
+				}
+			}
+		}
+
+		internal void CopyTo(List<DependencyObject> destination, DependencyObject? except)
+		{
+			foreach (var reference in _references)
+			{
+				if (reference.TargetOrNull is DependencyObject holder && !ReferenceEquals(holder, except))
+				{
+					destination.Add(holder);
 				}
 			}
 		}
 	}
-
-	private static bool IsTracked(object? value)
-		=> value is IMultiParentShareableDependencyObject or Geometry or Projection;
 }

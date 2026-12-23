@@ -66,5 +66,5 @@ partial class Storyboard
 	/// <summary>
 	/// Advances the current time of the storyboard's clock to the end of its active period.
 	/// </summary>
-	public void SkipToFill() => SkipToFillPublic();
+	public void SkipToFill() => SkipToFillPrivate();
 }

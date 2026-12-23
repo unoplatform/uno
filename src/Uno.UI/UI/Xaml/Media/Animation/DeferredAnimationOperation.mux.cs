@@ -76,11 +76,6 @@ partial class DeferredAnimationOperation
 	private void SetAnimatedValue()
 	{
 #if HAS_UNO
-		if (IsSetterTargetAnimated())
-		{
-			return;
-		}
-
 		// TODO Uno: WinUI's animated value carries its theme reference. Uno's {ThemeResource} setters bind instead, so
 		// they are applied again to restore the binding.
 		if (m_reapplyThemeResourceSetter is { } reapply)
@@ -96,21 +91,7 @@ partial class DeferredAnimationOperation
 
 	private void ClearAnimatedValue()
 	{
-#if HAS_UNO
-		if (IsSetterTargetAnimated())
-		{
-			return;
-		}
-#endif
-
 		// This can cause a synchronous callout to user code.
 		m_target.Object.ClearValue(m_target.Property, DependencyPropertyValuePrecedences.Animations);
 	}
-
-#if HAS_UNO
-	// TODO Uno: WinUI keeps the value of a visual state setter apart from the animated value, which wins. Uno stores both
-	// at the animations' precedence, so a setter leaves the property to the animation that controls it.
-	private bool IsSetterTargetAnimated()
-		=> m_sourceSetter is not null && TimeManager.Instance.GetAnimationOnProperty(m_target.Object, m_target.Property) is not null;
-#endif
 }

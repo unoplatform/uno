@@ -21,6 +21,12 @@ partial class TimeManager
 	private double _lastFrameTimeInSeconds;
 	private bool _hasTickedThisFrame;
 
+	/// <summary>
+	/// Whether a timer ticks while no window produces frames. The unit test host turns it off: it runs dispatched work
+	/// inline, so a tick could land in the middle of any operation.
+	/// </summary>
+	internal static bool IsFallbackTimerEnabled { get; set; } = true;
+
 	/// <summary>The time manager of the core (CCoreServices::GetTimeManager).</summary>
 	internal static TimeManager Instance => _instance ??= new TimeManager();
 
@@ -46,6 +52,7 @@ partial class TimeManager
 		// A tick outside of a frame may have moved the clock past the time of this frame.
 		_lastFrameTimeInSeconds = Math.Max(frameTimeInSeconds, _lastFrameTimeInSeconds);
 		_hasTickedThisFrame = true;
+		HasSkippedAnimations = false;
 		FrameTickCount++;
 
 		try
@@ -60,6 +67,35 @@ partial class TimeManager
 
 		// If there are any pending SetValue calls (queued during Tick), invoke them now (CCoreServices::Tick).
 		Uno.UI.Xaml.Core.CoreServices.Instance.FlushDeferredAnimationOperationQueue();
+	}
+
+	/// <summary>
+	/// Whether the last tick skipped a dependent animation, for instance because nothing uses its target yet.
+	/// </summary>
+	internal bool HasSkippedAnimations { get; set; }
+
+	/// <summary>
+	/// An element now uses a brush, transform, geometry or projection: a skipped animation of it can start. WinUI requests
+	/// a frame for any such change; here a transform that is still the identity changes nothing on screen, so no frame comes.
+	/// </summary>
+	internal static void OnObjectAssociated()
+	{
+		if (_instance is { HasSkippedAnimations: true })
+		{
+			RequestAdditionalFrame();
+		}
+	}
+
+	/// <summary>
+	/// Ticks when a frame is produced that no timeline asked for. WinUI ticks on every frame; here that is only needed
+	/// for a skipped animation, whose target may be in use by now.
+	/// </summary>
+	internal void TickSkippedAnimations()
+	{
+		if (HasSkippedAnimations && !_hasTickedThisFrame)
+		{
+			TickFrame(GetCurrentClockTimeInSeconds());
+		}
 	}
 
 	/// <summary>
@@ -142,8 +178,8 @@ partial class TimeManager
 		private const double FallbackTickIntervalInSeconds = 0.1;
 
 		private readonly TimeManager _owner;
+		private readonly EventHandler<long> _onFrameStarting;
 		private bool _isFrameRequested;
-		private bool _isSubscribed;
 		private double _lastTickRealTime;
 
 		private DispatcherQueueTimer? _delayTimer;
@@ -151,7 +187,11 @@ partial class TimeManager
 
 		private DispatcherQueueTimer? _fallbackTimer;
 
-		public FrameScheduler(TimeManager owner) => _owner = owner;
+		public FrameScheduler(TimeManager owner)
+		{
+			_owner = owner;
+			_onFrameStarting = OnFrameStarting;
+		}
 
 		internal bool IsFrameRequested => _isFrameRequested;
 
@@ -172,17 +212,13 @@ partial class TimeManager
 			// Also when a frame is already requested: the timer stops while only endless timelines run.
 			EnsureFallbackTimer();
 
-			if (_isFrameRequested)
-			{
-				return;
-			}
-
 			_isFrameRequested = true;
 
-			if (!_isSubscribed)
+			// Not cached: the frame source drops its drivers when the last window closes.
+			var frameTicks = Compositor.GetSharedCompositor().FrameTicks;
+			if (!frameTicks.IsSubscribed(_onFrameStarting))
 			{
-				_isSubscribed = true;
-				Compositor.GetSharedCompositor().FrameTicks.FrameStarting += OnFrameStarting;
+				frameTicks.FrameStarting += _onFrameStarting;
 			}
 		}
 
@@ -195,15 +231,19 @@ partial class TimeManager
 
 			_owner.TickFrame(frameTimeInSeconds);
 
-			if (!_isFrameRequested && _isSubscribed)
+			if (!_isFrameRequested)
 			{
-				_isSubscribed = false;
-				Compositor.GetSharedCompositor().FrameTicks.FrameStarting -= OnFrameStarting;
+				Compositor.GetSharedCompositor().FrameTicks.FrameStarting -= _onFrameStarting;
 			}
 		}
 
 		private void EnsureFallbackTimer()
 		{
+			if (!IsFallbackTimerEnabled)
+			{
+				return;
+			}
+
 			if (_fallbackTimer is null)
 			{
 				_fallbackTimer = new DispatcherQueueTimer { IsRepeating = true, Interval = TimeSpan.FromSeconds(FallbackTickIntervalInSeconds) };
