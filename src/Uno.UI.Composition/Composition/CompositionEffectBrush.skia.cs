@@ -16,6 +16,8 @@ public partial class CompositionEffectBrush : CompositionBrush
 	// (DrawingFactory.Current swapped after a context loss) invalidates them even at identical bounds/scale.
 	private IDrawingFactory? _currentFactory;
 	private IEffectFilter? _filter;
+	private IEffectFilter? _fadedFilter;
+	private float _fadedFilterOpacity;
 	private EffectNode? _tree;
 	private bool _hasBackdropBrushInput;
 
@@ -36,7 +38,15 @@ public partial class CompositionEffectBrush : CompositionBrush
 		UpdateFilter(session.Factory, bounds, GetRasterizationScale(session));
 		if (_filter is { } filter)
 		{
-			session.DrawEffectBackdrop(filter, opacity);
+			if (opacity < 1 && GetFadedFilter(session.Factory, opacity, bounds) is { } fadedFilter)
+			{
+				session.DrawEffectBackdrop(fadedFilter, 1);
+			}
+			else
+			{
+				session.DrawEffectBackdrop(filter, opacity);
+			}
+
 			return true;
 		}
 		// The backend couldn't realize the effect as a filter (e.g. the WebGPU backend for a per-pixel colour
@@ -58,6 +68,31 @@ public partial class CompositionEffectBrush : CompositionBrush
 			}
 		}
 		return true;
+	}
+
+	// WinUI clamps what reaches the target, so a sum above 1 keeps its excess until the opacity is applied. Backends
+	// clamp the output of a filter, which is why the opacity goes into the sum here.
+	private IEffectFilter? GetFadedFilter(IDrawingFactory factory, float opacity, Rect bounds)
+	{
+		if (_tree is not ArithmeticCompositeEffectNode sum)
+		{
+			return null;
+		}
+
+		if (_fadedFilter is null || _fadedFilterOpacity != opacity)
+		{
+			_fadedFilter?.Dispose();
+			_fadedFilter = factory.CreateEffectFilter(sum with
+			{
+				Multiply = sum.Multiply * opacity,
+				Source1 = sum.Source1 * opacity,
+				Source2 = sum.Source2 * opacity,
+				Offset = sum.Offset * opacity,
+			}, bounds);
+			_fadedFilterOpacity = opacity;
+		}
+
+		return _fadedFilter;
 	}
 
 	// Set by PrepareForOffscreenRasterization, consumed by the very next UpdateFilter: "the graph was just parsed
@@ -109,10 +144,13 @@ public partial class CompositionEffectBrush : CompositionBrush
 			// calling into it to dispose them.
 			_tree = null;
 			_filter = null;
+			_fadedFilter = null;
 		}
 
 		DisposeTree();
 		_filter?.Dispose();
+		_fadedFilter?.Dispose();
+		_fadedFilter = null;
 
 		// Parse the D2D graph once into a neutral tree (brush inputs rasterized to textures, backdrop left as a
 		// deferred leaf), then have the backend fuse it into one filter. hasBackdrop is a tree property, computed
@@ -157,6 +195,7 @@ public partial class CompositionEffectBrush : CompositionBrush
 
 		DisposeTree();
 		_filter?.Dispose();
+		_fadedFilter?.Dispose();
 	}
 
 	internal override bool CanPaint() => _effect is not null;
