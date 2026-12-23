@@ -65,6 +65,7 @@ partial class RichTextBlockOverflow
 			if (CapturePointer(e.Pointer))
 			{
 				_linkPressPointerId = e.Pointer.PointerId;
+				hyperlink.Focus(FocusState.Pointer);
 				hyperlink.SetPointerPressed(e.Pointer);
 				e.Handled = true;
 				CompleteGesture();
