@@ -120,7 +120,9 @@ while [ $TRY_COUNT -lt 5 ]; do
     # --no-first-run/--no-default-browser-check/--disable-search-engine-choice-screen stop the first-run
     # experience from swallowing the command-line URL on the agent's brand-new profile: without them
     # chrome starts but never navigates, so the canary never appears.
-    xvfb-run --auto-servernum --server-args="-screen 0 ${UNO_TEST_BROWSER_SIZE}x24" sh -c '{ fluxbox >/dev/null 2>&1 & } ; google-chrome --enable-logging=stderr --no-sandbox --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required --window-size=$3 $2 "$1"' _ "${RUNTIME_TESTS_URL}" "${UNO_TEST_CHROME_FLAGS}" "${UNO_TEST_BROWSER_SIZE/x/,}" 2>&1 | tee "$CHROME_LOG" &
+    # fluxbox sometimes fails to connect to the fresh Xvfb: retry it until a window manager owns the display.
+    export WM_CHECK="$BUILD_SOURCESDIRECTORY/build/test-scripts/wait-for-x11-wm.py"
+    xvfb-run --auto-servernum --server-args="-screen 0 ${UNO_TEST_BROWSER_SIZE}x24" sh -c 'if command -v fluxbox >/dev/null 2>&1; then for attempt in 1 2 3; do fluxbox >/dev/null 2>&1 & if python3 "$WM_CHECK" 15; then break; fi; kill $! 2>/dev/null; echo "##vso[task.logissue type=warning]No window manager on $DISPLAY after fluxbox attempt $attempt"; done; fi; google-chrome --enable-logging=stderr --no-sandbox --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required --window-size=$3 $2 "$1"' _ "${RUNTIME_TESTS_URL}" "${UNO_TEST_CHROME_FLAGS}" "${UNO_TEST_BROWSER_SIZE/x/,}" 2>&1 | tee "$CHROME_LOG" &
 
     # wait one minute for the canary file to be created, otherwise fail the script.
     # This may happen if xvfb-run of chrome fails to start
@@ -159,6 +161,16 @@ while ! test -f "$RESULTS_FILE"; do
     # A failed Mono assertion aborts the runtime: the results file will never be written.
     if RUNTIME_ABORT=$(grep -a -F -m1 '[MONO] * Assertion at' "$CHROME_LOG"); then
         (set +x; echo "##vso[task.logissue type=error]UNOBLD013: The .NET runtime aborted during the runtime tests: $RUNTIME_ABORT")
+        exit 1
+    fi
+    # Other fatal runtime errors (e.g. a failed GC stop-the-world) end in a wasm trap instead. A normal exit
+    # traps too, but only after writing the results, so give it a grace period before calling it an abort.
+    if [ -z "${RUNTIME_TRAPPED_AT:-}" ] && grep -a -q -F 'Uncaught RuntimeError: unreachable' "$CHROME_LOG"; then
+        RUNTIME_TRAPPED_AT=$WAITED
+    fi
+    if [ -n "${RUNTIME_TRAPPED_AT:-}" ] && [ $((WAITED - RUNTIME_TRAPPED_AT)) -ge 60 ]; then
+        RUNTIME_ABORT=$(grep -a -F '[MONO]' "$CHROME_LOG" | tail -1 || true)
+        (set +x; echo "##vso[task.logissue type=error]UNOBLD013: The .NET runtime stopped (wasm trap) during the runtime tests without writing results. Last runtime message: $RUNTIME_ABORT")
         exit 1
     fi
     sleep 10
