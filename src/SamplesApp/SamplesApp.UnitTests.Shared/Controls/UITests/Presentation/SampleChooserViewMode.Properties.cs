@@ -65,7 +65,9 @@ namespace SampleControl.Presentation
 		private SampleChooserContent _selectedFavoriteSample;
 		private SampleChooserContent _selectedSearchSample;
 		private List<SampleChooserContent> _filteredSamples;
+#if HAS_UNO
 		private XamlControlsResources _fluentResources;
+#endif
 		private bool _isRecordAllTests = false;
 
 		private void RaisePropertyChanged([System.Runtime.CompilerServices.CallerMemberName] string propertyName = "")
@@ -488,6 +490,7 @@ namespace SampleControl.Presentation
 			set
 			{
 				_useFluentStyles = value;
+#if HAS_UNO
 				if (_useFluentStyles)
 				{
 					_fluentResources ??= new XamlControlsResources();
@@ -497,7 +500,6 @@ namespace SampleControl.Presentation
 				{
 					Application.Current.Resources.MergedDictionaries.Remove(_fluentResources);
 				}
-#if HAS_UNO
 				// Force the in app styles to reload
 				var updateReason = ResourceUpdateReason.ThemeResource;
 				Application.Current.Resources?.UpdateThemeBindings(updateReason);
