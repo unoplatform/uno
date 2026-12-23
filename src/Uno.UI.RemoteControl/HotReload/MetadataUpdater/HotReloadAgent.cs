@@ -263,11 +263,75 @@ internal sealed class HotReloadAgent : IDisposable
 		}
 	}
 
-	private static void ApplyUpdate(Assembly assembly, UpdateDelta item)
+	private void ApplyUpdate(Assembly assembly, UpdateDelta item)
 	{
+		// Workaround for a Mono hot reload defect (#27699), see specs/062-hotreload-apply-alc-resolve-warmup
+		TryWarmUpLoadContext(assembly, _log);
+
 		// Apply the deltas directly - this won't work when the debugger is attached
 		// see https://github.com/dotnet/runtime/blob/aca5f6bdd995919411448379aea3651eb1f68133/src/mono/mono/metadata/icall.c#L5505
 		System.Reflection.Metadata.MetadataUpdater.ApplyUpdate(assembly, item.MetadataDelta, item.ILDelta, item.PdbBytes ?? ReadOnlySpan<byte>.Empty);
+	}
+
+	/// <summary>
+	/// Resolves one reference of <paramref name="assembly"/> through the assembly's own load context, so that
+	/// context's managed resolution path runs before a delta is applied rather than during it.
+	/// </summary>
+	/// <param name="assembly">The assembly a delta is about to be applied to.</param>
+	/// <param name="log">Receives one message describing the outcome.</param>
+	/// <returns><see langword="true"/> when a reference was resolved through the assembly's non-default load context.</returns>
+	internal static bool TryWarmUpLoadContext(Assembly assembly, Action<string> log)
+	{
+		var context = AssemblyLoadContext.GetLoadContext(assembly);
+		if (context is null || context == AssemblyLoadContext.Default)
+		{
+			return false;
+		}
+
+		var assemblyName = assembly.GetName().Name;
+		try
+		{
+			var reference = FindReferenceSharedFromDefaultContext(assembly, context);
+			if (reference is null)
+			{
+				log($"Load context warm-up skipped for {assemblyName}: no reference is shared from the default load context.");
+				return false;
+			}
+
+			context.LoadFromAssemblyName(reference);
+			log($"Load context warm-up: resolved {reference.Name} through '{context.Name}' before applying a delta to {assemblyName}.");
+			return true;
+		}
+		catch (Exception ex)
+		{
+			log($"Load context warm-up before applying a delta to {assemblyName} failed: {ex.GetType().Name}: {ex.Message}");
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// Finds a reference that is loaded in the default load context but not in <paramref name="context"/>.
+	/// Resolving it always reaches the context's managed <c>Load</c>, and usually loads nothing new.
+	/// </summary>
+	/// <param name="assembly">The assembly whose references are searched.</param>
+	/// <param name="context">The load context that owns <paramref name="assembly"/>.</param>
+	/// <returns>The first matching reference, or <see langword="null"/> when there is none.</returns>
+	private static AssemblyName? FindReferenceSharedFromDefaultContext(Assembly assembly, AssemblyLoadContext context)
+		=> assembly
+			.GetReferencedAssemblies()
+			.FirstOrDefault(reference => IsLoadedIn(AssemblyLoadContext.Default, reference) && !IsLoadedIn(context, reference));
+
+	private static bool IsLoadedIn(AssemblyLoadContext context, AssemblyName reference)
+	{
+		foreach (var loaded in context.Assemblies)
+		{
+			if (string.Equals(loaded.GetName().Name, reference.Name, StringComparison.OrdinalIgnoreCase))
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Hot reload is only expected to work when trimming is disabled.")]
