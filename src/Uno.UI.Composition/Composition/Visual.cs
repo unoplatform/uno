@@ -198,8 +198,16 @@ namespace Microsoft.UI.Composition
 		public Vector3 RelativeOffsetAdjustment
 		{
 			get => _relativeOffsetAdjustment;
-			set => SetProperty(ref _relativeOffsetAdjustment, value);
+			set
+			{
+				if (SetProperty(ref _relativeOffsetAdjustment, value))
+				{
+					OnRelativeOffsetAdjustmentChanged();
+				}
+			}
 		}
+
+		partial void OnRelativeOffsetAdjustmentChanged();
 
 		public float Opacity
 		{
