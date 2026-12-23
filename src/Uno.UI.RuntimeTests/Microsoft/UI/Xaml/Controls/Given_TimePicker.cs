@@ -167,14 +167,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await DateTimePickerHelper.VerifyHighlightShowsSelectedValues();
 
 				// The flyout is reused, with selectors that were taken out of the tree and put back.
-				VisualTreeHelper.CloseAllPopups(TestServices.WindowHelper.XamlRoot);
+				UITestHelper.CloseAllPopups();
 				await TestServices.WindowHelper.WaitForIdle();
 				await DateTimePickerHelper.OpenDateTimePicker(timePicker);
 				await DateTimePickerHelper.VerifyHighlightShowsSelectedValues();
 			}
 			finally
 			{
-				VisualTreeHelper.CloseAllPopups(TestServices.WindowHelper.XamlRoot);
+				UITestHelper.CloseAllPopups();
 				TestServices.WindowHelper.WindowContent = null;
 			}
 		}
