@@ -903,6 +903,53 @@ namespace Microsoft.UI.Xaml.Controls
 			OwnerPanel?.InvalidateMeasure();
 		}
 
+		/// <summary>
+		/// Scrolls back to the start, as ModernCollectionBasePanel::RefreshImpl does in WinUI for new items, and
+		/// OnCollectionReset when none of the items that were on screen is left.
+		/// </summary>
+		internal void ScrollToStart()
+		{
+			if (ScrollViewer is { } scrollViewer && (scrollViewer.HorizontalOffset != 0 || scrollViewer.VerticalOffset != 0))
+			{
+				scrollViewer.ChangeView(0, 0, null, disableAnimation: true);
+			}
+		}
+
+		/// <summary>
+		/// The items of the realized containers that are on screen, in order, or null when nothing is laid out to tell.
+		/// </summary>
+		/// <remarks>
+		/// Read from the containers rather than the source, so they are still the old items after the source has changed.
+		/// Positions are taken relative to the ScrollViewer, so a header before the panel is accounted for.
+		/// </remarks>
+		internal List<object?>? GetVisibleItems()
+		{
+			if (ScrollViewer is not { } scrollViewer || _materializedLines.Count == 0)
+			{
+				return null;
+			}
+
+			var viewportExtent = IsHorizontal ? scrollViewer.ViewportWidth : scrollViewer.ViewportHeight;
+			var panelToViewer = OwnerPanel.TransformToVisual(scrollViewer);
+			var items = new List<object?>();
+			foreach (var line in _materializedLines)
+			{
+				foreach (var (container, _) in line.Items)
+				{
+					// The containers are the panel's children: its transform places each arranged slot.
+					var bounds = panelToViewer.TransformBounds(container.LayoutSlotWithMarginsAndAlignments);
+					var start = IsHorizontal ? bounds.Left : bounds.Top;
+					var end = IsHorizontal ? bounds.Right : bounds.Bottom;
+					if (end > 0 && start < viewportExtent)
+					{
+						items.Add(container.IsGeneratedContainer ? container.DataContext : container);
+					}
+				}
+			}
+
+			return items;
+		}
+
 		private void ClearLines(bool clearContainer)
 		{
 			if (this.Log().IsEnabled(LogLevel.Debug))
