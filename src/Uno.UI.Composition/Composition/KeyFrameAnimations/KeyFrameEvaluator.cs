@@ -13,6 +13,7 @@ internal sealed class KeyFrameEvaluator<T> : IKeyFrameEvaluator
 	private readonly int _iterationCount;
 	private readonly AnimationIterationBehavior _iterationBehavior;
 	private readonly float[] _keys;
+	private readonly int _milliseconds;
 	private readonly AnimationKeyFrame<T>[] _keyFrames;
 	private readonly Func<AnimationKeyFrame<T>, AnimationKeyFrame<T>, float, T> _lerp;
 	private readonly Func<AnimationKeyFrame<T>, T> _resolve;
@@ -50,7 +51,7 @@ internal sealed class KeyFrameEvaluator<T> : IKeyFrameEvaluator
 		_duration = duration;
 		_iterationCount = Math.Max(iterationCount, 1);
 		_iterationBehavior = iterationBehavior;
-		_keys = keyFrames.Keys.ToArray();
+		(_keys, _milliseconds) = SnapKeys(keyFrames.Keys.ToArray(), duration);
 		_keyFrames = keyFrames.Values.ToArray();
 		_lerp = lerp;
 		_resolve = resolve;
@@ -89,7 +90,48 @@ internal sealed class KeyFrameEvaluator<T> : IKeyFrameEvaluator
 			return Resolve(_finalValue);
 		}
 
-		return EvaluateInternal(progress).Value;
+		return EvaluateInternal(SnapProgress(progress)).Value;
+	}
+
+	/// <summary>
+	/// Like WinUI, moves the keys to whole milliseconds that are at least one apart, which can make the animation longer.
+	/// </summary>
+	private static (float[] Keys, int Milliseconds) SnapKeys(float[] keys, TimeSpan duration)
+	{
+		if (duration < TimeSpan.FromMilliseconds(1))
+		{
+			return (keys, 0);
+		}
+
+		// Single precision decides which way WinUI rounds.
+		var seconds = (float)duration.TotalSeconds;
+		var ends = new int[keys.Length];
+		var last = 0;
+		for (var i = 0; i < keys.Length; i++)
+		{
+			ends[i] = last = keys[i] <= 0.0f ? 0 : Snap(keys[i], last);
+		}
+
+		var milliseconds = keys.Length > 0 && keys[^1] >= 1.0f ? last : Snap(1.0f, last);
+		return (Array.ConvertAll(ends, end => end / (float)milliseconds), milliseconds);
+
+		int Snap(float key, int previous) => Math.Max((int)MathF.Floor(key * seconds * 1000.0f + 0.5f), previous + 1);
+	}
+
+	/// <summary>
+	/// The progress within the current iteration. Like in WinUI, a controller covers all iterations and moves an
+	/// animation in whole milliseconds.
+	/// </summary>
+	private float SnapProgress(float progress)
+	{
+		if (_milliseconds == 0)
+		{
+			return progress;
+		}
+
+		var iterations = _iterationBehavior == AnimationIterationBehavior.Forever ? 1 : _iterationCount;
+		var elapsed = (long)(progress * _milliseconds * iterations);
+		return elapsed % _milliseconds / (float)_milliseconds;
 	}
 
 	private (object Value, bool ShouldStop) EvaluateInternal(float currentFrame)
