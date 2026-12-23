@@ -115,6 +115,11 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		private bool IsUnoFluentAssembly
 			=> _defaultNamespace == "Uno.UI.FluentTheme";
 
+		private static readonly string[] _lazyLibraryInitializerMethods = ["Initialize", "RegisterDefaultStyles", "RegisterResourceDictionariesBySource"];
+
+		private static bool IsUnoLibraryAssembly(IAssemblySymbol assembly)
+			=> assembly.Name == "Uno" || assembly.Name.StartsWith("Uno.", StringComparison.Ordinal);
+
 		private static string WinUICompactPathSuffix = Path.Combine("DensityStyles", "Compact.xaml");
 
 		internal Lazy<INamedTypeSymbol?> AssemblyMetadataSymbol { get; }
@@ -958,6 +963,25 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 							using (IsUnoAssembly ? writer.BlockInvariant("using (ResourceResolver.WriteInitiateGlobalStaticResourcesEventActivity())") : null)
 							{
 								writer.AppendLineIndented("_initialized = true;");
+
+								// Library assemblies register their XAML resources (default styles, ms-appx dictionaries) on first use
+								// instead of here, so that an application doesn't load every library it references at startup.
+								// A library's default styles only target its own types, so its initializer runs before any of them
+								// is needed (see ResourceResolver.RegisterLazyAssemblyInitializer). Uno's own assemblies, which
+								// also build the master dictionary, and apps with ALC support stay eager.
+								var lazyAmbientResources = ambientGlobalResources
+									.Where(r => !_enableAlcAppSupport && !IsUnoLibraryAssembly(r.ContainingAssembly))
+									.ToArray();
+								ambientGlobalResources = ambientGlobalResources.Except(lazyAmbientResources, SymbolEqualityComparer.Default).Cast<INamedTypeSymbol>().ToArray();
+
+								foreach (var lazyResource in lazyAmbientResources)
+								{
+									var type = lazyResource.GetFullyQualifiedTypeIncludingGlobal();
+									var calls = _lazyLibraryInitializerMethods
+										.Where(m => lazyResource.GetFirstMethodWithName(m) is not null)
+										.Select(m => $"{type}.{m}();");
+									writer.AppendLineIndented($"global::Uno.UI.ResourceResolver.RegisterLazyAssemblyInitializer(\"{lazyResource.ContainingAssembly.Name}\", static () => {{ {string.Join(" ", calls)} }});");
+								}
 
 								foreach (var ambientResource in ambientGlobalResources)
 								{
