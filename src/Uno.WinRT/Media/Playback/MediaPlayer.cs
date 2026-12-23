@@ -69,6 +69,8 @@ namespace Windows.Media.Playback
 
 		public MediaPlaybackSession PlaybackSession { get; }
 
+		public MediaPlaybackCommandManager CommandManager { get; }
+
 		#endregion
 
 		#region Events
@@ -94,6 +96,7 @@ namespace Windows.Media.Playback
 		public MediaPlayer()
 		{
 			PlaybackSession = new MediaPlaybackSession(this);
+			CommandManager = new MediaPlaybackCommandManager(this);
 			Initialize();
 		}
 

@@ -114,16 +114,7 @@ public partial class MediaPlayer : global::System.IDisposable
 		}
 	}
 #endif
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public global::Windows.Media.Playback.MediaPlaybackCommandManager CommandManager
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Media.Playback.MediaPlayer", "CommandManager");
-		}
-	}
-#endif
+	// Skipping already declared property CommandManager
 #if __ANDROID__ || __IOS__ || __TVOS__ || false || false || false
 	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__")]
 	public global::Windows.Media.Playback.MediaPlayerState CurrentState
