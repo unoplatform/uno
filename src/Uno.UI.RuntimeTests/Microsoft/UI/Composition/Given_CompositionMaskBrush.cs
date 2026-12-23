@@ -12,6 +12,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Composition;
 
 [TestClass]
 [RunsOnUIThread]
+[PlatformSensitive]
 public class Given_CompositionMaskBrush
 {
 	// OpacityMaskView, in Windows Community Toolkit Labs, clears the Mask when its OpacityMask is null.
@@ -27,7 +28,19 @@ public class Given_CompositionMaskBrush
 		var compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
 		var maskBrush = compositor.CreateMaskBrush();
 		maskBrush.Source = compositor.CreateColorBrush(Microsoft.UI.Colors.Red);
-		maskBrush.Mask = transparentMask ? compositor.CreateColorBrush(Microsoft.UI.Colors.Transparent) : null;
+		if (transparentMask)
+		{
+			// Not a color brush, WinUI throws for one as a Mask.
+			var mask = compositor.CreateLinearGradientBrush();
+			mask.ColorStops.Add(compositor.CreateColorGradientStop(0, Microsoft.UI.Colors.Transparent));
+			mask.ColorStops.Add(compositor.CreateColorGradientStop(1, Microsoft.UI.Colors.Transparent));
+			maskBrush.Mask = mask;
+		}
+		else
+		{
+			maskBrush.Mask = null;
+		}
+
 		var sprite = compositor.CreateSpriteVisual();
 		sprite.Size = new Vector2(100, 60);
 		sprite.Brush = maskBrush;
