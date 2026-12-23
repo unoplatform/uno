@@ -20,7 +20,10 @@ public partial class Compositor
 	private Dictionary<CompositionAnimation, ICompositionTarget> _runningAnimations = new();
 	// Animations whose object isn't displayed yet: tracked once it is, as WinUI runs them from the start. Both weak, so
 	// that an object dropped before being displayed is collected, with its animations.
-	private List<(WeakReference<CompositionAnimation> Animation, WeakReference<CompositionObject> Host)> _pendingAnimations = new();
+	private readonly List<(WeakReference<CompositionAnimation> Animation, WeakReference<CompositionObject> Host)> _pendingAnimations = new();
+	// Scratch collections for FindCompositionTarget, which runs for every pending animation each time a visual is attached.
+	private readonly Stack<CompositionObject> _targetSearchStack = new();
+	private readonly HashSet<CompositionObject> _targetSearchVisited = new();
 	private Dictionary<ICompositionTarget, int> _runningTargets = new();
 	private LinkedList<ColorBrushTransitionState> _backgroundTransitions = new();
 #if PRINT_FRAME_TIMES
@@ -77,19 +80,19 @@ public partial class Compositor
 			return;
 		}
 
-		TrackAnimation(animation, host);
+		RemovePendingAnimation(animation);
+		if (FindCompositionTarget(host) is { } target)
+		{
+			TrackAnimation(animation, target);
+		}
+		else
+		{
+			_pendingAnimations.Add((new(animation), new(host)));
+		}
 	}
 
-	private void TrackAnimation(CompositionAnimation animation, CompositionObject host)
+	private void TrackAnimation(CompositionAnimation animation, ICompositionTarget target)
 	{
-		if (FindCompositionTarget(host) is not { } target)
-		{
-			RemovePendingAnimation(animation);
-			_pendingAnimations.Add((new(animation), new(host)));
-			return;
-		}
-
-		RemovePendingAnimation(animation);
 		_runningAnimations.Add(animation, target);
 
 		if (_runningTargets.TryGetValue(target, out int count))
@@ -112,34 +115,42 @@ public partial class Compositor
 	/// The target that displays <paramref name="host"/>: a visual's own, a property set's owner's, and for anything
 	/// else (a brush, a geometry, a gradient stop...) the target of a visual using it.
 	/// </summary>
-	private static ICompositionTarget? FindCompositionTarget(CompositionObject host)
+	private ICompositionTarget? FindCompositionTarget(CompositionObject host)
 	{
-		var toVisit = new Stack<CompositionObject>();
-		var visited = new HashSet<CompositionObject>();
-		toVisit.Push(host);
-		while (toVisit.TryPop(out var current))
+		var toVisit = _targetSearchStack;
+		var visited = _targetSearchVisited;
+		try
 		{
-			if (!visited.Add(current))
+			toVisit.Push(host);
+			while (toVisit.TryPop(out var current))
 			{
-				continue;
+				if (!visited.Add(current))
+				{
+					continue;
+				}
+
+				var target = current switch
+				{
+					Visual visual => visual.CompositionTarget,
+					CompositionPropertySet { Owner: Visual ownerVisual } => ownerVisual.CompositionTarget,
+					_ => null,
+				};
+
+				if (target is not null)
+				{
+					return target;
+				}
+
+				current.AddContextsTo(toVisit);
 			}
 
-			var target = current switch
-			{
-				Visual visual => visual.CompositionTarget,
-				CompositionPropertySet { Owner: Visual ownerVisual } => ownerVisual.CompositionTarget,
-				_ => null,
-			};
-
-			if (target is not null)
-			{
-				return target;
-			}
-
-			current.AddContextsTo(toVisit);
+			return null;
 		}
-
-		return null;
+		finally
+		{
+			toVisit.Clear();
+			visited.Clear();
+		}
 	}
 
 	/// <summary>
@@ -153,17 +164,27 @@ public partial class Compositor
 			return;
 		}
 
-		foreach (var (animationRef, hostRef) in _pendingAnimations.ToArray())
+		// Tracking an animation only requests a frame, so nothing else changes the list during this pass.
+		var kept = 0;
+		for (var i = 0; i < _pendingAnimations.Count; i++)
 		{
-			if (animationRef.TryGetTarget(out var animation) && hostRef.TryGetTarget(out var host))
+			var entry = _pendingAnimations[i];
+			if (!entry.Animation.TryGetTarget(out var animation) || !entry.Host.TryGetTarget(out var host))
 			{
-				TrackAnimation(animation, host);
+				continue;
+			}
+
+			if (FindCompositionTarget(host) is { } target)
+			{
+				TrackAnimation(animation, target);
 			}
 			else
 			{
-				_pendingAnimations.RemoveAll(entry => entry.Animation == animationRef);
+				_pendingAnimations[kept++] = entry;
 			}
 		}
+
+		_pendingAnimations.RemoveRange(kept, _pendingAnimations.Count - kept);
 	}
 
 	private void RemovePendingAnimation(CompositionAnimation animation)
