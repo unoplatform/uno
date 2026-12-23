@@ -26,8 +26,7 @@ namespace Microsoft.UI.Composition
 
 			center.X += (float)bounds.Left;
 			center.Y += (float)bounds.Top;
-			gradientOrigin.X += (float)bounds.Left;
-			gradientOrigin.Y += (float)bounds.Top;
+			gradientOrigin += center;
 
 			shader = factory.CreateRadialGradientShader(
 				center, gradientOrigin, radius.X, radius.Y, GetNeutralColors(opacity), ColorPositions!, NeutralTileMode, transform);

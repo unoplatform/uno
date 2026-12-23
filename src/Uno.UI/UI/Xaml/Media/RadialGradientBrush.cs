@@ -112,7 +112,7 @@ namespace Microsoft.UI.Xaml.Media
 				compositionBrush.EllipseCenter = Center.ToVector2();
 				compositionBrush.EllipseRadius = new Vector2((float)RadiusX, (float)RadiusY);
 				ConvertGradientColorStops(compositionBrush.Compositor, compositionBrush, GradientStops, Opacity);
-				compositionBrush.GradientOriginOffset = GradientOrigin.ToVector2();
+				compositionBrush.GradientOriginOffset = GradientOrigin.ToVector2() - Center.ToVector2();
 				compositionBrush.InterpolationSpace = InterpolationSpace;
 				compositionBrush.MappingMode = ConvertBrushMappingMode(MappingMode);
 				compositionBrush.ExtendMode = ConvertGradientExtendMode(SpreadMethod);
