@@ -88,6 +88,45 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
+		public void When_AutomationPeer_With_AutomationPeer_Reference_GetAutomationControlType()
+		{
+			var grid = new Grid();
+			AutomationProperties.SetName(grid, "Tools");
+			AutomationProperties.SetAutomationControlType(grid, AutomationControlType.ToolBar);
+			AutomationPeer peer = FrameworkElementAutomationPeer.CreatePeerForElement(grid);
+
+			Assert.IsNotNull(peer);
+			Assert.AreEqual(AutomationControlType.ToolBar, peer.GetAutomationControlType());
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public void When_AutomationPeer_With_AutomationPeer_Reference_GetLocalizedControlType()
+		{
+			var grid = new Grid();
+			AutomationProperties.SetName(grid, "Tools");
+			AutomationProperties.SetLocalizedControlType(grid, "Tools");
+			AutomationPeer peer = FrameworkElementAutomationPeer.CreatePeerForElement(grid);
+
+			Assert.IsNotNull(peer);
+			Assert.AreEqual("Tools", peer.GetLocalizedControlType());
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public void When_AutomationPeer_With_AutomationPeer_Reference_And_Button_GetAutomationControlType()
+		{
+			var button = new Button();
+			AutomationProperties.SetName(button, "my_button");
+			AutomationProperties.SetAutomationControlType(button, AutomationControlType.ToolBar);
+			AutomationPeer peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
+
+			Assert.IsNotNull(peer);
+			Assert.AreEqual(AutomationControlType.ToolBar, peer.GetAutomationControlType());
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		public void When_AutomationPeer_Default_GetAutomationId()
 		{
 			var automationPeer = new TestAutomationPeer();

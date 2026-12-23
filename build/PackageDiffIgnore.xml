@@ -5701,6 +5701,9 @@
 		  <Member fullName="System.Boolean Microsoft.UI.Xaml.Controls.StackLayout::DisableVirtualization()" reason="Removed the Uno-only inverse of IsVirtualizationEnabled; WinUI has no DisableVirtualization (use !IsVirtualizationEnabled)" />
 	  </Properties>
 	  <Methods>
+		  <!-- Making these methods virtual so FrameworkElementAutomationPeer can override them (matching WinUI) is reported as a removed method; existing callers and derived peers are unaffected. -->
+		  <Member fullName="Microsoft.UI.Xaml.Automation.Peers.AutomationControlType Microsoft.UI.Xaml.Automation.Peers.AutomationPeer.GetAutomationControlType()" reason="False positive: the method was made virtual so FrameworkElementAutomationPeer can override it; binary compatible for callers" />
+		  <Member fullName="System.String Microsoft.UI.Xaml.Automation.Peers.AutomationPeer.GetLocalizedControlType()" reason="False positive: the method was made virtual so FrameworkElementAutomationPeer can override it; binary compatible for callers" />
 		  <Member fullName="System.Boolean Microsoft.UI.Xaml.Controls.StackLayout.get_DisableVirtualization()" reason="Removed the Uno-only inverse of IsVirtualizationEnabled; WinUI has no DisableVirtualization (use !IsVirtualizationEnabled)" />
 		  <Member fullName="System.Void Microsoft.UI.Xaml.Controls.StackLayout.set_DisableVirtualization(System.Boolean value)" reason="Removed the Uno-only inverse of IsVirtualizationEnabled; WinUI has no DisableVirtualization (use !IsVirtualizationEnabled)" />
 		  <!-- Legacy WASM interop whose JavaScript (AsyncInteropHelper, MonoSupport) shipped only with the DOM heads removed in 7.0; it could no longer run. -->

@@ -297,13 +297,13 @@ public partial class AutomationPeer : DependencyObject
 	/// Gets the control type for the element.
 	/// </summary>
 	/// <returns>The automation control type.</returns>
-	public AutomationControlType GetAutomationControlType() => GetAutomationControlTypeCore();
+	public virtual AutomationControlType GetAutomationControlType() => GetAutomationControlTypeCore();
 
 	/// <summary>
 	/// Gets the localized control type.
 	/// </summary>
 	/// <returns>The localized control type string.</returns>
-	public string? GetLocalizedControlType() => GetLocalizedControlTypeCore();
+	public virtual string? GetLocalizedControlType() => GetLocalizedControlTypeCore();
 
 	/// <summary>
 	/// Gets the name of the element.
