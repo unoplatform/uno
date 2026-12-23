@@ -52,6 +52,21 @@ public partial class AnimationController : CompositionObject
 	{
 		animation.Stopped += Animation_Stopped;
 		_associations.Add((ownerObject, propertyName, animation));
+
+#if __SKIA__
+		Compositor.TrackPendingAnimations();
+#endif
+	}
+
+	// What drives a controller is used by the objects whose animations it controls.
+	internal override void AddContextsTo(Stack<CompositionObject> contexts)
+	{
+		base.AddContextsTo(contexts);
+
+		foreach (var (owner, _, _) in _associations)
+		{
+			contexts.Push(owner);
+		}
 	}
 
 	/// <summary>

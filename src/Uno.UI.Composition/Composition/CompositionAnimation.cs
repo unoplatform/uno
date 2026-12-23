@@ -104,6 +104,17 @@ public partial class CompositionAnimation
 
 	internal void RaiseAnimationFrame() => AnimationFrame?.Invoke(this);
 
+	// What an animation refers to is used by the objects it animates.
+	internal override void AddContextsTo(Stack<CompositionObject> contexts)
+	{
+		base.AddContextsTo(contexts);
+
+		foreach (var startedObject in _startedObjects)
+		{
+			contexts.Push(startedObject);
+		}
+	}
+
 	// WinUI snapshots an animation's state when it is started on a target, so a single instance can be
 	// reconfigured and started on many targets (e.g. LottieGen's _reusableExpressionAnimation, which
 	// sets a different Expression + reference parameters per shape). Animations with immutable state

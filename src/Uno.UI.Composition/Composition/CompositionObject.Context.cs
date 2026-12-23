@@ -30,7 +30,7 @@ namespace Microsoft.UI.Composition
 		}
 
 		/// <summary>Adds the live objects using this one (e.g. the visual or shape using a brush) to <paramref name="contexts"/>.</summary>
-		internal void AddContextsTo(Stack<CompositionObject> contexts)
+		internal virtual void AddContextsTo(Stack<CompositionObject> contexts)
 		{
 			lock (_contextEntriesLock)
 			{
