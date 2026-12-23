@@ -1610,7 +1610,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.WinAppSDK)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		public async Task When_GetPoint_ScreenCoordinates_Apply_RasterizationScale()
 		{
 			var SUT = new RichEditBox { Width = 400 };
@@ -1628,6 +1628,17 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			var scale = SUT.XamlRoot.RasterizationScale;
 			Assert.AreEqual((clientEnd.X - clientStart.X) * scale, screenEnd.X - screenStart.X, 1, "Screen distances should be expressed in physical pixels.");
+
+			var content = (UIElement)GetGeometryScrollViewer(SUT).Content;
+			var local = content.TransformToVisual(null).TransformPoint(default);
+#if HAS_UNO
+			// XamlRoot.CoordinateConverter isn't implemented in Uno.
+			Assert.IsTrue(SUT.XamlRoot.VisualTree.ContentRoot.GetOwnerWindow().NativeWrapper.TryConvertLocalToScreen(local, out var origin));
+#else
+			var origin = SUT.XamlRoot.CoordinateConverter.ConvertLocalToScreen(local);
+#endif
+			Assert.AreEqual(origin.X + clientStart.X * scale, screenStart.X, 1.5, "The point should be where the text is on the screen.");
+			Assert.AreEqual(origin.Y + clientStart.Y * scale, screenStart.Y, 1.5, "The point should be where the text is on the screen.");
 		}
 
 		[TestMethod]

@@ -26,9 +26,9 @@ public partial class Given_RichEditBox
 		sut.Document.GetRange(0, 0).GetRect(PointOptions.ClientCoordinates, out var client, out _);
 		sut.Document.GetRange(0, 0).GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Top, PointOptions.ClientCoordinates, out var point);
 
-		// WinUI: (0, 0) for both, whatever the padding and border.
-		Assert.AreEqual(0, client.X, 1);
-		Assert.AreEqual(0, client.Y, 2);
+		// WinUI: exactly (0, 0) for both, whatever the padding and border.
+		Assert.AreEqual(0, client.X, 0.5);
+		Assert.AreEqual(0, client.Y, 0.5);
 		Assert.AreEqual(client.X, point.X, 0.5);
 		Assert.AreEqual(client.Y, point.Y, 0.5);
 	}
