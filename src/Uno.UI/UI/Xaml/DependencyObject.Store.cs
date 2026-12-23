@@ -1401,9 +1401,10 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
-			// WinUI doesn't inherit IsEnabled, it coerces it down the visual children (CControl::CoerceIsEnabled). A popup's
-			// child isn't one of them, so disabling the Popup's parent leaves it enabled.
-			if (OnlyForwardsInheritedValues && parentProperty == Controls.Control.IsEnabledProperty)
+			// WinUI doesn't inherit IsEnabled, it coerces it down the visual children (CControl::CoerceIsEnabled), and it picks
+			// the cursor by walking visual parents (CInputServices::UpdateCursor). A popup's child is under neither.
+			if (OnlyForwardsInheritedValues
+				&& (parentProperty == Controls.Control.IsEnabledProperty || parentProperty == UIElement.CalculatedFinalCursorProperty))
 			{
 				return;
 			}
