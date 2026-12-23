@@ -65,6 +65,11 @@ namespace Microsoft.UI.Xaml.Input
 		/// <remarks>For UNO_HAS_MANAGED_POINTERS, we should move this to the aggregated manipulation support in the InputManager.</remarks>
 		internal GestureSettings GestureEventsAlreadyRaised { get; set; }
 
+		/// <summary>
+		/// Whether a recognizer already made this press the second press of a double-tap of two presses on the same element.
+		/// </summary>
+		internal bool IsPartOfDoubleTap { get; set; }
+
 		public VirtualKeyModifiers KeyModifiers { get; }
 
 		public Pointer Pointer { get; }
@@ -77,6 +82,7 @@ namespace Microsoft.UI.Xaml.Input
 			CanBubbleNatively = canBubbleNatively;
 			Handled = false;
 			GestureEventsAlreadyRaised = GestureSettings.None;
+			IsPartOfDoubleTap = false;
 
 			return this;
 		}
