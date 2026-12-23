@@ -474,7 +474,10 @@ internal class SharedMediaPlayerExtension : IMediaPlayerExtension
 				Events?.NaturalDurationChanged();
 				Events?.RaiseMediaOpened();
 				IsVideo = VlcPlayer.Media?.Tracks.Any(track => track.TrackType is TrackType.Video);
-				VlcPlayer.Time = 1; // this shows the first frame of the video after loading instead of a black frame
+				if (IsVideo == true)
+				{
+					VlcPlayer.Time = 1; // this shows the first frame of the video after loading instead of a black frame
+				}
 			});
 		}
 	}
