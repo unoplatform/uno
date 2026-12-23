@@ -390,17 +390,57 @@ namespace Microsoft.UI.Text
 		}
 
 		/// <summary>
+		/// The link that text replacing [start, removeEnd) joins, or null. As in RichEdit, that is the link it is
+		/// inserted inside of, or the one all of the replaced text belongs to: text next to a link never joins it.
+		/// </summary>
+		private CharacterFormatState? GetLinkForInsertion(int start, int removeEnd, int length, bool isTyping)
+		{
+			CharacterFormatState first, last;
+			if (start == removeEnd)
+			{
+				if (start == 0 || start == length)
+				{
+					return null;
+				}
+
+				first = GetFormatAt(start - 1);
+				last = GetFormatAt(start);
+			}
+			else
+			{
+				first = GetFormatAt(start);
+				last = GetFormatAt(removeEnd - 1);
+
+				// A link replaced as a whole goes away, unless its text is typed over.
+				if (!isTyping
+					&& (start == 0 || !IsSameLink(GetFormatAt(start - 1), first))
+					&& (removeEnd == length || !IsSameLink(GetFormatAt(removeEnd), first)))
+				{
+					return null;
+				}
+			}
+
+			return first.Link is not null && IsSameLink(first, last) ? first : null;
+		}
+
+		private static bool IsSameLink(CharacterFormatState format, CharacterFormatState link)
+			=> string.Equals(format.Link, link.Link, StringComparison.Ordinal)
+				&& string.Equals(format.LinkAnchor, link.LinkAnchor, StringComparison.Ordinal)
+				&& ReferenceEquals(format.TextObjectIdentity, link.TextObjectIdentity);
+
+		/// <summary>
 		/// Splices the run model to match a text edit that removed <paramref name="removeLength"/>
 		/// characters at <paramref name="start"/> and inserted <paramref name="insertLength"/> new ones.
 		/// Must be called while <see cref="_runs"/> still reflect the pre-edit text length.
 		/// </summary>
-		private void SpliceRuns(int start, int removeLength, int insertLength, bool preferForwardFormat = false, bool unlink = false, bool unhide = false)
+		private void SpliceRuns(int start, int removeLength, int insertLength, bool preferForwardFormat = false, bool unlink = false, bool unhide = false, bool isTyping = false)
 		{
 			var oldLength = _runs.TotalLength;
 			start = Math.Clamp(start, 0, oldLength);
 			var removeEnd = Math.Clamp(start + removeLength, start, oldLength);
 
 			CharacterFormatState insertFormat;
+			var inheritsNeighborFormat = false;
 			if (insertLength > 0)
 			{
 				if (_pendingCaretFormat is { } pending && _pendingCaretPosition == start)
@@ -410,6 +450,7 @@ namespace Microsoft.UI.Text
 				}
 				else
 				{
+					inheritsNeighborFormat = true;
 					// Inserted text inherits the formatting of the character to its left, or (at the very
 					// start) the character to its right, falling back to the default when the doc is empty.
 					insertFormat = preferForwardFormat && removeEnd < oldLength
@@ -425,6 +466,13 @@ namespace Microsoft.UI.Text
 			}
 
 			insertFormat.InlineImage = null;
+			if (inheritsNeighborFormat)
+			{
+				var link = GetLinkForInsertion(start, removeEnd, oldLength, isTyping);
+				insertFormat.Link = link?.Link;
+				insertFormat.LinkAnchor = link?.LinkAnchor;
+				insertFormat.TextObjectIdentity = link?.TextObjectIdentity;
+			}
 			if (insertFormat.Link is null)
 			{
 				insertFormat.TextObjectIdentity = null;
