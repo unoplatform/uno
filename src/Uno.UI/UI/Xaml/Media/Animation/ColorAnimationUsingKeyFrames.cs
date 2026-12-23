@@ -19,6 +19,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private readonly Stopwatch _activeDuration = new Stopwatch();
 		private bool _wasBeginScheduled;
 		private bool _wasRequestedToStop;
+		private bool _takesControlOnPlay;
 		private int _replayCount = 1;
 		private ColorOffset? _startingValue;
 		private ColorOffset _finalValue;
@@ -90,6 +91,13 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			// we want _wasRequestedToStop to be false.
 			_wasRequestedToStop = false;
 
+			// A brush that will be cloned may be shared with other elements, whose animations must keep control of it.
+			_takesControlOnPlay = PropertyInfo?.HasShareableObjectToClone is true;
+			if (!_takesControlOnPlay)
+			{
+				TakeControlOfTarget();
+			}
+
 			if (!_wasBeginScheduled)
 			{
 				// We dispatch the begin so that we can use bindings on ColorKeyFrame.Value from RelativeParent.
@@ -110,6 +118,12 @@ namespace Microsoft.UI.Xaml.Media.Animation
 					}
 
 					PropertyInfo?.CloneShareableObjectsInPath();
+
+					if (_takesControlOnPlay || HasControlOfTarget)
+					{
+						// The target may have been cloned or resolved since Begin.
+						TakeControlOfTarget();
+					}
 
 					_activeDuration.Restart();
 					_replayCount = 1;
@@ -220,7 +234,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		{
 			_currentAnimator?.Cancel(); // stop could be called before the initialization
 			_startingValue = null;
-			ClearValue();
+			ClearValueAndReleaseControl();
 
 			State = TimelineState.Stopped;
 			_wasRequestedToStop = true;
@@ -384,7 +398,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			else// HoldEnd -Put back the initial state
 			{
 				State = TimelineState.Stopped;
-				ClearValue();
+				ClearValueAndReleaseControl();
 			}
 
 			OnCompleted();

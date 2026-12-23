@@ -148,19 +148,31 @@ namespace Uno.UI.DataBinding
 		/// </summary>
 		internal void CloneShareableObjectsInPath()
 		{
+			if (FindShareableObjectToClone() is { } found)
+			{
+				found.Item.Value = found.Shareable.Clone();
+			}
+		}
+
+		/// <summary>
+		/// Whether <see cref="CloneShareableObjectsInPath"/> would replace an object in the path, and so change its <see cref="DataItem"/>.
+		/// </summary>
+		internal bool HasShareableObjectToClone => FindShareableObjectToClone() is not null;
+
+		private (BindingItem Item, IShareableDependencyObject Shareable)? FindShareableObjectToClone()
+		{
 			foreach (BindingItem item in GetPathItems())
 			{
 				if (item.PropertyType == typeof(Brush) || item.PropertyType == typeof(GeneralTransform))
 				{
-					if (item.Value is IShareableDependencyObject shareable && !shareable.IsClone && item.DataContext is DependencyObject owner)
+					if (item.Value is IShareableDependencyObject shareable && !shareable.IsClone && item.DataContext is DependencyObject)
 					{
-						var clone = shareable.Clone();
-
-						item.Value = clone;
-						break;
+						return (item, shareable);
 					}
 				}
 			}
+
+			return null;
 		}
 
 		/// <summary>
@@ -226,6 +238,14 @@ namespace Uno.UI.DataBinding
 		/// Name of the leaf property in the path.
 		/// </summary>
 		internal string? LeafPropertyName => _value?.PropertyName;
+
+		/// <summary>
+		/// Identifies the leaf property on <see cref="DataItem"/>: its <see cref="DependencyProperty"/>, or its name when it is not one.
+		/// </summary>
+		internal object? LeafPropertyKey
+			=> _value is { DataContext: { } dataItem, PropertyName: { } name }
+				? BindingPropertyHelper.GetPropertyKey(dataItem.GetType(), name)
+				: null;
 
 		/// <summary>
 		/// Gets the value of the DependencyProperty with a
