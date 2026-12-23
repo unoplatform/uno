@@ -4,6 +4,7 @@
 
 #nullable enable
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using Microsoft.UI.Xaml.Documents;
 using Uno.UI.Dispatching;
@@ -64,7 +65,7 @@ partial class TextBlock
 	// TODO Uno: Only the fast path opt-out is ported; invalidation goes through InvalidateTextBlock.
 	internal void OnContentChanged()
 	{
-		// The Text setter rebuilds the inlines and then clears HasComplexContent.
+		// The inlines the Text setter builds aren't complex content (OnTextChanged has just cleared the flag).
 		if (!_skipInlinesChangedTextSetter && _inlines is { Count: > 0 })
 		{
 			SetFastPathOptOutConditions(FastPathOptOutConditions.HasComplexContent);
@@ -183,12 +184,14 @@ partial class TextBlock
 	//------------------------------------------------------------------------
 	private void RaiseIsTextTrimmedChangedEvent()
 	{
-		// CEventManager::Raise skips senders without listeners, then posts the event (fRaiseSync is false).
+		// CEventManager::Raise (eventmgr.cpp, line 444) skips senders without listeners, then goes through
+		// m_pfnScriptCallbackAsync: the `true` WinUI passes here is bRefire, fRaiseSync keeps its default of false.
 		if (_isTextTrimmedChanged is null)
 		{
 			return;
 		}
 
+		// Checked again when it runs, since the last handler may be removed in between.
 		NativeDispatcher.Main.Enqueue(() => _isTextTrimmedChanged?.Invoke(this, new()), NativeDispatcherPriority.Normal);
 	}
 
@@ -236,6 +239,7 @@ partial class TextBlock
 		{
 			if (!canUseDWriteLayout)
 			{
+				// TODO Uno: There is no separate DWrite layout to tear down, both modes use UnicodeText.
 #if !HAS_UNO
 				IFC_RETURN(DeferredCreateInlineCollection());
 #endif
@@ -248,7 +252,7 @@ partial class TextBlock
 		}
 	}
 
-	private static (string Language, bool IsNeeded)? _lastNumberSubstitution;
+	private static readonly ConcurrentDictionary<string, bool> _numberSubstitutionNeeded = new();
 
 	// TextBlock.cpp, line 3040
 	private bool NeedNumberSubsitution()
@@ -261,25 +265,19 @@ partial class TextBlock
 			language = ApplicationLanguages.Languages is { Count: > 0 } languages ? languages[0] : "en-US";
 		}
 
-		if (_lastNumberSubstitution is { } last && last.Language == language)
+		return _numberSubstitutionNeeded.GetOrAdd(language, static language =>
 		{
-			return last.IsNeeded;
-		}
-
-		// DWriteFontAndScriptServices::GetNumberSubstitution returns no substitution for an empty or unknown locale,
-		// or one whose LOCALE_IDIGITSUBSTITUTION is None.
-		bool isNeeded;
-		try
-		{
-			isNeeded = !string.IsNullOrEmpty(language)
-				&& CultureInfo.GetCultureInfo(language).NumberFormat.DigitSubstitution != DigitShapes.None;
-		}
-		catch (CultureNotFoundException)
-		{
-			isNeeded = false;
-		}
-
-		_lastNumberSubstitution = (language, isNeeded);
-		return isNeeded;
+			// DWriteFontAndScriptServices::GetNumberSubstitution returns no substitution for an empty or unknown locale,
+			// or one whose LOCALE_IDIGITSUBSTITUTION is None.
+			try
+			{
+				return !string.IsNullOrEmpty(language)
+					&& CultureInfo.GetCultureInfo(language).NumberFormat.DigitSubstitution != DigitShapes.None;
+			}
+			catch (CultureNotFoundException)
+			{
+				return false;
+			}
+		});
 	}
 }
