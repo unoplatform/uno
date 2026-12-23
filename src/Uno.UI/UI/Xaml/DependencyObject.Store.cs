@@ -179,9 +179,9 @@ namespace Microsoft.UI.Xaml
 
 					InheritedProperties = null;
 
-					if (value is DependencyObject parentProvider)
+					if (value is DependencyObject)
 					{
-						TryRegisterInheritedProperties(parentProvider);
+						TryRegisterInheritedProperties();
 					}
 					else if (_dataContextProperty is null)
 					{
@@ -1401,6 +1401,14 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
+			// WinUI doesn't inherit IsEnabled, it coerces it down the visual children (CControl::CoerceIsEnabled), and it picks
+			// the cursor by walking visual parents (CInputServices::UpdateCursor). A popup's child is under neither.
+			if (OnlyForwardsInheritedValues
+				&& (parentProperty == Controls.Control.IsEnabledProperty || parentProperty == UIElement.CalculatedFinalCursorProperty))
+			{
+				return;
+			}
+
 			// Non-FrameworkElement DependencyObject: it has no DataContextProperty of its own (WinUI parity). Route the
 			// inherited DataContext through ApplyDataContext so its own {Binding}s resolve against the mentor/parent
 			// FrameworkElement's value and it cascades to its bindable children — without storing a DataContext on it.
@@ -1414,7 +1422,7 @@ namespace Microsoft.UI.Xaml
 
 			var (localProperty, propertyDetails) = GetLocalPropertyDetails(parentProperty);
 
-			if (localProperty != null)
+			if (localProperty != null && (!OnlyForwardsInheritedValues || localProperty == _dataContextProperty))
 			{
 				// If the property is available on the current DependencyObject, update it.
 				// This will allow for it to be reset to is previous lower precedence.
@@ -1448,7 +1456,7 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		private void TryRegisterInheritedProperties(DependencyObject? parentProvider = null, bool force = false)
+		private void TryRegisterInheritedProperties(bool force = false)
 		{
 			if (
 				!_registeringInheritedProperties
@@ -1466,12 +1474,7 @@ namespace Microsoft.UI.Xaml
 				)
 			)
 			{
-				if (parentProvider == null && Parent is DependencyObject p)
-				{
-					parentProvider = p;
-				}
-
-				if (parentProvider != null)
+				if (GetInheritanceParentInternal() is { } parentProvider)
 				{
 					try
 					{
@@ -1921,7 +1924,7 @@ namespace Microsoft.UI.Xaml
 #if DEBUG
 					var prevInstance = instance;
 #endif
-					instance = DependencyObjectExtensions.GetParent(instance) as DependencyObject;
+					instance = instance.GetInheritanceParentInternal();
 
 #if DEBUG
 					if (instance != null)

@@ -383,8 +383,7 @@ namespace Microsoft.UI.Xaml
 			// Without a theme boundary, foreground inheritance works normally via the DP system.
 			if (RequestedTheme == ElementTheme.Default && effectiveTheme != Theme.None)
 			{
-				var parent = this.GetParent() as FrameworkElement;
-				if (parent?._themeForeground is { } parentFg)
+				if (GetThemeForegroundParent()?._themeForeground is { } parentFg)
 				{
 					EnsureThemeForeground(parentFg);
 				}
