@@ -720,10 +720,63 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 
 	internal TreeViewNode GetAssociatedNode(object item)
 	{
-		var treeView = m_TreeView;
-		if (treeView != null)
+		// Scan the visible rows and the whole tree at most once each, keeping the first Equals match while looking
+		// for a reference match. A reference match anywhere outranks an Equals match; otherwise visibility wins.
+		if (m_TreeView is { } treeView)
 		{
-			return treeView.GetAssociatedNode(item);
+			TreeViewNode visibleEqualsMatch = null;
+			if (GetVisibleNodeWithContent(item, ref visibleEqualsMatch) is { } visibleReferenceMatch)
+			{
+				return visibleReferenceMatch;
+			}
+
+			var treeMatch = treeView.GetAssociatedNode(item);
+			if (treeMatch?.Content is { } treeContent && ReferenceEquals(treeContent, item))
+			{
+				return treeMatch;
+			}
+
+			return visibleEqualsMatch ?? treeMatch;
+		}
+
+		return null;
+	}
+
+	private TreeViewNode GetVisibleNodeWithContent(object item, ref TreeViewNode equalsMatch)
+	{
+		if (item is null)
+		{
+			return null;
+		}
+
+		var origin = m_originNode;
+		var size = Count;
+		for (var i = 0; i < size; i++)
+		{
+			var node = GetNodeAt(i);
+			if (node.Content is { } content)
+			{
+				var isReferenceMatch = ReferenceEquals(content, item);
+				if (isReferenceMatch || (equalsMatch is null && object.Equals(content, item)))
+				{
+					// A row can briefly outlive its node's removal while app code runs from a change notification. Like the
+					// tree search, count only a node that is still in this tree.
+					var ancestor = node.Parent;
+					while (ancestor != null && ancestor != origin)
+					{
+						ancestor = ancestor.Parent;
+					}
+					if (ancestor != null)
+					{
+						if (isReferenceMatch)
+						{
+							return node;
+						}
+
+						equalsMatch = node;
+					}
+				}
+			}
 		}
 
 		return null;
