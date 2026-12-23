@@ -55,7 +55,8 @@ where Mono set it.
   default context but not in the assembly's own context (in practice `System.Runtime`).
   - The context never caches such a reference, so resolving it always reaches the managed
     `Load`.
-  - It is already loaded, so nothing new is loaded and no `AssemblyLoad` handler runs.
+  - It is already loaded, so usually nothing new is loaded. A host that keeps its own
+    copy of a shared name may load that copy here, before the apply rather than during it.
   - An arbitrary reference could be a cache hit inside the context, which compiles nothing.
 - **Logging:** one line per delta in the agent log: the reference resolved, the reason
   for skipping, or the failure with its exception type.

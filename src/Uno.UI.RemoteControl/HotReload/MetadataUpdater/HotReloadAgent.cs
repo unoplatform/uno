@@ -311,7 +311,7 @@ internal sealed class HotReloadAgent : IDisposable
 
 	/// <summary>
 	/// Finds a reference that is loaded in the default load context but not in <paramref name="context"/>.
-	/// Resolving it always reaches the context's managed <c>Load</c> and never loads a new assembly.
+	/// Resolving it always reaches the context's managed <c>Load</c>, and usually loads nothing new.
 	/// </summary>
 	/// <param name="assembly">The assembly whose references are searched.</param>
 	/// <param name="context">The load context that owns <paramref name="assembly"/>.</param>
