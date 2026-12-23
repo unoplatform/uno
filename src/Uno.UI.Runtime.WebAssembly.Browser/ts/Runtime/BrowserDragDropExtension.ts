@@ -7,7 +7,7 @@
 		private static _lastAcceptedOperation: ("copy" | "link" | "move" | "none");
 		private static _nextDropId: number = 0;
 		private static _pendingDropId: number;
-		private static _idToContent: Map<number, Array<Promise<FileSystemHandle | File | string | null>>> = new Map<number, Array<Promise<FileSystemHandle | File | string | null>>>();
+		private static _idToContent: Map<number, Array<Promise<FileSystemHandle | WebkitFileSystemEntry | File | string | null>>> = new Map<number, Array<Promise<FileSystemHandle | WebkitFileSystemEntry | File | string | null>>>();
 
 		public static async init() {
 			const exports = await (<any>globalThis).Module.getAssemblyExports("Uno.UI.Runtime.WebAssembly.Browser");
@@ -40,9 +40,10 @@
 				return;
 			}
 
-			// We use the dataItems only for enter, no needs to copy them every time!
+			// The items are listed at enter and again at drop: some browsers (Safari) list only some of them, or none, before the drop.
 			let dataItems = "";
 			let allowedOperations = "";
+			let hasFiles = false;
 			if (evt.type == "dragenter") {
 				if (BrowserDragDropExtension._pendingDropId > 0) {
 					// For the same reason as above, we ignore all dragenter if there is already a pending active drop
@@ -50,14 +51,12 @@
 				}
 				BrowserDragDropExtension._pendingDropId = ++BrowserDragDropExtension._nextDropId;
 
-				const items = new Array<any>();
-				for (let itemId = 0; itemId < evt.dataTransfer.items.length; itemId++) {
-					const item = evt.dataTransfer.items[itemId];
-					items.push({ id: itemId, kind: item.kind, type: item.type });
-				}
-				dataItems = JSON.stringify(items);
+				dataItems = BrowserDragDropExtension.listItems(evt.dataTransfer, false);
+				hasFiles = Array.prototype.indexOf.call(evt.dataTransfer.types, "Files") >= 0;
 				allowedOperations = evt.dataTransfer.effectAllowed;
 			} else if (evt.type == "drop") {
+				dataItems = BrowserDragDropExtension.listItems(evt.dataTransfer, true);
+
 				// Make sure to get **ALL** items content **before** returning from drop
 				// (data.items and each instance of item will be cleared)
 				BrowserDragDropExtension._idToContent.set(BrowserDragDropExtension._pendingDropId, BrowserDragDropExtension.beginRetrieveItems(evt.dataTransfer));
@@ -69,6 +68,7 @@
 					allowedOperations,
 					evt.dataTransfer.dropEffect,
 					dataItems,
+					hasFiles,
 					evt.timeStamp,
 					evt.clientX,
 					evt.clientY,
@@ -102,8 +102,18 @@
 			}
 		}
 
-		private static beginRetrieveItems(data: DataTransfer): Array<Promise<FileSystemHandle | File | string | null>> {
-			const promises: Array<Promise<FileSystemHandle | File | string | null>> = [];
+		private static listItems(data: DataTransfer, withDirectories: boolean): string {
+			const items = new Array<any>();
+			for (let itemId = 0; itemId < data.items.length; itemId++) {
+				const item = data.items[itemId];
+				const entry = withDirectories && item.kind == "file" && item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+				items.push({ id: itemId, kind: item.kind, type: item.type, isDirectory: !!entry && entry.isDirectory });
+			}
+			return JSON.stringify(items);
+		}
+
+		private static beginRetrieveItems(data: DataTransfer): Array<Promise<FileSystemHandle | WebkitFileSystemEntry | File | string | null>> {
+			const promises: Array<Promise<FileSystemHandle | WebkitFileSystemEntry | File | string | null>> = [];
 			for (let i = 0; i < data.items.length; i++) {
 				if (data.items[i].kind == "string") {
 					promises.push(BrowserDragDropExtension.getText(data.items[i]));
@@ -129,9 +139,17 @@
 				throw new Error(`retrieveFiles failed to find pending drag and drop data for id ${pendingDropId}.`);
 			}
 
-			const selected = Array.from(itemIds).map(i => data[i] as Promise<FileSystemHandle | File>);
+			const selected = Array.from(itemIds).map(i => data[i] as Promise<FileSystemHandle | WebkitFileSystemEntry | File>);
 			const fileHandles = await Promise.all(selected);
-			const infos = Uno.Storage.NativeStorageItem.getInfos(...fileHandles);
+
+			// An item the browser gives no file for is left out, so that the other items still arrive.
+			const readable = fileHandles.filter((item, index) => {
+				if (!item) {
+					console.warn(`[DragDrop] Dropped item #${itemIds[index]} could not be read and is left out.`);
+				}
+				return !!item;
+			});
+			const infos = Uno.Storage.NativeStorageItem.getInfos(...readable);
 			return JSON.stringify(infos);
 		}
 
@@ -139,11 +157,16 @@
 			BrowserDragDropExtension._idToContent.delete(id);
 		}
 
-		private static async getAsFile(item: DataTransferItem): Promise<FileSystemHandle|File> {
+		private static getAsFile(item: DataTransferItem): Promise<FileSystemHandle | WebkitFileSystemEntry | File> {
+			// The entry and the file can only be taken while the drop event runs, so both are taken before awaiting the handle.
+			const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+			const fallback: WebkitFileSystemEntry | File = entry && entry.isDirectory ? entry : (item.getAsFile() ?? entry);
+
 			if (item.getAsFileSystemHandle) {
-				return await item.getAsFileSystemHandle();
+				// The handle is null for an item not backed by a file on disk (a script-made file, for example).
+				return item.getAsFileSystemHandle().then(handle => handle ?? fallback, () => fallback);
 			} else {
-				return item.getAsFile();
+				return Promise.resolve(fallback);
 			}
 		}
 
@@ -171,7 +194,7 @@ declare namespace Uno.Storage {
 		static getItem(guid: string): FileSystemHandle | File;
 		static getFile(guid: string): Promise<File>;
 		static getGuid(item: FileSystemHandle | File): string;
-		static getInfos(...items: Array<FileSystemHandle | File>): NativeStorageItemInfo[];
+		static getInfos(...items: Array<FileSystemHandle | WebkitFileSystemEntry | File>): NativeStorageItemInfo[];
 		private static storeItems;
 		private static generateGuids;
 	}

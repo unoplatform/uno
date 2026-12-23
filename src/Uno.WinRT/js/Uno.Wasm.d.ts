@@ -430,18 +430,21 @@ declare namespace Uno.Storage {
         static getFilesAsync(folderGuid: string): Promise<string>;
         static getPrivateRootAsync(): Promise<string>;
         private static getEntriesAsync;
+        private static isDirectoryEntry;
+        private static isPlainName;
+        private static readEntriesAsync;
     }
 }
 declare namespace Uno.Storage {
     class NativeStorageItem {
         private static _guidToItemMap;
         private static _itemToGuidMap;
-        static addItem(guid: string, item: FileSystemHandle | File): void;
+        static addItem(guid: string, item: FileSystemHandle | WebkitFileSystemEntry | File): void;
         static removeItem(guid: string): void;
-        static getItem(guid: string): FileSystemHandle | File;
+        static getItem(guid: string): FileSystemHandle | WebkitFileSystemEntry | File;
         static getFile(guid: string): Promise<File>;
-        static getGuid(item: FileSystemHandle | File): string;
-        static getInfos(...items: Array<FileSystemHandle | File>): NativeStorageItemInfo[];
+        static getGuid(item: FileSystemHandle | WebkitFileSystemEntry | File): string;
+        static getInfos(...items: Array<FileSystemHandle | WebkitFileSystemEntry | File>): NativeStorageItemInfo[];
         private static storeItems;
         private static generateGuids;
         private static newGuid;
@@ -453,6 +456,7 @@ declare namespace Uno.Storage {
         name: string;
         path: string;
         isFile: boolean;
+        isReadOnly?: boolean;
     }
 }
 declare namespace Windows.Storage {

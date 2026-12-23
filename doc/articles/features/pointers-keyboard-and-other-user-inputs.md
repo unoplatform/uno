@@ -198,8 +198,13 @@ The table and sections below describe supported functionality and limitations fo
 
 1. When dragging content from external app to uno, you cannot retrieve the content from the `DataPackage` before the `Drop` event.
    This a limitations of web browsers.
-   Any attempt to read it before the `Drop` will result into a timeout exception after a hard coded delay of 10 seconds.
+   Any attempt to read it before the `Drop` throws an `InvalidOperationException`.
 2. When dragging some uris from external app to uno, only the first uri will be accessible through the **WebLink** standard format ID.
+3. A dropped folder comes in the **StorageItems** as a `StorageFolder`, as on WinUI.
+   In browsers without `getAsFileSystemHandle` (Safari, Firefox) it is read-only: its content can be listed and read,
+   but creating, replacing or deleting an item in it throws an `UnauthorizedAccessException`.
+4. The formats in `DragOver` can differ from those in `Drop`: some browsers (Safari) list only some of the dragged items, or none,
+   before the drop. A drag that carries files offers **StorageItems** in `DragOver` even when the browser doesn't list them yet.
 
 #### Skia macOS Limitations
 
