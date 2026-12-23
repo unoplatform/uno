@@ -74,6 +74,52 @@ public class Given_Visual_Damage
 #endif
 	}
 
+	// The copy is drawn first and re-records the source's changed content, but reports no damage for the source itself.
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	public async Task When_Surface_Source_Repaints_Then_Its_Own_Region_Is_Damaged()
+	{
+#if __SKIA__
+		var compositor = Compositor.GetSharedCompositor();
+
+		var root = compositor.CreateContainerVisual();
+		root.Size = new Vector2(200, 200);
+
+		var source = compositor.CreateSpriteVisual();
+		source.Brush = compositor.CreateColorBrush(Colors.Magenta);
+		source.Size = new Vector2(50, 50);
+		source.Offset = new Vector3(120, 0, 0);
+
+		var surface = compositor.CreateVisualSurface();
+		surface.SourceVisual = source;
+		surface.SourceSize = new Vector2(50, 50);
+		var copy = compositor.CreateSpriteVisual();
+		copy.Brush = compositor.CreateSurfaceBrush(surface);
+		copy.Size = new Vector2(50, 50);
+
+		root.Children.InsertAtTop(copy);
+		root.Children.InsertAtTop(source);
+
+		using var damage = new DamageRegion();
+		RenderFrame(root, damage);
+		RenderFrame(root, damage);
+		damage.Reset();
+
+		source.Brush = compositor.CreateColorBrush(Colors.Green);
+		// The copy has to be drawn again for its walk to come before the source's.
+		copy.Brush = compositor.CreateSurfaceBrush(surface);
+		RenderFrame(root, damage);
+
+		using var reported = SnapshotDamage(damage);
+		Assert.IsTrue(
+			reported.Bounds.Right >= 168,
+			$"The source's own area isn't damaged, so it would keep its previous color on screen (damage bounds: {reported.Bounds}).");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
 	// Same bounds, different clip shape: only the corner radii change, so a comparison of the clip's
 	// bounding box sees nothing while the corners must in fact be repainted. The subtree is also forced to
 	// be collapsed into a cached children picture first, since descendants are not walked at all then and
