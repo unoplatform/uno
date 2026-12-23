@@ -870,6 +870,17 @@ internal sealed partial class ParagraphNode : BlockNode, IEmbeddedElementHost
 				}
 			}
 
+			if (canBypassMeasure &&
+				availableSize.Width != m_prevAvailableSize.Width &&
+				!BlockLayoutHelpers.IsCloseReal((float)availableSize.Width, (float)m_prevAvailableSize.Width) &&
+				(pParagraphProperties!.TextAlignment != TextAlignment.Left || pParagraphProperties.FlowDirection != FlowDirection.LeftToRight))
+			{
+				// The cached lines keep the ParsedText (and the width captured in it) they were formatted
+				// with, and the Skia renderer derives the line alignment offset from that width. Re-measure
+				// so centered, right-aligned, justified and RTL text follow the new width.
+				canBypassMeasure = false;
+			}
+
 			if (canBypassMeasure)
 			{
 				// If measure is being bypassed, it means also that arrange could be bypassed if the final size is not changing.
