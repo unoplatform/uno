@@ -125,6 +125,27 @@ namespace Windows.UI.Input
 				TryRecognize();
 			}
 
+			/// <summary>
+			/// The contact was lifted where the owner no longer receives it: over a popup its hold opened, a sibling, or under an
+			/// ancestor holding the capture. WinUI feeds the contact's release to the element it was pressed on wherever it lands
+			/// (CInputServices::ProcessInteractionPointerMessages), so a hold ends by where the contact ends: completed within the
+			/// tap range, canceled out of it. Nothing is tapped.
+			/// </summary>
+			public void ProcessUpElsewhere(global::Microsoft.UI.Input.PointerPoint up)
+			{
+				if (IsCompleted)
+				{
+					return;
+				}
+
+				// Update internal state
+				IsCompleted = true;
+				HasMovedOutOfTapRange |= IsOutOfTapRange(Down.Position, up.Position);
+
+				// Process the pointer
+				TryEndHolding(HasMovedOutOfTapRange ? HoldingState.Canceled : HoldingState.Completed);
+			}
+
 			public void PreventGestures(GestureSettings gestures)
 			{
 				if ((gestures & GestureSettings.Hold) != 0)
