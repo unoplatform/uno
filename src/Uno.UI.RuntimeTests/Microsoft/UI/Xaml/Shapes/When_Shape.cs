@@ -1,5 +1,8 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
+using Combinatorial.MSTest;
 using Private.Infrastructure;
 using Uno.Extensions;
 using Windows.Foundation;
@@ -12,6 +15,8 @@ using Uno.UI.RuntimeTests.Helpers;
 using Path = Microsoft.UI.Xaml.Shapes.Path;
 
 #if HAS_UNO
+using Microsoft.UI.Composition;
+using Uno.UI.Composition.Drawing;
 using Uno.UI.Controls.Legacy;
 #endif
 
@@ -19,7 +24,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Shapes
 {
 	[TestClass]
 	[RunsOnUIThread]
-	public class When_Shape
+	public partial class When_Shape
 	{
 #if HAS_UNO
 		[TestMethod]
@@ -938,6 +943,312 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Shapes
 			Assert.IsTrue(MathEx.ApproxEqual(100, SUT.LayoutSlotWithMarginsAndAlignments.Height, 1E-3));
 		}
 #endif
+
+		// A Canvas gives an unsized child no layout size, so its geometry is drawn wherever it is; the 0 size another
+		// panel arranges it at hides it.
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/10651")]
+		[CombinatorialData]
+		public async Task When_All_Geometry_Is_Negative_Then_Drawn_Only_In_Canvas(
+			[CombinatorialValues("Canvas", "Grid", "StackPanel")] string parent,
+			[CombinatorialValues("Polyline", "Polygon", "Line", "Path")] string shape,
+			[CombinatorialValues("X", "Y", "XY")] string negativeAxis)
+		{
+			var sut = CreateNegativeShape(shape, negativeAxis);
+			var panel = CreatePanel(parent);
+			panel.Children.Add(sut);
+			var host = CreateNegativeShapeHost(panel);
+
+			using var _ = UITestHelper.ResetWindowContent();
+			await UITestHelper.Load(host, x => x.IsLoaded);
+
+			await AssertIsDrawn(host, parent == "Canvas");
+		}
+
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/10651")]
+		[DataRow(Stretch.None, 0d, 0d, false)]
+		[DataRow(Stretch.None, 60d, 0d, false)]
+		[DataRow(Stretch.Fill, 60d, 60d, true)]
+		public async Task When_Negative_Shape_In_Canvas_Has_Size_Set(Stretch stretch, double width, double height, bool isDrawn)
+		{
+			var sut = CreateNegativeShape("Polyline", "Y");
+			sut.Stretch = stretch;
+			var host = CreateNegativeShapeHost(new Canvas { Children = { sut } });
+
+			using var _ = UITestHelper.ResetWindowContent();
+			await UITestHelper.Load(host, x => x.IsLoaded);
+			await AssertIsDrawn(host, true);
+
+			sut.Width = width;
+			sut.Height = height;
+			await TestServices.WindowHelper.WaitForIdle();
+			await AssertIsDrawn(host, isDrawn);
+		}
+
+		// One size is enough to hide the shape. The non-zero ones are larger than the shape, so that no layout clip hides it.
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/10651")]
+		[DataRow("Y", "Width", 100d)]
+		[DataRow("Y", "MinWidth", 10d)]
+		[DataRow("Y", "MaxWidth", 200d)]
+		[DataRow("Y", "MaxHeight", 0d)]
+		[DataRow("X", "Height", 100d)]
+		[DataRow("X", "MinHeight", 10d)]
+		[DataRow("X", "MaxHeight", 200d)]
+		public async Task When_Negative_Shape_In_Canvas_Has_One_Size_Set(string negativeAxis, string property, double value)
+		{
+			var sut = CreateNegativeShape("Polyline", negativeAxis);
+			sut.SetValue(GetSizeProperty(property), value);
+			var host = CreateNegativeShapeHost(new Canvas { Children = { sut } });
+
+			using var _ = UITestHelper.ResetWindowContent();
+			await UITestHelper.Load(host, x => x.IsLoaded);
+
+			await AssertIsDrawn(host, false);
+		}
+
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/10651")]
+		[DataRow("Width", double.NaN)]
+		[DataRow("MinWidth", 0d)]
+		[DataRow("MaxHeight", double.PositiveInfinity)]
+		public async Task When_Negative_Shape_In_Canvas_Has_Size_Set_To_Default(string property, double value)
+		{
+			var sut = CreateNegativeShape("Polyline", "Y");
+			sut.SetValue(GetSizeProperty(property), value);
+			var host = CreateNegativeShapeHost(new Canvas { Children = { sut } });
+
+			using var _ = UITestHelper.ResetWindowContent();
+			await UITestHelper.Load(host, x => x.IsLoaded);
+
+			await AssertIsDrawn(host, !HidesShapeOnceSized);
+		}
+
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/10651")]
+		public async Task When_Negative_Shape_In_Canvas_Has_Size_Cleared()
+		{
+			var sut = CreateNegativeShape("Polyline", "Y");
+			sut.Width = 0;
+			sut.Height = 0;
+			var host = CreateNegativeShapeHost(new Canvas { Children = { sut } });
+
+			using var _ = UITestHelper.ResetWindowContent();
+			await UITestHelper.Load(host, x => x.IsLoaded);
+			await AssertIsDrawn(host, false);
+
+			sut.ClearValue(FrameworkElement.WidthProperty);
+			sut.ClearValue(FrameworkElement.HeightProperty);
+			await TestServices.WindowHelper.WaitForIdle();
+			await AssertIsDrawn(host, !HidesShapeOnceSized);
+		}
+
+#if HAS_UNO
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/10651")]
+		[DataRow("Canvas", true)]
+		[DataRow("Grid", false)]
+		public async Task When_Negative_Shape_Has_Shadow(string parent, bool isDrawn)
+		{
+			var sut = CreateNegativeShape("Polyline", "Y");
+			sut.Visual.ShadowState = new global::Uno.UI.Composition.Composition.ShadowState(0, 0, 4, 4, Colors.Blue);
+			var panel = CreatePanel(parent);
+			panel.Children.Add(sut);
+			var host = CreateNegativeShapeHost(panel);
+
+			using var _ = UITestHelper.ResetWindowContent();
+			await UITestHelper.Load(host, x => x.IsLoaded);
+
+			var screenshot = await UITestHelper.ScreenShot(host);
+			var hasShadow = Enumerable.Range(0, screenshot.Width * screenshot.Height)
+				.Select(i => screenshot.GetPixel(i % screenshot.Width, i / screenshot.Width))
+				.Any(c => c.B > c.R + 20);
+			Assert.AreEqual(isDrawn, hasShadow);
+		}
+
+		// Only the managed geometry engine reports infinite bounds; the default one reports none for such a path.
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/10651")]
+		[DataRow("", double.PositiveInfinity, -80d)]
+		[DataRow("", double.NegativeInfinity, -80d)]
+		[DataRow("Y", double.PositiveInfinity, -80d)]
+		[DataRow("Y", double.NegativeInfinity, -80d)]
+		[DataRow("Y", 50d, double.PositiveInfinity)]
+		[DataRow("Y", 50d, double.NegativeInfinity)]
+		public async Task When_Point_Becomes_Infinite_With_Managed_Geometry_Then_Not_Drawn(string negativeAxis, double x, double y)
+		{
+			var previousFactory = GeometryFactory.Current;
+			using var _ = UITestHelper.ResetWindowContent();
+			try
+			{
+				GeometryFactory.Current = new ManagedGeometryFactory();
+
+				var sut = (Polyline)CreateNegativeShape("Polyline", negativeAxis);
+				var host = CreateNegativeShapeHost(new Canvas { Children = { sut } });
+				await UITestHelper.Load(host, x => x.IsLoaded);
+				await AssertIsDrawn(host, true);
+
+				sut.Points[1] = new Point(x, y);
+				await TestServices.WindowHelper.WaitForIdle();
+				await AssertIsDrawn(host, false);
+
+				// An infinite geometry left on the visual ends the process when its fill and stroke are combined.
+				var sprite = (CompositionSpriteShape)((ShapeVisual)sut.Visual).Shapes[0];
+				Assert.IsNull(sprite.BuildRenderGeometry());
+			}
+			finally
+			{
+				GeometryFactory.Current = previousFactory;
+			}
+		}
+#endif
+
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/10651")]
+		public async Task When_Negative_Shape_In_Derived_Canvas_Then_Drawn()
+		{
+			var host = CreateNegativeShapeHost(new DerivedCanvas { Children = { CreateNegativeShape("Polyline", "Y") } });
+
+			using var _ = UITestHelper.ResetWindowContent();
+			await UITestHelper.Load(host, x => x.IsLoaded);
+
+			await AssertIsDrawn(host, true);
+		}
+
+		// A derived Path is laid out by itself, in a Canvas too, so its 0 height hides it.
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/10651")]
+		public async Task When_Negative_Derived_Path_In_Canvas_Then_Not_Drawn()
+		{
+			var sut = new DerivedPath
+			{
+				Data = new EllipseGeometry { Center = new Point(40, -40), RadiusX = 20, RadiusY = 20 },
+				Fill = new SolidColorBrush(Colors.Red),
+			};
+			var host = CreateNegativeShapeHost(new Canvas { Children = { sut } });
+
+			using var _ = UITestHelper.ResetWindowContent();
+			await UITestHelper.Load(host, x => x.IsLoaded);
+
+			await AssertIsDrawn(host, false);
+		}
+
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/10651")]
+		public async Task When_Negative_Shape_Moves_Between_Canvas_And_Grid()
+		{
+			var sut = CreateNegativeShape("Polyline", "Y");
+			var canvas = new Canvas();
+			var grid = new Grid();
+			var host = CreateNegativeShapeHost(new Grid { Children = { canvas, grid } });
+
+			using var _ = UITestHelper.ResetWindowContent();
+			grid.Children.Add(sut);
+			await UITestHelper.Load(host, x => x.IsLoaded);
+			await AssertIsDrawn(host, false);
+
+			grid.Children.Remove(sut);
+			canvas.Children.Add(sut);
+			await TestServices.WindowHelper.WaitForIdle();
+			await AssertIsDrawn(host, true);
+
+			canvas.Children.Remove(sut);
+			grid.Children.Add(sut);
+			await TestServices.WindowHelper.WaitForIdle();
+			await AssertIsDrawn(host, false);
+		}
+
+		private partial class DerivedCanvas : Canvas
+		{
+		}
+
+		private partial class DerivedPath : Path
+		{
+		}
+
+		// WinUI treats the shape as sized once any size was ever set, to its default value too (CShape::SetValue).
+#if WINAPPSDK
+		private const bool HidesShapeOnceSized = true;
+#else
+		private const bool HidesShapeOnceSized = false;
+#endif
+
+		private static DependencyProperty GetSizeProperty(string name) => name switch
+		{
+			"Width" => FrameworkElement.WidthProperty,
+			"MinWidth" => FrameworkElement.MinWidthProperty,
+			"MaxWidth" => FrameworkElement.MaxWidthProperty,
+			"Height" => FrameworkElement.HeightProperty,
+			"MinHeight" => FrameworkElement.MinHeightProperty,
+			"MaxHeight" => FrameworkElement.MaxHeightProperty,
+			_ => throw new ArgumentOutOfRangeException(nameof(name)),
+		};
+
+		private static Shape CreateNegativeShape(string shape, string negativeAxis)
+		{
+			var signX = negativeAxis.Contains('X') ? -1 : 1;
+			var signY = negativeAxis.Contains('Y') ? -1 : 1;
+			Point At(double x, double y) => new(x * signX, y * signY);
+
+			var brush = new SolidColorBrush(Colors.Red);
+			Shape sut = shape switch
+			{
+				"Polyline" => new Polyline { Points = { At(20, 30), At(50, 80), At(80, 40) } },
+				"Polygon" => new Polygon { Points = { At(20, 30), At(50, 80), At(80, 40) }, Fill = brush },
+				"Line" => new Line { X1 = 20 * signX, Y1 = 30 * signY, X2 = 80 * signX, Y2 = 60 * signY },
+				"Path" => new Path { Data = new EllipseGeometry { Center = At(40, 40), RadiusX = 20, RadiusY = 20 }, Fill = brush },
+				_ => throw new ArgumentOutOfRangeException(nameof(shape)),
+			};
+
+			sut.Stroke = brush;
+			sut.StrokeThickness = 6;
+			sut.HorizontalAlignment = HorizontalAlignment.Left;
+			sut.VerticalAlignment = VerticalAlignment.Top;
+			return sut;
+		}
+
+		private static Panel CreatePanel(string kind) => kind switch
+		{
+			"Canvas" => new Canvas(),
+			"Grid" => new Grid(),
+			"StackPanel" => new StackPanel(),
+			_ => throw new ArgumentOutOfRangeException(nameof(kind)),
+		};
+
+		// 100 px of room on every side of the panel's origin.
+		private static Border CreateNegativeShapeHost(Panel panel) => new()
+		{
+			Width = 200,
+			Height = 200,
+			Padding = new Thickness(100, 100, 0, 0),
+			Background = new SolidColorBrush(Colors.White),
+			Child = panel,
+		};
+
+		private static async Task AssertIsDrawn(Border host, bool expected)
+		{
+			var screenshot = await UITestHelper.ScreenShot(host);
+			var whole = new System.Drawing.Rectangle(0, 0, screenshot.Width, screenshot.Height);
+			if (expected)
+			{
+				ImageAssert.HasColorInRectangle(screenshot, whole, Colors.Red, tolerance: 20);
+			}
+			else
+			{
+				ImageAssert.DoesNotHaveColorInRectangle(screenshot, whole, Colors.Red, tolerance: 20);
+			}
+		}
 
 		[TestMethod]
 		public void When_Fill_Default_Is_Null()

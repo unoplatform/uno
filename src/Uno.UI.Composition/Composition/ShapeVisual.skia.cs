@@ -12,10 +12,24 @@ namespace Microsoft.UI.Composition;
 
 public partial class ShapeVisual
 {
+	private bool _paintsAtZeroSize;
+
+	/// <summary>
+	/// Whether the shapes are painted even when <see cref="Visual.Size"/> is 0: set when the size only follows from the
+	/// geometry, so that a 0 says where the geometry is and not that there is nothing to show.
+	/// </summary>
+	internal bool PaintsAtZeroSize
+	{
+		get => _paintsAtZeroSize;
+		set => SetProperty(ref _paintsAtZeroSize, value);
+	}
+
+	private bool IsHiddenByZeroSize => (Size.X == 0 || Size.Y == 0) && !_paintsAtZeroSize;
+
 	/// <inheritdoc />
 	internal override void Paint(in PaintingSession session)
 	{
-		if (Size.X == 0 || Size.Y == 0)
+		if (IsHiddenByZeroSize)
 		{
 			return;
 		}
@@ -272,7 +286,7 @@ public partial class ShapeVisual
 
 	private protected override bool TryAddShadowPaths(global::System.Collections.Generic.List<(IGeometry path, float alpha)> output)
 	{
-		if (_shapes is not { Count: > 0 } shapes || Size.X == 0 || Size.Y == 0)
+		if (_shapes is not { Count: > 0 } shapes || IsHiddenByZeroSize)
 		{
 			return true;
 		}
