@@ -177,6 +177,46 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Imaging
 			ImageAssert.HasColorAt(result, 10, 30, Colors.Blue, tolerance: 1);
 		}
 
+		[TestMethod]
+		public async Task When_Size_Is_Fractional_Then_Partly_Covered_Pixels_Count()
+		{
+			var border = new Border { Width = 10, Height = 10.3, UseLayoutRounding = false, Background = Background };
+			await UITestHelper.Load(border);
+
+			var sut = new RenderTargetBitmap();
+			await sut.RenderAsync(border);
+
+			var scale = (float)border.XamlRoot.RasterizationScale;
+			Assert.AreEqual((int)MathF.Ceiling((float)border.ActualHeight * scale), sut.PixelHeight);
+		}
+
+#if __SKIA__
+		[TestMethod]
+		public async Task When_Size_Is_Fractional_Then_Scaled_Render_Is_Not_Stretched()
+		{
+			var grid = new Grid
+			{
+				Width = 10,
+				Height = 40.4,
+				UseLayoutRounding = false,
+				Background = Background,
+				Children =
+				{
+					new Border { Height = 20, VerticalAlignment = VerticalAlignment.Top, UseLayoutRounding = false, Background = new SolidColorBrush(Colors.Red) },
+				},
+			};
+			await UITestHelper.Load(grid);
+
+			// Ten pixels per unit in both directions.
+			var sut = new RenderTargetBitmap();
+			await sut.RenderAsync(grid, 100, 404);
+
+			var result = await RawBitmap.From(sut, grid, 1);
+			ImageAssert.HasColorAt(result, 50, 198, Colors.Red, tolerance: 1);
+			ImageAssert.HasColorAt(result, 50, 201, Colors.Blue, tolerance: 1);
+		}
+#endif
+
 #if HAS_UNO
 		[TestMethod]
 #if !__SKIA__
