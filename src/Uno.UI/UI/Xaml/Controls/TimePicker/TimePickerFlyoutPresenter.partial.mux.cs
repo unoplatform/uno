@@ -2,10 +2,12 @@
 
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference dxaml\phone\lib\TimePickerFlyoutPresenter_Partial.cpp
 
 using System;
 using System.Collections.Generic;
 using Uno.Disposables;
+using Uno.UI.Helpers.Boxes;
 using Uno.UI.Helpers.WinUI;
 using Windows.Globalization;
 using Windows.Globalization.DateTimeFormatting;
@@ -14,11 +16,10 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using static Microsoft.UI.Xaml.Controls._Tracing;
+using static DirectUI.ElevationHelper;
 
 namespace Microsoft.UI.Xaml.Controls;
 
-//TODO:MZ: Replace all the DateTime with DateTimeOffset?
 partial class TimePickerFlyoutPresenter
 {
 	private const string UIA_AP_TIMEPICKER_HOURNAME = nameof(UIA_AP_TIMEPICKER_HOURNAME);
@@ -34,8 +35,10 @@ partial class TimePickerFlyoutPresenter
 	private const int TIMEPICKER_SENTINELDATE_HOUR12 = 12;
 	private const int TIMEPICKER_SENTINELDATE_HOUR24 = 0;
 	private const int TIMEPICKER_COERCION_INDEX = 0;
-	//private const int TIMEPICKER_AM_INDEX = 0;
-	//private const int TIMEPICKER_PM_INDEX = 1;
+#if false // Unused in WinUI
+	private const int TIMEPICKER_AM_INDEX = 0;
+	private const int TIMEPICKER_PM_INDEX = 1;
+#endif
 	private const int TIMEPICKER_RTL_CHARACTER_CODE = 8207;
 	private const int TIMEPICKER_MINUTEINCREMENT_MIN = 0;
 	private const int TIMEPICKER_MINUTEINCREMENT_MAX = 59;
@@ -66,7 +69,6 @@ partial class TimePickerFlyoutPresenter
 
 	internal TimePickerFlyoutPresenter()
 	{
-		DefaultStyleKey = typeof(TimePickerFlyoutPresenter);
 		_is12HourClock = false;
 		_reactionToSelectionChangeAllowed = false;
 		_minuteIncrement = 0;
@@ -77,25 +79,6 @@ partial class TimePickerFlyoutPresenter
 
 	private void InitializeImpl()
 	{
-		//    IControlFactory> spInnerFactory;
-		//    IControl> spInnerInstance;
-		//    object> spInnerInspectable;
-
-		//    TimePickerFlyoutPresenterGenerated.InitializeImpl();
-
-		//    (wf.GetActivationFactory(
-		//        stringReference(RuntimeClass_Microsoft_UI_Xaml_Controls_Control),
-		//        &spInnerFactory));
-
-		//    (spInnerFactory.CreateInstance(
-		//        (object)((ITimePickerFlyoutPresenter*)(this)),
-		//        &spInnerInspectable,
-		//        &spInnerInstance));
-
-		//    (SetComposableBasePointers(
-		//            spInnerInspectable,
-		//            spInnerFactory));
-
 		DefaultStyleKey = typeof(TimePickerFlyoutPresenter);
 	}
 
@@ -251,7 +234,7 @@ partial class TimePickerFlyoutPresenter
 		if (isDefaultShadowEnabled)
 		{
 			var isDropShadowMode = ThemeShadow.IsDropShadowMode;
-			UIElement? spShadowTarget = null;
+			UIElement? spShadowTarget;
 			if (isDropShadowMode)
 			{
 				spShadowTarget = this;
@@ -260,13 +243,8 @@ partial class TimePickerFlyoutPresenter
 			{
 				spShadowTarget = _tpBackgroundBorder;
 			}
-			ApplyElevationEffect(_tpBackgroundBorder);
+			ApplyElevationEffect(spShadowTarget!);
 		}
-	}
-
-	private void ApplyElevationEffect(Border border)
-	{
-		//TODO:MZ:
 	}
 
 	protected override AutomationPeer OnCreateAutomationPeer() => new TimePickerFlyoutPresenterAutomationPeer(this);
@@ -285,7 +263,7 @@ partial class TimePickerFlyoutPresenter
 		var time = spOwner.Time;
 
 		// Check which values have changed
-		var clockIdChanged = !string.Equals(oldClockID, clockIdentifier, StringComparison.Ordinal); //TODO:MZ: Ignore case?
+		var clockIdChanged = !string.Equals(oldClockID, clockIdentifier, StringComparison.Ordinal);
 
 		// Store new values
 		_clockIdentifier = clockIdentifier;
@@ -362,7 +340,7 @@ partial class TimePickerFlyoutPresenter
 	{
 		if (!(_tpMinuteSource is not null && _tpHourSource is not null && _tpPeriodSource is not null))
 		{
-			_tpMinuteSource = new List<object>(); //TODO:MZ: Should be ObservableCollection/TrckableCollection?
+			_tpMinuteSource = new List<object>();
 			_tpHourSource = new List<object>();
 			_tpPeriodSource = new List<object>();
 		}
@@ -394,10 +372,16 @@ partial class TimePickerFlyoutPresenter
 		{
 			// revert the change
 			_clockIdentifier = oldValue;
-			RefreshSetup();
-#if DEBUG
+			try
+			{
+				RefreshSetup();
+			}
+			catch
+			{
+				// Ignored, the original failure is the one to report.
+			}
+
 			throw;
-#endif
 		}
 	}
 
@@ -575,25 +559,27 @@ partial class TimePickerFlyoutPresenter
 			strClock); /* Clock */
 	}
 
-	//private DateTimeFormatter GetTimeFormatter(string strClockIdentifier)
-	//{
-	//	// We can only use the cached formatter if there is a cached formatter, cached formatter's format is the same as the new one's
-	//	// and cached formatter's clock identifier is the same as the new one's.
-	//	if (!(_tpTimeFormatter is not null
-	//		&& strClockIdentifier == _strTimeFormatterClockIdentifier))
-	//	{
-	//		// We either do not have a cached formatter or it is stale. We need a create a new one and cache it along
-	//		// with its identifying info.
-	//		_tpTimeFormatter = null;
-	//		var spFormatter = CreateNewFormatterWithClock(
-	//			"shorttime",
-	//			strClockIdentifier);
-	//		_tpTimeFormatter = spFormatter;
-	//		_strTimeFormatterClockIdentifier = strClockIdentifier;
-	//	}
+#if false // Unused in WinUI
+	private DateTimeFormatter GetTimeFormatter(string strClockIdentifier)
+	{
+		// We can only use the cached formatter if there is a cached formatter, cached formatter's format is the same as the new one's
+		// and cached formatter's clock identifier is the same as the new one's.
+		if (!(_tpTimeFormatter is not null
+			&& strClockIdentifier == _strTimeFormatterClockIdentifier))
+		{
+			// We either do not have a cached formatter or it is stale. We need a create a new one and cache it along
+			// with its identifying info.
+			_tpTimeFormatter = null;
+			var spFormatter = CreateNewFormatterWithClock(
+				"shorttime",
+				strClockIdentifier);
+			_tpTimeFormatter = spFormatter;
+			_strTimeFormatterClockIdentifier = strClockIdentifier;
+		}
 
-	//	return _tpTimeFormatter;
-	//}
+		return _tpTimeFormatter;
+	}
+#endif
 
 	// Sets our sentinel date to the given calendar. This date is 21st of July 2011 midnight.
 	// On this day there are no known daylight saving transitions.
@@ -757,9 +743,9 @@ partial class TimePickerFlyoutPresenter
 			szPattern = strPattern;
 
 			// We do string search to determine the order of the fields.
-			var hourOccurence = szPattern.IndexOf("{hour", StringComparison.InvariantCulture);
-			var minuteOccurence = szPattern.IndexOf("{minute", StringComparison.InvariantCulture);
-			var periodOccurence = szPattern.IndexOf("{period", StringComparison.InvariantCulture);
+			var hourOccurence = szPattern.IndexOf("{hour", StringComparison.Ordinal);
+			var minuteOccurence = szPattern.IndexOf("{minute", StringComparison.Ordinal);
+			var periodOccurence = szPattern.IndexOf("{period", StringComparison.Ordinal);
 
 #if HAS_UNO // Because DateTimeFormatter does not match WinAppSDK, period may be ommitted even if clock identifier is set. #19349
 			periodOccurence = periodOccurence == -1 ? int.MaxValue : periodOccurence;
@@ -1189,5 +1175,5 @@ partial class TimePickerFlyoutPresenter
 		return minuteIncrement;
 	}
 
-	private static object GetDefaultIsDefaultShadowEnabled() => true;
+	private static object GetDefaultIsDefaultShadowEnabled() => BoolBoxes.True;
 }

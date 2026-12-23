@@ -1,4 +1,8 @@
-﻿using System;
+﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference dxaml\xcp\dxaml\lib\winrtgeneratedclasses\TimePicker.g.cpp
+
+using System;
 using Uno.UI.Helpers.Boxes;
 using Windows.Foundation;
 using Windows.Globalization;
@@ -26,12 +30,7 @@ partial class TimePicker
 			typeof(TimePicker),
 			new FrameworkPropertyMetadata(
 				defaultValue: (string)ClockIdentifiers.TwelveHour,
-				options: FrameworkPropertyMetadataOptions.None,
-				propertyChangedCallback: (s, e) => ((TimePicker)s)?.OnClockIdentifierChangedPartial((string)e.OldValue, (string)e.NewValue)
-			)
-		);
-
-	partial void OnClockIdentifierChangedPartial(string oldValue, string newValue);
+				options: FrameworkPropertyMetadataOptions.None));
 
 	/// <summary>
 	/// Gets or sets the content for the control's header.
@@ -110,9 +109,7 @@ partial class TimePicker
 			typeof(TimePicker),
 			new FrameworkPropertyMetadata(
 				defaultValue: IntBoxes.One,
-				options: FrameworkPropertyMetadataOptions.None,
-				propertyChangedCallback: (s, e) => ((TimePicker)s)?.OnMinuteIncrementChanged(e.OldValue, e.NewValue)
-			));
+				options: FrameworkPropertyMetadataOptions.None));
 
 	/// <summary>
 	/// Gets or sets the time currently selected in the time picker.

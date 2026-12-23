@@ -2,6 +2,7 @@
 
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference dxaml\xcp\dxaml\lib\TimePicker_Partial.cpp
 
 //  Abstract:
 //      Represents TimePicker control. TimePicker is a XAML UI control that allows
@@ -22,6 +23,7 @@ using Windows.Foundation;
 using Windows.Globalization;
 using Windows.Globalization.DateTimeFormatting;
 using Windows.System;
+using Windows.UI.Core;
 using static Microsoft.UI.Xaml.Controls._Tracing;
 using CultureInfo = System.Globalization.CultureInfo;
 
@@ -47,8 +49,10 @@ partial class TimePicker
 	private const int TIMEPICKER_SENTINELDATE_HOUR24 = 0;
 	private const int TIMEPICKER_COERCION_INDEX = 0;
 	private const int TIMEPICKER_COERCION_OFFSET = 12;
-	//private const int TIMEPICKER_AM_INDEX = 0;
-	//private const int TIMEPICKER_PM_INDEX = 1;
+#if false // Unused in WinUI
+	private const int TIMEPICKER_AM_INDEX = 0;
+	private const int TIMEPICKER_PM_INDEX = 1;
+#endif
 	private const int TIMEPICKER_RTL_CHARACTER_CODE = 8207;
 	private const int TIMEPICKER_MINUTEINCREMENT_MIN = 0;
 	private const int TIMEPICKER_MINUTEINCREMENT_MAX = 59;
@@ -80,26 +84,22 @@ partial class TimePicker
 		m_defaultTime = new TimeSpan(GetNullTimeSentinelValue());
 		m_currentTime = new TimeSpan(GetNullTimeSentinelValue());
 		PrepareState();
-		this.Unloaded += OnUnloaded;
+#if HAS_UNO
+		Unloaded += OnUnloaded;
+#endif
 	}
 
-#if HAS_UNO // Uno specific: This section replaces the destrcuctor in WinUI
-	private void OnUnloaded(object sender, RoutedEventArgs e) => Destruct();
-
-	private void Destruct()
+#if HAS_UNO
+	// TODO Uno specific: The WinUI destructor cleanup runs on Unloaded, as Uno doesn't use finalizers.
+	// The Loaded handler stays attached: OnLoaded has to run again when the control is reloaded.
+	private void OnUnloaded(object sender, RoutedEventArgs e)
 	{
 		// This will ensure the pending async operation
 		// completes and closes the open dialog
 		if (m_tpAsyncSelectionInfo is not null)
 		{
-			/*VERIFYHR*/
 			m_tpAsyncSelectionInfo.Cancel();
 		}
-
-		//if (m_loadedEventHandler.Disposable is not null)
-		//{
-		//	m_loadedEventHandler.Disposable = null;
-		//}
 
 		if (m_windowActivatedHandler.Disposable is not null)
 		{
@@ -156,7 +156,7 @@ partial class TimePicker
 		UpdateVisualState();
 	}
 
-	// Change to the correct visual state for the 
+	// Change to the correct visual state for the TimePicker.
 	private protected override void ChangeVisualState(bool useTransitions)
 	{
 		bool isEnabled = IsEnabled;
@@ -169,6 +169,21 @@ partial class TimePicker
 		{
 			GoToState(useTransitions, "Normal");
 		}
+
+		// TODO Uno: NOT PORTED - Feature_HeaderPlacement is not part of the supported WinUI contract.
+		//#if WI_IS_FEATURE_PRESENT(Feature_HeaderPlacement)
+		//		// HeaderStates VisualStateGroup.
+		//		switch (HeaderPlacement)
+		//		{
+		//			case ControlHeaderPlacement.Top:
+		//				GoToState(useTransitions, "TopHeader");
+		//				break;
+		//
+		//			case ControlHeaderPlacement.Left:
+		//				GoToState(useTransitions, "LeftHeader");
+		//				break;
+		//		}
+		//#endif
 
 		var selectedTime = SelectedTime;
 
@@ -230,9 +245,8 @@ partial class TimePicker
 		int newValue = (int)pNewValue;
 		if (newValue < TIMEPICKER_MINUTEINCREMENT_MIN || newValue > TIMEPICKER_MINUTEINCREMENT_MAX)
 		{
-			int oldValue = 0;
-
-			oldValue = (int)pOldValue;
+			// TODO Uno specific: WinUI reads pNewValue here, so it throws but keeps the invalid value.
+			int oldValue = (int)pOldValue;
 			MinuteIncrement = oldValue;
 			throw new ArgumentOutOfRangeException(nameof(pNewValue));
 		}
@@ -249,15 +263,12 @@ partial class TimePicker
 		catch
 		{
 			ClockIdentifier = (string)pOldValue;
-#if DEBUG
 			throw;
-#endif
 		}
 	}
 
-	/// <summary>
-	/// Handle the custom property changed event and call the
-	/// </summary>
+	// Handle the custom property changed event and call the
+	// OnPropertyChanged2 methods.
 	internal override void OnPropertyChanged2(DependencyPropertyChangedEventArgs args)
 	{
 		base.OnPropertyChanged2(args);
@@ -332,6 +343,13 @@ partial class TimePicker
 		{
 			UpdateHeaderPresenterVisibility();
 		}
+		// TODO Uno: NOT PORTED - Feature_HeaderPlacement is not part of the supported WinUI contract.
+		//#if WI_IS_FEATURE_PRESENT(Feature_HeaderPlacement)
+		//		else if (args.Property == HeaderPlacementProperty)
+		//		{
+		//			UpdateVisualState();
+		//		}
+		//#endif
 	}
 
 	/// <summary>
@@ -422,12 +440,13 @@ partial class TimePicker
 			try
 			{
 				await getOperation;
-				OnGetTimePickerSelectionAsyncCompleted(getOperation, asyncOperation.Status);
 			}
 			catch (TaskCanceledException)
 			{
-				// The user canceled the flyout or the control was unloaded. We don't need to do anything.
+				// WinUI's completed callback also runs for a canceled operation, and reads the status there.
 			}
+
+			OnGetTimePickerSelectionAsyncCompleted(getOperation, asyncOperation.Status);
 		}
 	}
 
@@ -437,7 +456,7 @@ partial class TimePicker
 		Task<TimeSpan?> getOperation,
 		AsyncStatus status)
 	{
-		//    CheckThread(); TODO:MZ:
+		CoreDispatcher.CheckThreadAccess();
 
 		m_tpAsyncSelectionInfo = null;
 
@@ -446,7 +465,7 @@ partial class TimePicker
 			TimeSpan? selectedTime = getOperation.Result;
 
 			// A null IReference object is returned when the user cancels out of the
-			// 
+			// TimePicker.
 			if (selectedTime is not null)
 			{
 				// We set SelectedTime instead of Time in order to ensure that the value
@@ -689,10 +708,8 @@ partial class TimePicker
 			ref m_tpHeaderPresenter);
 	}
 
-	//// Reacts to change in selection of our selectors. Calculates the new date represented by the selected indices and updates the
-	//// Date property.
-
-	//HRESULT
+	// Reacts to change in selection of our selectors. Calculates the new date represented by the selected indices and updates the
+	// Date property.
 	private void OnSelectorSelectionChanged(object pSender, SelectionChangedEventArgs pArgs)
 	{
 		if (IsReactionToSelectionChangeAllowed())
@@ -785,7 +802,7 @@ partial class TimePicker
 		// DateFormatter.
 		strClockIdentifier = ClockIdentifier;
 
-		// Get the DateTime that will be used to ruct the string(s) to display.
+		// Get the DateTime that will be used to construct the string(s) to display.
 		var selectedTime = SelectedTime;
 
 		if (selectedTime.HasValue)
@@ -955,6 +972,7 @@ partial class TimePicker
 		m_tpCalendar.Hour = firstHourInThisPeriod;
 
 		m_tpHourSource!.Clear();
+		m_tpHourSource.Reserve(numberOfHours);
 
 		for (int hourOffset = 0; hourOffset < numberOfHours; hourOffset++)
 		{
@@ -967,7 +985,7 @@ partial class TimePicker
 		}
 	}
 
-	//// Generate the collection that we will populate our minute picker with.
+	// Generate the collection that we will populate our minute picker with.
 	private void GenerateMinutes()
 	{
 		var strClockIdentifier = ClockIdentifier;
@@ -991,7 +1009,7 @@ partial class TimePicker
 		}
 	}
 
-	//// Generate the collection that we will populate our period picker with.
+	// Generate the collection that we will populate our period picker with.
 	private void GeneratePeriods()
 	{
 		bool twelveHourNotSupported = false;
@@ -1001,6 +1019,7 @@ partial class TimePicker
 		SetSentinelDate(m_tpCalendar!);
 
 		m_tpPeriodSource!.Clear();
+		m_tpPeriodSource.Reserve(2);
 
 		var firstPeriodInThisDay = m_tpCalendar!.FirstPeriodInThisDay;
 		m_tpCalendar.Period = firstPeriodInThisDay;
@@ -1025,7 +1044,7 @@ partial class TimePicker
 
 		if (twelveHourNotSupported)
 		{
-			strPeriod = "." + strPeriod;
+			strPeriod = strPeriod + ".";
 		}
 
 		m_tpPeriodSource.Add(strPeriod);
@@ -1039,17 +1058,17 @@ partial class TimePicker
 
 		if (m_tpHourPicker is not null)
 		{
-			m_tpHourPicker.ClearValue(pItemsSourceProperty, DependencyPropertyValuePrecedences.Local); //TODO:MZ: Are these three precedences correct?
+			m_tpHourPicker.ClearValue(pItemsSourceProperty);
 		}
 
 		if (m_tpMinutePicker is not null)
 		{
-			m_tpMinutePicker.ClearValue(pItemsSourceProperty, DependencyPropertyValuePrecedences.Local);
+			m_tpMinutePicker.ClearValue(pItemsSourceProperty);
 		}
 
 		if (m_tpPeriodPicker is not null)
 		{
-			m_tpPeriodPicker.ClearValue(pItemsSourceProperty, DependencyPropertyValuePrecedences.Local);
+			m_tpPeriodPicker.ClearValue(pItemsSourceProperty);
 		}
 	}
 
@@ -1080,9 +1099,9 @@ partial class TimePicker
 			szPattern = strPattern;
 
 			// We do string search to determine the order of the fields.
-			var hourOccurence = szPattern.IndexOf("{hour", StringComparison.OrdinalIgnoreCase);
-			var minuteOccurence = szPattern.IndexOf("{minute", StringComparison.OrdinalIgnoreCase);
-			var periodOccurence = szPattern.IndexOf("{period", StringComparison.OrdinalIgnoreCase);
+			var hourOccurence = szPattern.IndexOf("{hour", StringComparison.Ordinal);
+			var minuteOccurence = szPattern.IndexOf("{minute", StringComparison.Ordinal);
+			var periodOccurence = szPattern.IndexOf("{period", StringComparison.Ordinal);
 
 #if HAS_UNO // Because DateTimeFormatter does not match WinAppSDK, period may be ommitted even if clock identifier is set. #19349
 			periodOccurence = periodOccurence == -1 ? int.MaxValue : periodOccurence;
@@ -1165,9 +1184,9 @@ partial class TimePicker
 
 		GetOrder(ref hourOrder, ref minuteOrder, ref periodOrder, ref isRTL);
 
-		if (m_tpLayoutRoot is Border layoutRootBorder)
+		if (m_tpLayoutRoot is not null)
 		{
-			layoutRootBorder.FlowDirection = isRTL ?
+			m_tpLayoutRoot.FlowDirection = isRTL ?
 				FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 		}
 
@@ -1546,50 +1565,51 @@ partial class TimePicker
 			string pszSelectedValue = strSelectedValue;
 
 			string strMsgFormat = DXamlCore.GetCurrentNoCreate().GetLocalizedResourceString(UIA_NAME_TIMEPICKER);
-			if (!string.IsNullOrEmpty(strMsgFormat))
-			{
-				// The resource uses Win32 FormatMessage-style placeholders (%1, %2),
-				// not .NET indexed placeholders ({0}, {1}). Use FormatMsg accordingly.
-				var selectedTime = SelectedTime;
-				string cchBuffer = selectedTime.HasValue
-					? StringUtil.FormatMsg(strMsgFormat, pszParent, pszSelectedValue)
-					: StringUtil.FormatMsg(strMsgFormat, pszParent, "");
+			string szBuffer;
 
-				// no charater wrote, szBuffer is blank don't update NameProperty
-				if (!string.IsNullOrEmpty(cchBuffer))
-				{
-					AutomationProperties.SetName(m_tpFlyoutButton, cchBuffer);
-				}
+			var selectedTime = SelectedTime;
+
+			if (selectedTime.HasValue)
+			{
+				szBuffer = StringUtil.FormatMsg(strMsgFormat, pszParent, pszSelectedValue);
+			}
+			else
+			{
+				szBuffer = StringUtil.FormatMsg(strMsgFormat, pszParent, "");
+			}
+
+			// no charater wrote, szBuffer is blank don't update NameProperty
+			if (szBuffer.Length > 0)
+			{
+				AutomationProperties.SetName(m_tpFlyoutButton, szBuffer);
 			}
 		}
 	}
 
-	/* static */
-	private TimeSpan GetNullTimeSentinel()
+	private static TimeSpan GetNullTimeSentinel()
 	{
 		return new TimeSpan(GetNullTimeSentinelValue());
 	}
 
-	/* static */
-	private long GetNullTimeSentinelValue()
+	private static long GetNullTimeSentinelValue()
 	{
 		return -1;
 	}
 
-	//private TimeSpan GetCurrentTime()
-	//{
-	//	TimeSpan currentTime;
-	//	if (m_currentTime.Ticks == GetNullTimeSentinelValue())
-	//	{
-	//		var calendar = CreateNewCalendar(s_strTwelveHourClock);
-	//		calendar.SetToNow();
-	//		var dateTime = calendar.GetDateTime();
-	//		m_currentTime = GetTimeSpanFromDateTime(dateTime);
-	//	}
+#if false // Unused in WinUI
+	private TimeSpan GetCurrentTime()
+	{
+		if (m_currentTime.Ticks == GetNullTimeSentinelValue())
+		{
+			var calendar = CreateNewCalendar(s_strTwelveHourClock);
+			calendar.SetToNow();
+			var dateTime = calendar.GetDateTime();
+			m_currentTime = GetTimeSpanFromDateTime(dateTime);
+		}
 
-	//	currentTime = m_currentTime;
-	//	return currentTime;
-	//}
+		return m_currentTime;
+	}
+#endif
 
 	private TimeSpan GetSelectedTime()
 	{
