@@ -1185,6 +1185,107 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27026")]
+		[PlatformSensitive]
+		public async Task When_PreviewKeyDown_Handled_Then_Text_Not_Edited()
+		{
+			using var _ = new TextBoxFeatureConfigDisposable();
+			using var resetWindowContent = UITestHelper.ResetWindowContent();
+
+			var SUT = new TextBox { Text = "abc" };
+			var root = new Grid { Children = { SUT } };
+			root.PreviewKeyDown += (_, e) =>
+			{
+				if (e.Key is VirtualKey.Delete or VirtualKey.Back or VirtualKey.B)
+				{
+					e.Handled = true;
+				}
+			};
+
+			await UITestHelper.Load(root);
+			SUT.Focus(FocusState.Programmatic);
+			SUT.Select(1, 0);
+
+			// Like InputManager, raise KeyDown with the same args even if PreviewKeyDown handled them.
+			void Press(VirtualKey key, char? unicodeKey = null)
+			{
+				var args = new KeyRoutedEventArgs(SUT, key, VirtualKeyModifiers.None, unicodeKey: unicodeKey);
+				SUT.SafeRaiseTunnelingEvent(UIElement.PreviewKeyDownEvent, args);
+				SUT.SafeRaiseEvent(UIElement.KeyDownEvent, args);
+			}
+
+			Press(VirtualKey.Delete);
+			Press(VirtualKey.Back);
+			Press(VirtualKey.B, 'b');
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("abc", SUT.Text);
+			Assert.AreEqual(1, SUT.SelectionStart);
+
+			Press(VirtualKey.X, 'x');
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("axbc", SUT.Text);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27026")]
+		[PlatformSensitive]
+		public async Task When_TextBox_Inside_Control_Overriding_OnKeyDown_Then_Text_Edited()
+		{
+			using var _ = new TextBoxFeatureConfigDisposable();
+			using var resetWindowContent = UITestHelper.ResetWindowContent();
+
+			var SUT = new TextBox();
+			var outer = new KeyDownOverridingControl { Content = SUT };
+			await UITestHelper.Load(outer);
+			SUT.Focus(FocusState.Programmatic);
+
+			SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.A, VirtualKeyModifiers.None, unicodeKey: 'a'));
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("a", SUT.Text);
+			Assert.AreEqual(1, outer.KeyDownCount);
+		}
+
+		private sealed partial class KeyDownOverridingControl : ContentControl
+		{
+			public int KeyDownCount { get; private set; }
+
+			protected override void OnKeyDown(KeyRoutedEventArgs e)
+			{
+				base.OnKeyDown(e);
+				KeyDownCount++;
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27026")]
+		[PlatformSensitive]
+		public async Task When_KeyDown_Handler_Raises_Nested_Key_Then_Both_Edit_Text()
+		{
+			using var _ = new TextBoxFeatureConfigDisposable();
+			using var resetWindowContent = UITestHelper.ResetWindowContent();
+
+			var SUT = new TextBox();
+			await UITestHelper.Load(SUT);
+			SUT.Focus(FocusState.Programmatic);
+
+			var nested = false;
+			SUT.KeyDown += (_, e) =>
+			{
+				if (e.Key == VirtualKey.A && !nested)
+				{
+					nested = true;
+					SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.B, VirtualKeyModifiers.None, unicodeKey: 'b'));
+				}
+			};
+
+			SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.A, VirtualKeyModifiers.None, unicodeKey: 'a'));
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("ba", SUT.Text);
+		}
+
+		[TestMethod]
 		public async Task When_Basic_Input_With_ArrowKeys()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();

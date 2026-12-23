@@ -47,6 +47,9 @@ namespace Microsoft.UI.Xaml.Input
 
 		internal bool HandledShouldNotImpedeTextInput { get; set; }
 
+		// The control whose class handler ran for this KeyDown, which PostKeyDown uses to tell an unhandled key from a handled one.
+		internal Microsoft.UI.Xaml.Controls.Control ClassHandlerControl { get; set; }
+
 		/// <summary>
 		/// This gets the the Unicode Key associated with the event. This is not limited to the
 		/// VirtualKey options. Currently, this is implemented for Skia and pretty much approximated on other platforms.
