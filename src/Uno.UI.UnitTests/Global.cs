@@ -48,6 +48,9 @@ namespace Uno.UI.Tests
 				}
 			};
 
+			// Storyboards only tick when a test calls FrameHelper.RaiseFrame.
+			Microsoft.UI.Xaml.Media.Animation.TimeManager.IsFallbackTimerEnabled = false;
+
 			// A real Skia host initializes the package manifest on startup (Application's
 			// ctor does it too, but reflection-based tests such as the DependencyProperty
 			// owner/type checks touch control static ctors -- e.g. CalendarView -> Calendar
