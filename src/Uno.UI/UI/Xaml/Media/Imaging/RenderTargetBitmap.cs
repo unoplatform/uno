@@ -267,7 +267,7 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 		/// Computes the render dimensions and sizes the pixel buffer accordingly; null when the element has
 		/// nothing to render.
 		/// </summary>
-		private (double Dpi, int Width, int Height, int TargetWidth, int TargetHeight, int ByteCount, UnmanagedArrayOfBytes Buffer)? PrepareRender(UIElement element, Size? scaledSize)
+		private (float ScaleX, float ScaleY, int TargetWidth, int TargetHeight, int ByteCount, UnmanagedArrayOfBytes Buffer)? PrepareRender(UIElement element, Size? scaledSize)
 		{
 			var renderSize = element.RenderSize;
 
@@ -278,17 +278,25 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 
 			// RenderTargetBitmap returns images at the current DPI (a 50x50 Border on WinUI returns 75x75 at 1.5x).
 			var dpi = element.XamlRoot?.VisualTree.RootScale.GetEffectiveRasterizationScale() ?? DisplayInformation.GetForCurrentView()?.RawPixelsPerViewPixel ?? 1;
-			var (width, height) = ((int)(renderSize.Width * dpi), (int)(renderSize.Height * dpi));
-			var (targetWidth, targetHeight) = scaledSize is { } size ? ((int)size.Width, (int)size.Height) : (width, height);
+			var (scaleX, scaleY) = ((float)dpi, (float)dpi);
+			// Partly covered pixels count, as on WinUI.
+			var (targetWidth, targetHeight) = ((int)MathF.Ceiling((float)renderSize.Width * scaleX), (int)MathF.Ceiling((float)renderSize.Height * scaleY));
+			if (scaledSize is { } size)
+			{
+				(targetWidth, targetHeight) = ((int)size.Width, (int)size.Height);
+				scaleX = renderSize.Width > 0 ? (float)(targetWidth / renderSize.Width) : scaleX;
+				scaleY = renderSize.Height > 0 ? (float)(targetHeight / renderSize.Height) : scaleY;
+			}
+
 			var byteCount = targetWidth * targetHeight * _bytesPerPixel;
 			EnsureBuffer(ref _buffer, byteCount);
 
-			return (dpi, width, height, targetWidth, targetHeight, byteCount, _buffer!);
+			return (scaleX, scaleY, targetWidth, targetHeight, byteCount, _buffer!);
 		}
 
 		// Renders the element into an offscreen backend texture at the target pixel size. The caller owns the
 		// returned texture and reads it back asynchronously (RenderToBufferAsync / IDrawingFactory.SnapshotAsync).
-		private static ITexture RenderToTexture(IDrawingFactory factory, ContainerVisual visual, (double Dpi, int Width, int Height, int TargetWidth, int TargetHeight, int ByteCount, UnmanagedArrayOfBytes Buffer) render)
+		private static ITexture RenderToTexture(IDrawingFactory factory, ContainerVisual visual, (float ScaleX, float ScaleY, int TargetWidth, int TargetHeight, int ByteCount, UnmanagedArrayOfBytes Buffer) render)
 		{
 			var compositor = Compositor.GetSharedCompositor();
 			var previousCompMode = compositor.IsSoftwareRenderer;
@@ -300,14 +308,10 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 				// Render the full element, ignoring the parent's layout slot clip.
 				visual.LayoutClip = null;
 
-				// Scale the logical element size to fill the target pixel box (== DPI when no explicit target size).
-				var scaleX = render.Width == 0 ? (float)render.Dpi : (float)(render.TargetWidth * render.Dpi / render.Width);
-				var scaleY = render.Height == 0 ? (float)render.Dpi : (float)(render.TargetHeight * render.Dpi / render.Height);
-
 				return factory.RenderOffscreen(render.TargetWidth, render.TargetHeight, session =>
 				{
 					session.Save();
-					session.Scale(scaleX, scaleY);
+					session.Scale(render.ScaleX, render.ScaleY);
 					visual.RenderRootVisual(session, offsetOverride: Vector2.Zero);
 					session.Restore();
 				});
@@ -321,7 +325,7 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 
 		// Async readback (SnapshotAsync) — the general path. Completes synchronously on CPU/desktop backends and
 		// truly asynchronously on WASM WebGPU (where a blocking GPU→CPU map would hang the single JS thread).
-		private static async Task<(int ByteCount, int Width, int Height)> RenderToBufferAsync(ContainerVisual visual, (double Dpi, int Width, int Height, int TargetWidth, int TargetHeight, int ByteCount, UnmanagedArrayOfBytes Buffer) render)
+		private static async Task<(int ByteCount, int Width, int Height)> RenderToBufferAsync(ContainerVisual visual, (float ScaleX, float ScaleY, int TargetWidth, int TargetHeight, int ByteCount, UnmanagedArrayOfBytes Buffer) render)
 		{
 			// Capture the factory once — the texture and its snapshot must come from the same backend even if the
 			// active backend were swapped across the await.
