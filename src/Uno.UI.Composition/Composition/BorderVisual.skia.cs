@@ -51,7 +51,7 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 
 	public Thickness BorderThickness
 	{
-		private get => _borderThickness;
+		internal get => _borderThickness;
 		set => SetObjectProperty(ref _borderThickness, value);
 	}
 

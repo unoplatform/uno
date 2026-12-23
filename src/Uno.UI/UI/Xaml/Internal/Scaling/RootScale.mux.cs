@@ -140,6 +140,14 @@ internal abstract partial class RootScale
 			// TODO Uno: This should not be done here
 			VisualTree.ContentRoot.CompositionTarget.OnRasterizationScaleChanged(GetEffectiveRasterizationScale());
 
+#if __SKIA__
+			// Uno specific: WinUI rounds the thickness when it renders an element.
+			if (VisualTree.RootElement is { } rootElement)
+			{
+				BorderHelper.UpdateBorderThicknessInTree(rootElement);
+			}
+#endif
+
 			// TODO Uno: Reload images on scale change!
 			//foreach (var displayListener in _displayListeners)
 			//{

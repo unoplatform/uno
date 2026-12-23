@@ -7,6 +7,7 @@ using Uno.Foundation.Logging;
 using Uno.UI;
 using Uno.UI.Extensions;
 using Uno.UI.Xaml;
+using Uno.UI.Xaml.Controls;
 using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml
@@ -448,6 +449,9 @@ namespace Microsoft.UI.Xaml
 
 					LayoutArrangeCoreCount++;
 					ArrangeCore(finalRect);
+
+					// It was rounded when it was set, but templates do that before the element has a scale to round to.
+					(this as IBorderInfoProvider)?.UpdateBorderThickness();
 
 					// WinUI calls InvalidateViewport() here (CUIElement::ArrangeInternal) and walks it after layout.
 					// Uno propagates eagerly, so it must run after ArrangeCore has set the new layout slot.

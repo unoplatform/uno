@@ -22,6 +22,16 @@ internal static class BorderHelper
 		@this.BorderVisual.BorderThickness = thickness.ToUnoCompositionThickness();
 	}
 
+	/// <summary>Rounds every border thickness of a tree again, after the scale they are rounded to has changed.</summary>
+	public static void UpdateBorderThicknessInTree(UIElement element)
+	{
+		(element as IBorderInfoProvider)?.UpdateBorderThickness();
+		foreach (var child in element.GetChildren())
+		{
+			UpdateBorderThicknessInTree(child);
+		}
+	}
+
 	public static void UpdateBackgroundSizing(this IBorderInfoProvider @this)
 	{
 		@this.BorderVisual.UseInnerBorderBoundsAsAreaForBackground = @this.BackgroundSizing == BackgroundSizing.InnerBorderEdge;
