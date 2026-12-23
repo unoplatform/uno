@@ -632,6 +632,15 @@ Describe 'Flaky steps' {
 		$r.Previous[0].LogId | Should -Be 12
 	}
 
+	It 'leaves out the draft check, which passes on the same commit once the pull request is ready' {
+		$timeline = New-Timeline @(
+			New-Rec 'p' $null 'Phase' 'Determine Test Scope' -Identifier 'Setup.DetermineScope' -Result 'failed'
+			New-Rec 'j' 'p' 'Job' 'Determine Test Scope' -Identifier 'Setup.DetermineScope.__default' -Result 'failed'
+			New-Rec 't' 'j' 'Task' 'Check draft pull request' -Result 'failed' -Issues @(New-Err 'This pull request is a draft.')
+		)
+		(New-StepRecord -Build (New-AdoBuild 300 -Result 'failed') -Timeline $timeline).Final | Should -BeNullOrEmpty
+	}
+
 	It 'ranks steps that failed and passed on the same commit' {
 		$fail = New-StepFailure
 		$runs = @(
