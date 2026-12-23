@@ -695,7 +695,7 @@ public class Given_TextBlock_ShapingCache
 	// clipped, so a narrower or shorter arrange can only reach its desired size.)
 	[TestMethod]
 	[DataRow(Sentence, TextWrapping.Wrap, TextTrimming.None, FlowDirection.LeftToRight, 300, double.PositiveInfinity, double.NaN, double.NaN, true, DisplayName = "Centred wrapping label arranged at its desired width: reused")]
-	[DataRow(Sentence, TextWrapping.Wrap, TextTrimming.CharacterEllipsis, FlowDirection.LeftToRight, 200, 40, double.NaN, double.NaN, true, DisplayName = "Wrapping label cut by height, arranged at its desired size: reused")]
+	[DataRow(Sentence, TextWrapping.Wrap, TextTrimming.CharacterEllipsis, FlowDirection.LeftToRight, 195, 40, double.NaN, double.NaN, true, DisplayName = "Wrapping label cut by height, arranged at its desired size: reused")]
 	[DataRow("Hello שלום עולם world مرحبا بالعالم end", TextWrapping.Wrap, TextTrimming.None, FlowDirection.RightToLeft, 160, double.PositiveInfinity, double.NaN, double.NaN, true, DisplayName = "RTL wrapping label arranged at its desired width: reused")]
 	[DataRow(Sentence, TextWrapping.Wrap, TextTrimming.None, FlowDirection.LeftToRight, 150, double.PositiveInfinity, 400, 1000, false, DisplayName = "Arranged wider than measured, lines could join: rebuilt")]
 	[DataRow(Sentence, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, FlowDirection.LeftToRight, 120, double.PositiveInfinity, 300, double.NaN, false, DisplayName = "Trimmed, arranged wide enough to show more: rebuilt")]
@@ -730,7 +730,7 @@ public class Given_TextBlock_ShapingCache
 				LineHeight = 30,
 				TextAlignment = TextAlignment.Center,
 			},
-			new Size(200, 70), arrangeWidth, arrangeHeight, expectReuse);
+			new Size(195, 70), arrangeWidth, arrangeHeight, expectReuse);
 	}
 
 	[TestMethod]
