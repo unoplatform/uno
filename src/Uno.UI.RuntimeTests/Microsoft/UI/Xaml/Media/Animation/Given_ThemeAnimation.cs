@@ -5,7 +5,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 using Uno.UI.RuntimeTests.Extensions;
-using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
@@ -38,14 +37,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 			var (control, target) = await LoadState("""<FadeOutThemeAnimation TargetName="Target" />""");
 
 			VisualStateManager.GoToState(control, "Animated", false);
-			await Task.Delay(1000);
-			await TestServices.WindowHelper.WaitForIdle();
+#if HAS_UNO
+			await AnimationTestHelper.WaitForFrame(
+				() => target.TransitionTarget is { } transitionTarget && transitionTarget.Opacity < 0.001,
+				"the transition target should fade out");
+#endif
+			await AnimationTestHelper.WaitForFrames(20);
 
 			// The theme animations animate the transition target of the element, not its Opacity.
 			Assert.AreEqual(1.0, target.Opacity);
-#if HAS_UNO
-			Assert.AreEqual(0.0, target.TransitionTarget!.Opacity, 0.05);
-#endif
 		}
 
 		[TestMethod]
@@ -58,7 +58,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				""");
 
 			VisualStateManager.GoToState(control, "Animated", false);
-			await TestServices.WindowHelper.WaitFor(() => target.Opacity == 0.5, message: "the Opacity animation should run alongside the theme animation");
+			await AnimationTestHelper.WaitForFrame(() => target.Opacity == 0.5, "the Opacity animation should run alongside the theme animation");
 		}
 
 		private static async Task<(Control control, Border target)> LoadState(string animations)

@@ -1,8 +1,6 @@
 using System;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Uno.UI.RuntimeTests.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
 using Microsoft.UI.Xaml;
@@ -18,6 +16,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation;
 [RunsOnUIThread]
 public class Given_DoubleAnimationUsingKeyFrames_Parity
 {
+	private static void AssertOpacityAt(Storyboard storyboard, Border border, double milliseconds, double expected)
+	{
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(milliseconds));
+		Assert.AreEqual(expected, border.Opacity, 0.01, $"Opacity at {milliseconds} ms");
+	}
+
 	[TestMethod]
 	public async Task When_Linear_KeyFrames_Interpolate()
 	{
@@ -48,9 +52,16 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual(1.0, border.Opacity, 0.05, $"Final opacity should be 1.0, was {border.Opacity}");
+		// The middle of each segment
+		AssertOpacityAt(storyboard, border, 50, 0.125);
+		AssertOpacityAt(storyboard, border, 150, 0.5);
+		AssertOpacityAt(storyboard, border, 250, 0.875);
+		AssertOpacityAt(storyboard, border, 300, 1.0);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -83,9 +94,16 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual(1.0, border.Opacity, 0.05, $"Final opacity should be 1.0, was {border.Opacity}");
+		AssertOpacityAt(storyboard, border, 0, 0.1);
+		AssertOpacityAt(storyboard, border, 100, 0.45);
+		// The value of the linear key frame holds until the discrete one.
+		AssertOpacityAt(storyboard, border, 250, 0.8);
+		AssertOpacityAt(storyboard, border, 300, 1.0);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -113,9 +131,16 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual(1.0, border.Opacity, 0.05, $"Final opacity should be 1.0 after spline keyframe, was {border.Opacity}");
+		// Slow at both ends, so below 0.25 at 25% and above 0.75 at 75%
+		AssertOpacityAt(storyboard, border, 75, 0.106);
+		AssertOpacityAt(storyboard, border, 150, 0.5);
+		AssertOpacityAt(storyboard, border, 225, 0.894);
+		AssertOpacityAt(storyboard, border, 300, 1.0);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -141,13 +166,17 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		var sw = Stopwatch.StartNew();
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		sw.Stop();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual(1.0, border.Opacity, 0.05, $"Final opacity should be 1.0, was {border.Opacity}");
-		Assert.IsTrue(sw.ElapsedMilliseconds >= 300,
-			$"2 iterations of 200ms should take at least 300ms, took {sw.ElapsedMilliseconds}ms");
+		// The middle of each iteration
+		AssertOpacityAt(storyboard, border, 100, 0.5);
+		AssertOpacityAt(storyboard, border, 300, 0.5);
+
+		AssertOpacityAt(storyboard, border, 10_000, 1.0);
+		Assert.AreEqual(400, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -174,11 +203,18 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
+		storyboard.Begin();
+		storyboard.Pause();
+
+		AssertOpacityAt(storyboard, border, 50, 0.25);
+		AssertOpacityAt(storyboard, border, 250, 0.75);
+		AssertOpacityAt(storyboard, border, 350, 0.25);
 
 		// AutoReverse should return opacity back to the base value (0.0)
-		Assert.AreEqual(0.0, border.Opacity, 0.05,
-			$"After AutoReverse, opacity should return to base value 0.0, was {border.Opacity}");
+		AssertOpacityAt(storyboard, border, 10_000, 0.0);
+		Assert.AreEqual(400, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -204,11 +240,13 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		await WindowHelper.WaitForIdle();
+		bool completed = false;
+		storyboard.Completed += (s, e) => completed = true;
+		storyboard.Begin();
+		await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
 
 		// FillBehavior.Stop should return to the local value after completion
-		Assert.AreEqual(0.5, border.Opacity, 0.05,
+		Assert.AreEqual(0.5, border.Opacity, 0.01,
 			$"After FillBehavior.Stop, opacity should return to local value 0.5, was {border.Opacity}");
 	}
 
@@ -225,7 +263,7 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 		Storyboard.SetTargetProperty(animation, "Opacity");
 		animation.KeyFrames.Add(new LinearDoubleKeyFrame
 		{
-			KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(500)),
+			KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMinutes(2)),
 			Value = 1.0,
 		});
 
@@ -234,23 +272,20 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 
 		storyboard.Begin();
 
-		// Let it run a bit then pause
-		await Task.Delay(150);
+		// Let it run a bit from the middle then pause
+		AssertOpacityAt(storyboard, border, 60_000, 0.5);
+		await AnimationTestHelper.WaitForFrame(() => border.Opacity > 0.5, "Opacity should start moving");
 		storyboard.Pause();
 
 		var frozenValue = border.Opacity;
-		await Task.Delay(200);
+		await AnimationTestHelper.WaitForFrames();
+		Assert.AreEqual(frozenValue, border.Opacity, "Opacity should be frozen while paused");
 
-		// Value should be frozen while paused
-		Assert.AreEqual(frozenValue, border.Opacity, 0.05,
-			$"Opacity should be frozen at {frozenValue} while paused, was {border.Opacity}");
-
-		// Resume and wait for completion
+		// If it started over instead, it would need a minute to get here.
 		storyboard.Resume();
-		await WindowHelper.WaitFor(
-			() => Math.Abs(border.Opacity - 1.0) < 0.05,
-			timeoutMS: 5000,
-			message: $"Opacity should reach 1.0 after resume, was {border.Opacity}");
+		await AnimationTestHelper.WaitForFrame(() => border.Opacity > frozenValue, "Opacity should move on after resume");
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -271,11 +306,10 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 
 		// Should not crash
 		storyboard.Begin();
-		await WindowHelper.WaitForIdle();
-		await Task.Delay(200);
+		await AnimationTestHelper.WaitForFrames();
 
 		// Opacity should remain at its local value since there are no keyframes
-		Assert.AreEqual(0.75, border.Opacity, 0.05,
+		Assert.AreEqual(0.75, border.Opacity, 0.01,
 			$"Opacity should remain at local value 0.75 with empty keyframes, was {border.Opacity}");
 	}
 
@@ -301,10 +335,9 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 
 		storyboard.Begin();
 
-		await WindowHelper.WaitFor(
+		await AnimationTestHelper.WaitForFrame(
 			() => Math.Abs(border.Opacity - 0.42) < 0.01,
-			timeoutMS: 3000,
-			message: $"Opacity should be 0.42 after discrete keyframe at time 0, was {border.Opacity}");
+			"Opacity should be 0.42 after discrete keyframe at time 0");
 	}
 
 	[TestMethod]
@@ -332,10 +365,14 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual(1.0, border.Opacity, 0.05,
-			$"Final opacity should be 1.0 with ExponentialEase, was {border.Opacity}");
+		// (e^(2 * 0.5) - 1) / (e^2 - 1)
+		AssertOpacityAt(storyboard, border, 150, 0.269);
+		AssertOpacityAt(storyboard, border, 300, 1.0);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -365,10 +402,17 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual(1.0, border.Opacity, 0.05,
-			$"Final opacity should be 1.0 after CubicEase+SineEase keyframes, was {border.Opacity}");
+		// CubicEase, 0 to 0.5: 4 * 0.25^3 at 25%
+		AssertOpacityAt(storyboard, border, 50, 0.031);
+		AssertOpacityAt(storyboard, border, 100, 0.25);
+		// SineEase, 0.5 to 1: sin(pi / 4) at 50%
+		AssertOpacityAt(storyboard, border, 300, 0.854);
+		AssertOpacityAt(storyboard, border, 400, 1.0);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -394,16 +438,15 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		var sw = Stopwatch.StartNew();
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		sw.Stop();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual(1.0, border.Opacity, 0.05,
-			$"Final opacity should be 1.0, was {border.Opacity}");
-		// SpeedRatio on child animation makes the child reach its end value faster,
-		// but the Storyboard's duration is still based on the child's natural duration.
-		Assert.IsTrue(sw.ElapsedMilliseconds < 600,
-			$"SpeedRatio=2 should halve the 400ms duration, took {sw.ElapsedMilliseconds}ms");
+		// SpeedRatio=2 halves the 400ms duration of the animation, and so the one of its storyboard.
+		AssertOpacityAt(storyboard, border, 100, 0.5);
+		AssertOpacityAt(storyboard, border, 10_000, 1.0);
+		Assert.AreEqual(200, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -429,23 +472,18 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		var sw = Stopwatch.StartNew();
 		storyboard.Begin();
+		storyboard.Pause();
 
-		// After a short wait, the animation should not have started yet due to BeginTime delay
-		await Task.Delay(150);
-		Assert.AreEqual(0.0, border.Opacity, 0.05,
-			$"Opacity should still be 0.0 during BeginTime delay, was {border.Opacity}");
+		// Not started yet due to BeginTime delay
+		AssertOpacityAt(storyboard, border, 150, 0.0);
+		AssertOpacityAt(storyboard, border, 400, 0.5);
 
-		// Wait for animation to complete (BeginTime 300ms + Duration 200ms = ~500ms total)
-		await WindowHelper.WaitFor(
-			() => Math.Abs(border.Opacity - 1.0) < 0.05,
-			timeoutMS: 5000,
-			message: $"Opacity should reach 1.0 after BeginTime+Duration, was {border.Opacity}");
-		sw.Stop();
+		// BeginTime 300ms + Duration 200ms = 500ms total
+		AssertOpacityAt(storyboard, border, 10_000, 1.0);
+		Assert.AreEqual(500, storyboard.GetCurrentTime().TotalMilliseconds, 1);
 
-		Assert.IsTrue(sw.ElapsedMilliseconds >= 400,
-			$"Total time should be at least 400ms (300ms delay + 200ms anim), took {sw.ElapsedMilliseconds}ms");
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -477,15 +515,14 @@ public class Given_DoubleAnimationUsingKeyFrames_Parity
 		};
 		storyboard.Children.Add(animation);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		await WindowHelper.WaitForIdle();
+		bool completed = false;
+		storyboard.Completed += (s, e) => completed = true;
+		storyboard.Begin();
+		await AnimationTestHelper.WaitForFrame(() => completed, "the storyboard should complete");
 
 		// The storyboard ends at 250ms. At that point the first keyframe (200ms=0.5) has been reached
 		// and the animation is only 50ms into the 200ms segment from 0.5 to 1.0.
-		// The value should be between 0.5 and 1.0, but NOT at 1.0.
-		Assert.IsTrue(border.Opacity < 0.9,
-			$"Opacity should be less than 0.9 because storyboard was clipped at 250ms, was {border.Opacity}");
-		Assert.IsTrue(border.Opacity >= 0.45,
-			$"Opacity should be at least 0.45 (first keyframe reached at 200ms), was {border.Opacity}");
+		Assert.AreEqual(0.625, border.Opacity, 0.01, $"Opacity should be held at 250ms, was {border.Opacity}");
+		Assert.AreEqual(250, storyboard.GetCurrentTime().TotalMilliseconds, 1);
 	}
 }

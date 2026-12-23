@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.RuntimeTests.Extensions;
@@ -51,19 +49,23 @@ public class Given_ColorAnimation_Parity
 			EnableDependentAnimation = true,
 		}.BindTo(brush, nameof(SolidColorBrush.Color));
 
+		var storyboard = animation.ToStoryboard();
+		storyboard.Begin();
+		storyboard.Pause();
+
+		// The middle of each iteration
+		foreach (var time in new[] { 150, 450, 750 })
+		{
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(time));
+			Assert.AreEqual(127, brush.Color.B, 2, $"B should be halfway at {time} ms, was {brush.Color.B}");
+		}
+
 		// Total duration should be 3 * 300ms = 900ms
-		var sw = System.Diagnostics.Stopwatch.StartNew();
-		await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(5));
-		sw.Stop();
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromSeconds(10));
+		Assert.AreEqual(Colors.Blue, brush.Color);
+		Assert.AreEqual(900, storyboard.GetCurrentTime().TotalMilliseconds, 1);
 
-		var color = brush.Color;
-		Assert.AreEqual(Colors.Blue.R, color.R, 2, $"R should be Blue.R, was {color.R}");
-		Assert.AreEqual(Colors.Blue.G, color.G, 2, $"G should be Blue.G, was {color.G}");
-		Assert.AreEqual(Colors.Blue.B, color.B, 2, $"B should be Blue.B, was {color.B}");
-
-		// 3 iterations of 300ms = 900ms, allow 50% margin
-		Assert.IsTrue(sw.ElapsedMilliseconds >= 450,
-			$"3 iterations of 300ms should take at least 450ms, took {sw.ElapsedMilliseconds}ms");
+		storyboard.Stop();
 	}
 
 	/// <summary>
@@ -107,18 +109,11 @@ public class Given_ColorAnimation_Parity
 		storyboard.Children.Add(colorAnim);
 		storyboard.Children.Add(doubleAnim);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
+		storyboard.Begin();
 
-		var color = brush.Color;
-		Assert.AreEqual(Colors.Green.R, color.R, 2,
-			$"Color R should be Green.R ({Colors.Green.R}), was {color.R}");
-		Assert.AreEqual(Colors.Green.G, color.G, 2,
-			$"Color G should be Green.G ({Colors.Green.G}), was {color.G}");
-		Assert.AreEqual(Colors.Green.B, color.B, 2,
-			$"Color B should be Green.B ({Colors.Green.B}), was {color.B}");
-
-		Assert.AreEqual(0.5, border.Opacity, 0.05,
-			$"Opacity should be 0.5, was {border.Opacity}");
+		await AnimationTestHelper.WaitForFrame(
+			() => brush.Color == Colors.Green && Math.Abs(border.Opacity - 0.5) < 0.01,
+			"the color should reach Green and the opacity 0.5");
 	}
 
 	/// <summary>
@@ -147,12 +142,13 @@ public class Given_ColorAnimation_Parity
 			EnableDependentAnimation = true,
 		}.BindTo(brush, nameof(SolidColorBrush.Color));
 
-		await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
+		bool completed = false;
+		var storyboard = animation.ToStoryboard();
+		storyboard.Completed += (s, e) => completed = true;
+		storyboard.Begin();
+		await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
 
-		var color = brush.Color;
-		Assert.AreEqual(Colors.Blue.R, color.R, 2, $"R should jump to Blue.R, was {color.R}");
-		Assert.AreEqual(Colors.Blue.G, color.G, 2, $"G should jump to Blue.G, was {color.G}");
-		Assert.AreEqual(Colors.Blue.B, color.B, 2, $"B should jump to Blue.B, was {color.B}");
+		Assert.AreEqual(Colors.Blue, brush.Color);
 	}
 
 	/// <summary>
@@ -190,29 +186,15 @@ public class Given_ColorAnimation_Parity
 
 		try
 		{
-			// Sample the blue channel over multiple cycles
-			var samples = new List<byte>();
-			for (int i = 0; i < 20; i++)
-			{
-				await Task.Delay(100);
-				samples.Add(brush.Color.B);
-			}
+			// The middle of the 101st iteration
+			storyboard.Pause();
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(100.5 * 300));
+			Assert.AreEqual(127, brush.Color.B, 2, $"B should be halfway, was {brush.Color.B}");
+			storyboard.Resume();
 
-			// The animation should cycle: B goes 0->255 then resets to 0 repeatedly.
-			// We should see at least one value drop (cycle boundary).
-			var drops = 0;
-			for (int i = 1; i < samples.Count; i++)
-			{
-				if (samples[i] < samples[i - 1] - 30)
-				{
-					drops++;
-				}
-			}
-
-			Assert.IsTrue(drops >= 1,
-				$"Expected at least 1 cycle drop in Blue channel values, got {drops}. Samples: {string.Join(", ", samples)}");
-
-			// Forever animation should not have fired Completed
+			// B only goes up within an iteration, so a lower value means that the next one started.
+			await AnimationTestHelper.WaitForFrame(() => brush.Color.B < 100, "the animation should start another iteration");
+			await AnimationTestHelper.WaitForFrames();
 			Assert.IsFalse(completed, "Forever animation should not fire Completed");
 		}
 		finally
@@ -248,19 +230,25 @@ public class Given_ColorAnimation_Parity
 			EnableDependentAnimation = true,
 		}.BindTo(brush, nameof(SolidColorBrush.Color));
 
-		await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(5));
+		var storyboard = animation.ToStoryboard();
+		storyboard.Begin();
+		storyboard.Pause();
 
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(200));
+		Assert.AreEqual(125, brush.Color.R, 2, $"R should be halfway, was {brush.Color.R}");
+		Assert.AreEqual(50, brush.Color.G, 2, $"G should be halfway, was {brush.Color.G}");
+
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(400));
 		var color = brush.Color;
-		Assert.AreEqual(150, color.R, 5,
-			$"R should be ~150 (100+50), was {color.R}");
-		Assert.AreEqual(100, color.G, 5,
-			$"G should be ~100 (0+100), was {color.G}");
-		Assert.AreEqual(0, color.B, 5,
-			$"B should be ~0 (0+0), was {color.B}");
+		Assert.AreEqual(150, color.R, 1, $"R should be 150 (100+50), was {color.R}");
+		Assert.AreEqual(100, color.G, 1, $"G should be 100 (0+100), was {color.G}");
+		Assert.AreEqual(0, color.B, 1, $"B should be 0 (0+0), was {color.B}");
+
+		storyboard.Stop();
 	}
 
 	/// <summary>
-	/// SpeedRatio=2 on a 1s color animation should complete in roughly half the time.
+	/// SpeedRatio=2 on the storyboard plays a 1s color animation in 500 ms.
 	/// </summary>
 	[TestMethod]
 	public async Task When_SpeedRatio_Applied()
@@ -288,19 +276,16 @@ public class Given_ColorAnimation_Parity
 		var storyboard = animation.ToStoryboard();
 		storyboard.SpeedRatio = 2.0;
 
-		var sw = System.Diagnostics.Stopwatch.StartNew();
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		sw.Stop();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		var color = brush.Color;
-		Assert.AreEqual(255, color.R, 2, $"R should be 255, was {color.R}");
-		Assert.AreEqual(255, color.G, 2, $"G should be 255, was {color.G}");
-		Assert.AreEqual(255, color.B, 2, $"B should be 255, was {color.B}");
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(250));
+		Assert.AreEqual(127, brush.Color.R, 2, $"R should be halfway after 250 ms, was {brush.Color.R}");
 
-		// With SpeedRatio=2, a 1s animation should finish in ~500ms.
-		// Allow generous tolerance: should be under 900ms (50% margin above expected 500ms)
-		Assert.IsTrue(sw.ElapsedMilliseconds < 900,
-			$"SpeedRatio=2 on 1s animation should complete in under 900ms, took {sw.ElapsedMilliseconds}ms");
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(500));
+		Assert.AreEqual(Colors.White, brush.Color);
+
+		storyboard.Stop();
 	}
 
 	/// <summary>
@@ -332,23 +317,20 @@ public class Given_ColorAnimation_Parity
 
 		var storyboard = animation.ToStoryboard();
 		storyboard.Begin();
+		storyboard.Pause();
 
-		// After 100ms, the animation hasn't started yet (BeginTime = 300ms).
-		// Color should still be Red.
-		await Task.Delay(100);
-		var beforeStart = brush.Color;
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(200));
+		Assert.AreEqual(Colors.Red, brush.Color);
 
-		// Wait for animation to complete
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		var afterComplete = brush.Color;
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(500));
+		Assert.AreEqual(127, brush.Color.R, 2, $"R should be halfway after 500 ms, was {brush.Color.R}");
+		Assert.AreEqual(127, brush.Color.B, 2, $"B should be halfway after 500 ms, was {brush.Color.B}");
 
-		// Before BeginTime, color should still be near Red
-		Assert.AreEqual(Colors.Red.R, beforeStart.R, 10,
-			$"Before BeginTime, R should still be near Red.R, was {beforeStart.R}");
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromSeconds(10));
+		Assert.AreEqual(Colors.Blue, brush.Color);
+		Assert.AreEqual(700, storyboard.GetCurrentTime().TotalMilliseconds, 1);
 
-		// After completion, color should be Blue
-		Assert.AreEqual(Colors.Blue.B, afterComplete.B, 2,
-			$"After animation, B should be Blue.B, was {afterComplete.B}");
+		storyboard.Stop();
 	}
 
 	/// <summary>
@@ -380,20 +362,32 @@ public class Given_ColorAnimation_Parity
 			EnableDependentAnimation = true,
 		}.BindTo(brush, nameof(SolidColorBrush.Color));
 
-		// Total: 2 reps * (250ms forward + 250ms reverse) = 1000ms
-		await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(5));
+		var storyboard = animation.ToStoryboard();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		// After AutoReverse with even repeat count, value ends at From (Red)
-		var color = brush.Color;
-		Assert.AreEqual(Colors.Red.R, color.R, 10,
-			$"After 2 reps with AutoReverse, R should return to Red.R ({Colors.Red.R}), was {color.R}");
-		Assert.AreEqual(Colors.Red.B, color.B, 10,
-			$"After 2 reps with AutoReverse, B should return to Red.B ({Colors.Red.B}), was {color.B}");
+		// The middle of the way there and of the way back, in both repetitions
+		foreach (var time in new[] { 125, 375, 625, 875 })
+		{
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(time));
+			Assert.AreEqual(127, brush.Color.B, 2, $"B should be halfway at {time} ms, was {brush.Color.B}");
+		}
+
+		// 50 ms into the way back of the second repetition
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(800));
+		Assert.AreEqual(204, brush.Color.B, 2, $"B should be at 80%, was {brush.Color.B}");
+
+		// Total: 2 reps * (250ms forward + 250ms reverse) = 1000ms
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromSeconds(10));
+		Assert.AreEqual(Colors.Red, brush.Color);
+		Assert.AreEqual(1000, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+
+		storyboard.Stop();
 	}
 
 	/// <summary>
 	/// QuadraticEase with EaseOut mode: fast start, slow end.
-	/// At the midpoint, the animated color should already be past the linear midpoint.
+	/// At 30% of the time, the animated color should already be past the linear midpoint.
 	/// </summary>
 	[TestMethod]
 	public async Task When_EasingFunction_EaseOut()
@@ -421,22 +415,16 @@ public class Given_ColorAnimation_Parity
 
 		var storyboard = animation.ToStoryboard();
 		storyboard.Begin();
-
-		// EaseOut starts fast. At ~30% time (180ms), the value should be beyond linear 30%.
-		await Task.Delay(180);
-		var midColor = brush.Color;
-
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		var finalColor = brush.Color;
+		storyboard.Pause();
 
 		// With QuadraticEase.EaseOut at t=0.3: progress = 1 - (1-0.3)^2 = 1 - 0.49 = 0.51 → ~130
-		// Should be noticeably more than linear 30% (~77)
-		Assert.IsTrue(midColor.R > 50,
-			$"With EaseOut, mid-point R should be greater than 50 (beyond linear 30%), was {midColor.R}");
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(180));
+		Assert.AreEqual(130, brush.Color.R, 2, $"R at 30% time should be 130, was {brush.Color.R}");
 
-		Assert.AreEqual(255, finalColor.R, 2, $"Final R should be 255, was {finalColor.R}");
-		Assert.AreEqual(255, finalColor.G, 2, $"Final G should be 255, was {finalColor.G}");
-		Assert.AreEqual(255, finalColor.B, 2, $"Final B should be 255, was {finalColor.B}");
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(600));
+		Assert.AreEqual(Colors.White, brush.Color);
+
+		storyboard.Stop();
 	}
 
 	/// <summary>
@@ -471,15 +459,10 @@ public class Given_ColorAnimation_Parity
 		var storyboard = animation.ToStoryboard();
 		storyboard.Completed += (s, e) => completed = true;
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-
-		Assert.IsTrue(completed,
+		storyboard.Begin();
+		await AnimationTestHelper.WaitForFrame(() => completed,
 			"Color animation targeting a collapsed element's brush should still fire Completed");
 
-		var color = brush.Color;
-		Assert.AreEqual(Colors.Green.R, color.R, 2,
-			$"Even on collapsed element, fill value R should be Green.R, was {color.R}");
-		Assert.AreEqual(Colors.Green.G, color.G, 2,
-			$"Even on collapsed element, fill value G should be Green.G, was {color.G}");
+		Assert.AreEqual(Colors.Green, brush.Color);
 	}
 }

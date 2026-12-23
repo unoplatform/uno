@@ -8,7 +8,6 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
-using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation;
 
@@ -219,7 +218,7 @@ public class Given_ThemeGeneratorHelper
 		Assert.AreEqual(new Point(0.5, 0.5), tt.TransformOrigin, "Applied on the first tick");
 		Assert.AreEqual(new Point(0.25, 0.75), tt.ClipTransformOrigin);
 
-		await Task.Delay(100);
+		await AnimationTestHelper.WaitForFrames();
 		Assert.AreEqual(new Point(0.5, 0.5), tt.TransformOrigin, "Held after the zero duration");
 
 		sb.Stop();
@@ -239,12 +238,11 @@ public class Given_ThemeGeneratorHelper
 
 		sb.Begin();
 		TimeManager.Instance.TickNewTimelines();
-		await Task.Delay(600);
-		await WindowHelper.WaitForIdle();
-
-		Assert.AreEqual(1.05, tt.CompositeTransform!.ScaleX, 0.001);
-		Assert.AreEqual(1.05, tt.CompositeTransform.ScaleY, 0.001);
-		Assert.AreEqual(0.65, tt.Opacity, 0.001);
+		await AnimationTestHelper.WaitForFrame(
+			() => Math.Abs(tt.CompositeTransform!.ScaleX - 1.05) < 0.001 &&
+				Math.Abs(tt.CompositeTransform.ScaleY - 1.05) < 0.001 &&
+				Math.Abs(tt.Opacity - 0.65) < 0.001,
+			"the scale should reach 1.05 and the opacity 0.65");
 		Assert.AreEqual(new Point(0.5, 0.5), tt.TransformOrigin);
 
 		sb.Stop();

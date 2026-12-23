@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -20,9 +19,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation;
 [RunsOnUIThread]
 public class Given_Storyboard_Parity
 {
+	private static void AssertXAt(Storyboard storyboard, TranslateTransform translate, double milliseconds, double expected)
+	{
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(milliseconds));
+		Assert.AreEqual(expected, translate.X, 0.01, $"X at {milliseconds} ms");
+	}
+
 	/// <summary>
 	/// WinUI: StoryboardTests::ComplexStoryboardsWUC — "AutoReverse + SpeedRatio" section.
-	/// SpeedRatio=2 on a 1s animation should complete in approximately 0.5s.
+	/// SpeedRatio=2 on the storyboard plays a 1s animation in 0.5s.
 	/// </summary>
 	[TestMethod]
 	public async Task When_SpeedRatio_2x_Halves_Duration()
@@ -48,21 +53,18 @@ public class Given_Storyboard_Parity
 		var storyboard = animation.ToStoryboard();
 		storyboard.SpeedRatio = 2;
 
-		var sw = Stopwatch.StartNew();
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		sw.Stop();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		// With SpeedRatio=2, a 1s animation should complete in ~500ms.
-		// Allow generous tolerance: must be under 900ms (50% margin above 500ms is 750ms, we go wider).
-		Assert.IsTrue(sw.ElapsedMilliseconds < 900,
-			$"SpeedRatio=2 on 1s animation should complete well under 1s, took {sw.ElapsedMilliseconds}ms");
-		Assert.AreEqual(100.0, translate.X, 2.0,
-			$"Fill value should be 100 after completion, was {translate.X}");
+		AssertXAt(storyboard, translate, 250, 50);
+		AssertXAt(storyboard, translate, 500, 100);
+
+		storyboard.Stop();
 	}
 
 	/// <summary>
 	/// WinUI: StoryboardTests::ComplexStoryboardsWUC — SpeedRatio variant.
-	/// SpeedRatio=0.5 on a 500ms animation should complete in approximately 1s.
+	/// SpeedRatio=0.5 on the storyboard plays a 500ms animation in 1s.
 	/// </summary>
 	[TestMethod]
 	public async Task When_SpeedRatio_Half_Doubles_Duration()
@@ -88,16 +90,13 @@ public class Given_Storyboard_Parity
 		var storyboard = animation.ToStoryboard();
 		storyboard.SpeedRatio = 0.5;
 
-		var sw = Stopwatch.StartNew();
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		sw.Stop();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		// With SpeedRatio=0.5, a 500ms animation should take ~1000ms.
-		// Must be at least 700ms (generous lower bound).
-		Assert.IsTrue(sw.ElapsedMilliseconds >= 700,
-			$"SpeedRatio=0.5 on 500ms animation should take ~1000ms, took {sw.ElapsedMilliseconds}ms");
-		Assert.AreEqual(100.0, translate.X, 2.0,
-			$"Fill value should be 100 after completion, was {translate.X}");
+		AssertXAt(storyboard, translate, 500, 50);
+		AssertXAt(storyboard, translate, 1000, 100);
+
+		storyboard.Stop();
 	}
 
 	/// <summary>
@@ -128,19 +127,18 @@ public class Given_Storyboard_Parity
 		var storyboard = animation.ToStoryboard();
 		storyboard.BeginTime = TimeSpan.FromMilliseconds(500);
 
-		var sw = Stopwatch.StartNew();
 		bool completed = false;
 		storyboard.Completed += (s, e) => completed = true;
 		storyboard.Begin();
-
-		await TestServices.WindowHelper.WaitFor(() => completed, timeoutMS: 5000);
-		sw.Stop();
+		storyboard.Pause();
 
 		// Total time: 500ms delay + 300ms animation = 800ms.
-		// Allow generous tolerance: at least 550ms.
-		Assert.IsTrue(sw.ElapsedMilliseconds >= 550,
-			$"BeginTime=500ms + 300ms animation should take ~800ms, took {sw.ElapsedMilliseconds}ms");
-		Assert.AreEqual(100.0, translate.X, 2.0,
+		AssertXAt(storyboard, translate, 400, 0);
+		AssertXAt(storyboard, translate, 650, 50);
+
+		storyboard.Resume();
+		await AnimationTestHelper.WaitForFrame(() => completed, "the storyboard should complete");
+		Assert.AreEqual(100.0, translate.X, 0.01,
 			$"Fill value should be 100 after delayed animation completes, was {translate.X}");
 	}
 
@@ -172,19 +170,20 @@ public class Given_Storyboard_Parity
 
 		var storyboard = animation.ToStoryboard();
 
-		var sw = Stopwatch.StartNew();
 		bool completed = false;
 		storyboard.Completed += (s, e) => completed = true;
 		storyboard.Begin();
+		storyboard.Pause();
 
-		await TestServices.WindowHelper.WaitFor(() => completed, timeoutMS: 5000);
-		sw.Stop();
+		AssertXAt(storyboard, translate, 150, 0);
+		AssertXAt(storyboard, translate, 450, 50);
+
+		storyboard.Resume();
+		await AnimationTestHelper.WaitForFrame(() => completed, "the storyboard should complete");
 
 		// Total: 300ms begin time + 300ms animation = 600ms.
-		// Must take at least 400ms.
-		Assert.IsTrue(sw.ElapsedMilliseconds >= 400,
-			$"Animation BeginTime=300ms + 300ms duration should take ~600ms, took {sw.ElapsedMilliseconds}ms");
-		Assert.AreEqual(100.0, translate.X, 2.0,
+		Assert.AreEqual(600, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+		Assert.AreEqual(100.0, translate.X, 0.01,
 			$"Fill value should be 100 after delayed animation, was {translate.X}");
 	}
 
@@ -238,23 +237,32 @@ public class Given_Storyboard_Parity
 		storyboard.Children.Add(animation1);
 		storyboard.Children.Add(animation2);
 
-		var sw = Stopwatch.StartNew();
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		sw.Stop();
+		bool completed = false;
+		storyboard.Completed += (s, e) => completed = true;
+		storyboard.Begin();
+		storyboard.Pause();
+
+		AssertXAt(storyboard, translate1, 150, 25);
+		AssertXAt(storyboard, translate2, 150, 50);
+
+		// The short one holds its value while the long one goes on.
+		AssertXAt(storyboard, translate1, 450, 50);
+		AssertXAt(storyboard, translate2, 450, 150);
+
+		storyboard.Resume();
+		await AnimationTestHelper.WaitForFrame(() => completed, "the storyboard should complete");
 
 		// The storyboard completes when the longest animation (600ms) finishes.
-		// Must take at least 400ms (generous lower bound for 600ms).
-		Assert.IsTrue(sw.ElapsedMilliseconds >= 400,
-			$"Storyboard with 300ms and 600ms animations should take ~600ms, took {sw.ElapsedMilliseconds}ms");
-		Assert.AreEqual(50.0, translate1.X, 2.0,
+		Assert.AreEqual(600, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+		Assert.AreEqual(50.0, translate1.X, 0.01,
 			$"Short animation fill value should be 50, was {translate1.X}");
-		Assert.AreEqual(200.0, translate2.X, 2.0,
+		Assert.AreEqual(200.0, translate2.X, 0.01,
 			$"Long animation fill value should be 200, was {translate2.X}");
 	}
 
 	/// <summary>
 	/// WinUI: StoryboardTests::ComplexStoryboardsWUC — "RepeatForever" section.
-	/// RepeatBehavior.Forever never fires the Completed event (verified after timeout).
+	/// RepeatBehavior.Forever never fires the Completed event.
 	/// </summary>
 	[TestMethod]
 	public async Task When_RepeatForever_NeverFiresCompleted()
@@ -284,8 +292,12 @@ public class Given_Storyboard_Parity
 		storyboard.Completed += (s, e) => completed = true;
 		storyboard.Begin();
 
-		// Wait 1s — Completed should never fire for RepeatBehavior.Forever.
-		await Task.Delay(1000);
+		// The middle of the 101st iteration
+		AssertXAt(storyboard, translate, 100.5 * 200, 50);
+
+		// X only goes up within an iteration, so a lower value means that the next one started.
+		await AnimationTestHelper.WaitForFrame(() => translate.X < 50, "the storyboard should start another iteration");
+		await AnimationTestHelper.WaitForFrames();
 
 		Assert.IsFalse(completed,
 			"RepeatBehavior.Forever should never fire Completed");
@@ -324,22 +336,22 @@ public class Given_Storyboard_Parity
 		int completedCount = 0;
 		storyboard.Completed += (s, e) => completedCount++;
 		storyboard.Begin();
-		await TestServices.WindowHelper.WaitFor(() => completedCount >= 1, timeoutMS: 3000);
+		await AnimationTestHelper.WaitForFrame(() => completedCount >= 1, "First run should fire Completed");
 
 		Assert.AreEqual(1, completedCount, "First run should fire Completed once");
 
 		// Stop and restart
 		storyboard.Stop();
 		storyboard.Begin();
-		await TestServices.WindowHelper.WaitFor(() => completedCount >= 2, timeoutMS: 3000);
+		await AnimationTestHelper.WaitForFrame(() => completedCount >= 2, "Second run should fire Completed");
 
 		Assert.AreEqual(2, completedCount, "Second run should fire Completed again");
 	}
 
 	/// <summary>
 	/// WinUI: StoryboardTests::SuspendResumeWUC.
-	/// Pause mid-animation, wait, then resume. The total wall time should
-	/// extend because the animation clock is frozen while paused.
+	/// Pause just before the end, wait, then resume. The animation only completes after
+	/// the resume because its clock is frozen while paused.
 	/// </summary>
 	[TestMethod]
 	public async Task When_Pause_Resume_Extends_WallTime()
@@ -367,37 +379,25 @@ public class Given_Storyboard_Parity
 		bool completed = false;
 		storyboard.Completed += (s, e) => completed = true;
 
-		var sw = Stopwatch.StartNew();
 		storyboard.Begin();
-
-		// Let it run for ~150ms, then pause.
-		await Task.Delay(150);
 		storyboard.Pause();
 
-		var pausedValue = translate.X;
-
-		// Stay paused for 500ms — value should not change.
-		await Task.Delay(500);
-		var afterPauseValue = translate.X;
-		Assert.AreEqual(pausedValue, afterPauseValue, 2.0,
-			"Value should not change while paused");
+		// 10 ms before the end, less than the frames below take.
+		AssertXAt(storyboard, translate, 490, 98);
+		await AnimationTestHelper.WaitForFrames(10);
+		Assert.IsFalse(completed, "Should not complete while paused");
+		Assert.AreEqual(98.0, translate.X, 0.01, "Value should not change while paused");
 
 		// Resume
 		storyboard.Resume();
-		await TestServices.WindowHelper.WaitFor(() => completed, timeoutMS: 5000);
-		sw.Stop();
-
-		// Total wall time should be >= 500ms (animation) + 500ms (pause) = ~1000ms.
-		// Use generous lower bound of 800ms.
-		Assert.IsTrue(sw.ElapsedMilliseconds >= 800,
-			$"Pause should extend wall time. Animation=500ms + pause=500ms, total took {sw.ElapsedMilliseconds}ms");
-		Assert.AreEqual(100.0, translate.X, 2.0,
+		await AnimationTestHelper.WaitForFrame(() => completed, "Should complete after resume");
+		Assert.AreEqual(100.0, translate.X, 0.01,
 			$"Fill value should be 100 after resume+complete, was {translate.X}");
 	}
 
 	/// <summary>
 	/// WinUI: StoryboardTests::CompletedEventWUC_ZeroDuration.
-	/// A 0-duration animation completes immediately.
+	/// A 0-duration animation completes with its final value.
 	/// </summary>
 	[TestMethod]
 	public async Task When_ZeroDuration_CompletesImmediately()
@@ -426,25 +426,8 @@ public class Given_Storyboard_Parity
 		storyboard.Completed += (s, e) => sbCompleted = true;
 
 		storyboard.Begin();
-		await TestServices.WindowHelper.WaitFor(() => sbCompleted, timeoutMS: 3000);
-
-		Assert.IsTrue(sbCompleted,
-			"Zero-duration storyboard should fire Completed");
-	}
-
-	/// <summary>
-	/// WinUI: StoryboardTests::CompletedEventWUC_BlankStoryboard.
-	/// An empty storyboard (no children) completes immediately.
-	/// </summary>
-	[TestMethod]
-	public async Task When_Empty_Storyboard_CompletesImmediately()
-	{
-		var storyboard = new Storyboard();
-		bool completed = false;
-		storyboard.Completed += (s, e) => completed = true;
-		storyboard.Begin();
-		await TestServices.WindowHelper.WaitFor(() => completed, timeoutMS: 3000);
-		Assert.IsTrue(completed, "Empty storyboard should fire Completed");
+		await AnimationTestHelper.WaitForFrame(() => sbCompleted, "Zero-duration storyboard should fire Completed");
+		Assert.AreEqual(100.0, translate.X, 0.01);
 	}
 
 	/// <summary>
@@ -479,17 +462,12 @@ public class Given_Storyboard_Parity
 		bool sbCompleted = false;
 		storyboard.Completed += (s, e) => sbCompleted = true;
 
-		var sw = Stopwatch.StartNew();
 		storyboard.Begin();
+		await AnimationTestHelper.WaitForFrame(() => sbCompleted, "Clipped storyboard should fire Completed");
 
-		await TestServices.WindowHelper.WaitFor(() => sbCompleted, timeoutMS: 5000);
-		sw.Stop();
-
-		Assert.IsTrue(sbCompleted,
-			"Clipped storyboard should fire Completed");
-		// The storyboard should complete around 300ms, not 600ms.
-		Assert.IsTrue(sw.ElapsedMilliseconds < 550,
-			$"Storyboard with Duration=300ms should not wait for 600ms animation, took {sw.ElapsedMilliseconds}ms");
+		// The storyboard completes at 300ms, halfway through the 600ms animation.
+		Assert.AreEqual(300, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+		Assert.AreEqual(50.0, translate.X, 0.01, $"Value should be held at 300ms, was {translate.X}");
 	}
 
 	/// <summary>
@@ -524,9 +502,7 @@ public class Given_Storyboard_Parity
 		storyboard.Completed += (s, e) => sbCompleted = true;
 
 		storyboard.Begin();
-		await TestServices.WindowHelper.WaitFor(() => sbCompleted, timeoutMS: 5000);
-
-		Assert.IsTrue(sbCompleted,
+		await AnimationTestHelper.WaitForFrame(() => sbCompleted,
 			"Storyboard targeting collapsed element should still fire Completed");
 	}
 
@@ -557,18 +533,15 @@ public class Given_Storyboard_Parity
 		var storyboard = animation.ToStoryboard();
 
 		storyboard.Begin();
-		await Task.Delay(300);
-
 		storyboard.Pause();
-		var pausedValue = translate.X;
-		Assert.IsTrue(pausedValue > 5,
-			$"After 300ms of a 1s 0->100 animation, value should be > 5, was {pausedValue}");
+		AssertXAt(storyboard, translate, 300, 30);
+		await AnimationTestHelper.WaitForFrames();
 
 		// Stop while paused — value should return to base (0 for TranslateTransform default).
 		storyboard.Stop();
 		await TestServices.WindowHelper.WaitForIdle();
 
-		Assert.AreEqual(0.0, translate.X, 2.0,
+		Assert.AreEqual(0.0, translate.X, 0.01,
 			$"After Stop, animated value should return to base (0), was {translate.X}");
 	}
 
@@ -597,10 +570,13 @@ public class Given_Storyboard_Parity
 			Duration = new Duration(TimeSpan.FromMilliseconds(500)),
 		}.BindTo(translate, nameof(translate.X));
 		var storyboard1 = animation1.ToStoryboard();
-		await storyboard1.RunAsync(timeout: TimeSpan.FromSeconds(3));
+		bool completed1 = false;
+		storyboard1.Completed += (s, e) => completed1 = true;
+		storyboard1.Begin();
+		await AnimationTestHelper.WaitForFrame(() => completed1, "First storyboard should complete");
 
 		// Verify first storyboard filled to 50.
-		Assert.AreEqual(50.0, translate.X, 2.0,
+		Assert.AreEqual(50.0, translate.X, 0.01,
 			$"After first storyboard fills, X should be 50, was {translate.X}");
 
 		// Second storyboard: animate X to 200. This should override.
@@ -611,10 +587,14 @@ public class Given_Storyboard_Parity
 			Duration = new Duration(TimeSpan.FromMilliseconds(500)),
 		}.BindTo(translate, nameof(translate.X));
 		var storyboard2 = animation2.ToStoryboard();
-		await storyboard2.RunAsync(timeout: TimeSpan.FromSeconds(3));
+		bool completed2 = false;
+		storyboard2.Completed += (s, e) => completed2 = true;
+		storyboard2.Begin();
+		await AnimationTestHelper.WaitForFrame(() => completed2, "Second storyboard should complete");
+		await AnimationTestHelper.WaitForFrames();
 
 		// Second storyboard wins.
-		Assert.AreEqual(200.0, translate.X, 2.0,
+		Assert.AreEqual(200.0, translate.X, 0.01,
 			$"After second storyboard fills, X should be 200 (last wins), was {translate.X}");
 	}
 
@@ -648,27 +628,21 @@ public class Given_Storyboard_Parity
 		storyboard.Completed += (s, e) => completed = true;
 
 		storyboard.Begin();
-		await TestServices.WindowHelper.WaitForIdle();
 
 		// Pause immediately
 		storyboard.Pause();
 		await TestServices.WindowHelper.WaitForIdle();
 
 		// Seek to 80% (800ms of 1000ms)
-		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(800));
-		await TestServices.WindowHelper.WaitForIdle();
+		AssertXAt(storyboard, translate, 800, 80);
+		await AnimationTestHelper.WaitForFrames();
+		Assert.AreEqual(80.0, translate.X, 0.01, "Should stay at the sought position while paused");
 
-		var seekedValue = translate.X;
-		Assert.IsTrue(seekedValue >= 70 && seekedValue <= 90,
-			$"After seek to 80% of 0->100, value should be ~80, was {seekedValue}");
-
-		// Resume — should complete quickly (only 200ms remaining).
+		// Resume the remaining 200ms.
 		storyboard.Resume();
-		await TestServices.WindowHelper.WaitFor(() => completed, timeoutMS: 3000);
-
-		Assert.IsTrue(completed,
+		await AnimationTestHelper.WaitForFrame(() => completed,
 			"Storyboard should complete after resuming from seek at 80%");
-		Assert.AreEqual(100.0, translate.X, 2.0,
+		Assert.AreEqual(100.0, translate.X, 0.01,
 			$"Fill value should be 100 after resume from seek, was {translate.X}");
 	}
 
@@ -693,7 +667,7 @@ public class Given_Storyboard_Parity
 		{
 			From = 0,
 			To = 100,
-			Duration = new Duration(TimeSpan.FromMilliseconds(5000)),
+			Duration = new Duration(TimeSpan.FromMinutes(1)),
 		}.BindTo(translate, nameof(translate.X));
 
 		var storyboard = animation.ToStoryboard();
@@ -706,11 +680,8 @@ public class Given_Storyboard_Parity
 
 		// SkipToFill — should jump to final value immediately.
 		storyboard.SkipToFill();
-		await TestServices.WindowHelper.WaitFor(() => completed, timeoutMS: 3000);
-
-		Assert.IsTrue(completed,
-			"SkipToFill should fire Completed");
-		Assert.AreEqual(100.0, translate.X, 2.0,
+		await AnimationTestHelper.WaitForFrame(() => completed, "SkipToFill should fire Completed");
+		Assert.AreEqual(100.0, translate.X, 0.01,
 			$"SkipToFill should apply final value (100), was {translate.X}");
 	}
 
@@ -744,17 +715,23 @@ public class Given_Storyboard_Parity
 		storyboard.RepeatBehavior = new RepeatBehavior(2);
 		storyboard.AutoReverse = true;
 
-		// Total: 2 reps * (200ms forward + 200ms reverse) = 800ms.
-		var sw = Stopwatch.StartNew();
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		sw.Stop();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.IsTrue(sw.ElapsedMilliseconds >= 500,
-			$"2 reps with AutoReverse on 200ms should take ~800ms, took {sw.ElapsedMilliseconds}ms");
+		// Forward and reverse of both repetitions
+		AssertXAt(storyboard, translate, 50, 25);
+		AssertXAt(storyboard, translate, 250, 75);
+		AssertXAt(storyboard, translate, 450, 25);
+		AssertXAt(storyboard, translate, 650, 75);
+
+		// Total: 2 reps * (200ms forward + 200ms reverse) = 800ms, so there is no third repetition.
+		AssertXAt(storyboard, translate, 850, 0);
+
+		storyboard.Stop();
 	}
 
 	/// <summary>
-	/// Parity test: FillBehavior.Stop on the storyboard returns values to base after completion.
+	/// Parity test: FillBehavior.Stop on the animation returns its value to base after completion.
 	/// </summary>
 	[TestMethod]
 	public async Task When_Storyboard_FillBehavior_Stop_Returns_To_Base()
@@ -784,11 +761,10 @@ public class Given_Storyboard_Parity
 		storyboard.Completed += (s, e) => completed = true;
 		storyboard.Begin();
 
-		await TestServices.WindowHelper.WaitFor(() => completed, timeoutMS: 5000);
-		await TestServices.WindowHelper.WaitForIdle();
+		await AnimationTestHelper.WaitForFrame(() => completed, "the storyboard should complete");
 
 		// With FillBehavior.Stop, the value should return to the base value (0) after completion.
-		Assert.AreEqual(0.0, translate.X, 2.0,
+		Assert.AreEqual(0.0, translate.X, 0.01,
 			$"FillBehavior.Stop should return value to base (0) after completion, was {translate.X}");
 	}
 
@@ -804,7 +780,7 @@ public class Given_Storyboard_Parity
 		var t1 = new TranslateTransform();
 		var b1 = new Border { Width = 10, Height = 10, RenderTransform = t1 };
 
-		// Config 2: SpeedRatio=2 on animation (500ms at 2x = 250ms effective)
+		// Config 2: SpeedRatio=2 on storyboard (500ms at 2x = 250ms effective)
 		var t2 = new TranslateTransform();
 		var b2 = new Border { Width = 10, Height = 10, RenderTransform = t2 };
 
@@ -890,15 +866,10 @@ public class Given_Storyboard_Parity
 		sb4.Begin();
 		sb5.Begin();
 
-		// Wait for all to complete. The slowest is Config 3/4/5 at ~400ms.
-		await TestServices.WindowHelper.WaitFor(
-			() => c1 && c2 && c3 && c4 && c5,
-			timeoutMS: 10000);
-
-		Assert.IsTrue(c1, "Config 1 (simple) should fire Completed");
-		Assert.IsTrue(c2, "Config 2 (SpeedRatio=2) should fire Completed");
-		Assert.IsTrue(c3, "Config 3 (BeginTime) should fire Completed");
-		Assert.IsTrue(c4, "Config 4 (AutoReverse) should fire Completed");
-		Assert.IsTrue(c5, "Config 5 (RepeatBehavior(2)) should fire Completed");
+		await AnimationTestHelper.WaitForFrame(() => c1, "Config 1 (simple) should fire Completed");
+		await AnimationTestHelper.WaitForFrame(() => c2, "Config 2 (SpeedRatio=2) should fire Completed");
+		await AnimationTestHelper.WaitForFrame(() => c3, "Config 3 (BeginTime) should fire Completed");
+		await AnimationTestHelper.WaitForFrame(() => c4, "Config 4 (AutoReverse) should fire Completed");
+		await AnimationTestHelper.WaitForFrame(() => c5, "Config 5 (RepeatBehavior(2)) should fire Completed");
 	}
 }

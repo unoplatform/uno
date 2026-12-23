@@ -10,7 +10,6 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
-using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation;
 
@@ -24,17 +23,18 @@ public class Given_ThemeGeneratedTimeline
 		var (root, target) = CreateSetup();
 		await UITestHelper.Load(root);
 
-		var a = CreateStoryboard(target, (TimeSpan.FromSeconds(2), 0.2));
+		// Both run so slowly that the frames in between hardly change the value.
+		var a = CreateStoryboard(target, (TimeSpan.FromMinutes(20), 0.2));
 		a.Begin();
 		TimeManager.Instance.TickNewTimelines();
-		await Task.Delay(700);
-		await WindowHelper.WaitForIdle();
+		a.SeekAlignedToLastTick(TimeSpan.FromMinutes(10));
+		await AnimationTestHelper.WaitForFrames();
 
 		var midValue = target.Opacity;
-		Assert.IsTrue(midValue is > 0.25 and < 0.95, $"A should be mid-run, got {midValue}");
+		Assert.AreEqual(0.6, midValue, 0.05, "A should be mid-run");
 
 		// No explicit From: B starts from the current animated value.
-		var b = CreateStoryboard(target, (TimeSpan.FromSeconds(10), 0.2));
+		var b = CreateStoryboard(target, (TimeSpan.FromMinutes(20), 0.2));
 		b.Begin();
 		TimeManager.Instance.TickNewTimelines();
 		a.Stop();
@@ -122,18 +122,17 @@ public class Given_ThemeGeneratedTimeline
 		var (root, target) = CreateSetup();
 		await UITestHelper.Load(root);
 
-		var a = CreateStoryboard(target, (TimeSpan.FromSeconds(2), 0.2));
+		var a = CreateStoryboard(target, (TimeSpan.FromMinutes(1), 0.2));
 		a.Begin();
 		TimeManager.Instance.TickNewTimelines();
-		await Task.Delay(200);
+		await AnimationTestHelper.WaitForFrame(() => target.Opacity < 1, "A should be running");
 
 		var b = CreateObjectStoryboard(target, 0.5);
 		b.Begin();
 		TimeManager.Instance.TickNewTimelines();
 		Assert.AreEqual(0.5, target.Opacity);
 
-		await Task.Delay(400);
-		await WindowHelper.WaitForIdle();
+		await AnimationTestHelper.WaitForFrames();
 
 		Assert.AreEqual(0.5, target.Opacity, "A still ticks but no longer owns Opacity");
 
@@ -155,7 +154,7 @@ public class Given_ThemeGeneratedTimeline
 		// Mimics a TemplatedParent binding on DoubleKeyFrame.Value that resolves right after Begin.
 		BindingOperations.SetBinding(keyFrame, DoubleKeyFrame.ValueProperty, new Binding { Source = 0.35 });
 
-		await WindowHelper.WaitFor(() => Math.Abs(target.Opacity - 0.35) < 0.001, message: $"Opacity is {target.Opacity}");
+		await AnimationTestHelper.WaitForFrame(() => Math.Abs(target.Opacity - 0.35) < 0.001, "Opacity should be the bound value");
 
 		sb.Stop();
 	}

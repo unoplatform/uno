@@ -46,14 +46,16 @@ public class Given_DoubleAnimationUsingKeyFrames
 		VisualStateManager.GoToState(sut, TestPages.QuickMultiTransitionsPage.TestStateNames.PhaseA, useTransitions: true);
 		VisualStateManager.GoToState(sut, TestPages.QuickMultiTransitionsPage.TestStateNames.PhaseC, useTransitions: true);
 		await WindowHelper.WaitForIdle();
-		await Task.Delay(1000);
 
 		// Given that it involves a race condition, we use a matrix of 4x4 to boost the failure rate.
 		// If everything went smoothly, the end result should be an opacity of 1 for all the borders.
-		var total = sut.RootGrid.Children.OfType<Border>().Count();
-		var passed = sut.RootGrid.Children.OfType<Border>()
-			.Count(x => x.Opacity == 1.0);
-		Assert.AreEqual(total, passed, $"Only {passed} of {total} Border.Opacity is at expected value of 1.0");
+		var borders = sut.RootGrid.Children.OfType<Border>().ToArray();
+		await AnimationTestHelper.WaitForFrame(() => borders.All(x => x.Opacity == 1.0), "every Border.Opacity should reach 1.0");
+
+		// None of the superseded transitions may change it afterwards.
+		await AnimationTestHelper.WaitForFrames(20);
+		var passed = borders.Count(x => x.Opacity == 1.0);
+		Assert.AreEqual(borders.Length, passed, $"Only {passed} of {borders.Length} Border.Opacity is at expected value of 1.0");
 	}
 
 	[TestMethod]
@@ -61,7 +63,7 @@ public class Given_DoubleAnimationUsingKeyFrames
 	{
 		var SUT = new BeginStopBegin();
 		await UITestHelper.Load(SUT);
-		await TestServices.WindowHelper.WaitFor(() => SUT.MyAnimatedTranslateTransform.X == 500);
+		await TestServices.WindowHelper.WaitFor(() => SUT.MyAnimatedTranslateTransform.X == 500, timeoutMS: 30_000);
 	}
 
 	[TestMethod]
@@ -84,17 +86,15 @@ public class Given_DoubleAnimationUsingKeyFrames
 		// Trigger visual state with keyframe animations that use StaticResource values
 		VisualStateManager.GoToState(control, "Animated", useTransitions: true);
 
-		// Wait for the animations to apply
-		await WindowHelper.WaitForIdle();
-		await Task.Delay(500);
-
 		// Verify the DoubleAnimationUsingKeyFrames applied the StaticResource value (0.5)
-		Assert.AreEqual(0.5, border.Opacity, 0.01, "Opacity should be animated to 0.5 from StaticResource");
+		await AnimationTestHelper.WaitForFrame(
+			() => Math.Abs(border.Opacity - 0.5) < 0.01,
+			"Opacity should be animated to 0.5 from StaticResource");
 
 		// Verify the ColorAnimationUsingKeyFrames applied the StaticResource value (Green)
-		var brush = border.Background as SolidColorBrush;
-		Assert.IsNotNull(brush, "Background should be a SolidColorBrush");
-		Assert.AreEqual(Colors.Green, brush.Color, "Background color should be animated to Green from StaticResource");
+		await AnimationTestHelper.WaitForFrame(
+			() => border.Background is SolidColorBrush brush && brush.Color == Colors.Green,
+			"Background color should be animated to Green from StaticResource");
 	}
 
 	[TestMethod]
@@ -118,8 +118,8 @@ public class Given_DoubleAnimationUsingKeyFrames
 		storyboard.Begin();
 
 		// WinUI applies time-0 values on the first tick (within the same rendering frame).
-		// Use WaitFor to ensure the tick has been processed.
-		await WindowHelper.WaitFor(() => Math.Abs(border.Opacity - 0.3) < 0.01, message: "Opacity should be 0.3 after time-0 discrete keyframe");
+		// Wait for a frame to ensure the tick has been processed.
+		await AnimationTestHelper.WaitForFrame(() => Math.Abs(border.Opacity - 0.3) < 0.01, "Opacity should be 0.3 after time-0 discrete keyframe");
 	}
 
 	[TestMethod]
@@ -153,7 +153,7 @@ public class Given_DoubleAnimationUsingKeyFrames
 
 		storyboard.Begin();
 
-		await WindowHelper.WaitFor(() => Math.Abs(border.Opacity - 0.5) < 0.01, message: "DAUKF time-0 should apply Opacity=0.5");
+		await AnimationTestHelper.WaitForFrame(() => Math.Abs(border.Opacity - 0.5) < 0.01, "DAUKF time-0 should apply Opacity=0.5");
 		Assert.AreEqual("Applied", border.Tag, "OAKF time-0 should apply Tag='Applied'");
 	}
 
@@ -178,7 +178,7 @@ public class Given_DoubleAnimationUsingKeyFrames
 
 		storyboard.Begin();
 
-		await WindowHelper.WaitFor(() => Math.Abs(border.Opacity - 0.7) < 0.01, message: "Last time-0 keyframe value should win");
+		await AnimationTestHelper.WaitForFrame(() => Math.Abs(border.Opacity - 0.7) < 0.01, "Last time-0 keyframe value should win");
 	}
 
 	[TestMethod]
@@ -200,14 +200,17 @@ public class Given_DoubleAnimationUsingKeyFrames
 		storyboard.Children.Add(animation);
 
 		storyboard.Begin();
+		storyboard.Pause();
 
-		// The first keyframe (time-0, value=0.0) should be applied promptly.
-		// The animation then animates toward 0.8, so once the first tick processes,
-		// opacity should be at or near 0 (between 0 and something small).
-		await WindowHelper.WaitFor(() => border.Opacity < 0.5, message: "Opacity should start near 0 from time-0 keyframe");
+		// The first keyframe (time-0, value=0.0) should be applied on the first tick.
+		await AnimationTestHelper.WaitForFrame(() => border.Opacity < 0.01, "Opacity should start at 0 from time-0 keyframe");
 
-		// Wait for animation to complete
-		await WindowHelper.WaitFor(() => Math.Abs(border.Opacity - 0.8) < 0.05, message: "Opacity should reach 0.8 after animation completes");
+		// The animation then animates toward 0.8.
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(250));
+		Assert.AreEqual(0.4, border.Opacity, 0.01, "Opacity should be halfway to 0.8");
+
+		storyboard.Resume();
+		await AnimationTestHelper.WaitForFrame(() => Math.Abs(border.Opacity - 0.8) < 0.0001, "Opacity should reach 0.8 after animation completes");
 	}
 
 	[TestMethod]
@@ -274,9 +277,11 @@ public class Given_DoubleAnimationUsingKeyFrames
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
+		bool completed = false;
+		storyboard.Completed += (s, e) => completed = true;
 		storyboard.Begin();
-		await WindowHelper.WaitForIdle();
-		await Task.Delay(100);
+		await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
+		await AnimationTestHelper.WaitForFrames();
 
 		// Value should be held at 0.25
 		Assert.AreEqual(0.25, border.Opacity, 0.01, "HoldEnd should maintain animated value");
@@ -286,7 +291,7 @@ public class Given_DoubleAnimationUsingKeyFrames
 	public async Task When_Storyboard_All_Time0_Children_Fires_Completed()
 	{
 		// A storyboard whose children all have only time-0 keyframes should
-		// fire its Completed event promptly.
+		// fire its Completed event.
 		var border = new Border { Width = 50, Height = 50, Opacity = 1.0 };
 		WindowHelper.WindowContent = border;
 		await WindowHelper.WaitForLoaded(border);
@@ -305,24 +310,18 @@ public class Given_DoubleAnimationUsingKeyFrames
 		storyboard.Children.Add(animation1);
 		storyboard.Children.Add(animation2);
 
-		var completedTcs = new TaskCompletionSource<bool>();
-		storyboard.Completed += (s, e) => completedTcs.TrySetResult(true);
+		bool completed = false;
+		storyboard.Completed += (s, e) => completed = true;
 
 		storyboard.Begin();
 
-		// Completed should fire quickly since all children are time-0
-		var completed = await Task.WhenAny(completedTcs.Task, Task.Delay(2000));
-		Assert.AreEqual(completedTcs.Task, completed, "Storyboard.Completed should fire for all-time-0 storyboard");
+		await AnimationTestHelper.WaitForFrame(() => completed, "Storyboard.Completed should fire for all-time-0 storyboard");
 	}
 
 	[TestMethod]
 	public async Task When_ColorKeyFrame_At_Time0_Value_Applied()
 	{
 		// ColorAnimationUsingKeyFrames should also apply time-0 values promptly.
-		// We target SolidColorBrush.Color directly (not via sub-property path)
-		// because programmatic CAUKF on sub-property paths like
-		// "(Border.Background).(SolidColorBrush.Color)" is a separate known issue
-		// on Uno (https://github.com/unoplatform/uno/issues/23002).
 		var brush = new SolidColorBrush(Colors.Red);
 		var border = new Border
 		{
@@ -343,7 +342,7 @@ public class Given_DoubleAnimationUsingKeyFrames
 
 		storyboard.Begin();
 
-		await WindowHelper.WaitFor(() => brush.Color == Colors.Blue, message: "Color should be Blue after time-0 color keyframe");
+		await AnimationTestHelper.WaitForFrame(() => brush.Color == Colors.Blue, "Color should be Blue after time-0 color keyframe");
 	}
 
 	[TestMethod]
@@ -390,7 +389,7 @@ public class Given_DoubleAnimationUsingKeyFrames
 		storyboard.Begin();
 
 		// After the final Begin, the value should be applied on the first tick
-		await WindowHelper.WaitFor(() => Math.Abs(border.Opacity - 0.5) < 0.01, message: "Opacity should be 0.5 after Begin/Stop/Begin");
+		await AnimationTestHelper.WaitForFrame(() => Math.Abs(border.Opacity - 0.5) < 0.01, "Opacity should be 0.5 after Begin/Stop/Begin");
 	}
 
 	[TestMethod]
@@ -412,7 +411,7 @@ public class Given_DoubleAnimationUsingKeyFrames
 
 		storyboard.Begin();
 
-		await WindowHelper.WaitFor(() => (string)border.Tag == "Updated", message: "Tag should be 'Updated' after time-0 object keyframe");
+		await AnimationTestHelper.WaitForFrame(() => (string)border.Tag == "Updated", "Tag should be 'Updated' after time-0 object keyframe");
 	}
 
 	[TestMethod]

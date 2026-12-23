@@ -6,6 +6,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.RuntimeTests.Helpers;
 using Microsoft.UI;
 using Windows.UI;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using static Private.Infrastructure.TestServices;
@@ -17,47 +18,35 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 	public class Given_ColorAnimationUsingKeyFrames
 	{
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ThemeChanged_WithColorBinding()
 		{
-			var page = new TestPages.ColorAnimationPage();
+			var page = new TestPages.ColorAnimationPage { RequestedTheme = ElementTheme.Light };
 			WindowHelper.WindowContent = page;
 			await WindowHelper.WaitForLoaded(page);
 			await WindowHelper.WaitForIdle();
 
-			// minor delay added, so the "State1" visual-state applied on Page.Loaded have time to complete
-			await Task.Delay(1000);
+			// The page goes to "State1" on Loaded.
+			await AnimationTestHelper.WaitForFrame(() => page.Rect3.Fill is SolidColorBrush { Color: var color } && color == Colors.Green, "the visual state should apply");
 
-			Assert.AreEqual(Colors.Green, (page.Rect3.Fill as SolidColorBrush).Color);
+			page.RequestedTheme = ElementTheme.Dark;
 
-			using (ThemeHelper.UseDarkTheme())
-			{
-				await WindowHelper.WaitForIdle();
-
-				Assert.AreEqual(Colors.Blue, (page.Rect3.Fill as SolidColorBrush).Color);
-			}
+			await AnimationTestHelper.WaitForFrame(() => ((SolidColorBrush)page.Rect3.Fill).Color == Colors.Blue, "the animated color should follow the theme");
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ThemeChanged_WithBrushBinding_AndColorPath()
 		{
-			var page = new TestPages.ColorAnimationPage();
+			var page = new TestPages.ColorAnimationPage { RequestedTheme = ElementTheme.Light };
 			WindowHelper.WindowContent = page;
 			await WindowHelper.WaitForLoaded(page);
 			await WindowHelper.WaitForIdle();
 
-			// minor delay added, so the "State1" visual-state applied on Page.Loaded have time to complete
-			await Task.Delay(1000);
+			// The page goes to "State1" on Loaded.
+			await AnimationTestHelper.WaitForFrame(() => page.Rect4.Fill is SolidColorBrush { Color: var color } && color == Colors.Green, "the visual state should apply");
 
-			Assert.AreEqual(Colors.Green, (page.Rect4.Fill as SolidColorBrush).Color);
+			page.RequestedTheme = ElementTheme.Dark;
 
-			using (ThemeHelper.UseDarkTheme())
-			{
-				await WindowHelper.WaitForIdle();
-
-				Assert.AreEqual(Colors.Blue, (page.Rect4.Fill as SolidColorBrush).Color);
-			}
+			await AnimationTestHelper.WaitForFrame(() => ((SolidColorBrush)page.Rect4.Fill).Color == Colors.Blue, "the animated color should follow the theme");
 		}
 	}
 }

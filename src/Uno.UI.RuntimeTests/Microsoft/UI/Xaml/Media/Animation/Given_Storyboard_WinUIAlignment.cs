@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -22,15 +21,17 @@ public class Given_Storyboard_WinUIAlignment
 	{
 		var (_, translate) = await LoadTranslatedBorder();
 
-		var first = CreateAnimation(translate, nameof(TranslateTransform.X), to: 100, durationMs: 2000);
+		// Both run for a minute, so that a slow frame doesn't move them far.
+		var first = CreateAnimation(translate, nameof(TranslateTransform.X), to: 100, durationMs: 60_000);
 		first.Begin();
-		await TestServices.WindowHelper.WaitFor(() => translate.X > 20, message: "the first animation should progress");
+		first.SeekAlignedToLastTick(TimeSpan.FromSeconds(30));
+		await AnimationTestHelper.WaitForFrame(() => translate.X > 50, "the first animation should progress from its middle");
 
-		var second = CreateAnimation(translate, nameof(TranslateTransform.X), to: -100, durationMs: 2000);
+		var second = CreateAnimation(translate, nameof(TranslateTransform.X), to: -100, durationMs: 60_000);
 		var valueAtHandoff = translate.X;
 		second.Begin();
 
-		await TestServices.WindowHelper.WaitFor(() => translate.X < valueAtHandoff - 5, message: "the second animation should run");
+		await AnimationTestHelper.WaitForFrame(() => translate.X < valueAtHandoff, "the second animation should run");
 
 		// The second animation started from where the first was (handoff), not from the base value 0.
 		Assert.IsTrue(translate.X > 0, $"Expected the handoff to start near {valueAtHandoff}, got {translate.X}");
@@ -46,11 +47,11 @@ public class Given_Storyboard_WinUIAlignment
 
 		var first = CreateAnimation(translate, nameof(TranslateTransform.X), to: 100, durationMs: 0);
 		first.Begin();
-		await TestServices.WindowHelper.WaitFor(() => translate.X == 100, message: "the first animation should fill at 100");
+		await AnimationTestHelper.WaitForFrame(() => translate.X == 100, "the first animation should fill at 100");
 
 		var second = CreateAnimation(translate, nameof(TranslateTransform.X), to: 50, durationMs: 0);
 		second.Begin();
-		await TestServices.WindowHelper.WaitFor(() => translate.X == 50, message: "the second animation should fill at 50");
+		await AnimationTestHelper.WaitForFrame(() => translate.X == 50, "the second animation should fill at 50");
 
 		// The second animation took control of the property: stopping the first must not restore the base value.
 		first.Stop();
@@ -278,11 +279,8 @@ public class Given_Storyboard_WinUIAlignment
 		storyboard.Completed += (_, _) => completed = true;
 		storyboard.Begin();
 
-		await Task.Delay(500);
-		await TestServices.WindowHelper.WaitForIdle();
-
+		await AnimationTestHelper.WaitForFrame(() => completed, "The storyboard still completes");
 		Assert.AreEqual(50, border.Width, "A dependent animation without EnableDependentAnimation must not run");
-		Assert.IsTrue(completed, "The storyboard still completes");
 
 		storyboard.Stop();
 	}
@@ -295,7 +293,7 @@ public class Given_Storyboard_WinUIAlignment
 		var storyboard = CreateAnimation(border, nameof(FrameworkElement.Width), to: 80, durationMs: 200, enableDependentAnimation: true);
 		storyboard.Begin();
 
-		await TestServices.WindowHelper.WaitFor(() => border.Width == 80, message: "the enabled dependent animation should reach 80");
+		await AnimationTestHelper.WaitForFrame(() => border.Width == 80, "the enabled dependent animation should reach 80");
 
 		storyboard.Stop();
 	}
@@ -306,14 +304,14 @@ public class Given_Storyboard_WinUIAlignment
 		var border = await LoadBorder();
 
 		var storyboard = CreateAnimation(border, nameof(FrameworkElement.Width), to: 80, durationMs: 200, enableDependentAnimation: true);
+		var completed = false;
+		storyboard.Completed += (_, _) => completed = true;
 		Timeline.AllowDependentAnimations = false;
 		try
 		{
 			storyboard.Begin();
 
-			await Task.Delay(500);
-			await TestServices.WindowHelper.WaitForIdle();
-
+			await AnimationTestHelper.WaitForFrame(() => completed, "The storyboard still completes");
 			Assert.AreEqual(50, border.Width);
 		}
 		finally
@@ -332,7 +330,7 @@ public class Given_Storyboard_WinUIAlignment
 		var storyboard = CreateAnimation(border, nameof(FrameworkElement.Width), to: 80, durationMs: 0);
 		storyboard.Begin();
 
-		await TestServices.WindowHelper.WaitFor(() => border.Width == 80, message: "the zero-duration animation should apply 80");
+		await AnimationTestHelper.WaitForFrame(() => border.Width == 80, "the zero-duration animation should apply 80");
 
 		storyboard.Stop();
 		await TestServices.WindowHelper.WaitForIdle();
@@ -357,7 +355,7 @@ public class Given_Storyboard_WinUIAlignment
 
 		storyboard.Begin();
 
-		await TestServices.WindowHelper.WaitFor(() => border.Margin == new Thickness(7), message: "object animations always run");
+		await AnimationTestHelper.WaitForFrame(() => border.Margin == new Thickness(7), "object animations always run");
 
 		storyboard.Stop();
 	}
@@ -372,7 +370,7 @@ public class Given_Storyboard_WinUIAlignment
 		storyboard.Completed += (_, _) => valueInCompleted = translate.X;
 		storyboard.Begin();
 
-		await TestServices.WindowHelper.WaitFor(() => valueInCompleted is not null, message: "Completed should be raised");
+		await AnimationTestHelper.WaitForFrame(() => valueInCompleted is not null, "Completed should be raised");
 
 		Assert.AreEqual(100, valueInCompleted);
 		Assert.AreEqual(ClockState.Filling, storyboard.GetCurrentState());
@@ -514,51 +512,59 @@ public class Given_Storyboard_WinUIAlignment
 	[TestMethod]
 	public async Task When_Transition_Has_GeneratedDuration_Then_Independent_Property_Is_Interpolated()
 	{
-		var (control, target) = await LoadGeneratedTransitionControl();
+		AnimationTestHelper.RequireSystemAnimations();
+
+		var (control, target) = await LoadGeneratedTransitionControl(generatedDuration: "0:1:0");
 
 		VisualStateManager.GoToState(control, "First", false);
-		await TestServices.WindowHelper.WaitFor(() => target.Opacity == 1, message: "the first state should apply its animation");
+		await AnimationTestHelper.WaitForFrame(() => target.Opacity == 1, "the first state should apply its animation");
 
 		VisualStateManager.GoToState(control, "Second", true);
 
-		var sawIntermediateValue = false;
-		var sw = Stopwatch.StartNew();
-		while (sw.ElapsedMilliseconds < 3000 && target.Opacity != 0.2)
-		{
-			if (target.Opacity is > 0.25 and < 0.95)
-			{
-				sawIntermediateValue = true;
-			}
+		await AnimationTestHelper.WaitForFrame(() => target.Opacity < 1, "the generated animation should run");
+		Assert.IsGreaterThan(0.25, target.Opacity, "the generated animation should interpolate the independent Opacity over GeneratedDuration");
 
-			await Task.Delay(16);
-		}
-
-		Assert.AreEqual(0.2, target.Opacity, 0.001, "the generated animation should end on the value of the target state");
-		Assert.IsTrue(sawIntermediateValue, "the generated animation should interpolate the independent Opacity over GeneratedDuration");
+		VisualStateManager.GoToState(control, "Second", false);
 	}
 
 	[TestMethod]
 	public async Task When_Transition_Has_GeneratedDuration_Then_State_Changes_After_It()
 	{
-		var (control, _) = await LoadGeneratedTransitionControl();
+		AnimationTestHelper.RequireSystemAnimations();
 
-		VisualStateManager.GoToState(control, "First", false);
-		await TestServices.WindowHelper.WaitForIdle();
+		// The state doesn't change while the transition runs.
+		var (control, target) = await LoadGeneratedTransitionControl(generatedDuration: "0:1:0");
+		var changed = await GoToSecondState();
+		await AnimationTestHelper.WaitForFrame(() => target.Opacity < 1, "the generated animation should run");
+		await AnimationTestHelper.WaitForFrames();
+		Assert.IsFalse(changed(), "The state should not change before the generated transition completes");
+		VisualStateManager.GoToState(control, "Second", false);
 
-		var group = VisualStateManager.GetVisualStateGroups((FrameworkElement)VisualTreeHelper.GetChild(control, 0))[0];
-		var changedAfter = default(TimeSpan?);
-		var sw = Stopwatch.StartNew();
-		group.CurrentStateChanged += (_, _) => changedAfter = sw.Elapsed;
+		// It does once the transition completes.
+		(control, target) = await LoadGeneratedTransitionControl(generatedDuration: "0:0:0.5");
+		changed = await GoToSecondState();
+		await AnimationTestHelper.WaitForFrame(changed, "the state change should complete");
+		await AnimationTestHelper.WaitForFrame(
+			() => Math.Abs(target.Opacity - 0.2) < 0.001,
+			"the generated animation should end on the value of the target state");
 
-		VisualStateManager.GoToState(control, "Second", true);
-		await TestServices.WindowHelper.WaitFor(() => changedAfter is not null, timeoutMS: 3000, message: "the state change should complete");
+		async Task<Func<bool>> GoToSecondState()
+		{
+			VisualStateManager.GoToState(control, "First", false);
+			await AnimationTestHelper.WaitForFrame(() => target.Opacity == 1, "the first state should apply its animation");
 
-		Assert.IsTrue(changedAfter >= TimeSpan.FromMilliseconds(400), $"The state should change once the 500ms generated transition completes, it changed after {changedAfter}");
+			var stateChanged = false;
+			var group = VisualStateManager.GetVisualStateGroups((FrameworkElement)VisualTreeHelper.GetChild(control, 0))[0];
+			group.CurrentStateChanged += (_, _) => stateChanged = true;
+
+			VisualStateManager.GoToState(control, "Second", true);
+			return () => stateChanged;
+		}
 	}
 
-	private static async Task<(Control control, Border target)> LoadGeneratedTransitionControl()
+	private static async Task<(Control control, Border target)> LoadGeneratedTransitionControl(string generatedDuration)
 	{
-		var control = (ContentControl)Microsoft.UI.Xaml.Markup.XamlReader.Load("""
+		var control = (ContentControl)Microsoft.UI.Xaml.Markup.XamlReader.Load($$"""
 			<ContentControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 							xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 				<ContentControl.Template>
@@ -567,7 +573,7 @@ public class Given_Storyboard_WinUIAlignment
 							<VisualStateManager.VisualStateGroups>
 								<VisualStateGroup x:Name="States">
 									<VisualStateGroup.Transitions>
-										<VisualTransition From="First" To="Second" GeneratedDuration="0:0:0.5" />
+										<VisualTransition From="First" To="Second" GeneratedDuration="{{generatedDuration}}" />
 									</VisualStateGroup.Transitions>
 									<VisualState x:Name="First">
 										<Storyboard>
@@ -638,13 +644,13 @@ public class Given_Storyboard_WinUIAlignment
 		var target = (Border)((FrameworkElement)VisualTreeHelper.GetChild(control, 0)).FindName("Target");
 
 		VisualStateManager.GoToState(control, "First", false);
-		await TestServices.WindowHelper.WaitFor(() => target.Opacity == 0.5, message: "the first state should apply its animation");
+		await AnimationTestHelper.WaitForFrame(() => target.Opacity == 0.5, "the first state should apply its animation");
 
 		VisualStateManager.GoToState(control, "Second", true);
 
 		// The transition is stopped once the setter is applied; stopping it must not clear the setter's value.
-		await TestServices.WindowHelper.WaitFor(() => Math.Abs(target.Opacity - 0.2) < 0.001, message: "the setter of the target state should win after the transition");
-		await Task.Delay(200);
+		await AnimationTestHelper.WaitForFrame(() => Math.Abs(target.Opacity - 0.2) < 0.001, "the setter of the target state should win after the transition");
+		await AnimationTestHelper.WaitForFrames();
 		Assert.AreEqual(0.2, target.Opacity, 0.001);
 	}
 

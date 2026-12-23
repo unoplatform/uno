@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.RuntimeTests.Extensions;
@@ -31,6 +30,13 @@ public class Given_PointAnimationUsingKeyFrames_Parity
 		return (ellipse, path);
 	}
 
+	private static void AssertCenterAt(Storyboard storyboard, EllipseGeometry ellipse, double milliseconds, double x, double y, double tolerance = 0.01)
+	{
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(milliseconds));
+		Assert.AreEqual(x, ellipse.Center.X, tolerance, $"X at {milliseconds} ms");
+		Assert.AreEqual(y, ellipse.Center.Y, tolerance, $"Y at {milliseconds} ms");
+	}
+
 	[TestMethod]
 	public async Task When_Linear_KeyFrames_Interpolate_XY()
 	{
@@ -56,12 +62,16 @@ public class Given_PointAnimationUsingKeyFrames_Parity
 		Storyboard.SetTarget(animation, ellipse);
 		Storyboard.SetTargetProperty(animation, nameof(EllipseGeometry.Center));
 
-		await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(5));
+		var storyboard = animation.ToStoryboard();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual(100.0, ellipse.Center.X, 2.0,
-			$"Final X should be 100, was {ellipse.Center.X}");
-		Assert.AreEqual(200.0, ellipse.Center.Y, 2.0,
-			$"Final Y should be 200, was {ellipse.Center.Y}");
+		// The middle of each segment
+		AssertCenterAt(storyboard, ellipse, 75, 25, 25);
+		AssertCenterAt(storyboard, ellipse, 225, 75, 125);
+		AssertCenterAt(storyboard, ellipse, 300, 100, 200);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -89,12 +99,15 @@ public class Given_PointAnimationUsingKeyFrames_Parity
 		Storyboard.SetTarget(animation, ellipse);
 		Storyboard.SetTargetProperty(animation, nameof(EllipseGeometry.Center));
 
-		await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(5));
+		var storyboard = animation.ToStoryboard();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual(100.0, ellipse.Center.X, 2.0,
-			$"Final X should be 100, was {ellipse.Center.X}");
-		Assert.AreEqual(100.0, ellipse.Center.Y, 2.0,
-			$"Final Y should be 100, was {ellipse.Center.Y}");
+		AssertCenterAt(storyboard, ellipse, 0, 10, 20);
+		AssertCenterAt(storyboard, ellipse, 150, 55, 60);
+		AssertCenterAt(storyboard, ellipse, 300, 100, 100);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -118,14 +131,18 @@ public class Given_PointAnimationUsingKeyFrames_Parity
 		Storyboard.SetTarget(animation, ellipse);
 		Storyboard.SetTargetProperty(animation, nameof(EllipseGeometry.Center));
 
-		var sw = Stopwatch.StartNew();
-		await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(5));
-		sw.Stop();
+		var storyboard = animation.ToStoryboard();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual(50.0, ellipse.Center.X, 2.0,
-			$"Final X should be 50, was {ellipse.Center.X}");
-		Assert.IsTrue(sw.ElapsedMilliseconds >= 300,
-			$"2 iterations of 200ms should take at least 300ms, took {sw.ElapsedMilliseconds}ms");
+		// The middle of each iteration
+		AssertCenterAt(storyboard, ellipse, 100, 25, 25);
+		AssertCenterAt(storyboard, ellipse, 300, 25, 25);
+
+		AssertCenterAt(storyboard, ellipse, 10_000, 50, 50);
+		Assert.AreEqual(400, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -150,13 +167,18 @@ public class Given_PointAnimationUsingKeyFrames_Parity
 		Storyboard.SetTarget(animation, ellipse);
 		Storyboard.SetTargetProperty(animation, nameof(EllipseGeometry.Center));
 
-		await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(5));
+		var storyboard = animation.ToStoryboard();
+		storyboard.Begin();
+		storyboard.Pause();
+
+		AssertCenterAt(storyboard, ellipse, 50, 25, 25);
+		AssertCenterAt(storyboard, ellipse, 250, 75, 75);
 
 		// AutoReverse should return to starting point (0,0)
-		Assert.AreEqual(0.0, ellipse.Center.X, 2.0,
-			$"After AutoReverse, X should return to 0, was {ellipse.Center.X}");
-		Assert.AreEqual(0.0, ellipse.Center.Y, 2.0,
-			$"After AutoReverse, Y should return to 0, was {ellipse.Center.Y}");
+		AssertCenterAt(storyboard, ellipse, 10_000, 0, 0);
+		Assert.AreEqual(400, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -180,14 +202,14 @@ public class Given_PointAnimationUsingKeyFrames_Parity
 		Storyboard.SetTarget(animation, ellipse);
 		Storyboard.SetTargetProperty(animation, nameof(EllipseGeometry.Center));
 
-		await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(5));
-		await WindowHelper.WaitForIdle();
+		bool completed = false;
+		var storyboard = animation.ToStoryboard();
+		storyboard.Completed += (s, e) => completed = true;
+		storyboard.Begin();
+		await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
 
 		// FillBehavior.Stop should return to local value
-		Assert.AreEqual(25.0, ellipse.Center.X, 2.0,
-			$"After FillBehavior.Stop, X should return to local value 25, was {ellipse.Center.X}");
-		Assert.AreEqual(35.0, ellipse.Center.Y, 2.0,
-			$"After FillBehavior.Stop, Y should return to local value 35, was {ellipse.Center.Y}");
+		Assert.AreEqual(new Point(25, 35), ellipse.Center);
 	}
 
 	[TestMethod]
@@ -204,7 +226,7 @@ public class Given_PointAnimationUsingKeyFrames_Parity
 		};
 		animation.KeyFrames.Add(new LinearPointKeyFrame
 		{
-			KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(500)),
+			KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMinutes(2)),
 			Value = new Point(100, 200),
 		});
 		Storyboard.SetTarget(animation, ellipse);
@@ -213,25 +235,22 @@ public class Given_PointAnimationUsingKeyFrames_Parity
 		var storyboard = animation.ToStoryboard();
 		storyboard.Begin();
 
-		// Let it run a bit then pause
-		await Task.Delay(150);
+		// Let it run a bit from the middle then pause
+		AssertCenterAt(storyboard, ellipse, 60_000, 50, 100);
+		await AnimationTestHelper.WaitForFrame(() => ellipse.Center.X > 50, "Center should start moving");
 		storyboard.Pause();
 
 		var frozenCenter = ellipse.Center;
-		await Task.Delay(200);
+		await AnimationTestHelper.WaitForFrames();
+		Assert.AreEqual(frozenCenter, ellipse.Center, "Center should be frozen while paused");
 
-		// Value should be frozen while paused
-		Assert.AreEqual(frozenCenter.X, ellipse.Center.X, 2.0,
-			$"X should be frozen at {frozenCenter.X} while paused, was {ellipse.Center.X}");
-		Assert.AreEqual(frozenCenter.Y, ellipse.Center.Y, 2.0,
-			$"Y should be frozen at {frozenCenter.Y} while paused, was {ellipse.Center.Y}");
-
-		// Resume and wait for completion
+		// If it started over instead, it would need a minute to get here.
 		storyboard.Resume();
-		await WindowHelper.WaitFor(
-			() => Math.Abs(ellipse.Center.X - 100.0) < 3.0 && Math.Abs(ellipse.Center.Y - 200.0) < 3.0,
-			timeoutMS: 5000,
-			message: $"Center should reach (100,200) after resume, was ({ellipse.Center.X},{ellipse.Center.Y})");
+		await AnimationTestHelper.WaitForFrame(
+			() => ellipse.Center.X > frozenCenter.X && ellipse.Center.Y > frozenCenter.Y,
+			"Center should move on after resume");
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -259,12 +278,16 @@ public class Given_PointAnimationUsingKeyFrames_Parity
 		Storyboard.SetTarget(animation, ellipse);
 		Storyboard.SetTargetProperty(animation, nameof(EllipseGeometry.Center));
 
-		await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(5));
+		var storyboard = animation.ToStoryboard();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual(100.0, ellipse.Center.X, 2.0,
-			$"Final X should be 100 after spline keyframe, was {ellipse.Center.X}");
-		Assert.AreEqual(100.0, ellipse.Center.Y, 2.0,
-			$"Final Y should be 100 after spline keyframe, was {ellipse.Center.Y}");
+		// Slow at both ends, so below 25 at 25% and above 75 at 75%
+		AssertCenterAt(storyboard, ellipse, 75, 10.6, 10.6, tolerance: 0.5);
+		AssertCenterAt(storyboard, ellipse, 225, 89.4, 89.4, tolerance: 0.5);
+		AssertCenterAt(storyboard, ellipse, 300, 100, 100);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -288,12 +311,15 @@ public class Given_PointAnimationUsingKeyFrames_Parity
 		Storyboard.SetTarget(animation, ellipse);
 		Storyboard.SetTargetProperty(animation, nameof(EllipseGeometry.Center));
 
-		await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(5));
+		var storyboard = animation.ToStoryboard();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual(100.0, ellipse.Center.X, 2.0,
-			$"Final X should be 100 after easing keyframe, was {ellipse.Center.X}");
-		Assert.AreEqual(100.0, ellipse.Center.Y, 2.0,
-			$"Final Y should be 100 after easing keyframe, was {ellipse.Center.Y}");
+		// 0.5^2 = 25% at 50% time
+		AssertCenterAt(storyboard, ellipse, 150, 25, 25);
+		AssertCenterAt(storyboard, ellipse, 300, 100, 100);
+
+		storyboard.Stop();
 	}
 
 	[TestMethod]
@@ -319,10 +345,9 @@ public class Given_PointAnimationUsingKeyFrames_Parity
 		var storyboard = animation.ToStoryboard();
 		storyboard.Begin();
 
-		await WindowHelper.WaitFor(
-			() => Math.Abs(ellipse.Center.X - 42.0) < 1.0 && Math.Abs(ellipse.Center.Y - 84.0) < 1.0,
-			timeoutMS: 3000,
-			message: $"Center should be (42,84) after discrete keyframe at time 0, was ({ellipse.Center.X},{ellipse.Center.Y})");
+		await AnimationTestHelper.WaitForFrame(
+			() => ellipse.Center == new Point(42, 84),
+			"Center should be (42,84) after discrete keyframe at time 0");
 	}
 
 	[TestMethod]
@@ -346,17 +371,15 @@ public class Given_PointAnimationUsingKeyFrames_Parity
 		Storyboard.SetTarget(animation, ellipse);
 		Storyboard.SetTargetProperty(animation, nameof(EllipseGeometry.Center));
 
-		var sw = Stopwatch.StartNew();
-		await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(5));
-		sw.Stop();
+		var storyboard = animation.ToStoryboard();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual(100.0, ellipse.Center.X, 2.0,
-			$"Final X should be 100, was {ellipse.Center.X}");
-		Assert.AreEqual(100.0, ellipse.Center.Y, 2.0,
-			$"Final Y should be 100, was {ellipse.Center.Y}");
-		// SpeedRatio on child animation makes the child reach its end value faster,
-		// but the Storyboard's duration is still based on the child's natural duration.
-		Assert.IsTrue(sw.ElapsedMilliseconds < 600,
-			$"SpeedRatio=2 should halve the 400ms duration, took {sw.ElapsedMilliseconds}ms");
+		// SpeedRatio=2 halves the 400ms duration of the animation, and so the one of its storyboard.
+		AssertCenterAt(storyboard, ellipse, 100, 50, 50);
+		AssertCenterAt(storyboard, ellipse, 10_000, 100, 100);
+		Assert.AreEqual(200, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+
+		storyboard.Stop();
 	}
 }

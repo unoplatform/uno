@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Uno.UI.RuntimeTests.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.UI;
 using Microsoft.UI.Xaml;
@@ -24,6 +23,18 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation;
 [RunsOnUIThread]
 public class Given_KeyFrameAnimation_Parity
 {
+	private static void AssertXAt(Storyboard storyboard, TranslateTransform translate, double milliseconds, double expected, double tolerance = 0.01)
+	{
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(milliseconds));
+		Assert.AreEqual(expected, translate.X, tolerance, $"X at {milliseconds} ms");
+	}
+
+	private static void AssertTagAt(Storyboard storyboard, Border border, double milliseconds, string expected)
+	{
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(milliseconds));
+		Assert.AreEqual(expected, border.Tag as string, $"Tag at {milliseconds} ms");
+	}
+
 	/// <summary>
 	/// 3 linear keyframes at 100ms, 200ms, 300ms with values 25, 75, 100.
 	/// Verifies smooth interpolation between keyframes.
@@ -58,17 +69,15 @@ public class Given_KeyFrameAnimation_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 		storyboard.Begin();
+		storyboard.Pause();
 
-		// At ~150ms, should be interpolating between 25 and 75 (around 50)
-		await Task.Delay(150);
-		var midValue = translate.X;
+		// The middle of each segment
+		AssertXAt(storyboard, translate, 50, 12.5);
+		AssertXAt(storyboard, translate, 150, 50);
+		AssertXAt(storyboard, translate, 250, 87.5);
+		AssertXAt(storyboard, translate, 300, 100);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-
-		Assert.IsTrue(midValue > 10 && midValue < 90,
-			$"At midpoint between keyframes, value should be between 10 and 90, was {midValue}");
-		Assert.AreEqual(100.0, translate.X, 1.0,
-			$"Final fill value should be 100, was {translate.X}");
+		storyboard.Stop();
 	}
 
 	/// <summary>
@@ -105,16 +114,17 @@ public class Given_KeyFrameAnimation_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 		storyboard.Begin();
+		storyboard.Pause();
 
 		// The time-0 discrete keyframe should set value to 10 immediately
-		await WindowHelper.WaitFor(() => Math.Abs(translate.X - 10) < 1.0,
-			message: "Time-0 discrete keyframe should apply value 10");
+		AssertXAt(storyboard, translate, 0, 10);
+		AssertXAt(storyboard, translate, 100, 30);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
+		// The linear keyframe value holds until the last discrete keyframe at 300ms, then the value jumps to 100
+		AssertXAt(storyboard, translate, 250, 50);
+		AssertXAt(storyboard, translate, 300, 100);
 
-		// After the last discrete keyframe at 300ms, value should jump to 100
-		Assert.AreEqual(100.0, translate.X, 1.0,
-			$"Final value after discrete keyframe at 300ms should be 100, was {translate.X}");
+		storyboard.Stop();
 	}
 
 	/// <summary>
@@ -155,18 +165,13 @@ public class Given_KeyFrameAnimation_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 		storyboard.Begin();
+		storyboard.Pause();
 
-		// At ~30% time (180ms), with an ease-in spline, value should be less than linear 30 (30% of 100)
-		await Task.Delay(180);
-		var earlyValue = translate.X;
+		// Ease-in: slow start means value at 30% time is only 5.3
+		AssertXAt(storyboard, translate, 180, 5.3, tolerance: 0.5);
+		AssertXAt(storyboard, translate, 600, 100);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-
-		// Ease-in: slow start means value at 30% time should be noticeably less than 30
-		Assert.IsTrue(earlyValue < 50,
-			$"With ease-in spline at 30% time, value should be less than 50, was {earlyValue}");
-		Assert.AreEqual(100.0, translate.X, 1.0,
-			$"Final fill value should be 100, was {translate.X}");
+		storyboard.Stop();
 	}
 
 	/// <summary>
@@ -202,17 +207,18 @@ public class Given_KeyFrameAnimation_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
+		storyboard.Begin();
+		storyboard.Pause();
+
+		// The middle of each iteration
+		AssertXAt(storyboard, translate, 100, 50);
+		AssertXAt(storyboard, translate, 300, 50);
+
 		// Total: 2 * 200ms = 400ms
-		var sw = System.Diagnostics.Stopwatch.StartNew();
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		sw.Stop();
+		AssertXAt(storyboard, translate, 10_000, 100);
+		Assert.AreEqual(400, storyboard.GetCurrentTime().TotalMilliseconds, 1);
 
-		Assert.AreEqual(100.0, translate.X, 1.0,
-			$"After 2 repetitions, fill value should be 100, was {translate.X}");
-
-		// Allow 50% margin: should take at least 200ms (half of expected 400ms)
-		Assert.IsTrue(sw.ElapsedMilliseconds >= 200,
-			$"2 iterations of 200ms should take at least 200ms, took {sw.ElapsedMilliseconds}ms");
+		storyboard.Stop();
 	}
 
 	/// <summary>
@@ -250,11 +256,17 @@ public class Given_KeyFrameAnimation_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
+		storyboard.Begin();
+		storyboard.Pause();
+
+		AssertXAt(storyboard, translate, 75, 25);
+		AssertXAt(storyboard, translate, 375, 75);
 
 		// After AutoReverse with HoldEnd, value returns to the starting value (0)
-		Assert.AreEqual(0.0, translate.X, 1.0,
-			$"After AutoReverse, value should return to 0, was {translate.X}");
+		AssertXAt(storyboard, translate, 10_000, 0);
+		Assert.AreEqual(600, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+
+		storyboard.Stop();
 	}
 
 	/// <summary>
@@ -286,13 +298,12 @@ public class Given_KeyFrameAnimation_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		// Should not throw. Start and let it complete quickly.
+		// Should not throw.
 		storyboard.Begin();
-		await Task.Delay(200);
-		await WindowHelper.WaitForIdle();
+		await AnimationTestHelper.WaitForFrames();
 
 		// Opacity should remain at its original value
-		Assert.AreEqual(0.8, border.Opacity, 0.05,
+		Assert.AreEqual(0.8, border.Opacity, 0.01,
 			$"With empty keyframes, opacity should remain at 0.8, was {border.Opacity}");
 	}
 
@@ -330,11 +341,11 @@ public class Given_KeyFrameAnimation_Parity
 		storyboard.Children.Add(animation);
 		storyboard.Begin();
 
-		await WindowHelper.WaitFor(() => Math.Abs(border.Opacity - 0.3) < 0.01,
-			message: "Single keyframe at time=0 should apply immediately");
+		await AnimationTestHelper.WaitForFrame(() => Math.Abs(border.Opacity - 0.3) < 0.01,
+			"Single keyframe at time=0 should apply immediately");
 
 		// Value should remain held
-		await Task.Delay(200);
+		await AnimationTestHelper.WaitForFrames();
 		Assert.AreEqual(0.3, border.Opacity, 0.01,
 			$"Value should be held at 0.3, was {border.Opacity}");
 	}
@@ -373,11 +384,13 @@ public class Given_KeyFrameAnimation_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		await WindowHelper.WaitForIdle();
+		bool completed = false;
+		storyboard.Completed += (s, e) => completed = true;
+		storyboard.Begin();
+		await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
 
 		// After FillBehavior.Stop, animated value is cleared; returns to local value
-		Assert.AreEqual(20.0, translate.X, 1.0,
+		Assert.AreEqual(20.0, translate.X, 0.01,
 			$"After FillBehavior.Stop, should return to local value 20, was {translate.X}");
 	}
 
@@ -405,34 +418,35 @@ public class Given_KeyFrameAnimation_Parity
 			EnableDependentAnimation = true,
 			FillBehavior = FillBehavior.HoldEnd,
 		};
-		animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(500)), Value = 100 });
+		animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMinutes(2)), Value = 100 });
 
 		Storyboard.SetTarget(animation, translate);
 		Storyboard.SetTargetProperty(animation, nameof(TranslateTransform.X));
 
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
+		bool completed = false;
+		storyboard.Completed += (s, e) => completed = true;
 		storyboard.Begin();
 
-		// Let animation run ~200ms then pause
-		await Task.Delay(200);
+		// Let animation run a bit from the middle then pause
+		AssertXAt(storyboard, translate, 60_000, 50);
+		await AnimationTestHelper.WaitForFrame(() => translate.X > 50, "X should start moving");
 		storyboard.Pause();
 		var pausedValue = translate.X;
 
 		// Wait while paused - value should not change
-		await Task.Delay(300);
-		var stillPausedValue = translate.X;
+		await AnimationTestHelper.WaitForFrames();
+		Assert.AreEqual(pausedValue, translate.X, "While paused, value should not change");
 
-		// Resume
+		// If it started over instead, it would need a minute to get here.
 		storyboard.Resume();
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
+		await AnimationTestHelper.WaitForFrame(() => translate.X > pausedValue, "X should move on after resume");
 
-		Assert.IsTrue(pausedValue > 5 && pausedValue < 95,
-			$"Paused value should be mid-animation (between 5 and 95), was {pausedValue}");
-		Assert.AreEqual(pausedValue, stillPausedValue, 1.0,
-			$"While paused, value should not change. Paused={pausedValue}, StillPaused={stillPausedValue}");
-		Assert.AreEqual(100.0, translate.X, 1.0,
-			$"After resume, fill value should be 100, was {translate.X}");
+		// Skip most of the remaining minute.
+		storyboard.Seek(TimeSpan.FromSeconds(119.9));
+		await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete after resume");
+		Assert.AreEqual(100.0, translate.X, 0.01, "Fill value after resume");
 	}
 
 	/// <summary>
@@ -455,6 +469,8 @@ public class Given_KeyFrameAnimation_Parity
 		var animation = new ObjectAnimationUsingKeyFrames
 		{
 			AutoReverse = true,
+			// Holds the second value for 100 ms before the way back.
+			Duration = new Duration(TimeSpan.FromMilliseconds(300)),
 			FillBehavior = FillBehavior.HoldEnd,
 		};
 		animation.KeyFrames.Add(new DiscreteObjectKeyFrame
@@ -474,8 +490,16 @@ public class Given_KeyFrameAnimation_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		await WindowHelper.WaitForIdle();
+		storyboard.Begin();
+		storyboard.Pause();
+
+		AssertTagAt(storyboard, border, 100, "First");
+		AssertTagAt(storyboard, border, 250, "Second");
+		AssertTagAt(storyboard, border, 350, "Second");
+		AssertTagAt(storyboard, border, 500, "First");
+
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromSeconds(10));
+		Assert.AreEqual(600, storyboard.GetCurrentTime().TotalMilliseconds, 1);
 
 		// After AutoReverse, the animation reverses through the keyframes.
 		// The held value should be the first keyframe value ("First") or the base value,
@@ -483,6 +507,8 @@ public class Given_KeyFrameAnimation_Parity
 		var finalTag = border.Tag as string;
 		Assert.IsTrue(finalTag == "First" || finalTag == "Initial",
 			$"After AutoReverse, Tag should be 'First' or 'Initial', was '{finalTag}'");
+
+		storyboard.Stop();
 	}
 
 	/// <summary>
@@ -523,8 +549,10 @@ public class Given_KeyFrameAnimation_Parity
 		var storyboard = new Storyboard();
 		storyboard.Children.Add(animation);
 
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		await WindowHelper.WaitForIdle();
+		bool completed = false;
+		storyboard.Completed += (s, e) => completed = true;
+		storyboard.Begin();
+		await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
 
 		// After FillBehavior.Stop, animated value is cleared
 		Assert.AreEqual("Original", border.Tag as string,
@@ -532,7 +560,7 @@ public class Given_KeyFrameAnimation_Parity
 	}
 
 	/// <summary>
-	/// ObjectAnimationUsingKeyFrames with SpeedRatio=2 should complete faster.
+	/// SpeedRatio=2 on the storyboard plays a 1s ObjectAnimationUsingKeyFrames in 500 ms.
 	/// </summary>
 	[TestMethod]
 	public async Task When_ObjectAnimation_SpeedRatio()
@@ -569,16 +597,12 @@ public class Given_KeyFrameAnimation_Parity
 		storyboard.Children.Add(animation);
 		storyboard.SpeedRatio = 2.0;
 
-		var sw = System.Diagnostics.Stopwatch.StartNew();
-		await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-		sw.Stop();
+		storyboard.Begin();
+		storyboard.Pause();
 
-		Assert.AreEqual("End", border.Tag as string,
-			$"After animation, Tag should be 'End', was '{border.Tag}'");
+		AssertTagAt(storyboard, border, 400, "Start");
+		AssertTagAt(storyboard, border, 550, "End");
 
-		// With SpeedRatio=2, a 1s animation should finish in ~500ms.
-		// Allow generous tolerance: under 900ms (50% margin above expected)
-		Assert.IsTrue(sw.ElapsedMilliseconds < 900,
-			$"SpeedRatio=2 on 1s animation should complete in under 900ms, took {sw.ElapsedMilliseconds}ms");
+		storyboard.Stop();
 	}
 }

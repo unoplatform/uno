@@ -28,8 +28,10 @@ public class Given_TimeManager
 		try
 		{
 			endless.Begin();
+			// Storyboards left behind by other tests have to end first.
 			await TestServices.WindowHelper.WaitFor(
 				() => transform.X > 0 && !TimeManager.Instance.NeedsTickWithoutFrames(),
+				timeoutMS: 45_000,
 				message: "An endless storyboard should not need ticks without frames");
 
 			finite.Begin();

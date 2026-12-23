@@ -386,31 +386,38 @@ public class Given_AppWindowTitleBar
 			titleBar.ButtonPressedBackgroundColor = pressedBackground;
 			titleBar.ButtonPressedForegroundColor = pressedForeground;
 
-			VisualStateManager.GoToState(minimize, "PointerOver", false);
+			await GoToState(minimize, "PointerOver");
 			GetColor(minimize.Background).Should().Be(hoverBackground);
 			GetColor(minimize.Foreground).Should().Be(hoverForeground);
 
-			VisualStateManager.GoToState(minimize, "Pressed", false);
+			await GoToState(minimize, "Pressed");
 			GetColor(minimize.Background).Should().Be(pressedBackground);
 			GetColor(minimize.Foreground).Should().Be(pressedForeground);
 
 			// The Close button always keeps the system hover and pressed colors.
-			VisualStateManager.GoToState(close, "PointerOver", false);
+			await GoToState(close, "PointerOver");
 			GetColor(close.Background).Should().NotBe(hoverBackground);
 			GetColor(close.Foreground).Should().NotBe(hoverForeground);
 
-			VisualStateManager.GoToState(close, "Pressed", false);
+			await GoToState(close, "Pressed");
 			GetColor(close.Background).Should().NotBe(pressedBackground);
 			GetColor(close.Foreground).Should().NotBe(pressedForeground);
 
-			VisualStateManager.GoToState(minimize, "Normal", false);
-			VisualStateManager.GoToState(close, "Normal", false);
+			await GoToState(minimize, "Normal");
+			await GoToState(close, "Normal");
 			GetColor(minimize.Background).Should().NotBe(hoverBackground);
 		}
 		finally
 		{
 			await TestServices.WindowHelper.WaitForIdle();
 			window.Close();
+		}
+
+		// The colors follow VisualStateGroup.CurrentStateChanged, which is raised asynchronously.
+		static async Task GoToState(Button button, string state)
+		{
+			VisualStateManager.GoToState(button, state, false);
+			await TestServices.WindowHelper.WaitForIdle();
 		}
 	}
 

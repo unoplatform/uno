@@ -1,11 +1,7 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.RuntimeTests.Extensions;
-using Uno.UI.RuntimeTests.Helpers;
 using Microsoft.UI;
 using Windows.UI;
 using Microsoft.UI.Composition;
@@ -75,123 +71,62 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 			storyboard.Children.Add(animation);
 			storyboard.Begin();
 
-			var values = new List<double>();
-			// The delay below are more of a suggestion. We cant realistically expected
-			// to land exactly on the end of loop at 500ms. But the idea here is to measure
-			// that the animated value doesn't freeze/stuck at DoubleAnimation.To of 312
-			// after certain iterations. So the lack of precision is actually desired here.
-			await WaitAndSnapshotValue(100); // 0
-			await WaitAndSnapshotValue(400); // 1 iteration 1 done
-			await WaitAndSnapshotValue(500); // 2 iteration 2 done
-			await WaitAndSnapshotValue(500); // 3 iteration 3 done
-			await WaitAndSnapshotValue(500); // 4 iteration 4 done
-			await WaitAndSnapshotValue(100); // 5
-			await WaitAndSnapshotValue(100); // 6
-			await WaitAndSnapshotValue(100); // 7
-			await WaitAndSnapshotValue(100); // 8
-			await WaitAndSnapshotValue(100); // 9 iteration 5 done
+			// The value must not get stuck at DoubleAnimation.To of 312 after the first iteration.
+			await WaitForLoops(() => transform.X, count: 2);
 
-			const double SignificantChangePer100MS = 312 / 5 * 0.5; // 0.5 is margin of error
-			var last5Recorded = values.Skip(values.Count - 5).ToArray();
-			var deltas = last5Recorded.Zip(last5Recorded.Skip(1), (a, b) => Math.Abs(a - b));
-			var closeEnough = Comparer<double>.Create((x, y) => // allows for +-1 to be equal
-				Math.Abs(x - y) < 1 ? 0 : (x > y ? 1 : -1)
-			);
-
-			Assert.IsTrue(deltas.Any(x => x > SignificantChangePer100MS), "animated values (last half) should be changing: " + string.Join(", ", last5Recorded));
-			CollectionAssert.AreNotEqual(
-				Enumerable.Repeat(312d, 5).ToArray(),
-				last5Recorded,
-				closeEnough,
-				"animated values should not freeze/stuck at end value (312) or near that value: " + string.Join(", ", values)
-			);
-
-			async Task WaitAndSnapshotValue(int millisecondsDelay)
+			// Every iteration starts from the base value of 0.
+			storyboard.Pause();
+			foreach (var iteration in new[] { 0, 1, 4 })
 			{
-				await Task.Delay(millisecondsDelay);
-#if __SKIA__
-				// Sampled on a frame: a host that stops presenting for a while (a macOS agent once spent 7.5s on one
-				// present) holds the value still, which is not the freeze this test is after.
-				await UITestHelper.WaitForRender(timeoutMS: 30_000);
-#endif
-				values.Add(transform.X);
+				storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(iteration * 500 + 100));
+				Assert.AreEqual(62.4, transform.X, 0.01, $"iteration {iteration} at 20%");
+
+				storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(iteration * 500 + 250));
+				Assert.AreEqual(156, transform.X, 0.01, $"iteration {iteration} at 50%");
 			}
 
 			storyboard.Stop();
 		}
 
 		[TestMethod]
-		public async Task When_RepeatForever_ShouldLoop() // Previously flaky on Skia due to RepeatBehavior.Forever bug, now fixed
+		public async Task When_RepeatForever_ShouldLoop()
 		{
-			async Task Do()
+			var target = new Microsoft.UI.Xaml.Shapes.Rectangle
 			{
-				// On CI, the measurement at 100ms seem to be too unreliable on MacOS.
-				// Stretch the test by 5x greatly improve the stability. When testing locally, we can used 1x to save time (5s vs 25s).
-				int timeResolutionScaling = 1;
+				Stretch = Stretch.Fill,
+				Fill = new SolidColorBrush(Colors.SkyBlue),
+				Width = 50,
+				Height = 50,
+			};
+			WindowHelper.WindowContent = target;
+			await WindowHelper.WaitForLoaded(target);
+			await WindowHelper.WaitForIdle();
 
-#if !DEBUG && __SKIA__
-				if (OperatingSystem.IsMacOS())
+			var animation = new DoubleAnimation
+			{
+				EnableDependentAnimation = true,
+				From = 0,
+				To = 50,
+				RepeatBehavior = RepeatBehavior.Forever,
+				Duration = TimeSpan.FromMilliseconds(500),
+			}.BindTo(target, nameof(Rectangle.Width));
+			var storyboard = animation.ToStoryboard();
+			storyboard.Begin();
+
+			await WaitForLoops(() => target.Width, count: 2);
+
+			// This 500ms animation climbs from 0 to 50, resets to 0 instantly, and repeats forever.
+			storyboard.Pause();
+			for (int iteration = 0; iteration < 10; iteration++)
+			{
+				for (int step = 1; step < 5; step++)
 				{
-					timeResolutionScaling = 5;
+					storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(iteration * 500 + step * 100));
+					Assert.AreEqual(step * 10, target.Width, 0.01, $"iteration {iteration}, step {step}");
 				}
-#endif
-				var target = new Microsoft.UI.Xaml.Shapes.Rectangle
-				{
-					Stretch = Stretch.Fill,
-					Fill = new SolidColorBrush(Colors.SkyBlue),
-					Width = 50,
-					Height = 50,
-				};
-				WindowHelper.WindowContent = target;
-				await WindowHelper.WaitForLoaded(target);
-				await WindowHelper.WaitForIdle();
-
-				var animation = new DoubleAnimation
-				{
-					EnableDependentAnimation = true,
-					From = 0,
-					To = 50,
-					RepeatBehavior = RepeatBehavior.Forever,
-					Duration = TimeSpan.FromMilliseconds(500 * timeResolutionScaling),
-				}.BindTo(target, nameof(Rectangle.Width));
-				var storyboard = animation.ToStoryboard();
-				storyboard.Begin();
-
-				// In an ideal world, the measurements would be [0 or 50,10,20,30,40] repeated 10 times.
-				var list = new List<double>();
-				for (int i = 0; i < 50; i++)
-				{
-					list.Add(NanToZero(target.Width));
-					await Task.Delay(100 * timeResolutionScaling);
-				}
-
-				var delta = list.Zip(list.Skip(1), (a, b) => b - a).ToArray();
-				var averageIncrement = delta.Where(x => x > 0).Average();
-				var drops = delta.Select((x, i) => new { Delta = x, Index = i })
-					.Where(x => x.Delta < 0)
-					.Select(x => x.Index)
-					.ToArray();
-				var incrementSizes = drops.Zip(drops.Skip(1), (a, b) => b - a - 1).ToArray(); // -1 to exclude the drop itself
-
-				var context = new StringBuilder()
-					.AppendLine("list: " + string.Join(", ", list.Select(x => x.ToString("0.#"))))
-					.AppendLine("delta: " + string.Join(", ", delta.Select(x => x.ToString("+0.#;-0.#;0"))))
-					.AppendLine("averageIncrement: " + averageIncrement)
-					.AppendLine("drops: " + string.Join(", ", drops.Select(x => x.ToString("0.#"))))
-					.AppendLine("incrementSizes: " + string.Join(", ", incrementSizes.Select(x => x.ToString("0.#"))))
-					.ToString();
-
-				// This 500ms animation is expected to climb from 0 to 50, reset to 0 instantly, and repeat forever.
-				// Given that we are taking 5measurements per cycle, we can expect the followings:
-				Assert.AreEqual(10d, averageIncrement, 2.5, $"Expected an rough average of increment (excluding the drop) of 10 (+-25% error margin).\n" + context);
-				Assert.IsGreaterThanOrEqualTo(8, incrementSizes.Count(x => x >= 3), $"Expected at least 10sets (-2 error margin: might miss first and/or last) of continuous increments in size of 4 (+-1 error margin: sliding slot).\n" + context);
-
-				double NanToZero(double value) => double.IsNaN(value) ? 0 : value;
-
-				storyboard.Stop();
 			}
 
-			await TestHelper.RetryAssert(Do, 10);
+			storyboard.Stop();
 		}
 
 		[TestMethod]
@@ -216,25 +151,31 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 			{
 				// From = should be 0
 				To = 50,
-				Duration = new Duration(TimeSpan.FromSeconds(2)),
+				Duration = new Duration(TimeSpan.FromMilliseconds(200)),
 			}.BindTo(translate, nameof(translate.Y));
-			await animation0.ToStoryboard().RunAsync(timeout: animation0.Duration.TimeSpan + TimeSpan.FromSeconds(1));
-			await Task.Delay(1000);
+			bool completed = false;
+			var storyboard0 = animation0.ToStoryboard();
+			storyboard0.Completed += (s, e) => completed = true;
+			storyboard0.Begin();
+			await AnimationTestHelper.WaitForFrame(() => completed, "animation #0 should complete");
 
 			// Start an second animation which should pick up from current animated value.
 			var animation1 = new DoubleAnimation
 			{
 				// From = should be 50 from animation #0
 				To = -50,
-				Duration = new Duration(TimeSpan.FromSeconds(5)),
+				Duration = new Duration(TimeSpan.FromMinutes(1)),
 			}.BindTo(translate, nameof(translate.Y));
-			animation1.ToStoryboard().Begin();
-			await Task.Delay(125);
+			var storyboard1 = animation1.ToStoryboard();
+			storyboard1.Begin();
+			await AnimationTestHelper.WaitForFrame(() => translate.Y != 50, "animation #1 should start moving");
 
-			// ~125ms into a 5s animation where the value is animating from 50 to -50,
+			// At the start of a 1 min animation where the value is animating from 50 to -50,
 			// the value should be still positive.
 			var y = GetTranslateY(translate, isStillAnimating: true);
 			Assert.IsGreaterThan(0, y, $"Expecting Translate.Y to be still positive: {y}");
+
+			storyboard1.Stop();
 		}
 
 		[TestMethod]
@@ -360,14 +301,18 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.Y));
 
-			var sw = System.Diagnostics.Stopwatch.StartNew();
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
-			sw.Stop();
+			var storyboard = animation.ToStoryboard();
+			storyboard.Begin();
+			storyboard.Pause();
 
-			// Should have taken approximately 1 second (WinUI default)
-			Assert.IsTrue(sw.ElapsedMilliseconds >= 800,
-				$"Default 1s animation should take at least 800ms, took {sw.ElapsedMilliseconds}ms");
-			Assert.AreEqual(100.0, translate.Y, 1.0, "Fill value should be 100");
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(500));
+			Assert.AreEqual(50.0, translate.Y, 0.01, "Half of the default duration");
+
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromSeconds(10));
+			Assert.AreEqual(100.0, translate.Y, 0.01, "Fill value should be 100");
+			Assert.AreEqual(1000, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+
+			storyboard.Stop();
 		}
 
 		[TestMethod]
@@ -394,11 +339,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.Stop,
 			}.BindTo(translate, nameof(translate.Y));
 
-			await animation.ToStoryboard().RunAsync();
+			bool completed = false;
+			var storyboard = animation.ToStoryboard();
+			storyboard.Completed += (s, e) => completed = true;
+			storyboard.Begin();
+			await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
 
 			// After FillBehavior.Stop animation completes, the animated value is cleared
 			// and the property should return to its local value (20).
-			await WindowHelper.WaitForIdle();
 			Assert.AreEqual(20.0, translate.Y, "After FillBehavior.Stop, property should return to local value");
 		}
 
@@ -417,8 +365,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 			await WindowHelper.WaitForLoaded(border);
 			await WindowHelper.WaitForIdle();
 
-			var midpoints = new List<double>();
-
 			var animation = new DoubleAnimation
 			{
 				From = 0,
@@ -430,19 +376,21 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 
 			var storyboard = animation.ToStoryboard();
 			storyboard.Begin();
+			storyboard.Pause();
 
-			// Sample mid-forward: ~200ms into a 500ms duration should be between 0 and 100
-			await Task.Delay(200);
-			midpoints.Add(translate.Y);
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(200));
+			Assert.AreEqual(40.0, translate.Y, 0.01, "200 ms into the way there");
 
-			// Wait for full 1-second cycle (500ms forward + 500ms backward) to complete
-			await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(3));
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(600));
+			Assert.AreEqual(80.0, translate.Y, 0.01, "100 ms into the way back");
 
-			// After AutoReverse completes with HoldEnd, the fill value should be the FROM value (0)
-			// because the reversed animation ends at the starting point.
-			Assert.IsTrue(midpoints[0] > 5.0 && midpoints[0] < 95.0,
-				$"Mid-point value {midpoints[0]} should be between 5 and 95 (animation in progress)");
-			Assert.AreEqual(0.0, translate.Y, 1.0, $"After AutoReverse fill, value should be ~0 (from value), was {translate.Y}");
+			// After the full 1-second cycle (500ms forward + 500ms backward) with HoldEnd, the fill value
+			// should be the FROM value (0) because the reversed animation ends at the starting point.
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromSeconds(10));
+			Assert.AreEqual(0.0, translate.Y, 0.01, "After AutoReverse fill");
+			Assert.AreEqual(1000, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+
+			storyboard.Stop();
 		}
 
 		[TestMethod]
@@ -471,19 +419,19 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 
 			var storyboard = animation.ToStoryboard();
 			storyboard.Begin();
+			storyboard.Pause();
 
-			// After 100ms, the animation hasn't started yet (BeginTime = 300ms)
-			await Task.Delay(100);
-			var beforeStart = translate.Y;
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(200));
+			Assert.AreEqual(0.0, translate.Y, 0.01, "Before BeginTime, value should still be at base");
 
-			// Wait for animation to complete
-			await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(3));
-			var afterComplete = translate.Y;
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(550));
+			Assert.AreEqual(50.0, translate.Y, 0.01, "250 ms after BeginTime");
 
-			Assert.AreEqual(0.0, beforeStart, 1.0,
-				$"Before BeginTime, value should still be at base (0), was {beforeStart}");
-			Assert.AreEqual(100.0, afterComplete, 1.0,
-				$"After animation, fill value should be 100, was {afterComplete}");
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromSeconds(10));
+			Assert.AreEqual(100.0, translate.Y, 0.01, "After the animation");
+			Assert.AreEqual(800, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+
+			storyboard.Stop();
 		}
 
 		[TestMethod]
@@ -512,10 +460,17 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.Y));
 
-			await animation.ToStoryboard().RunAsync();
+			var storyboard = animation.ToStoryboard();
+			storyboard.Begin();
+			storyboard.Pause();
 
-			Assert.AreEqual(100.0, translate.Y, 1.0,
-				$"By animation should animate to From+By = 30+70 = 100, was {translate.Y}");
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(250));
+			Assert.AreEqual(65.0, translate.Y, 0.01, "Halfway from 30 to 100");
+
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(500));
+			Assert.AreEqual(100.0, translate.Y, 0.01, "By animation should animate to From+By = 30+70 = 100");
+
+			storyboard.Stop();
 		}
 
 		[TestMethod]
@@ -543,16 +498,19 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 			}.BindTo(translate, nameof(translate.Y));
 
 			var storyboard = animation.ToStoryboard();
-			await storyboard.RunAsync();
+			bool completed = false;
+			storyboard.Completed += (s, e) => completed = true;
+			storyboard.Begin();
+			await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
 
 			// Animation is now filling at 100
-			Assert.AreEqual(100.0, translate.Y, 1.0, $"Fill value should be 100, was {translate.Y}");
+			Assert.AreEqual(100.0, translate.Y, 0.01, $"Fill value should be 100, was {translate.Y}");
 
 			// Stop the storyboard - should clear the animated value and return to local
 			storyboard.Stop();
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(20.0, translate.Y, 1.0,
+			Assert.AreEqual(20.0, translate.Y, 0.01,
 				$"After Stop, property should return to local value (20), was {translate.Y}");
 		}
 
@@ -580,19 +538,46 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.Y));
 
-			// The total duration should be 3 * 200ms = 600ms
-			var sw = System.Diagnostics.Stopwatch.StartNew();
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
-			sw.Stop();
+			var storyboard = animation.ToStoryboard();
+			storyboard.Begin();
+			storyboard.Pause();
 
-			// After 3 repetitions with HoldEnd, the value should be at To (100)
-			Assert.AreEqual(100.0, translate.Y, 1.0,
-				$"After 3 repetitions, fill value should be 100, was {translate.Y}");
-			Assert.IsTrue(sw.ElapsedMilliseconds >= 550,
-				$"3 iterations of 200ms each should take ~600ms, took {sw.ElapsedMilliseconds}ms");
+			// The middle of each iteration
+			foreach (var time in new[] { 100, 300, 500 })
+			{
+				storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(time));
+				Assert.AreEqual(50.0, translate.Y, 0.01, $"At {time} ms");
+			}
+
+			// After 3 repetitions with HoldEnd, the value should be at To (100).
+			// The total duration should be 3 * 200ms = 600ms
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromSeconds(10));
+			Assert.AreEqual(100.0, translate.Y, 0.01, "After 3 repetitions");
+			Assert.AreEqual(600, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+
+			storyboard.Stop();
 		}
 
 		private static double GetTranslateY(TranslateTransform translate, bool isStillAnimating = false) =>
 			translate.Y;
+
+		/// <summary>Waits until an increasing animation starts over the given number of times.</summary>
+		private static async Task WaitForLoops(Func<double> getValue, int count)
+		{
+			var previous = getValue();
+			await AnimationTestHelper.WaitForFrame(
+				() =>
+				{
+					var current = getValue();
+					if (current < previous)
+					{
+						count--;
+					}
+
+					previous = current;
+					return count <= 0;
+				},
+				"the animation should keep starting over");
+		}
 	}
 }

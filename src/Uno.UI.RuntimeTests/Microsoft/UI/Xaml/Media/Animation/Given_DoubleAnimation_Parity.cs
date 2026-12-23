@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.RuntimeTests.Extensions;
@@ -13,12 +12,18 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 {
 	/// <summary>
 	/// Tests ported from WinUI DoubleAnimationTests.cpp (FillBehaviorWUC, EasingFunctionsWUC,
-	/// SpeedRatio, From/To/By precedence, Duration edge cases, AutoReverse+RepeatBehavior).
+	/// From/To/By precedence, Duration edge cases, AutoReverse+RepeatBehavior).
 	/// </summary>
 	[TestClass]
 	[RunsOnUIThread]
 	public class Given_DoubleAnimation_Parity
 	{
+		private static void AssertXAt(Storyboard storyboard, TranslateTransform translate, double milliseconds, double expected)
+		{
+			storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(milliseconds));
+			Assert.AreEqual(expected, translate.X, 0.01, $"X at {milliseconds} ms");
+		}
+
 		#region FillBehavior (ported from DoubleAnimationTests::FillBehaviorWUC)
 
 		[TestMethod]
@@ -46,10 +51,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.X));
 
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
-			await WindowHelper.WaitForIdle();
+			bool completed = false;
+			var storyboard = animation.ToStoryboard();
+			storyboard.Completed += (s, e) => completed = true;
+			storyboard.Begin();
+			await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
+			await AnimationTestHelper.WaitForFrames();
 
-			Assert.AreEqual(100.0, translate.X, 1.0,
+			Assert.AreEqual(100.0, translate.X, 0.01,
 				$"HoldEnd should maintain To value (100) after completion, was {translate.X}");
 		}
 
@@ -79,10 +88,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.Stop,
 			}.BindTo(translate, nameof(translate.X));
 
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
-			await WindowHelper.WaitForIdle();
+			bool completed = false;
+			var storyboard = animation.ToStoryboard();
+			storyboard.Completed += (s, e) => completed = true;
+			storyboard.Begin();
+			await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
 
-			Assert.AreEqual(25.0, translate.X, 1.0,
+			Assert.AreEqual(25.0, translate.X, 0.01,
 				$"FillBehavior.Stop should revert to local value (25), was {translate.X}");
 		}
 
@@ -113,10 +125,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 			}.BindTo(translate, nameof(translate.X));
 
 			var storyboard = animation.ToStoryboard();
-			await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(3));
+			bool completed = false;
+			storyboard.Completed += (s, e) => completed = true;
+			storyboard.Begin();
+			await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
 
 			// Animation is filling at 100
-			Assert.AreEqual(100.0, translate.X, 1.0,
+			Assert.AreEqual(100.0, translate.X, 0.01,
 				$"Fill value should be 100, was {translate.X}");
 
 			// Stop the storyboard — clears the animated value
@@ -127,7 +142,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 			translate.X = 42;
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(42.0, translate.X, 1.0,
+			Assert.AreEqual(42.0, translate.X, 0.01,
 				$"After Stop + set local, value should be 42, was {translate.X}");
 		}
 
@@ -158,10 +173,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.Stop,
 			}.BindTo(translate, nameof(translate.X));
 
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
-			await WindowHelper.WaitForIdle();
+			bool completed = false;
+			var storyboard = animation.ToStoryboard();
+			storyboard.Completed += (s, e) => completed = true;
+			storyboard.Begin();
+			await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
 
-			Assert.AreEqual(15.0, translate.X, 1.0,
+			Assert.AreEqual(15.0, translate.X, 0.01,
 				$"AutoReverse + FillBehavior.Stop should return to local value (15), was {translate.X}");
 		}
 
@@ -172,7 +190,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 		[TestMethod]
 		public async Task When_CircleEase_Applied()
 		{
-			// WinUI: CircleEase applied to a DoubleAnimation, verify animation completes to target.
+			// WinUI: CircleEase applied to a DoubleAnimation.
 			var translate = new TranslateTransform();
 			var border = new Border
 			{
@@ -193,16 +211,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.X));
 
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
+			var storyboard = animation.ToStoryboard();
+			storyboard.Begin();
+			storyboard.Pause();
 
-			Assert.AreEqual(100.0, translate.X, 1.0,
-				$"CircleEase animation should complete to To value (100), was {translate.X}");
+			AssertXAt(storyboard, translate, 250, 86.603);
+			AssertXAt(storyboard, translate, 500, 100);
+
+			storyboard.Stop();
 		}
 
 		[TestMethod]
 		public async Task When_CubicEase_EaseIn_SlowStart()
 		{
-			// WinUI: CubicEase EaseIn starts slow — at 30% time, value should be < 10% of range.
+			// WinUI: CubicEase EaseIn starts slow — at 30% time, value should be 0.3^3 = 2.7% of range.
 			var translate = new TranslateTransform();
 			var border = new Border
 			{
@@ -225,26 +247,18 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 
 			var storyboard = animation.ToStoryboard();
 			storyboard.Begin();
+			storyboard.Pause();
 
-			// Sample at ~30% through (300ms of 1000ms)
-			await Task.Delay(300);
-			var earlyValue = translate.X;
+			AssertXAt(storyboard, translate, 300, 2.7);
+			AssertXAt(storyboard, translate, 1000, 100);
 
-			// Wait for completion
-			await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(3));
-
-			// CubicEase EaseIn at 30% time: t^3 = 0.3^3 = 0.027, so value ~2.7% of range.
-			// Use generous tolerance: value should be < 15% of range (< 15).
-			Assert.IsTrue(earlyValue < 15.0,
-				$"CubicEase EaseIn at ~30% time should be < 15 (slow start), was {earlyValue}");
-			Assert.AreEqual(100.0, translate.X, 1.0,
-				$"CubicEase animation should complete to 100, was {translate.X}");
+			storyboard.Stop();
 		}
 
 		[TestMethod]
 		public async Task When_ExponentialEase_Applied()
 		{
-			// WinUI: ExponentialEase with custom Exponent, verify completion.
+			// WinUI: ExponentialEase with custom Exponent.
 			var translate = new TranslateTransform();
 			var border = new Border
 			{
@@ -269,16 +283,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.X));
 
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
+			var storyboard = animation.ToStoryboard();
+			storyboard.Begin();
+			storyboard.Pause();
 
-			Assert.AreEqual(100.0, translate.X, 1.0,
-				$"ExponentialEase animation should complete to 100, was {translate.X}");
+			AssertXAt(storyboard, translate, 250, 88.080);
+			AssertXAt(storyboard, translate, 500, 100);
+
+			storyboard.Stop();
 		}
 
 		[TestMethod]
 		public async Task When_ElasticEase_Completes()
 		{
-			// WinUI: ElasticEase EaseOut with Oscillations=3, Springiness=3, verify final value.
+			// WinUI: ElasticEase EaseOut with Oscillations=3, Springiness=3.
 			var translate = new TranslateTransform();
 			var border = new Border
 			{
@@ -304,16 +322,24 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.X));
 
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
+			bool completed = false;
+			var storyboard = animation.ToStoryboard();
+			storyboard.Completed += (s, e) => completed = true;
+			storyboard.Begin();
+			storyboard.Pause();
 
-			Assert.AreEqual(100.0, translate.X, 1.0,
-				$"ElasticEase animation should complete to 100, was {translate.X}");
+			// It overshoots on the way.
+			AssertXAt(storyboard, translate, 400, 112.900);
+
+			storyboard.Resume();
+			await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
+			Assert.AreEqual(100.0, translate.X, 0.01, "Final value");
 		}
 
 		[TestMethod]
 		public async Task When_BounceEase_Completes()
 		{
-			// WinUI: BounceEase EaseOut, Bounces=3, Bounciness=2, verify final value.
+			// WinUI: BounceEase EaseOut, Bounces=3, Bounciness=2.
 			var translate = new TranslateTransform();
 			var border = new Border
 			{
@@ -339,16 +365,23 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.X));
 
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
+			bool completed = false;
+			var storyboard = animation.ToStoryboard();
+			storyboard.Completed += (s, e) => completed = true;
+			storyboard.Begin();
+			storyboard.Pause();
 
-			Assert.AreEqual(100.0, translate.X, 1.0,
-				$"BounceEase animation should complete to 100, was {translate.X}");
+			AssertXAt(storyboard, translate, 400, 53.125);
+
+			storyboard.Resume();
+			await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
+			Assert.AreEqual(100.0, translate.X, 0.01, "Final value");
 		}
 
 		[TestMethod]
 		public async Task When_BackEase_Completes()
 		{
-			// WinUI: BackEase EaseOut with Amplitude=1, verify final value.
+			// WinUI: BackEase EaseOut with Amplitude=1.
 			var translate = new TranslateTransform();
 			var border = new Border
 			{
@@ -373,16 +406,24 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.X));
 
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
+			bool completed = false;
+			var storyboard = animation.ToStoryboard();
+			storyboard.Completed += (s, e) => completed = true;
+			storyboard.Begin();
+			storyboard.Pause();
 
-			Assert.AreEqual(100.0, translate.X, 1.0,
-				$"BackEase animation should complete to 100, was {translate.X}");
+			// It overshoots on the way.
+			AssertXAt(storyboard, translate, 250, 137.5);
+
+			storyboard.Resume();
+			await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
+			Assert.AreEqual(100.0, translate.X, 0.01, "Final value");
 		}
 
 		[TestMethod]
 		public async Task When_PowerEase_Applied()
 		{
-			// WinUI: PowerEase with Power=4, verify final value.
+			// WinUI: PowerEase with Power=4.
 			var translate = new TranslateTransform();
 			var border = new Border
 			{
@@ -407,16 +448,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.X));
 
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
+			var storyboard = animation.ToStoryboard();
+			storyboard.Begin();
+			storyboard.Pause();
 
-			Assert.AreEqual(100.0, translate.X, 1.0,
-				$"PowerEase animation should complete to 100, was {translate.X}");
+			AssertXAt(storyboard, translate, 250, 93.75);
+			AssertXAt(storyboard, translate, 500, 100);
+
+			storyboard.Stop();
 		}
 
 		[TestMethod]
 		public async Task When_QuinticEase_Applied()
 		{
-			// WinUI: QuinticEase, verify final value.
+			// WinUI: QuinticEase.
 			var translate = new TranslateTransform();
 			var border = new Border
 			{
@@ -440,10 +485,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.X));
 
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
+			var storyboard = animation.ToStoryboard();
+			storyboard.Begin();
+			storyboard.Pause();
 
-			Assert.AreEqual(100.0, translate.X, 1.0,
-				$"QuinticEase animation should complete to 100, was {translate.X}");
+			AssertXAt(storyboard, translate, 250, 96.875);
+			AssertXAt(storyboard, translate, 500, 100);
+
+			storyboard.Stop();
 		}
 
 		#endregion
@@ -486,11 +535,16 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 
 			var storyboard = new Storyboard();
 			storyboard.Children.Add(keyFrameAnimation);
-			await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(3));
+			storyboard.Begin();
+			storyboard.Pause();
 
-			// After completion, value should be held at the last keyframe value (100).
-			Assert.AreEqual(100.0, translate.X, 1.0,
-				$"EasingKeyFrame with ExponentialEase should end at 100, was {translate.X}");
+			AssertXAt(storyboard, translate, 100, 34.865);
+
+			// The value holds from the last keyframe (100) to the end.
+			AssertXAt(storyboard, translate, 300, 100);
+			AssertXAt(storyboard, translate, 500, 100);
+
+			storyboard.Stop();
 		}
 
 		[TestMethod]
@@ -525,10 +579,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 
 			var storyboard = new Storyboard();
 			storyboard.Children.Add(keyFrameAnimation);
-			await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(3));
+			storyboard.Begin();
+			storyboard.Pause();
 
-			Assert.AreEqual(50.0, translate.X, 1.0,
-				$"EasingKeyFrame with CubicEase should end at 50, was {translate.X}");
+			AssertXAt(storyboard, translate, 200, 43.75);
+			AssertXAt(storyboard, translate, 500, 50);
+
+			storyboard.Stop();
 		}
 
 		[TestMethod]
@@ -563,10 +620,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 
 			var storyboard = new Storyboard();
 			storyboard.Children.Add(keyFrameAnimation);
-			await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(3));
+			storyboard.Begin();
+			storyboard.Pause();
 
-			Assert.AreEqual(150.0, translate.X, 1.0,
-				$"EasingKeyFrame with SineEase EaseInOut should end at 150, was {translate.X}");
+			AssertXAt(storyboard, translate, 150, 21.967);
+			AssertXAt(storyboard, translate, 300, 75);
+			AssertXAt(storyboard, translate, 700, 150);
+
+			storyboard.Stop();
 		}
 
 		[TestMethod]
@@ -628,90 +689,16 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 
 			var storyboard = new Storyboard();
 			storyboard.Children.Add(keyFrameAnimation);
-			await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
+			storyboard.Begin();
+			storyboard.Pause();
 
-			Assert.AreEqual(150.0, translate.X, 1.0,
-				$"Multiple easing keyframes should complete to final value (150), was {translate.X}");
-		}
+			// The middle of each segment
+			AssertXAt(storyboard, translate, 150, 34.865);
+			AssertXAt(storyboard, translate, 450, 56.25);
+			AssertXAt(storyboard, translate, 750, 100);
+			AssertXAt(storyboard, translate, 900, 150);
 
-		#endregion
-
-		#region SpeedRatio
-
-		[TestMethod]
-		public async Task When_SpeedRatio_2x()
-		{
-			// WinUI: 2s duration at SpeedRatio=2 should complete in ~1s wall-clock time.
-			var translate = new TranslateTransform();
-			var border = new Border
-			{
-				Width = 50,
-				Height = 50,
-				RenderTransform = translate,
-			};
-			WindowHelper.WindowContent = border;
-			await WindowHelper.WaitForLoaded(border);
-			await WindowHelper.WaitForIdle();
-
-			var animation = new DoubleAnimation
-			{
-				From = 0,
-				To = 100,
-				Duration = new Duration(TimeSpan.FromMilliseconds(2000)),
-				FillBehavior = FillBehavior.HoldEnd,
-			}.BindTo(translate, nameof(translate.X));
-
-			var storyboard = animation.ToStoryboard();
-			storyboard.SpeedRatio = 2.0;
-
-			var sw = Stopwatch.StartNew();
-			await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-			sw.Stop();
-
-			Assert.AreEqual(100.0, translate.X, 1.0,
-				$"SpeedRatio 2x animation should complete to 100, was {translate.X}");
-			// At 2x speed, a 2000ms animation should complete in ~1000ms.
-			// Use generous tolerance: should be done well before 1800ms.
-			Assert.IsTrue(sw.ElapsedMilliseconds < 1800,
-				$"SpeedRatio 2x should complete faster than 1800ms, took {sw.ElapsedMilliseconds}ms");
-		}
-
-		[TestMethod]
-		public async Task When_SpeedRatio_Half()
-		{
-			// WinUI: 500ms duration at SpeedRatio=0.5 should complete in ~1s wall-clock time.
-			var translate = new TranslateTransform();
-			var border = new Border
-			{
-				Width = 50,
-				Height = 50,
-				RenderTransform = translate,
-			};
-			WindowHelper.WindowContent = border;
-			await WindowHelper.WaitForLoaded(border);
-			await WindowHelper.WaitForIdle();
-
-			var animation = new DoubleAnimation
-			{
-				From = 0,
-				To = 100,
-				Duration = new Duration(TimeSpan.FromMilliseconds(500)),
-				FillBehavior = FillBehavior.HoldEnd,
-			}.BindTo(translate, nameof(translate.X));
-
-			var storyboard = animation.ToStoryboard();
-			storyboard.SpeedRatio = 0.5;
-
-			var sw = Stopwatch.StartNew();
-			await storyboard.RunAsync(timeout: TimeSpan.FromSeconds(5));
-			sw.Stop();
-
-			Assert.AreEqual(100.0, translate.X, 1.0,
-				$"SpeedRatio 0.5x animation should complete to 100, was {translate.X}");
-			// At 0.5x speed, a 500ms animation should complete in ~1000ms.
-			// Should take at least 800ms.
-			Assert.IsTrue(sw.ElapsedMilliseconds >= 800,
-				$"SpeedRatio 0.5x should take at least 800ms, took {sw.ElapsedMilliseconds}ms");
+			storyboard.Stop();
 		}
 
 		#endregion
@@ -744,10 +731,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.X));
 
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
+			var storyboard = animation.ToStoryboard();
+			storyboard.Begin();
+			storyboard.Pause();
 
-			Assert.AreEqual(80.0, translate.X, 1.0,
-				$"To should take priority over By — expected 80, was {translate.X}");
+			AssertXAt(storyboard, translate, 150, 40);
+			AssertXAt(storyboard, translate, 300, 80);
+
+			storyboard.Stop();
 		}
 
 		[TestMethod]
@@ -773,41 +764,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.X));
 
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
+			var storyboard = animation.ToStoryboard();
+			storyboard.Begin();
+			storyboard.Pause();
 
-			Assert.AreEqual(50.0, translate.X, 1.0,
-				$"From=20 + By=30 should animate to 50, was {translate.X}");
-		}
+			AssertXAt(storyboard, translate, 150, 35);
+			AssertXAt(storyboard, translate, 300, 50);
 
-		[TestMethod]
-		public async Task When_By_Only_Animates_From_Current()
-		{
-			// WinUI: By=70 with current value=30 → animates from 30 to (30+70)=100.
-			var translate = new TranslateTransform();
-			var border = new Border
-			{
-				Width = 50,
-				Height = 50,
-				RenderTransform = translate,
-			};
-			WindowHelper.WindowContent = border;
-			await WindowHelper.WaitForLoaded(border);
-			await WindowHelper.WaitForIdle();
-
-			translate.X = 30;
-			await WindowHelper.WaitForIdle();
-
-			var animation = new DoubleAnimation
-			{
-				By = 70,
-				Duration = new Duration(TimeSpan.FromMilliseconds(300)),
-				FillBehavior = FillBehavior.HoldEnd,
-			}.BindTo(translate, nameof(translate.X));
-
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
-
-			Assert.AreEqual(100.0, translate.X, 1.0,
-				$"By=70 from current=30 should animate to 100, was {translate.X}");
+			storyboard.Stop();
 		}
 
 		#endregion
@@ -839,45 +803,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.X));
 
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
-			await WindowHelper.WaitForIdle();
+			bool completed = false;
+			var storyboard = animation.ToStoryboard();
+			storyboard.Completed += (s, e) => completed = true;
+			storyboard.Begin();
+			await AnimationTestHelper.WaitForFrame(() => completed, "the animation should complete");
 
-			Assert.AreEqual(100.0, translate.X, 1.0,
+			Assert.AreEqual(100.0, translate.X, 0.01,
 				$"Zero-duration animation should jump to To value (100), was {translate.X}");
-		}
-
-		[TestMethod]
-		public async Task When_Default_Duration_Is_One_Second()
-		{
-			// WinUI: DoubleAnimation without explicit Duration defaults to 1 second (NULL_DURATION_DEFAULT).
-			var translate = new TranslateTransform();
-			var border = new Border
-			{
-				Width = 50,
-				Height = 50,
-				RenderTransform = translate,
-			};
-			WindowHelper.WindowContent = border;
-			await WindowHelper.WaitForLoaded(border);
-			await WindowHelper.WaitForIdle();
-
-			// No Duration property set — should default to 1 second
-			var animation = new DoubleAnimation
-			{
-				From = 0,
-				To = 100,
-				FillBehavior = FillBehavior.HoldEnd,
-			}.BindTo(translate, nameof(translate.X));
-
-			var sw = Stopwatch.StartNew();
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(3));
-			sw.Stop();
-
-			// Should have taken approximately 1 second
-			Assert.IsTrue(sw.ElapsedMilliseconds >= 800,
-				$"Default 1s animation should take at least 800ms, took {sw.ElapsedMilliseconds}ms");
-			Assert.AreEqual(100.0, translate.X, 1.0,
-				$"Default-duration animation should complete to 100, was {translate.X}");
 		}
 
 		#endregion
@@ -888,8 +821,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 		public async Task When_AutoReverse_With_RepeatCount2()
 		{
 			// WinUI: RepeatBehavior.Count=2 with AutoReverse means 2 complete cycles.
-			// Each cycle = forward + reverse. Even count ends on a reverse pass,
-			// so with HoldEnd the fill value is the From value (0).
+			// Each cycle = forward + reverse, so with HoldEnd the fill value is the From value (0).
 			var translate = new TranslateTransform();
 			var border = new Border
 			{
@@ -911,17 +843,21 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.X));
 
-			var sw = Stopwatch.StartNew();
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(5));
-			sw.Stop();
+			var storyboard = animation.ToStoryboard();
+			storyboard.Begin();
+			storyboard.Pause();
+
+			// Forward and reverse of both cycles
+			AssertXAt(storyboard, translate, 50, 25);
+			AssertXAt(storyboard, translate, 250, 75);
+			AssertXAt(storyboard, translate, 450, 25);
+			AssertXAt(storyboard, translate, 650, 75);
 
 			// 2 complete forward+reverse cycles = 2 * (200ms + 200ms) = 800ms total
-			Assert.IsTrue(sw.ElapsedMilliseconds >= 600,
-				$"2 AutoReverse cycles of 200ms each should take ~800ms, took {sw.ElapsedMilliseconds}ms");
+			AssertXAt(storyboard, translate, 10_000, 0);
+			Assert.AreEqual(800, storyboard.GetCurrentTime().TotalMilliseconds, 1);
 
-			// Even count with AutoReverse: ends on reverse pass, fill at From (0)
-			Assert.AreEqual(0.0, translate.X, 2.0,
-				$"AutoReverse with RepeatCount=2 (even) should end at From value (0), was {translate.X}");
+			storyboard.Stop();
 		}
 
 		[TestMethod]
@@ -951,17 +887,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 				FillBehavior = FillBehavior.HoldEnd,
 			}.BindTo(translate, nameof(translate.X));
 
-			var sw = Stopwatch.StartNew();
-			await animation.ToStoryboard().RunAsync(timeout: TimeSpan.FromSeconds(5));
-			sw.Stop();
+			var storyboard = animation.ToStoryboard();
+			storyboard.Begin();
+			storyboard.Pause();
 
-			// 3 iterations with AutoReverse: 3 * (200ms forward + 200ms reverse) = 1200ms
-			Assert.IsTrue(sw.ElapsedMilliseconds >= 900,
-				$"3 AutoReverse iterations of 200ms each should take at least 900ms, took {sw.ElapsedMilliseconds}ms");
+			// Forward and reverse of the third iteration
+			AssertXAt(storyboard, translate, 850, 25);
+			AssertXAt(storyboard, translate, 1050, 75);
 
+			// 3 iterations with AutoReverse: 3 * (200ms forward + 200ms reverse) = 1200ms.
 			// Each iteration includes forward+reverse, so the animation always ends at From (0)
-			Assert.AreEqual(0.0, translate.X, 2.0,
-				$"AutoReverse with RepeatCount=3 should end at From value (0), was {translate.X}");
+			AssertXAt(storyboard, translate, 10_000, 0);
+			Assert.AreEqual(1200, storyboard.GetCurrentTime().TotalMilliseconds, 1);
+
+			storyboard.Stop();
 		}
 
 		#endregion
