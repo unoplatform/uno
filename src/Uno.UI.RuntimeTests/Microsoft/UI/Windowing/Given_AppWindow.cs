@@ -840,6 +840,132 @@ public class Given_AppWindow
 		}
 	}
 
+	// The nested order asserted here and below was measured on WinUI 3 (Windows App SDK 2.5.1): a change made from a
+	// window event handler is applied before the call returns, and its events are raised in place.
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_Restored_From_Maximize_Changed_Handler()
+	{
+		var window = new Window { Content = new Grid() };
+		var appWindow = window.AppWindow;
+		var presenter = (OverlappedPresenter)appWindow.Presenter;
+		var presenterChanges = new List<OverlappedPresenterState>();
+		var sizeChangedCount = 0;
+		var requestedSize = new SizeInt32(400, 300);
+		(OverlappedPresenterState State, SizeInt32 Size)? afterRestore = null;
+		void OnChanged(AppWindow sender, AppWindowChangedEventArgs args)
+		{
+			if (args.DidSizeChange && afterRestore is null && presenter.State == OverlappedPresenterState.Maximized)
+			{
+				presenter.Restore();
+				afterRestore = (presenter.State, appWindow.Size);
+			}
+			if (args.DidPresenterChange)
+			{
+				presenterChanges.Add(presenter.State);
+			}
+		}
+
+		try
+		{
+			await ActivateAndWaitForBounds(window, () => { });
+			appWindow.Resize(requestedSize);
+			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => appWindow.Size.Equals(requestedSize)));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			appWindow.Changed += OnChanged;
+			window.SizeChanged += (_, _) => sizeChangedCount++;
+			presenter.Maximize();
+			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => afterRestore is not null));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual((OverlappedPresenterState.Restored, requestedSize), afterRestore.Value, "Restore() is applied before it returns.");
+			// Nothing of the superseded maximize follows. WinUI raises neither event here; Uno raises each once, for the
+			// restore itself.
+			var changes = $"presenter: {string.Join(", ", presenterChanges)}; Window.SizeChanged: {sizeChangedCount}";
+			CollectionAssert.DoesNotContain(presenterChanges, OverlappedPresenterState.Maximized, changes);
+			Assert.IsTrue(presenterChanges.Count <= 1, changes);
+			Assert.IsTrue(sizeChangedCount <= 1, changes);
+		}
+		finally
+		{
+			appWindow.Changed -= OnChanged;
+			window.Close();
+		}
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_Resize_Is_Clamped_From_Handler(bool fromAppWindowChanged)
+	{
+		AssertSizingSupport();
+
+		var content = new Grid();
+		var window = new Window { Content = content };
+		var appWindow = window.AppWindow;
+		var events = new List<string>();
+		try
+		{
+			await ActivateAndWaitForBounds(window, () => { });
+			appWindow.Resize(new SizeInt32(500, 400));
+			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => appWindow.Size.Width == 500));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			void Clamp()
+			{
+				if (appWindow.Size.Width > 600)
+				{
+					appWindow.Resize(new SizeInt32(600, appWindow.Size.Height));
+					events.Add($"Resize returned {appWindow.Size.Width}");
+				}
+			}
+			appWindow.Changed += (_, args) =>
+			{
+				if (args.DidSizeChange)
+				{
+					events.Add($"AppWindow.Size {appWindow.Size.Width}");
+					if (fromAppWindowChanged)
+					{
+						Clamp();
+					}
+				}
+			};
+			window.SizeChanged += (_, _) =>
+			{
+				events.Add($"Window.SizeChanged {appWindow.Size.Width}");
+				if (!fromAppWindowChanged)
+				{
+					Clamp();
+				}
+			};
+			content.XamlRoot.Changed += (_, _) => events.Add($"XamlRoot.Changed {appWindow.Size.Width}");
+
+			appWindow.Resize(new SizeInt32(700, 400));
+			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => events.Exists(e => e.StartsWith("XamlRoot.Changed", StringComparison.Ordinal))));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			// A clamp from AppWindow.Changed supersedes the outer Window.SizeChanged.
+			string[] expected = fromAppWindowChanged
+				? ["AppWindow.Size 700", "AppWindow.Size 600", "Window.SizeChanged 600", "Resize returned 600", "XamlRoot.Changed 600"]
+				:
+				[
+					"AppWindow.Size 700",
+					"Window.SizeChanged 700",
+					"AppWindow.Size 600",
+					"Window.SizeChanged 600",
+					"Resize returned 600",
+					"XamlRoot.Changed 600",
+				];
+			CollectionAssert.AreEqual(expected, events, string.Join(", ", events));
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
 	private async Task RecordStateChange(Action<OverlappedPresenter> change, OverlappedPresenterState state, string[] expected, bool maximizeFirst = false)
 	{
 		var content = new Grid();
