@@ -226,7 +226,10 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// Nothing this visual or its subtree paints may reach the frame. Kept in one place so the paint
 	/// walks below cannot drift apart on which suppression reasons they honor.
 	/// </summary>
-	private bool IsRenderSuppressed => Opacity == 0f || !IsVisible || IsArrangePending;
+	private bool IsRenderSuppressed => Opacity == 0f || IsRenderSuppressedAsSurfaceSource;
+
+	/// <summary>A visual surface ignores its source's own opacity, so a transparent source still draws.</summary>
+	private bool IsRenderSuppressedAsSurfaceSource => !IsVisible || IsArrangePending;
 
 	/// <summary>
 	/// When true, this visual guarantees that everything <em>it itself</em> paints stays inside
@@ -741,15 +744,11 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		global::System.Diagnostics.Debug.WriteLine($"{indent}{Comment} (Opacity:{parentSession.Opacity:F2}x{Opacity:F2} | IsVisible:{IsVisible})");
 #endif
 
-		if (isSurfaceSource ? !IsVisible || IsArrangePending : IsRenderSuppressed)
+		if (isSurfaceSource ? IsRenderSuppressedAsSurfaceSource : IsRenderSuppressed)
 		{
 			// Became non-rendering (hidden or fully transparent) while it painted last frame: damage the area it
 			// used to occupy so the partial-repaint path clears it instead of leaving a stale ghost.
-			if (_hasLastRenderBounds)
-			{
-				parentSession.Damage?.UnionRect(_lastRenderBounds);
-				_hasLastRenderBounds = false;
-			}
+			ContributeNoLongerRenderedDamage(parentSession.Damage);
 			return;
 		}
 
@@ -763,11 +762,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		// scroll viewport). Same transition handling as the hidden path above.
 		if (!IsRectEmpty(cullRect) && IsCulledBy(cullRect))
 		{
-			if (_hasLastRenderBounds)
-			{
-				parentSession.Damage?.UnionRect(_lastRenderBounds);
-				_hasLastRenderBounds = false;
-			}
+			ContributeNoLongerRenderedDamage(parentSession.Damage);
 			return;
 		}
 
@@ -775,7 +770,10 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		// content or transform, so the signal has to reach them: it is raised where the clip is mutated and
 		// carried down this walk. Consumed here so it is reported exactly once.
 		var clipChanged = ancestorClipChanged || _clipChangedSincePaint;
-		_clipChangedSincePaint = false;
+		if (parentSession.Damage is not null)
+		{
+			_clipChangedSincePaint = false;
+		}
 
 		if ((_flags & VisualFlags.ChildrenSKPictureInvalid) == 0)
 		{
@@ -898,8 +896,9 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			}
 			else
 			{
-				var contentChanged = (visual._flags & VisualFlags.PaintDirty) != 0;
-				if (contentChanged || visual._contentOpacity != session.Opacity)
+				var paintDirty = (visual._flags & VisualFlags.PaintDirty) != 0;
+				visual._contentChangedSinceDamage |= paintDirty;
+				if (paintDirty || visual._contentOpacity != session.Opacity)
 				{
 					visual._flags &= ~VisualFlags.PaintDirty;
 					visual._contentOpacity = session.Opacity;
@@ -918,7 +917,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 				// Contribute damage whether or not the content was re-recorded: a moved-but-unchanged visual keeps its
 				// cached content and own-content path, but its new position still needs to be repainted (and its old one).
-				visual.ContributeDamageOnPaint(contentChanged, session.Damage, clipChanged, clipBounds);
+				visual.ContributeDamageOnPaint(visual._contentChangedSinceDamage, session.Damage, clipChanged, clipBounds);
 
 				if (visual._content is { } content)
 				{

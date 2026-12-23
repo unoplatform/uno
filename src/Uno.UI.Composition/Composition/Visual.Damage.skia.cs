@@ -14,6 +14,9 @@ public partial class Visual
 	private Rect _lastRenderBounds;
 	private Matrix4x4 _lastRenderMatrix;
 	private bool _hasLastRenderBounds;
+	// A walk that doesn't track damage (a visual surface, a RenderTargetBitmap) can re-record changed content first,
+	// so the change is remembered until a frame reports it.
+	private bool _contentChangedSinceDamage;
 
 	// Set during the render walk when this visual's subtree changed this frame; used only to re-damage a
 	// drop-shadow's silhouette (which depends on descendants) when a descendant moved/changed.
@@ -58,12 +61,23 @@ public partial class Visual
 	}
 
 
+	private void ContributeNoLongerRenderedDamage(DamageRegion? damage)
+	{
+		if (damage is not null && _hasLastRenderBounds)
+		{
+			damage.UnionRect(_lastRenderBounds);
+			_hasLastRenderBounds = false;
+		}
+	}
+
 	internal void ContributeDamageOnPaint(bool contentChanged, DamageRegion? damage, bool clipChanged, Rect clipRect)
 	{
 		if (damage is null)
 		{
 			return;
 		}
+
+		_contentChangedSinceDamage = false;
 
 		var matrix = TotalMatrix;
 		var moved = !_hasLastRenderBounds || matrix != _lastRenderMatrix;
