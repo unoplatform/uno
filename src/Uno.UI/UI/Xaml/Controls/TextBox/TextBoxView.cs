@@ -180,8 +180,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		/// <returns>Whether the host applied the text: it can refuse it, as MaxLength does.</returns>
-		internal bool UpdateTextFromNative(string newText)
+		internal void UpdateTextFromNative(string newText)
 		{
 			if (Host is { } host)
 			{
@@ -190,12 +189,14 @@ namespace Microsoft.UI.Xaml.Controls
 				var selectionStart = _overlayTextBoxViewExtension?.GetSelectionStart() ?? oldSelection.start;
 				var selectionLength = _overlayTextBoxViewExtension?.GetSelectionLength() ?? oldSelection.length;
 				// new text after BeforeTextChanging, TextChanging, DP callback, etc
-				var modifiedText = host.ProcessTextInput(newText, selectionStart, selectionLength, out var applied);
+				var modifiedText = host.ProcessTextInput(newText, selectionStart, selectionLength);
 				UpdateDisplayBlockText(modifiedText);
 				if (modifiedText != newText)
 				{
 					SetTextNative(modifiedText);
-					if (modifiedText == oldText)
+					// The browser host puts the caret back itself, right away (see TextBoxCore.ApplyNativeInput): restoring it
+					// a tick later would move the caret of a key typed in between.
+					if (modifiedText == oldText && Core is not { IsApplyingNativeInput: true })
 					{
 						// The native textbox received new input -> sent it to uno -> uno changed it back to the original value
 						// In that case, SetTextNative will reset the selection and we need to reapply it.
@@ -209,11 +210,7 @@ namespace Microsoft.UI.Xaml.Controls
 						});
 					}
 				}
-
-				return applied;
 			}
-
-			return false;
 		}
 
 		public void UpdateMaxLength() => _overlayTextBoxViewExtension?.UpdateNativeView();
