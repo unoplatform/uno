@@ -378,7 +378,9 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			var pBase = element;
 			var pParent = pBase.GetParent() as DependencyObject;
-			while (pParent is not null && pParent is not RootVisual && pParent is not Uno.UI.Xaml.Islands.XamlIslandRoot)
+			// The link from an open popup's content to the PopupRoot is not a public parent in WinUI, so the walk
+			// stops there and every open popup is its own group scope.
+			while (pParent is not null && pParent is not RootVisual && pParent is not Uno.UI.Xaml.Islands.XamlIslandRoot && pParent is not PopupRoot)
 			{
 				pBase = pParent;
 				pParent = pParent.GetParent() as DependencyObject;
