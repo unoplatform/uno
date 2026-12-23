@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 
 namespace Microsoft.UI.Composition;
 
@@ -9,6 +10,11 @@ public partial class ExpressionAnimation : CompositionAnimation
 	private AnimationExpressionSyntax? _parsedExpression;
 	private string? _parsedExpressionText;
 	private string _expression = string.Empty;
+
+	// What the expression has read so far. Only changes of these properties require another evaluation.
+	private readonly List<(CompositionObject Source, string PropertyName)> _inputs = new();
+	private long _lastFlush;
+	private int _evaluationsInFlush;
 
 	internal ExpressionAnimation(Compositor compositor) : base(compositor)
 	{
@@ -20,15 +26,86 @@ public partial class ExpressionAnimation : CompositionAnimation
 		set => _expression = value ?? throw new ArgumentException();
 	}
 
-	// ExpressionAnimation is re-evaluated on property changes, not on every render frame by the compositor.
+	// Evaluated when what it reads changes, not on every frame.
 	internal override bool IsTrackedByCompositor => false;
 
-	private protected override void OnPropertyChangedCore(string? propertyName, bool isSubPropertyChange)
+	/// <summary>The position among the expressions evaluated together, after all those it depends on.</summary>
+	internal int EvaluationOrder { get; set; }
+
+	internal bool IsEvaluationPending { get; set; }
+
+	/// <summary>Counts the evaluations within one flush of the <see cref="ExpressionEvaluationQueue"/>.</summary>
+	internal int CountEvaluation(long flush)
 	{
-		if (_parsedExpression is not null)
+		if (_lastFlush != flush)
 		{
-			RaiseAnimationFrame();
+			_lastFlush = flush;
+			_evaluationsInFlush = 0;
 		}
+
+		return ++_evaluationsInFlush;
+	}
+
+	/// <summary>Has the expression evaluated again when the property changes.</summary>
+	internal void AddInput(CompositionObject source, string propertyName)
+	{
+		var isNewSource = true;
+		foreach (var input in _inputs)
+		{
+			if (input.Source == source)
+			{
+				if (input.PropertyName.Equals(propertyName, StringComparison.OrdinalIgnoreCase))
+				{
+					return;
+				}
+
+				isNewSource = false;
+			}
+		}
+
+		_inputs.Add((source, propertyName));
+		if (isNewSource)
+		{
+			source.AddContext(this, null);
+		}
+	}
+
+	/// <param name="propertyName">The property that changed, or null when it could be any.</param>
+	internal bool IsAffectedBy(CompositionObject source, string? propertyName)
+	{
+		if (_parsedExpression is null)
+		{
+			return false;
+		}
+
+		if (propertyName is null)
+		{
+			return true;
+		}
+
+		foreach (var input in _inputs)
+		{
+			// By prefix, as RotationAngle also changes RotationAngleInDegrees.
+			if (input.Source == source && input.PropertyName.StartsWith(propertyName, StringComparison.OrdinalIgnoreCase))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private void ReleaseExpression()
+	{
+		for (var i = 0; i < _inputs.Count; i++)
+		{
+			// Removes the only context there is for this source, the others find none.
+			_inputs[i].Source.RemoveContext(this, null);
+		}
+
+		_inputs.Clear();
+		_parsedExpression = null;
+		_parsedExpressionText = null;
 	}
 
 	internal override object? Start(ReadOnlySpan<char> propertyName, ReadOnlySpan<char> subPropertyName, CompositionObject compositionObject)
@@ -40,12 +117,9 @@ public partial class ExpressionAnimation : CompositionAnimation
 			throw new InvalidOperationException("Property 'Expression' should not be empty when starting an ExpressionAnimation");
 		}
 
-		// Reuse the parse tree when Start runs again with an unchanged expression: re-parsing would
-		// re-register the reference-parameter contexts (Evaluate calls AddContext once per tree) and
-		// leak the previous registrations.
 		if (_parsedExpression is null || !string.Equals(_parsedExpressionText, Expression, StringComparison.Ordinal))
 		{
-			_parsedExpression?.Dispose();
+			ReleaseExpression();
 			_parsedExpression = new ExpressionAnimationParser(Expression).Parse();
 			_parsedExpressionText = Expression;
 		}
@@ -69,13 +143,9 @@ public partial class ExpressionAnimation : CompositionAnimation
 	{
 		base.Stop();
 
-		// Disposing the parse tree removes its reference-parameter contexts, so only tear it down
-		// once this instance is no longer started on any target.
 		if (StartedObjectCount == 0)
 		{
-			_parsedExpression?.Dispose();
-			_parsedExpression = null;
-			_parsedExpressionText = null;
+			ReleaseExpression();
 		}
 	}
 }

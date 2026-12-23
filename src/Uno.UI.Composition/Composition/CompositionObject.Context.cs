@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using Uno.UI.Composition;
 
 namespace Microsoft.UI.Composition
 {
@@ -57,11 +58,28 @@ namespace Microsoft.UI.Composition
 			}
 		}
 
-		public void PropagateChanged()
+		public void PropagateChanged() => PropagateChanged(null);
+
+		/// <param name="propertyName">The property that changed, or null when it could be any.</param>
+		internal void PropagateChanged(string? propertyName)
 		{
-			lock (_contextEntriesLock)
+			if (_contextEntries is null)
 			{
-				PropagateChangedImpl();
+				return;
+			}
+
+			var expressions = ExpressionEvaluationQueue.Current;
+			expressions.Defer();
+			try
+			{
+				lock (_contextEntriesLock)
+				{
+					PropagateChangedImpl(propertyName, expressions);
+				}
+			}
+			finally
+			{
+				expressions.Resume();
 			}
 		}
 
@@ -134,7 +152,7 @@ namespace Microsoft.UI.Composition
 			}
 		}
 
-		private void PropagateChangedImpl()
+		private void PropagateChangedImpl(string? propertyName, ExpressionEvaluationQueue expressions)
 		{
 			var contextEntries = _contextEntries;
 			if (contextEntries == null)
@@ -157,7 +175,14 @@ namespace Microsoft.UI.Composition
 						continue;
 					}
 
-					context.OnPropertyChanged(contextEntry.PropertyName, true);
+					if (context is not ExpressionAnimation expression)
+					{
+						context.OnPropertyChanged(contextEntry.PropertyName, true);
+					}
+					else if (expression.IsAffectedBy(this, propertyName))
+					{
+						expressions.Enqueue(expression);
+					}
 				}
 			}
 			finally

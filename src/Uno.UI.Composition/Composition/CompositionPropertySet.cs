@@ -163,7 +163,7 @@ namespace Microsoft.UI.Composition
 			// owner rather than on this property set.
 			if (Owner is { } owner && owner != this)
 			{
-				owner.PropagateChanged();
+				owner.PropagateChanged(propertyName);
 			}
 		}
 	}

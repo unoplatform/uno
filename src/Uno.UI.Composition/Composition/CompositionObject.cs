@@ -584,7 +584,7 @@ namespace Microsoft.UI.Composition
 		private protected void OnPropertyChanged(string? propertyName, bool isSubPropertyChange)
 		{
 			OnPropertyChangedCore(propertyName, isSubPropertyChange);
-			PropagateChanged();
+			PropagateChanged(propertyName);
 		}
 
 		private protected virtual void OnPropertyChangedCore(string? propertyName, bool isSubPropertyChange)

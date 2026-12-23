@@ -7,6 +7,8 @@ namespace Microsoft.UI.Composition;
 
 internal class AnimationMemberAccessExpressionSyntax : AnimationExpressionSyntax
 {
+	private CompositionObject _source;
+
 	public AnimationMemberAccessExpressionSyntax(AnimationExpressionSyntax expression, ExpressionAnimationToken identifier)
 	{
 		Expression = expression;
@@ -29,6 +31,13 @@ internal class AnimationMemberAccessExpressionSyntax : AnimationExpressionSyntax
 
 		if (leftValue is CompositionObject leftCompositionObject)
 		{
+			// Key-frame animations evaluate their expressions on demand, so they needn't know about changes.
+			if (_source != leftCompositionObject && expressionAnimation is ExpressionAnimation expression)
+			{
+				_source = leftCompositionObject;
+				expression.AddInput(leftCompositionObject, propertyName);
+			}
+
 			return leftCompositionObject.GetAnimatableProperty(propertyName, string.Empty);
 		}
 		else

@@ -29,12 +29,6 @@ internal class AnimationIdentifierNameSyntax : AnimationExpressionSyntax
 
 		if (expressionAnimation.ReferenceParameters.TryGetValue(identifierValue, out var value))
 		{
-			// Only ExpressionAnimation receives context propagation; key-frame animations re-evaluate
-			// the expression on demand, so we don't need to register for property-changed callbacks.
-			if (expressionAnimation is ExpressionAnimation)
-			{
-				value.AddContext(expressionAnimation, null);
-			}
 			_result = value;
 		}
 		else if (expressionAnimation.ScalarParameters.TryGetValue(identifierValue, out var scalarValue))
@@ -72,16 +66,5 @@ internal class AnimationIdentifierNameSyntax : AnimationExpressionSyntax
 		}
 
 		return _result;
-	}
-
-	public override void Dispose()
-	{
-		if (_expressionAnimation is ExpressionAnimation expressionAnimation && _result is not null)
-		{
-			(_result as CompositionObject)?.RemoveContext(expressionAnimation, null);
-		}
-
-		_result = null;
-		_expressionAnimation = null;
 	}
 }

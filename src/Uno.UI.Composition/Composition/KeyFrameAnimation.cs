@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using Uno;
 using Uno.Foundation.Logging;
+using Uno.UI.Composition;
 
 namespace Microsoft.UI.Composition
 {
@@ -77,6 +78,9 @@ namespace Microsoft.UI.Composition
 			if (_stopOnceValueApplied)
 			{
 				_stopOnceValueApplied = false;
+
+				// Stopped handlers may also read what expressions derive from the final value.
+				ExpressionEvaluationQueue.Current.Flush();
 				Stop();
 			}
 		}

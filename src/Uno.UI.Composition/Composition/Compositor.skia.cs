@@ -329,6 +329,8 @@ public partial class Compositor
 
 		var target = rootVisual.CompositionTarget;
 		var recPhaseT0 = _logRecordPhases ? Stopwatch.GetTimestamp() : 0;
+		var expressions = ExpressionEvaluationQueue.Current;
+		expressions.Defer();
 		foreach (var (animation, animationTarget) in _runningAnimations.ToArray())
 		{
 			// The frame timestamp is this target's: another window's animations evaluate on their own record.
@@ -352,6 +354,7 @@ public partial class Compositor
 				animation.Stop();
 			}
 		}
+		expressions.Resume();
 
 #if PRINT_FRAME_TIMES
 		var start = Stopwatch.GetTimestamp();
