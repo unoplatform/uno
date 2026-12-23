@@ -350,7 +350,9 @@ partial class ClipboardSamplePageViewModel {
 }
 ```
 
-However, this will not work if the type has `init`-only properties *and also* WinRT support is required, as this will hit [microsoft/microsoft-ui-xaml#8723](https://github.com/microsoft/microsoft-ui-xaml/issues/8723).
+Code shared with a WinUI (WinAppSDK) target can use CsWinRT's `[WinRT.GeneratedBindableCustomProperty]` instead: Uno Platform treats it like `[Bindable]`, so one attribute covers both targets.
+
+However, `[Bindable]` will not work if the type has `init`-only properties *and also* WinRT support is required, as this will hit [microsoft/microsoft-ui-xaml#8723](https://github.com/microsoft/microsoft-ui-xaml/issues/8723).
 
 If WinRT support is required, then `[DynamicDependency]` must be used:
 
