@@ -147,34 +147,37 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await TestServices.WindowHelper.WaitForIdle();
 		}
 
-#if HAS_UNO
-		// Validates the workaround for missing support of MonochromaticOverlayPresenter in Uno
 		[TestMethod]
-		public async Task When_MonochromaticOverlayPresenter_Workaround()
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/14353")]
+		// WinUI's RenderTargetBitmap doesn't capture the SetElementChildVisual content.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_Flyout_Opened_Highlight_Shows_Selected_Value()
 		{
-			var timePicker = new TimePicker();
+			var timePicker = new TimePicker { SelectedTime = new TimeSpan(10, 30, 0) };
+#if HAS_UNO
 			timePicker.UseNativeStyle = false;
-
+#endif
 			TestServices.WindowHelper.WindowContent = timePicker;
 			await TestServices.WindowHelper.WaitForLoaded(timePicker);
 
-			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
-
-			var popup = VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot).FirstOrDefault();
-			var timePickerFlyoutPresenter = popup?.Child as TimePickerFlyoutPresenter;
-			Assert.IsNotNull(timePickerFlyoutPresenter);
-
-			var presenters = VisualTreeUtils.FindVisualChildrenByType<MonochromaticOverlayPresenter>(timePickerFlyoutPresenter);
-			foreach (var presenter in presenters)
+			try
 			{
-				Assert.AreEqual(0, presenter.Opacity);
-			}
+				await DateTimePickerHelper.OpenDateTimePicker(timePicker);
+				await DateTimePickerHelper.VerifyHighlightShowsSelectedValues();
 
-			var highlightRect = VisualTreeUtils.FindVisualChildByName(timePickerFlyoutPresenter, "HighlightRect") as Grid;
-			Assert.IsNotNull(highlightRect);
-			Assert.AreEqual(0.5, highlightRect.Opacity);
+				// The flyout is reused, with selectors that were taken out of the tree and put back.
+				VisualTreeHelper.CloseAllPopups(TestServices.WindowHelper.XamlRoot);
+				await TestServices.WindowHelper.WaitForIdle();
+				await DateTimePickerHelper.OpenDateTimePicker(timePicker);
+				await DateTimePickerHelper.VerifyHighlightShowsSelectedValues();
+			}
+			finally
+			{
+				VisualTreeHelper.CloseAllPopups(TestServices.WindowHelper.XamlRoot);
+				TestServices.WindowHelper.WindowContent = null;
+			}
 		}
-#endif
 
 		[TestMethod]
 		public async Task When_PM_Opened_And_Closed()
