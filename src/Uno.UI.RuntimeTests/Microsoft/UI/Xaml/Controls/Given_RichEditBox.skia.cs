@@ -4043,6 +4043,47 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task When_Context_Flyout_Closes_Then_Grippers_Return_Only_After_Touch(bool openedByTouch)
+		{
+			var SUT = new RichEditBox { Width = 400, Margin = new Thickness(100), SelectionFlyout = null };
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				SUT.Document.SetText(TextSetOptions.None, "Hello world");
+				await WindowHelper.WaitForIdle();
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var finger = injector.GetFinger();
+				finger.Press(GetTextPoint(SUT, 8));
+				finger.Release();
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(RichEditBox.RichEditCaretDisplayMode.CaretWithThumbsBothEndsShowing, SUT.CaretMode);
+
+				SUT.XamlRoot.VisualTree.ContentRoot.InputManager.LastInputDeviceType =
+					openedByTouch ? Uno.UI.Xaml.Input.InputDeviceType.Touch : Uno.UI.Xaml.Input.InputDeviceType.Mouse;
+				TextControlFlyoutHelper.ShowAt(SUT.ContextFlyout, SUT, new Windows.Foundation.Point(10, 10), default, FlyoutShowMode.Standard);
+				await WindowHelper.WaitFor(() => SUT.FocusState == FocusState.Unfocused, message: "the context flyout should take the focus");
+				await WindowHelper.WaitForIdle();
+				Assert.IsFalse(HasGrippers(), "the context flyout should hide the grippers");
+
+				SUT.ContextFlyout.Hide();
+				await WindowHelper.WaitFor(() => SUT.FocusState != FocusState.Unfocused, message: "closing the flyout should hand focus back");
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(openedByTouch, HasGrippers(), $"CaretMode is {SUT.CaretMode}");
+			}
+			finally
+			{
+				SUT.ContextFlyout?.Hide();
+				WindowHelper.WindowContent = null;
+			}
+
+			bool HasGrippers() => SUT.CaretMode is RichEditBox.RichEditCaretDisplayMode.CaretWithThumbsBothEndsShowing or RichEditBox.RichEditCaretDisplayMode.CaretWithThumbsOnlyEndShowing;
+		}
+
+		[TestMethod]
 		public async Task When_ContextFlyout_With_Selection_Populates_RichEdit_Commands()
 		{
 			var focusedSelectionBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Red);
