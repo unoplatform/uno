@@ -1,5 +1,4 @@
 ﻿using System;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Uno;
 using Uno.Foundation.Extensibility;
 using Uno.UI;
@@ -26,7 +25,7 @@ partial class TimePicker
 	public bool UseNativeStyle
 	{
 		get => (bool)GetValue(UseNativeStyleProperty);
-		set => SetValue(UseNativeStyleProperty, value);
+		set => SetValue(UseNativeStyleProperty, Boxer.Box(value));
 	}
 
 	[UnoOnly]
@@ -47,7 +46,7 @@ partial class TimePicker
 	public bool UseNativeMinMaxDates
 	{
 		get => (bool)GetValue(UseNativeMinMaxDatesProperty);
-		set => SetValue(UseNativeMinMaxDatesProperty, value);
+		set => SetValue(UseNativeMinMaxDatesProperty, Boxer.Box(value));
 	}
 
 	/// <summary>
@@ -72,43 +71,22 @@ partial class TimePicker
 
 	internal static TimePickerFlyout CreateFlyout(TimePicker timePicker)
 	{
-		var useNativeStyle = timePicker.UseNativeStyle;
-
 		TimePickerFlyout flyout;
-#if __SKIA__
-		if (useNativeStyle && ApiExtensibility.CreateInstance<ISkiaNativeTimePickerProviderExtension>(null, out var instance))
+		if (timePicker.UseNativeStyle && ApiExtensibility.CreateInstance<ISkiaNativeTimePickerProviderExtension>(null, out var provider))
 		{
-			flyout = instance.CreateNativeTimePickerFlyout();
+			flyout = provider.CreateNativeTimePickerFlyout();
+
+			// Native flyouts report the picked time only through this event, not through the ShowAtAsync result.
+			flyout.TimePicked += (_, args) => timePicker.SelectedTime = args.NewTime;
 		}
 		else
 		{
 			flyout = new TimePickerFlyout();
 		}
-#else
-		flyout = new TimePickerFlyout();
-#endif
 
-		if (useNativeStyle)
+		if (timePicker.FlyoutPresenterStyle is { } presenterStyle)
 		{
-			if (timePicker.FlyoutPresenterStyle is not null)
-			{
-				flyout.TimePickerFlyoutPresenterStyle = timePicker.FlyoutPresenterStyle;
-			}
-
-			void OnPicked(PickerFlyoutBase snd, TimePickedEventArgs evt)
-			{
-				timePicker.SelectedTime = evt.NewTime;
-				timePicker.Time = evt.NewTime;
-
-				if (evt.NewTime != evt.OldTime)
-				{
-					timePicker.TimeChanged?.Invoke(timePicker, new TimePickerValueChangedEventArgs(evt.NewTime, evt.OldTime));
-				}
-
-				flyout.TimePicked -= OnPicked;
-			}
-
-			flyout.TimePicked += OnPicked;
+			flyout.TimePickerFlyoutPresenterStyle = presenterStyle;
 		}
 
 		return flyout;
