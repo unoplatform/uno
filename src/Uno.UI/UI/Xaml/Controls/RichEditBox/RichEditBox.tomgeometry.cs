@@ -514,11 +514,13 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			try
 			{
-				transformed = options.HasFlag(PointOptions.ClientCoordinates)
-					? TransformDisplayToTomClient(displayBlock, rect)
-					: default;
-				return options.HasFlag(PointOptions.ClientCoordinates)
-					|| TryConvertRootToScreen(displayBlock.TransformToVisual(null).TransformBounds(rect), out transformed);
+				if (options.HasFlag(PointOptions.ClientCoordinates))
+				{
+					transformed = TransformDisplayToTomClient(displayBlock, rect);
+					return true;
+				}
+
+				return TryConvertRootToScreen(displayBlock.TransformToVisual(null).TransformBounds(rect), out transformed);
 			}
 			catch (Exception error) when (error is InvalidOperationException or ArgumentException)
 			{
