@@ -16,6 +16,12 @@ namespace Uno.UI.Composition.Drawing;
 /// <summary>One placed instance of a shared geometry: the outline plus where to draw it.</summary>
 public readonly record struct PathInstance(IGeometry Geometry, Vector2 Offset);
 
+/// <summary>One placed instance of a shared texture.</summary>
+/// <param name="Source">The part of the texture to draw, in its pixels.</param>
+/// <param name="Transform">Places these pixels in the current coordinate space.</param>
+/// <param name="Tint">Multiplies the colors of the texture; white leaves them as they are.</param>
+public readonly record struct ImageInstance(Rect Source, Matrix3x2 Transform, Color Tint);
+
 public interface IDrawingSession
 {
 	/// <summary>
@@ -173,6 +179,37 @@ public interface IDrawingSession
 
 	/// <summary>Draws <paramref name="texture"/> with a <paramref name="colorFilter"/> applied (e.g. a monochrome tint).</summary>
 	void DrawImage(ITexture texture, float x, float y, IColorFilter colorFilter);
+
+	/// <summary>
+	/// Draws many instances of <paramref name="texture"/> in ONE call, in order, so that a backend can hand them to the
+	/// GPU together. Their edges may not be antialiased.
+	/// </summary>
+	void DrawImages(ITexture texture, ReadOnlySpan<ImageInstance> instances)
+	{
+		foreach (var i in instances)
+		{
+			var count = Save();
+			Concat(new Matrix4x4(i.Transform));
+			ClipRect(i.Source);
+			if (i.Tint == Color.FromArgb(255, 255, 255, 255))
+			{
+				DrawImage(texture, 0, 0);
+			}
+			else
+			{
+				using var tint = Factory.CreateColorMatrixColorFilter(
+				[
+					i.Tint.R / 255f, 0, 0, 0, 0,
+					0, i.Tint.G / 255f, 0, 0, 0,
+					0, 0, i.Tint.B / 255f, 0, 0,
+					0, 0, 0, i.Tint.A / 255f, 0,
+				]);
+				DrawImage(texture, 0, 0, tint);
+			}
+
+			RestoreToCount(count);
+		}
+	}
 
 	/// <summary>
 	/// Fills <paramref name="destination"/> with <paramref name="texture"/>, extending it past its own rectangle by

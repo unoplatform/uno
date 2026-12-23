@@ -302,6 +302,13 @@ internal sealed class CommandListRecorder : ICommandRecorder
 		_commands.Add(ctx => ctx.Target.DrawImage(tex, x, y, cf));
 	}
 
+	public void DrawImages(ITexture texture, ReadOnlySpan<ImageInstance> instances)
+	{
+		var tex = Retain(texture);
+		var placed = instances.ToArray();
+		_commands.Add(ctx => ctx.Target.DrawImages(tex, placed));
+	}
+
 	public void DrawImageTiled(ITexture texture, in Rect destination, EdgeExtend extendX, EdgeExtend extendY, float opacity = 1f)
 	{
 		var d = destination;

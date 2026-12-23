@@ -332,6 +332,58 @@ internal class SkiaDrawingSession : IDrawingSession
 	public void DrawImage(ITexture texture, float x, float y, IColorFilter colorFilter)
 		=> _canvas.DrawImage(ResolveImage(texture), x, y, _linearSampling, ImagePaint(opacity: 1f, colorFilter));
 
+	public void DrawImages(ITexture texture, ReadOnlySpan<ImageInstance> instances)
+	{
+		// The indices have 16 bits.
+		const int MaxInstances = ushort.MaxValue / 4;
+
+		using var shader = SKShader.CreateImage(ResolveImage(texture), SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, _linearSampling);
+		var paint = ImagePaint(opacity: 1f, colorFilter: null);
+		paint.Shader = shader;
+		while (instances.Length > 0)
+		{
+			var count = Math.Min(instances.Length, MaxInstances);
+			using var vertices = CreateVertices(instances[..count]);
+			_canvas.DrawVertices(vertices, SKBlendMode.Modulate, paint);
+			instances = instances[count..];
+		}
+
+		paint.Shader = null;
+	}
+
+	private static SKVertices CreateVertices(ReadOnlySpan<ImageInstance> instances)
+	{
+		var positions = new SKPoint[instances.Length * 4];
+		var texels = new SKPoint[positions.Length];
+		var colors = new SKColor[positions.Length];
+		var indices = new ushort[instances.Length * 6];
+		for (var i = 0; i < instances.Length; i++)
+		{
+			ref readonly var instance = ref instances[i];
+			var first = i * 4;
+			var source = instance.Source.ToSKRect();
+			texels[first] = new(source.Left, source.Top);
+			texels[first + 1] = new(source.Right, source.Top);
+			texels[first + 2] = new(source.Right, source.Bottom);
+			texels[first + 3] = new(source.Left, source.Bottom);
+			var color = instance.Tint.ToSKColor();
+			for (var corner = first; corner < first + 4; corner++)
+			{
+				var position = Vector2.Transform(new Vector2(texels[corner].X, texels[corner].Y), instance.Transform);
+				positions[corner] = new(position.X, position.Y);
+				colors[corner] = color;
+			}
+
+			var index = i * 6;
+			indices[index] = indices[index + 3] = (ushort)first;
+			indices[index + 1] = (ushort)(first + 1);
+			indices[index + 2] = indices[index + 4] = (ushort)(first + 2);
+			indices[index + 5] = (ushort)(first + 3);
+		}
+
+		return SKVertices.CreateCopy(SKVertexMode.Triangles, positions, texels, colors, indices);
+	}
+
 	public void DrawImageTiled(ITexture texture, in Rect destination, EdgeExtend extendX, EdgeExtend extendY, float opacity = 1f)
 	{
 		var image = ResolveImage(texture);
