@@ -119,6 +119,24 @@ partial class TextBlock
 		}
 	}
 
+	// Where the drawing of a trimmed Clip block ends, from the start of the text area.
+	private double _clipTrimmingWidth = double.PositiveInfinity;
+
+	// ParagraphNode::TrimLineIfNecessary collapses a Clip line at the paragraph's width.
+	// TODO Uno: UnicodeText keeps the whole line, so only its drawing is cut there.
+	private void UpdateClipTrimmingWidth(double collapsingWidth, double lineWidth)
+	{
+		var width = TextTrimming == TextTrimming.Clip && IsTrimmingNeeded(collapsingWidth, lineWidth)
+			? collapsingWidth
+			: double.PositiveInfinity;
+
+		if (_clipTrimmingWidth != width)
+		{
+			_clipTrimmingWidth = width;
+			InvalidateInlineAndRequireRepaint();
+		}
+	}
+
 	// ParagraphNode.cpp, line 1185 (ParagraphNode::TrimLineIfNecessary). The widest line decides for all of them,
 	// since LayoutRound is monotonic.
 	private bool IsTrimmingNeeded(double collapsingWidth, double lineWidth)
