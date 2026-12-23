@@ -86,7 +86,8 @@ public partial class CompositionDrawingSurface : ICompositionTextureSurface
 		if (_rasterized < _updates.Count && _size is { Width: > 0, Height: > 0 })
 		{
 			var previous = _texture;
-			_texture = factory.RenderOffscreen(_size.Width, _size.Height, session =>
+			var isDroppingUpdates = _updates.Count > MaxReplayedUpdates;
+			void Render(IDrawingSession session)
 			{
 				if (previous is not null)
 				{
@@ -99,11 +100,15 @@ public partial class CompositionDrawingSurface : ICompositionTextureSurface
 					_updates[i].Replay(session);
 					session.RestoreToCount(count);
 				}
-			});
+			}
+
+			_texture = isDroppingUpdates
+				? factory.RenderOffscreen(_size.Width, _size.Height, Render)
+				: factory.RenderOffscreenDeferred(_size.Width, _size.Height, Render);
 			previous?.Dispose();
 			_rasterized = _updates.Count;
 
-			if (_updates.Count > MaxReplayedUpdates)
+			if (isDroppingUpdates)
 			{
 				// Something that keeps updating a part of the surface must not grow forever.
 				ReleaseUpdates();

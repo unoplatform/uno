@@ -281,6 +281,16 @@ internal sealed class SkiaDrawingFactory :
 		return new SkiaTexture(surface.Snapshot());
 	}
 
+	public ITexture RenderOffscreenDeferred(int pixelWidth, int pixelHeight, System.Action<IDrawingSession> render)
+	{
+		using var recorder = new SKPictureRecorder();
+		render(new SkiaDrawingSession(recorder.BeginRecording(new SKRect(0, 0, pixelWidth, pixelHeight)), this));
+		using var picture = recorder.EndRecording();
+		// Rendered by the canvas that draws the image first, and kept in its cache for as long as the image lives.
+		var image = SKImage.FromPicture(picture, new SKSizeI(pixelWidth, pixelHeight));
+		return image is not null ? new SkiaTexture(image) : RenderOffscreen(pixelWidth, pixelHeight, render);
+	}
+
 	// Skia rasterizes on the CPU, so the readback is synchronous — return an already-completed task.
 	public System.Threading.Tasks.Task<IImage> SnapshotAsync(ITexture texture)
 	{

@@ -27,6 +27,13 @@ public interface IDrawingFactory
 	ITexture RenderOffscreen(int pixelWidth, int pixelHeight, Action<IDrawingSession> render);
 
 	/// <summary>
+	/// Same as <see cref="RenderOffscreen"/>, for content that is redrawn often. <paramref name="render"/> is called right
+	/// away, but a backend can wait with the pixels until the texture is drawn, and then render them on the GPU.
+	/// </summary>
+	ITexture RenderOffscreenDeferred(int pixelWidth, int pixelHeight, Action<IDrawingSession> render)
+		=> RenderOffscreen(pixelWidth, pixelHeight, render);
+
+	/// <summary>
 	/// Reads <paramref name="texture"/>'s pixels back to a neutral CPU <see cref="IImage"/> (BGRA8888 premultiplied).
 	/// Async because a GPU readback completes only when control yields to the event loop. The texture must have been
 	/// produced by this factory; a foreign texture throws.
