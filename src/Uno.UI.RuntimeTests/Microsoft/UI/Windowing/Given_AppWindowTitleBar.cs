@@ -1,6 +1,8 @@
 ﻿#if HAS_UNO_WINUI || WINDOWS
 using System;
+using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.UI.Input;
@@ -102,6 +104,44 @@ public class Given_AppWindowTitleBar
 
 			window.ExtendsContentIntoTitleBar = false;
 			await TestServices.WindowHelper.WaitFor(() => HitTestNonClient(window, 200, 24) == Client);
+		}
+		finally
+		{
+			await TestServices.WindowHelper.WaitForIdle();
+			window.Close();
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27504")]
+	public async Task When_Extended_On_MacOS_Resize_Border_Wins_Over_Caption()
+	{
+		var window = new Window { Content = new Grid() };
+		var presenter = (OverlappedPresenter)window.AppWindow.Presenter;
+		try
+		{
+			await ActivateAsync(window);
+			var height = window.Content.XamlRoot!.Size.Height;
+			window.ExtendsContentIntoTitleBar = true;
+			// The presses are placed from the content size, so wait for the content to grow under the title bar.
+			await TestServices.WindowHelper.WaitFor(() => window.Content.XamlRoot.Size.Height > height);
+
+			// AppKit's resize border along the top: the rounded corners and the edge, all in the default caption strip.
+			var width = window.Content.XamlRoot.Size.Width;
+			(double X, double Y)[] border = [(4, 4), (width / 2, 1), (width - 4, 4)];
+			await TestServices.WindowHelper.WaitFor(() => border.All(p => HitTestNonClient(window, p.X, p.Y) == Drag));
+
+			var size = window.AppWindow.Size;
+			foreach (var (x, y) in border)
+			{
+				// A double-click on a caption runs the title bar action (zoom by default), one on the border doesn't.
+				SendLeftMouseDown(window, x, y, clickCount: 2);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				window.AppWindow.Size.Should().Be(size, $"({x}, {y}) is on the resize border");
+				presenter.State.Should().Be(OverlappedPresenterState.Restored);
+			}
 		}
 		finally
 		{
@@ -514,5 +554,55 @@ public class Given_AppWindowTitleBar
 		throw new NotSupportedException();
 #endif
 	}
+
+	// Hands the NSWindow a left-button press at a content point in logical pixels, as a click would.
+	private static void SendLeftMouseDown(Window window, double x, double y, int clickCount)
+	{
+#if HAS_UNO
+		var handle = GetNativeHandle(window.NativeWindow!);
+		var nsEvent = objc_msgSend_mouseEvent(
+			objc_getClass("NSEvent"),
+			sel_registerName("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"),
+			type: NSEventTypeLeftMouseDown,
+			// The window's origin is its bottom-left corner, and the content covers the whole window when extended.
+			location: new CGPoint { X = x, Y = window.Content.XamlRoot!.Size.Height - y },
+			modifierFlags: 0,
+			timestamp: 0,
+			windowNumber: objc_msgSend(handle, sel_registerName("windowNumber")),
+			context: 0,
+			eventNumber: 0,
+			clickCount: clickCount,
+			pressure: 1);
+		objc_msgSend(handle, sel_registerName("sendEvent:"), nsEvent);
+#else
+		throw new NotSupportedException();
+#endif
+	}
+
+#if HAS_UNO
+	private const nuint NSEventTypeLeftMouseDown = 1;
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct CGPoint
+	{
+		public double X;
+		public double Y;
+	}
+
+	[DllImport("/usr/lib/libobjc.A.dylib")]
+	private static extern nint objc_getClass(string name);
+
+	[DllImport("/usr/lib/libobjc.A.dylib")]
+	private static extern nint sel_registerName(string name);
+
+	[DllImport("/usr/lib/libobjc.A.dylib")]
+	private static extern nint objc_msgSend(nint receiver, nint selector);
+
+	[DllImport("/usr/lib/libobjc.A.dylib")]
+	private static extern void objc_msgSend(nint receiver, nint selector, nint arg);
+
+	[DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+	private static extern nint objc_msgSend_mouseEvent(nint receiver, nint selector, nuint type, CGPoint location, nuint modifierFlags, double timestamp, nint windowNumber, nint context, nint eventNumber, nint clickCount, float pressure);
+#endif
 }
 #endif
