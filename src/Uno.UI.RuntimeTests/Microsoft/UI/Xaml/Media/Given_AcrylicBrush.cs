@@ -32,6 +32,10 @@ public class Given_AcrylicBrush
 			Source = ImageSource.TryCreateUriFromString("ms-appx:///Assets/test_image_200_200.png")
 		};
 
+		var imageOpened = new TaskCompletionSource<bool>();
+		img.ImageOpened += (s, e) => imageOpened.TrySetResult(true);
+		img.ImageFailed += (s, e) => imageOpened.TrySetResult(false);
+
 		var actual = new Grid
 		{
 			Width = 200,
@@ -89,12 +93,12 @@ public class Given_AcrylicBrush
 			}
 		};
 
-		var renderResult = await Render(expected, actual);
+		var renderResult = await Render(expected, actual, imageOpened.Task);
 
 		await ImageAssert.AreSimilarAsync(renderResult.actual, renderResult.expected, 0.04);
 	}
 
-	private async Task<(RawBitmap expected, RawBitmap actual)> Render(FrameworkElement expected, FrameworkElement actual)
+	private async Task<(RawBitmap expected, RawBitmap actual)> Render(FrameworkElement expected, FrameworkElement actual, Task<bool> imageOpened)
 	{
 		// making sure the viewport is big enough for elements to fully render (and also accounting for DPI calculations)
 		var expectedElm = new Grid { Width = 500, Height = 500, Children = { expected }, Background = new SolidColorBrush(Microsoft.UI.Colors.White) };
@@ -105,6 +109,12 @@ public class Given_AcrylicBrush
 			Orientation = Orientation.Horizontal,
 			Children = { actualElm, expectedElm }
 		});
+
+		// The image decodes off the UI thread: a capture taken before it is shown compares the brush over a blank backdrop.
+		var opened = await Task.WhenAny(imageOpened, Task.Delay(TimeSpan.FromSeconds(30))) == imageOpened && imageOpened.Result;
+		Assert.IsTrue(opened, "The backdrop image did not open.");
+		await TestServices.WindowHelper.WaitForIdle();
+
 		var expectedImg = await UITestHelper.ScreenShot(expectedElm);
 		var actualImg = await UITestHelper.ScreenShot(actualElm);
 
