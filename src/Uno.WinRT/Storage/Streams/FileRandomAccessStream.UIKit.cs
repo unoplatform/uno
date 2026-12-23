@@ -31,8 +31,7 @@ namespace Windows.Storage.Streams
 				share &= ~readWriteAccess;
 				share |= readWriteAccess;
 
-				Func<Stream> streamBuilder = () => File.Open(url.Path, FileMode.OpenOrCreate, access, share);
-				var securityScopedStream = new SecurityScopeStreamWrapper(url, streamBuilder);
+				var securityScopedStream = new SecurityScopeStreamWrapper(url, FileMode.OpenOrCreate, access, share);
 				return new SecurityScoped(securityScopedStream, url, access, share);
 			}
 
@@ -43,8 +42,7 @@ namespace Windows.Storage.Streams
 					throw new NotSupportedException("The file has not been opened for read.");
 				}
 
-				Func<Stream> streamBuilder = () => File.Open(_url.Path, FileMode.OpenOrCreate, FileAccess.Read, _share);
-				var securityScopedStream = new SecurityScopeStreamWrapper(_url, streamBuilder);
+				var securityScopedStream = new SecurityScopeStreamWrapper(_url, FileMode.OpenOrCreate, FileAccess.Read, _share);
 				securityScopedStream.Seek((long)position, SeekOrigin.Begin);
 
 				return new FileInputStream(securityScopedStream);
@@ -57,8 +55,7 @@ namespace Windows.Storage.Streams
 					throw new NotSupportedException("The file has not been opened for write.");
 				}
 
-				Func<Stream> streamBuilder = () => File.Open(_url.Path, FileMode.OpenOrCreate, FileAccess.Write, _share);
-				var securityScopedStream = new SecurityScopeStreamWrapper(_url, streamBuilder);
+				var securityScopedStream = new SecurityScopeStreamWrapper(_url, FileMode.OpenOrCreate, FileAccess.Write, _share);
 				securityScopedStream.Seek((long)position, SeekOrigin.Begin);
 
 				return new FileOutputStream(securityScopedStream);
