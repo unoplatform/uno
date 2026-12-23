@@ -214,6 +214,7 @@ internal readonly partial struct UnicodeText
 			var hasBaselineOffsets = false;
 			// Shaping that took a stand-in for a font still loading is redone once that font loads.
 			var fontPending = false;
+			var findEmoji = OperatingSystem.IsBrowser();
 
 			var inlineIndex = 0;
 			foreach (var inline in inlines)
@@ -254,6 +255,20 @@ internal readonly partial struct UnicodeText
 					FontDetails newFontDetails;
 					var codepoint = ReadCodepoint(inlineText, i, out codepointLength);
 
+					// An emoji sequence (a ZWJ sequence, a modifier, a flag, a keycap) is taken whole: its base gives the script, and
+					// the rest stays with it in one font (the emoji font, or a text font for U+FE0E), so it shapes as one glyph.
+					FontDetails? clusterFont = null;
+					var clusterFontPending = false;
+					var emojiLength = findEmoji && StartsEmojiSequence(inlineText, i, codepoint, codepointLength)
+						? GetEmojiClusterLength(inline, inlineText, i, codepoint, fontListener, out clusterFont, out clusterFontPending)
+						: 0;
+					if (emojiLength > 0)
+					{
+						codepointLength = emojiLength;
+						allAscii = false;
+						fontPending |= clusterFontPending;
+					}
+
 					// ASCII shortcut: the whole ASCII range is Latin letters (USCRIPT_LATIN=25) or Script=Common (0),
 					// so the per-character ICU P/Invoke — a dominant cost of re-laying-out short labels — is skippable.
 					int newScript;
@@ -277,14 +292,21 @@ internal readonly partial struct UnicodeText
 						}
 					}
 
-					if (!state.FontInfo.FontHandle.ContainsGlyph(codepoint))
+					if (emojiLength > 0)
+					{
+						// Until its font has loaded, the sequence stays whole in the text's font.
+						newFontDetails = clusterFont ?? state.FontInfo;
+					}
+					else if (!state.FontInfo.FontHandle.ContainsGlyph(codepoint))
 					{
 						// A character several scripts share (Common or Inherited, e.g. tatweel, the Arabic comma, combining
 						// marks) stays in the run's fallback font: a font change mid-word splits the shaping run and breaks
-						// joining. A letter of its own script still gets the fallback for that script.
+						// joining. A letter of its own script still gets the fallback for that script, and an emoji that
+						// defaults to text doesn't stay in the emoji font after an emoji (it would draw in colour).
 						if (newScript is UScriptCommon or UScriptInherited
 							&& currentFontDetails != state.FontInfo
-							&& currentFontDetails.FontHandle.ContainsGlyph(codepoint))
+							&& currentFontDetails.FontHandle.ContainsGlyph(codepoint)
+							&& !(findEmoji && IsTextDefaultEmojiInEmojiFont(codepoint, currentFontDetails)))
 						{
 							newFontDetails = currentFontDetails;
 						}
