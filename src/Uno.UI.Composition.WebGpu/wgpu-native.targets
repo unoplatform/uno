@@ -10,6 +10,7 @@
 
 	<PropertyGroup>
 		<WgpuNativeVersion>v29.0.1.1</WgpuNativeVersion>
+		<_WgpuDownloadProject>$(MSBuildThisFileDirectory)../Uno.DownloadFileWithRetry.proj</_WgpuDownloadProject>
 		<WgpuNativeCacheDir>$(MSBuildThisFileDirectory)obj\wgpu-native\$(WgpuNativeVersion)\</WgpuNativeCacheDir>
 		<!-- iOS heads link through the package's own wiring (Uno.WinUI.Composition.WebGpu.targets), pointed at the
 		     per-RID layout _ProvisionWgpuNativeIos lays out here, the same one the package ships. -->
@@ -89,9 +90,8 @@
 			<_WgpuStageDir>$(WgpuNativeCacheDir)stage\$([System.Guid]::NewGuid().ToString('N'))\</_WgpuStageDir>
 		</PropertyGroup>
 		<MakeDir Directories="$(_WgpuStageDir)" Condition="'$(_WgpuNeedsFetch)' == 'true'" />
-		<DownloadFile Condition="'$(_WgpuNeedsFetch)' == 'true'"
-			SourceUrl="https://github.com/gfx-rs/wgpu-native/releases/download/$(WgpuNativeVersion)/$(_WgpuAsset)"
-			DestinationFolder="$(_WgpuStageDir)" Retries="3" />
+		<MSBuild Condition="'$(_WgpuNeedsFetch)' == 'true'" Projects="$(_WgpuDownloadProject)" Targets="Download"
+			Properties="SourceUrl=https://github.com/gfx-rs/wgpu-native/releases/download/$(WgpuNativeVersion)/$(_WgpuAsset);DestinationFolder=$(_WgpuStageDir)" />
 		<Microsoft.Build.Tasks.Unzip Condition="'$(_WgpuNeedsFetch)' == 'true'"
 			SourceFiles="$(_WgpuStageDir)$(_WgpuAsset)" DestinationFolder="$(_WgpuStageDir)" />
 		<ItemGroup Condition="'$(_WgpuNeedsFetch)' == 'true'">
@@ -130,9 +130,8 @@
 			<_WgpuPackRid Include="iossimulator-x64"><Asset>wgpu-ios-x86_64-simulator-release.zip</Asset><Native>libwgpu_native.a</Native></_WgpuPackRid>
 		</ItemGroup>
 		<MakeDir Directories="$(WgpuNativeCacheDir)pack\%(_WgpuPackRid.Identity)\" />
-		<DownloadFile Condition="!Exists('$(WgpuNativeCacheDir)pack\%(_WgpuPackRid.Identity)\%(_WgpuPackRid.Asset)')"
-			SourceUrl="https://github.com/gfx-rs/wgpu-native/releases/download/$(WgpuNativeVersion)/%(_WgpuPackRid.Asset)"
-			DestinationFolder="$(WgpuNativeCacheDir)pack\%(_WgpuPackRid.Identity)\" Retries="3" />
+		<MSBuild Condition="!Exists('$(WgpuNativeCacheDir)pack\%(_WgpuPackRid.Identity)\%(_WgpuPackRid.Asset)')" Projects="$(_WgpuDownloadProject)" Targets="Download"
+			Properties="SourceUrl=https://github.com/gfx-rs/wgpu-native/releases/download/$(WgpuNativeVersion)/%(_WgpuPackRid.Asset);DestinationFolder=$(WgpuNativeCacheDir)pack\%(_WgpuPackRid.Identity)\" />
 		<Microsoft.Build.Tasks.Unzip Condition="!Exists('$(WgpuNativeCacheDir)pack\%(_WgpuPackRid.Identity)\lib\%(_WgpuPackRid.Native)')"
 			SourceFiles="$(WgpuNativeCacheDir)pack\%(_WgpuPackRid.Identity)\%(_WgpuPackRid.Asset)"
 			DestinationFolder="$(WgpuNativeCacheDir)pack\%(_WgpuPackRid.Identity)\" />
@@ -163,9 +162,8 @@
 			<_WgpuDesktopRid Include="osx-arm64"><Asset>wgpu-macos-aarch64-release.zip</Asset><Native>libwgpu_native.dylib</Native><Name>libwgpu_native.dylib</Name></_WgpuDesktopRid>
 		</ItemGroup>
 		<MakeDir Directories="$(WgpuNativeCacheDir)pack\%(_WgpuDesktopRid.Identity)\" />
-		<DownloadFile Condition="!Exists('$(WgpuNativeCacheDir)pack\%(_WgpuDesktopRid.Identity)\%(_WgpuDesktopRid.Asset)')"
-			SourceUrl="https://github.com/gfx-rs/wgpu-native/releases/download/$(WgpuNativeVersion)/%(_WgpuDesktopRid.Asset)"
-			DestinationFolder="$(WgpuNativeCacheDir)pack\%(_WgpuDesktopRid.Identity)\" Retries="3" />
+		<MSBuild Condition="!Exists('$(WgpuNativeCacheDir)pack\%(_WgpuDesktopRid.Identity)\%(_WgpuDesktopRid.Asset)')" Projects="$(_WgpuDownloadProject)" Targets="Download"
+			Properties="SourceUrl=https://github.com/gfx-rs/wgpu-native/releases/download/$(WgpuNativeVersion)/%(_WgpuDesktopRid.Asset);DestinationFolder=$(WgpuNativeCacheDir)pack\%(_WgpuDesktopRid.Identity)\" />
 		<Microsoft.Build.Tasks.Unzip Condition="!Exists('$(WgpuNativeCacheDir)pack\%(_WgpuDesktopRid.Identity)\lib\%(_WgpuDesktopRid.Native)')"
 			SourceFiles="$(WgpuNativeCacheDir)pack\%(_WgpuDesktopRid.Identity)\%(_WgpuDesktopRid.Asset)"
 			DestinationFolder="$(WgpuNativeCacheDir)pack\%(_WgpuDesktopRid.Identity)\" />
@@ -212,9 +210,8 @@
 			<_WgpuAndroidAbi Include="i686"><Abi>x86</Abi></_WgpuAndroidAbi>
 		</ItemGroup>
 		<MakeDir Directories="$(WgpuNativeCacheDir)android\%(_WgpuAndroidAbi.Identity)\" />
-		<DownloadFile Condition="!Exists('$(WgpuNativeCacheDir)android\%(_WgpuAndroidAbi.Identity)\wgpu-android-%(_WgpuAndroidAbi.Identity)-release.zip')"
-			SourceUrl="https://github.com/gfx-rs/wgpu-native/releases/download/$(WgpuNativeVersion)/wgpu-android-%(_WgpuAndroidAbi.Identity)-release.zip"
-			DestinationFolder="$(WgpuNativeCacheDir)android\%(_WgpuAndroidAbi.Identity)\" Retries="3" />
+		<MSBuild Condition="!Exists('$(WgpuNativeCacheDir)android\%(_WgpuAndroidAbi.Identity)\wgpu-android-%(_WgpuAndroidAbi.Identity)-release.zip')" Projects="$(_WgpuDownloadProject)" Targets="Download"
+			Properties="SourceUrl=https://github.com/gfx-rs/wgpu-native/releases/download/$(WgpuNativeVersion)/wgpu-android-%(_WgpuAndroidAbi.Identity)-release.zip;DestinationFolder=$(WgpuNativeCacheDir)android\%(_WgpuAndroidAbi.Identity)\" />
 		<Microsoft.Build.Tasks.Unzip Condition="!Exists('$(WgpuNativeCacheDir)android\%(_WgpuAndroidAbi.Identity)\lib\libwgpu_native.so')"
 			SourceFiles="$(WgpuNativeCacheDir)android\%(_WgpuAndroidAbi.Identity)\wgpu-android-%(_WgpuAndroidAbi.Identity)-release.zip"
 			DestinationFolder="$(WgpuNativeCacheDir)android\%(_WgpuAndroidAbi.Identity)\" />
@@ -257,9 +254,8 @@
 			<_WgpuIosDir>$(WgpuNativeCacheDir)ios\$(_WgpuIosSlice)\</_WgpuIosDir>
 		</PropertyGroup>
 		<MakeDir Directories="$(_WgpuIosDir)" />
-		<DownloadFile Condition="!Exists('$(_WgpuIosDir)$(_WgpuIosZip)')"
-			SourceUrl="https://github.com/gfx-rs/wgpu-native/releases/download/$(WgpuNativeVersion)/$(_WgpuIosZip)"
-			DestinationFolder="$(_WgpuIosDir)" Retries="3" />
+		<MSBuild Condition="!Exists('$(_WgpuIosDir)$(_WgpuIosZip)')" Projects="$(_WgpuDownloadProject)" Targets="Download"
+			Properties="SourceUrl=https://github.com/gfx-rs/wgpu-native/releases/download/$(WgpuNativeVersion)/$(_WgpuIosZip);DestinationFolder=$(_WgpuIosDir)" />
 		<Microsoft.Build.Tasks.Unzip Condition="!Exists('$(_WgpuIosDir)lib\libwgpu_native.a')"
 			SourceFiles="$(_WgpuIosDir)$(_WgpuIosZip)" DestinationFolder="$(_WgpuIosDir)" />
 

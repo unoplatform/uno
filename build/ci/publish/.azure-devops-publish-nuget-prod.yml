@@ -31,6 +31,7 @@ jobs:
 
   steps:
   - checkout: self
+    retryCountOnTaskFailure: 2
     persistCredentials: true
     fetchDepth: 0
 
