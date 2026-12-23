@@ -24,20 +24,7 @@ public partial class AppWindowTitleBar
 	// Skipping already declared property InactiveForegroundColor
 	// Skipping already declared property LeftInset
 	// Skipping already declared property PreferredHeightOption
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public global::Microsoft.UI.Windowing.TitleBarTheme PreferredTheme
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Windowing.AppWindowTitleBar", "PreferredTheme");
-		}
-		set
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Windowing.AppWindowTitleBar", "PreferredTheme");
-		}
-	}
-#endif
+	// Skipping already declared property PreferredTheme
 	// Skipping already declared property RightInset
 	// Skipping already declared method Microsoft.UI.Windowing.AppWindowTitleBar.IsCustomizationSupported()
 	// Skipping already declared method Microsoft.UI.Windowing.AppWindowTitleBar.ResetToDefault()

@@ -14,6 +14,7 @@ public partial class AppWindowTitleBar
 {
 	private bool _extendsContentIntoTitleBar;
 	private TitleBarHeightOption _preferredHeightOption;
+	private TitleBarTheme _preferredTheme;
 	private readonly AppWindow _appWindow;
 	private Color? _buttonBackgroundColor;
 	private Color? _buttonForegroundColor;
@@ -92,6 +93,25 @@ public partial class AppWindowTitleBar
 			if (_preferredHeightOption != value)
 			{
 				_preferredHeightOption = value;
+				Changed?.Invoke(this, EventArgs.Empty);
+			}
+		}
+	}
+
+	/// <summary>
+	/// Gets or sets the theme of the title bar.
+	/// </summary>
+	/// <remarks>
+	/// Applied on Desktop Windows, stored only elsewhere. <see cref="TitleBarTheme.Legacy"/>, the default, follows the theme of the window's content.
+	/// </remarks>
+	public TitleBarTheme PreferredTheme
+	{
+		get => _preferredTheme;
+		set
+		{
+			if (_preferredTheme != value)
+			{
+				_preferredTheme = value;
 				Changed?.Invoke(this, EventArgs.Empty);
 			}
 		}
@@ -256,6 +276,7 @@ public partial class AppWindowTitleBar
 	{
 		SetDragRectangles([]);
 		PreferredHeightOption = TitleBarHeightOption.Standard;
+		PreferredTheme = TitleBarTheme.Legacy;
 		ExtendsContentIntoTitleBar = false;
 	}
 

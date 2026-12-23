@@ -158,6 +158,8 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 			throw new InvalidOperationException("Cannot extend client area before the Window is set.");
 		}
 
+		UpdateFrameTheme();
+
 		if (!WasShown)
 		{
 			return;
@@ -216,9 +218,14 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 			}
 		}
 
-		BOOL value = _frameThemeSource is { } themeSource
-			? themeSource.ActualTheme == ElementTheme.Dark
-			: Application.Current?.RequestedTheme == ApplicationTheme.Dark;
+		BOOL value = _window?.AppWindow.TitleBar.PreferredTheme switch
+		{
+			TitleBarTheme.Light => false,
+			TitleBarTheme.Dark => true,
+			TitleBarTheme.UseDefaultAppMode => Win32SystemThemeHelperExtension.Instance.GetSystemTheme() == SystemTheme.Dark,
+			_ when _frameThemeSource is { } themeSource => themeSource.ActualTheme == ElementTheme.Dark,
+			_ => Application.Current?.RequestedTheme == ApplicationTheme.Dark,
+		};
 
 		var hResult = PInvoke.DwmSetWindowAttribute(_hwnd, DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE, &value, (uint)Marshal.SizeOf(value));
 		if (hResult.Failed)
