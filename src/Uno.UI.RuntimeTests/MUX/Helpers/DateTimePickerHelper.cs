@@ -67,7 +67,7 @@ internal static class DateTimePickerHelper
 	}
 
 #if HAS_UNO
-	internal static async Task ValidateDateTimePickerFlyoutPositioningAndSizing<T>()
+	internal static async Task ValidateDateTimePickerFlyoutPositioningAndSizing<T>(Action<T> setup = null)
 		where T : FrameworkElement, IDateTimePickerTestHooks, new()
 	{
 		WindowHelper.SetWindowSizeOverride(new Size(400, 600));
@@ -82,6 +82,7 @@ internal static class DateTimePickerHelper
 			dateTimePicker.VerticalAlignment = VerticalAlignment.Center;
 			dateTimePicker.HorizontalAlignment = HorizontalAlignment.Center;
 			dateTimePicker.Header = "Header";
+			setup?.Invoke(dateTimePicker);
 
 			rootPanel.Children.Add(dateTimePicker);
 			WindowHelper.WindowContent = rootPanel;

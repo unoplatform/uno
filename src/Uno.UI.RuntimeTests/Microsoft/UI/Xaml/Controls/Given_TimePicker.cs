@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -9,6 +10,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Tests.Common;
 using MUXControlsTestApp.Utilities;
 using Private.Infrastructure;
 using SamplesApp.UITests;
@@ -449,6 +451,115 @@ currentItemCount, $"Should have visible items during fast scrolling at position 
 				await ControlHelper.ClickFlyoutCloseButton(timePicker, false /* isAccept */);
 				await TestServices.WindowHelper.WaitForIdle();
 			}
+		}
+
+		[TestMethod]
+		public async Task When_Unloaded_While_Open_Can_Be_Reopened()
+		{
+			var timePicker = new TimePicker();
+#if HAS_UNO
+			timePicker.UseNativeStyle = false;
+#endif
+			await UITestHelper.Load(timePicker);
+			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
+			Assert.HasCount(1, VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot));
+
+			TestServices.WindowHelper.WindowContent = null;
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.IsEmpty(VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot));
+
+			await UITestHelper.Load(timePicker);
+			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
+			Assert.HasCount(1, VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot));
+
+			await ControlHelper.ClickFlyoutCloseButton(timePicker, false /* isAccept */);
+			await TestServices.WindowHelper.WaitForIdle();
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // Opens the system dialog there
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task When_Time_Picked_TimeChanged_Is_Raised_Once(bool useNativeStyle)
+		{
+			var oldTime = new TimeSpan(9, 30, 0);
+			var newTime = new TimeSpan(10, 30, 0);
+			var timePicker = new TimePicker
+			{
+				ClockIdentifier = Windows.Globalization.ClockIdentifiers.TwelveHour,
+				SelectedTime = oldTime,
+			};
+#if HAS_UNO
+			timePicker.UseNativeStyle = useNativeStyle;
+#endif
+			var changes = new List<(TimeSpan OldTime, TimeSpan NewTime)>();
+			timePicker.TimeChanged += (s, e) => changes.Add((e.OldTime, e.NewTime));
+
+			await UITestHelper.Load(timePicker);
+			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
+
+			(var hourLoopingSelector, _, _) = await DateTimePickerHelper.GetHourMinutePeriodLoopingSelectorsFromOpenFlyout();
+			await LoopingSelectorHelper.SelectItemByIndex(hourLoopingSelector, newTime.Hours, LoopingSelectorHelper.SelectionMode.Keyboard);
+
+			await ControlHelper.ClickFlyoutCloseButton(timePicker, true /* isAccept */);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(newTime, timePicker.Time);
+			CollectionAssert.AreEqual(new[] { (oldTime, newTime) }, changes);
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // TimePicker.FlyoutPresenterStyle is Uno-only
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task When_Flyout_Opened_Default_Shadow_Follows_Presenter_Style(bool isDefaultShadowEnabled)
+		{
+			var timePicker = new TimePicker();
+#if HAS_UNO
+			var style = new Style(typeof(TimePickerFlyoutPresenter));
+			style.Setters.Add(new Setter(TimePickerFlyoutPresenter.IsDefaultShadowEnabledProperty, isDefaultShadowEnabled));
+			timePicker.UseNativeStyle = false;
+			timePicker.FlyoutPresenterStyle = style;
+#endif
+			await UITestHelper.Load(timePicker);
+			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
+
+			var presenter = await DateTimePickerHelper.GetOpenTimePickerFlyoutPresenter();
+			var hasShadow = presenter.Shadow is ThemeShadow;
+			var elevation = presenter.Translation.Z;
+
+			await ControlHelper.ClickFlyoutCloseButton(timePicker, false /* isAccept */);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(isDefaultShadowEnabled, hasShadow);
+			Assert.AreEqual(isDefaultShadowEnabled ? 32f : 0f, elevation);
+		}
+
+		[TestMethod]
+		public async Task When_In_RightToLeft_Parent_LayoutRoot_Follows_Language()
+		{
+			var timePicker = new TimePicker();
+			var root = new Grid
+			{
+				FlowDirection = FlowDirection.RightToLeft,
+				Children = { timePicker },
+			};
+			await UITestHelper.Load(root);
+
+			var isLanguageRightToLeft = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
+			var layoutRoot = (FrameworkElement)VisualTreeUtils.FindVisualChildByName(timePicker, "LayoutRoot");
+
+			Assert.AreEqual(FlowDirection.RightToLeft, timePicker.FlowDirection);
+			Assert.AreEqual(isLanguageRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, layoutRoot.FlowDirection);
+		}
+
+		[TestMethod]
+		public void When_ClockIdentifier_Is_Invalid_Throws_And_Keeps_OldValue()
+		{
+			var timePicker = new TimePicker { ClockIdentifier = Windows.Globalization.ClockIdentifiers.TwentyFourHour };
+
+			Assert.ThrowsExactly<ArgumentException>(() => timePicker.ClockIdentifier = "NotAClock");
+			Assert.AreEqual(Windows.Globalization.ClockIdentifiers.TwentyFourHour, timePicker.ClockIdentifier);
 		}
 
 		class MyContext

@@ -1,5 +1,9 @@
 ﻿#nullable enable
 
+// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference dxaml\phone\lib\PhoneTypes.g.cpp
+
 using System;
 using Uno.UI.Helpers.Boxes;
 using Windows.Foundation;
@@ -64,7 +68,7 @@ partial class TimePickerFlyout
 	/// </summary>
 	public event TypedEventHandler<TimePickerFlyout, TimePickedEventArgs>? TimePicked;
 
-#if HAS_UNO // Custom propery allowing overriding of presenter
+#if HAS_UNO // TODO Uno specific: The presenter can be styled per flyout.
 	public Style TimePickerFlyoutPresenterStyle
 	{
 		get => (Style)this.GetValue(TimePickerFlyoutPresenterStyleProperty);

@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Tests.Common;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.MUX.Helpers;
@@ -175,7 +176,8 @@ public class TimePickerIntegrationTests
 	}
 
 	[TestMethod]
-	[Ignore("This test is flaky in CI probably because Window size cannot be adjusted #9080")]
+	[RequiresScaling(1f)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // The expected sizes need Segoe UI.
 	public async Task ValidateFootprint()
 	{
 		TestServices.WindowHelper.SetWindowSizeOverride(new Size(500, 600));
@@ -212,6 +214,13 @@ public class TimePickerIntegrationTests
 			timePickerWithWideHeader = (TimePicker)rootPanel.FindName("timePickerWithWideHeader");
 			timePickerStretched = (TimePicker)rootPanel.FindName("timePickerStretched");
 			timePicker24Hour = (TimePicker)rootPanel.FindName("timePicker24Hour");
+#if HAS_UNO
+			// The lines of Uno's default font are taller than those of WinUI's.
+			foreach (var child in rootPanel.Children)
+			{
+				((TimePicker)child).FontFamily = new FontFamily("Segoe UI");
+			}
+#endif
 
 			TestServices.WindowHelper.WindowContent = rootPanel;
 			await TestServices.WindowHelper.WaitForLoaded(rootPanel);
@@ -239,10 +248,12 @@ public class TimePickerIntegrationTests
 
 #if HAS_UNO
 	[TestMethod]
-	[Ignore("This test is flaky in CI probably because Window size cannot be adjusted #9080")]
+	[RequiresScaling(1f)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // The expected sizes need Segoe UI.
 	public async Task ValidateFlyoutPositioningAndSizing()
 	{
-		await DateTimePickerHelper.ValidateDateTimePickerFlyoutPositioningAndSizing<TimePicker>();
+		await DateTimePickerHelper.ValidateDateTimePickerFlyoutPositioningAndSizing<TimePicker>(
+			timePicker => timePicker.FontFamily = new FontFamily("Segoe UI"));
 	}
 #endif
 
@@ -261,7 +272,7 @@ public class TimePickerIntegrationTests
 	}
 
 	[TestMethod]
-	[Ignore("Temporarily disabled - flaky in CI, tracked by https://github.com/unoplatform/uno/issues/16167; re-enable once this issue is resolved")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/16167")]
 	public async Task SelectingTimeSetsSelectedTime()
 	{
 		var timePicker = await SetupTimePickerTestAsync();

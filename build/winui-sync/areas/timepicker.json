@@ -1,0 +1,49 @@
+{
+  "id": "timepicker",
+  "title": "TimePicker",
+  "baseline": "1b5b1a0ccc05ce5c8b5931dc303666975b57f498",
+  "upstream": {
+    "sources": [
+      "dxaml/xcp/dxaml/lib/TimePicker_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/TimePicker_Partial.h",
+      "dxaml/xcp/dxaml/lib/TimePickerAutomationPeer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/TimePickerAutomationPeer_Partial.h",
+      "dxaml/phone/lib/TimePickerFlyout_Partial.cpp",
+      "dxaml/phone/lib/TimePickerFlyout_Partial.h",
+      "dxaml/phone/lib/TimePickerFlyoutPresenter_Partial.cpp",
+      "dxaml/phone/lib/TimePickerFlyoutPresenter_Partial.h",
+      "dxaml/phone/lib/TimePickerFlyoutPresenterAutomationPeer_Partial.cpp",
+      "dxaml/phone/lib/TimePickerFlyoutPresenterAutomationPeer_Partial.h",
+      "dxaml/phone/lib/TimePickedEventArgs_Partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/TimePicker.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/TimePicker.g.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/TimePickerAutomationPeer.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/TimePickerAutomationPeer.g.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/TimePickerSelectedValueChangedEventArgs.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/TimePickerSelectedValueChangedEventArgs.g.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/TimePickerValueChangedEventArgs.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/TimePickerValueChangedEventArgs.g.h"
+    ],
+    "tests": [
+      "controls/dev/CommonStyles/TestUI/TimePickerPage.xaml",
+      "controls/dev/CommonStyles/TestUI/TimePickerPage.xaml.cs"
+    ]
+  },
+  "uno": {
+    "sources": [
+      "src/Uno.UI/UI/Xaml/Controls/TimePicker",
+      "src/Uno.UI/UI/Xaml/Automation/Peers/TimePickerAutomationPeer.cs",
+      "src/Uno.UI/UI/Xaml/Automation/Peers/TimePickerFlyoutPresenterAutomationPeer.cs"
+    ],
+    "tests": [
+      "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/TimePicker",
+      "src/SamplesApp/SamplesApp.Samples/Microsoft/UI/Xaml/Controls/TimePickerTests"
+    ]
+  },
+  "mirror": [
+    {
+      "upstream": "controls/dev/CommonStyles/TimePicker_themeresources.xaml",
+      "uno": "src/Uno.UI.FluentTheme/Resources/PriorityDefault/TimePicker_themeresources.xaml"
+    }
+  ]
+}
