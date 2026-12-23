@@ -37,6 +37,10 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private int _runningChildren;
 		private bool _hasFillingChildren;
 		private bool _hasScheduledCompletion;
+		private bool _isStartingIteration;
+
+		// The active time at which the current iteration started.
+		private TimeSpan _iterationStart;
 
 		public Storyboard()
 		{
@@ -122,19 +126,39 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				);
 			}
 
+			_runId++;
+			StopClock();
+
 			State = TimelineState.Active;
 			_hasFillingChildren = false;
 			_replayCount = 1;
-			_activeDuration.Restart();
 
-			Play();
+			if (BeginDelay is { Ticks: > 0 } beginDelay)
+			{
+				// The children of a previous run must not go on, or end this one, while it waits.
+				DeactivateChildren();
+				StartClock(ClockPhase.BeginDelay, beginDelay);
+			}
+			else
+			{
+				StartFirstIteration();
+			}
 		}
 
 		private void Play()
 		{
+			_iterationStart = _activeDuration.Elapsed;
+
+			var hasExplicitDuration = TryGetExplicitDuration(out var duration);
+			if (hasExplicitDuration)
+			{
+				StartClock(ClockPhase.Iteration, duration);
+			}
+
 			_runningChildren = Children?.Count ?? 0;
 			if (_runningChildren > 0)
 			{
+				_isStartingIteration = true;
 				for (int i = 0; i < Children.Count; i++)
 				{
 					ITimeline child = Children[i];
@@ -143,10 +167,12 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 					child.RegisterListener(this);
 
+					Children[i].BeginIteration(isReplay: _replayCount > 1 || IsReplay);
 					child.Begin();
 				}
+				_isStartingIteration = false;
 			}
-			else
+			else if (!hasExplicitDuration)
 			{
 				_hasScheduledCompletion = true;
 				_ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
@@ -177,6 +203,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
 					payload: new object[] { Target?.GetType().ToString(), PropertyInfo?.Path }
 				);
 			}
+
+			_runId++;
+			StopClock();
 
 			State = TimelineState.Stopped;
 			_hasFillingChildren = false;
@@ -211,15 +240,22 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				return;
 			}
 
-			if (Children != null && Children.Count > 0)
+			if (State != TimelineState.Paused)
 			{
-				State = TimelineState.Active;
+				return;
+			}
 
+			State = TimelineState.Active;
+			ResumeClock();
+
+			if (Children != null)
+			{
 				for (int i = 0; i < Children.Count; i++)
 				{
-					ITimeline child = Children[i];
-
-					child.Resume();
+					if (IsRunning(Children[i]))
+					{
+						((ITimeline)Children[i]).Resume();
+					}
 				}
 			}
 		}
@@ -241,53 +277,86 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				return;
 			}
 
+			if (State != TimelineState.Active)
+			{
+				// It has ended, or never began.
+				return;
+			}
+
 			State = TimelineState.Paused;
+			PauseClock();
 
 			if (Children != null)
 			{
 				for (int i = 0; i < Children.Count; i++)
 				{
-					ITimeline child = Children[i];
-
-					child.Pause();
+					// A child that has ended must not be started again by Resume.
+					if (IsRunning(Children[i]))
+					{
+						((ITimeline)Children[i]).Pause();
+					}
 				}
 			}
 		}
 
 		public void Seek(TimeSpan offset)
 		{
+			if (!SeekClock(ref offset))
+			{
+				return;
+			}
+
 			if (Children != null)
 			{
 				for (int i = 0; i < Children.Count; i++)
 				{
-					ITimeline child = Children[i];
-
-					child.Seek(offset);
+					// The storyboard's clock can go on after the end of a child.
+					if (_clockPhase == ClockPhase.None || IsRunning(Children[i]))
+					{
+						((ITimeline)Children[i]).Seek(offset);
+					}
 				}
 			}
 		}
 
-		public void SeekAlignedToLastTick(TimeSpan offset)
-		{
-			if (Children != null)
-			{
-				for (int i = 0; i < Children.Count; i++)
-				{
-					ITimeline child = Children[i];
+		// Every timeline seeks the same way for both.
+		public void SeekAlignedToLastTick(TimeSpan offset) => Seek(offset);
 
-					child.SeekAlignedToLastTick(offset);
-				}
-			}
-		}
 		public void SkipToFill()
 		{
+			if (IsCutOff)
+			{
+				// It ended without a fill.
+				return;
+			}
+
+			// MUX Reference: CStoryboard::CompleteInternal (storyboard.cpp): a storyboard that never expires has no fill.
+			if (_clockPhase != ClockPhase.None && !HasFiniteExpiration(this))
+			{
+				return;
+			}
+
+			if (_clockPhase == ClockPhase.BeginDelay)
+			{
+				State = TimelineState.Active;
+				StartFirstIteration();
+			}
+
+			if (_clockPhase == ClockPhase.Iteration)
+			{
+				End(_clockLength, isExpired: true);
+				return;
+			}
+
 			if (Children != null)
 			{
 				for (int i = 0; i < Children.Count; i++)
 				{
-					ITimeline child = Children[i];
-
-					child.SkipToFill();
+					// A child that was cut off by the end of its storyboard already shows the storyboard's fill.
+					if (!Children[i].IsCutOff)
+					{
+						((ITimeline)Children[i]).SkipToFill();
+					}
 				}
 			}
 		}
@@ -330,6 +399,14 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		private static bool HasFiniteExpiration(Timeline timeline)
 		{
+			var storyboard = timeline as Storyboard;
+
+			if (storyboard is not null && storyboard.TryGetExplicitDuration(out var duration) && duration == TimeSpan.Zero)
+			{
+				// A zero duration is never repeated.
+				return true;
+			}
+
 			switch (timeline.RepeatBehavior.Type)
 			{
 				case RepeatBehaviorType.Forever:
@@ -340,14 +417,14 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 			switch (timeline.Duration.Type)
 			{
-				case DurationType.Forever:
+				case DurationType.Forever when storyboard is null:
 					return false;
 				case DurationType.TimeSpan:
 					return true;
 			}
 
-			// An automatic duration ends with the last child.
-			if (timeline is Storyboard storyboard)
+			// The duration of a storyboard is automatic then, and ends with the last child.
+			if (storyboard is not null)
 			{
 				for (var i = 0; i < storyboard.Children.Count; i++)
 				{
@@ -361,11 +438,21 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			return true;
 		}
 
+		void ITimeline.Deactivate() => Deactivate();
+
 		internal void Deactivate()
 		{
+			_runId++;
+			StopClock();
+
 			State = TimelineState.Stopped;
 			_hasFillingChildren = false;
 
+			DeactivateChildren();
+		}
+
+		private void DeactivateChildren()
+		{
 			if (Children != null)
 			{
 				for (int i = 0; i < Children.Count; i++)
@@ -378,29 +465,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 				_runningChildren = 0;
 			}
-		}
-
-		internal void TurnOverAnimationsTo(Storyboard storyboard)
-		{
-			var affectedProperties = storyboard.Children.TargetedProperties;
-
-			for (int i = 0; i < Children.Count; i++)
-			{
-				var child = Children[i];
-
-				var id = child.GetTimelineTargetFullName();
-
-				if (affectedProperties.Contains(id))
-				{
-					((ITimeline)child).Deactivate();
-				}
-				else
-				{
-					((ITimeline)child).Stop();
-				}
-			}
-
-			State = TimelineState.Stopped;
 		}
 
 		public ClockState GetCurrentState()
@@ -433,6 +497,27 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			// child, where completed relates to all children being completed.
 		}
 
+		bool ITimelineListener.ChildEnding(Timeline child)
+		{
+			if (IsEndedByStoryboard())
+			{
+				return true;
+			}
+
+			if (_clockPhase == ClockPhase.Iteration && _clock is { } clock && GetRemainingTime(clock) <= TimeSpan.Zero)
+			{
+				// A child can end while it begins. The timer ends the storyboard then, once every child has begun.
+				if (!_isStartingIteration)
+				{
+					OnClockExpired();
+				}
+
+				return true;
+			}
+
+			return false;
+		}
+
 		void ITimelineListener.ChildCompleted(Timeline child)
 		{
 			DisposeChildRegistrations(child);
@@ -440,7 +525,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			Interlocked.Decrement(ref _runningChildren);
 			_hasFillingChildren |= (child.FillBehavior != FillBehavior.Stop);
 
-			if (_runningChildren == 0)
+			if (_runningChildren == 0 && _clockPhase == ClockPhase.None)
 			{
 				if (NeedsRepeat(_activeDuration, _replayCount))
 				{
@@ -459,6 +544,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private protected override void Dispose(bool disposing)
 		{
 			base.Dispose(disposing);
+
+			StopClock();
 
 			if (Children != null)
 			{

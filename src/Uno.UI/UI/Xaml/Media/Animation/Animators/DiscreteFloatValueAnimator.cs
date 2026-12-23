@@ -42,6 +42,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			AnimatedValue = from;
 		}
 
+		public object GetValueAt(long playTime) => playTime >= Duration ? _to : _from;
+
 		public void Cancel()
 		{
 			IsRunning = false;

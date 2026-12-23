@@ -192,6 +192,57 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			Reset();
 		}
 
+		void ITimeline.HoldAt(TimeSpan time)
+		{
+			var activeTime = time - (BeginTime ?? TimeSpan.Zero);
+
+			if (State is TimelineState.Active or TimelineState.Paused && activeTime >= TimeSpan.Zero)
+			{
+				if (GetIterationTime(activeTime, GetCalculatedDuration(), out var iterationTime))
+				{
+					End();
+					return;
+				}
+
+				_frameScheduler?.Dispose();
+				_frameScheduler = null;
+
+				ObjectKeyFrame frame = null;
+				foreach (var candidate in KeyFrameOrdering.ByKeyTime(KeyFrames, k => k.KeyTime.TimeSpan))
+				{
+					if (candidate.KeyTime.TimeSpan <= iterationTime)
+					{
+						frame = candidate;
+					}
+				}
+
+				if (frame != _currentFrame)
+				{
+					_currentFrame = frame;
+					if (frame is not null)
+					{
+						SetValue(frame.Value);
+					}
+					else
+					{
+						ClearLateValue();
+					}
+				}
+
+				State = TimelineState.Filling;
+				IsCutOff = true;
+			}
+			else
+			{
+				// It was still waiting for its BeginTime.
+				ClearLateValue();
+				Reset();
+				IsCutOff = true;
+			}
+
+			OnCompleted();
+		}
+
 		/// <summary>
 		/// Brings the Timeline to its initial state
 		/// </summary>
@@ -206,6 +257,12 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		private IDisposable OnFrame(object currentValue, IKeyFrame<object> frame, TimeSpan duration)
 		{
+			if (IsEndedByStoryboard())
+			{
+				// A late timer runs every frame that is due, also those after the end of the storyboard.
+				return null;
+			}
+
 			// MUX Reference: CAnimation::UpdateAnimationUsingKeyFrames (animation.cpp:247)
 			// WinUI reads keyframe values directly — theme resources have already been
 			// resolved during NotifyThemeChangedCore tree walk propagation (which reaches
@@ -234,7 +291,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		{
 			_playStatus = (_playStatus.count + 1, _playStatus.time + _frameScheduler!.Elapsed);
 
-			if (endReason != KeyFrameScheduler<object>.EndReason.EndOfFrames)
+			if (endReason != KeyFrameScheduler<object>.EndReason.EndOfFrames || IsEndedByStoryboard())
 			{
 				return;
 			}

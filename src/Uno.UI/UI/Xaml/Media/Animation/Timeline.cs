@@ -19,6 +19,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 	{
 		private WeakReference<DependencyObject> _targetElement;
 		private BindingPath _propertyInfo;
+		private TimelineState _state;
 		private List<ITimelineListener> _timelineListeners = new();
 		private List<EventHandler<object>> _completedHandlers;
 
@@ -27,6 +28,10 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private static readonly ConditionalWeakTable<object, Dictionary<string, WeakReference<Timeline>>> _animationsOnProperty = new();
 
 		private bool _hasControlOfTarget;
+
+		// Whether it has set a value in the current iteration of its storyboard.
+		private bool _hasSetValue;
+
 		private WeakReference<object> _registeredTarget;
 		private string _registeredPropertyName;
 
@@ -69,7 +74,26 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		/// An internally-used property which is essentially equivalent to <see cref="Storyboard.GetCurrentState"/>, except that it 
 		/// distinguishes <see cref="TimelineState.Active"/> from <see cref="TimelineState.Paused"/>.
 		/// </summary>
-		internal TimelineState State { get; private protected set; }
+		internal TimelineState State
+		{
+			get => _state;
+			private protected set
+			{
+				_state = value;
+				IsCutOff = false;
+			}
+		}
+
+		/// <summary>
+		/// Whether the timeline's storyboard ended before the timeline could reach its own fill. It keeps what it shows
+		/// then: the value of that moment, or none if it had not begun.
+		/// </summary>
+		internal bool IsCutOff { get; private protected set; }
+
+		/// <summary>
+		/// Whether its storyboard starts the timeline for another iteration, which starts from the same value as the first.
+		/// </summary>
+		internal bool IsReplay { get; private set; }
 
 		/// <summary>
 		/// Set by ThemeGeneratorHelper for the timelines it builds. Such timelines begin synchronously
@@ -121,6 +145,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		void ITimeline.UnregisterListener(ITimelineListener listener)
 			=> _timelineListeners.Remove(listener);
 
+		internal bool HasListener(ITimelineListener listener)
+			=> _timelineListeners.Contains(listener);
+
 		protected void OnCompleted()
 		{
 			if (_completedHandlers != null)
@@ -135,6 +162,23 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			{
 				_timelineListeners[i].ChildCompleted(this);
 			}
+		}
+
+		/// <summary>
+		/// Lets a storyboard whose time is up end first. A late frame (a busy thread, a hidden window) can come after
+		/// the end of the storyboard, before its timer has cut the timeline off.
+		/// </summary>
+		private protected bool IsEndedByStoryboard()
+		{
+			for (var i = 0; i < _timelineListeners.Count; i++)
+			{
+				if (_timelineListeners[i].ChildEnding(this))
+				{
+					return true;
+				}
+			}
+
+			return false;
 		}
 
 		protected void OnFailed()
@@ -321,6 +365,27 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			}
 
 			PropertyInfo.Value = value;
+			_hasSetValue = true;
+		}
+
+		/// <summary>
+		/// Called by its storyboard before it begins the timeline, for the first iteration or another one.
+		/// </summary>
+		internal void BeginIteration(bool isReplay)
+		{
+			IsReplay = isReplay;
+			_hasSetValue = false;
+		}
+
+		/// <summary>
+		/// Clears a value from after the end of the storyboard, which a late frame set before the storyboard's timer fired.
+		/// </summary>
+		private protected void ClearLateValue()
+		{
+			if (_hasSetValue)
+			{
+				ClearValue();
+			}
 		}
 
 		/// <summary>
@@ -449,6 +514,64 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		{
 			// Timeline should not be used directly.  Please use derived class.
 			ApiInformation.TryRaiseNotImplemented(GetType().FullName, "void Deactivate()");
+		}
+
+		void ITimeline.HoldAt(TimeSpan time)
+		{
+			// Timeline should not be used directly.  Please use derived class.
+			ApiInformation.TryRaiseNotImplemented(GetType().FullName, "void HoldAt(TimeSpan time)");
+		}
+
+		/// <summary>
+		/// Ends an animation that plays animators at a time of its storyboard's iteration, as <see cref="ITimeline.HoldAt"/> asks.
+		/// </summary>
+		/// <returns>False if it had reached its own end by then: the caller skips it to its fill instead.</returns>
+		private protected bool TryHoldAt(TimeSpan time, IValueAnimator current, Func<TimeSpan> getIterationLength, Func<long, object> getValueAt)
+		{
+			var activeTime = time - (BeginTime ?? TimeSpan.Zero);
+
+			if (State is TimelineState.Active or TimelineState.Paused && activeTime >= TimeSpan.Zero)
+			{
+				if (GetIterationTime(activeTime, getIterationLength(), out var iterationTime))
+				{
+					State = TimelineState.Stopped; // Otherwise the fill would start another repeat.
+					return false;
+				}
+
+				current.Cancel();
+				SetValue(getValueAt((long)iterationTime.TotalMilliseconds));
+				State = TimelineState.Filling;
+			}
+			else
+			{
+				// It has no value at that time: it was still waiting for its BeginTime, or is a dependent animation.
+				current?.Cancel();
+				ClearLateValue();
+				State = TimelineState.Stopped;
+			}
+
+			IsCutOff = true;
+			return true;
+		}
+
+		/// <summary>
+		/// Converts a time since the start of the timeline's active period to a time in its iteration then.
+		/// </summary>
+		/// <returns>Whether the timeline has reached its own end at that time.</returns>
+		// MUX Reference: CTimeline::ComputeLocalProgressAndTime (Timeline.cpp)
+		private protected bool GetIterationTime(TimeSpan activeTime, TimeSpan iterationLength, out TimeSpan iterationTime)
+		{
+			var iteration = iterationLength > TimeSpan.Zero ? activeTime.Ticks / iterationLength.Ticks : 0;
+			var repeat = RepeatBehavior;
+			var isExpired = iterationLength <= TimeSpan.Zero || repeat.Type switch
+			{
+				RepeatBehaviorType.Forever => false,
+				RepeatBehaviorType.Duration => iteration > 0 && iteration * iterationLength >= repeat.Duration,
+				_ => iteration >= Math.Max(1, repeat.Count),
+			};
+
+			iterationTime = isExpired ? iterationLength : TimeSpan.FromTicks(activeTime.Ticks - iteration * iterationLength.Ticks);
+			return isExpired;
 		}
 
 		/// <summary>
