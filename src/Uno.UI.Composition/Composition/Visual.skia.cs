@@ -728,9 +728,9 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		{
 			// Became non-rendering (hidden or fully transparent) while it painted last frame: damage the area it
 			// used to occupy so the partial-repaint path clears it instead of leaving a stale ghost.
-			if (_hasLastRenderBounds)
+			if (_hasLastRenderBounds && parentSession.Damage is { } damage)
 			{
-				parentSession.Damage?.UnionRect(_lastRenderBounds);
+				damage.UnionRect(_lastRenderBounds);
 				_hasLastRenderBounds = false;
 			}
 			return;
@@ -746,9 +746,9 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		// scroll viewport). Same transition handling as the hidden path above.
 		if (!IsRectEmpty(cullRect) && IsCulledBy(cullRect))
 		{
-			if (_hasLastRenderBounds)
+			if (_hasLastRenderBounds && parentSession.Damage is { } damage)
 			{
-				parentSession.Damage?.UnionRect(_lastRenderBounds);
+				damage.UnionRect(_lastRenderBounds);
 				_hasLastRenderBounds = false;
 			}
 			return;
@@ -1743,5 +1743,8 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		// Unlike ChildrenSKPictureInvalid this is NOT set by the matrix-dirty cascade of a pure ancestor move
 		// (e.g. scrolling): shadow caches are local-space, so only relative changes inside the subtree matter.
 		ShadowCacheInvalid = 64,
+
+		// A walk that doesn't track damage (a visual surface, a RenderTargetBitmap) consumed a change of this visual.
+		DamagePending = 128,
 	}
 }
