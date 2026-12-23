@@ -160,6 +160,12 @@ namespace Uno.UI.Xaml.Core
 			// Loaded has been raised for what this pass brought back into the tree: release the undisplayed images now due.
 			PendingImageReleases.OnLayoutPassCompleted();
 
+			// MUX Reference: CInputServices::OnPostUIThreadTick. The XY focus dead-end cache is only valid for one tick.
+			foreach (var contentRoot in Instance.ContentRootCoordinator.ContentRoots)
+			{
+				contentRoot.FocusManager.ClearXYFocusCache();
+			}
+
 #if __SKIA__
 			foreach (var window in ApplicationHelper.WindowsInternal)
 			{
