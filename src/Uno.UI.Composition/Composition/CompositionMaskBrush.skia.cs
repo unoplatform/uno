@@ -21,8 +21,7 @@ namespace Microsoft.UI.Composition
 			// Without a mask, WinUI draws the source as it is.
 			if (Mask is null)
 			{
-				Source.TryPaint(session, opacity, bounds);
-				return true;
+				return Source.TryPaint(session, opacity, bounds);
 			}
 
 			// The first SaveLayer + Clear creates a clean offscreen surface for the source, without having to
