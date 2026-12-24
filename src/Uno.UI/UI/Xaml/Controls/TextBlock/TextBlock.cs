@@ -869,6 +869,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region CharacterSpacing Dependency Property
 
+		// Text content draws an inherited CharacterSpacing too, where WinUI's DirectWrite path ignores it
+		// (CTextBlock::UpdateFastPathOptOutConditions; microsoft/microsoft-ui-xaml#13035).
 		public int CharacterSpacing
 		{
 			get => (int)GetValue(CharacterSpacingProperty);
