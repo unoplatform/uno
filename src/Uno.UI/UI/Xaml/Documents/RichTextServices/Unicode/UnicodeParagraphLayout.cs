@@ -105,6 +105,7 @@ internal sealed class UnicodeParagraphLayout
 		TrimmingWidth = trimmingWidth;
 
 		_foregroundVersion = source.ForegroundVersion;
+		source.OnInlinesLaidOut(inlines);
 		_textLengths = new int[inlines.Length];
 		for (var i = 0; i < inlines.Length; i++)
 		{
