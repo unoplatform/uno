@@ -100,8 +100,14 @@ public sealed partial class AnimationSnippet : ContentControl
 			return;
 		}
 
+#if HAS_UNO
+		var begin = storyboard.GetCurrentState() == ClockState.Stopped;
+#else
 		// WinUI 2.7.2 crashes when a finished storyboard on a PlaneProjection is seeked, so start it over.
-		if (storyboard.GetCurrentState() != ClockState.Active)
+		var begin = storyboard.GetCurrentState() != ClockState.Active;
+#endif
+
+		if (begin)
 		{
 			storyboard.Stop();
 			storyboard.Begin();
