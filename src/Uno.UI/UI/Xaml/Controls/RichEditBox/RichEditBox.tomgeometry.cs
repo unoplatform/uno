@@ -481,23 +481,27 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			try
 			{
-				var clientRect = displayBlock.TransformToVisual(this).TransformBounds(rect);
-				if (_contentElement is ScrollViewer scrollViewer)
-				{
-					clientRect = new Rect(
-						clientRect.X + scrollViewer.HorizontalOffset,
-						clientRect.Y + scrollViewer.VerticalOffset,
-						clientRect.Width,
-						clientRect.Height);
-				}
-
 				if (options.HasFlag(PointOptions.ClientCoordinates))
 				{
+					// Client coordinates are the text's own: they don't move when the box scrolls.
+					var clientRect = displayBlock.TransformToVisual(this).TransformBounds(rect);
+					if (_contentElement is ScrollViewer scrollViewer)
+					{
+						clientRect = new Rect(
+							clientRect.X + scrollViewer.HorizontalOffset,
+							clientRect.Y + scrollViewer.VerticalOffset,
+							clientRect.Width,
+							clientRect.Height);
+					}
+
 					transformed = clientRect;
 					return true;
 				}
 
-				var rootRect = TransformToVisual(null).TransformBounds(clientRect);
+				// Screen coordinates follow the drawn text: the display block's transform already holds the scroll. WinUI's
+				// ITextRange.GetRect returns client coordinates here, although its GetPoint and GetRangeFromPoint use the
+				// screen's; Uno's uses the screen's too, on purpose, so that the three agree.
+				var rootRect = displayBlock.TransformToVisual(null).TransformBounds(rect);
 				return TryConvertRootToScreen(rootRect, out transformed);
 			}
 			catch (Exception error) when (error is InvalidOperationException or ArgumentException)
@@ -514,13 +518,17 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (options.HasFlag(PointOptions.ClientCoordinates))
 				{
-					transformed = TransformToVisual(displayBlock).TransformPoint(point);
-					if (_contentElement is ScrollViewer screenScrollViewer)
+					// Undo the client branches in reverse order: take the scroll off in the box's frame, where they add it
+					// (the display block's x can run opposite to the box's).
+					var boxPoint = point;
+					if (_contentElement is ScrollViewer scrollViewer)
 					{
-						transformed = new Point(
-							transformed.X - screenScrollViewer.HorizontalOffset,
-							transformed.Y - screenScrollViewer.VerticalOffset);
+						boxPoint = new Point(
+							point.X - scrollViewer.HorizontalOffset,
+							point.Y - scrollViewer.VerticalOffset);
 					}
+
+					transformed = TransformToVisual(displayBlock).TransformPoint(boxPoint);
 					return true;
 				}
 
@@ -531,12 +539,6 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 				var root = (XamlRoot?.Content as UIElement) ?? this;
 				transformed = root.TransformToVisual(displayBlock).TransformPoint(rootPoint);
-				if (_contentElement is ScrollViewer scrollViewer)
-				{
-					transformed = new Point(
-						transformed.X - scrollViewer.HorizontalOffset,
-						transformed.Y - scrollViewer.VerticalOffset);
-				}
 				return true;
 			}
 			catch (Exception error) when (error is InvalidOperationException or ArgumentException)
@@ -551,21 +553,21 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			try
 			{
-				var clientPoint = displayBlock.TransformToVisual(this).TransformPoint(point);
-				if (_contentElement is ScrollViewer scrollViewer)
-				{
-					clientPoint = new Point(
-						clientPoint.X + scrollViewer.HorizontalOffset,
-						clientPoint.Y + scrollViewer.VerticalOffset);
-				}
-
 				if (options.HasFlag(PointOptions.ClientCoordinates))
 				{
+					var clientPoint = displayBlock.TransformToVisual(this).TransformPoint(point);
+					if (_contentElement is ScrollViewer scrollViewer)
+					{
+						clientPoint = new Point(
+							clientPoint.X + scrollViewer.HorizontalOffset,
+							clientPoint.Y + scrollViewer.VerticalOffset);
+					}
+
 					transformed = clientPoint;
 					return true;
 				}
 
-				return TryConvertRootToScreen(TransformToVisual(null).TransformPoint(clientPoint), out transformed);
+				return TryConvertRootToScreen(displayBlock.TransformToVisual(null).TransformPoint(point), out transformed);
 			}
 			catch (Exception error) when (error is InvalidOperationException or ArgumentException)
 			{
