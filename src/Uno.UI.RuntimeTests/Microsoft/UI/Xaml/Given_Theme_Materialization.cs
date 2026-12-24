@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using MUXControlsTestApp.Utilities;
 #if HAS_UNO
 using Uno.Helpers.Theming;
@@ -472,9 +473,9 @@ public class Given_Theme_Materialization
 			Assert.AreEqual(ControlStrongStrokeLight, (outerBorder.Stroke as SolidColorBrush)?.Color,
 				"Resting ToggleSwitch stroke in a Light island should resolve the Light theme color.");
 
-			// Enter the PointerOver state the way a hover does and snap to its end values.
+			// Enter the PointerOver state the way a hover does.
 			VisualStateManager.GoToState(toggle, "PointerOver", false);
-			await WindowHelper.WaitForIdle();
+			await WaitForStateStoryboard(toggle, "PointerOver");
 
 			Assert.AreEqual(ControlStrongStrokeLight, (outerBorder.Stroke as SolidColorBrush)?.Color,
 				"PointerOver stroke in a Light island must resolve the Light theme color, not the Dark ambient "
@@ -484,6 +485,16 @@ public class Given_Theme_Materialization
 		{
 			WindowHelper.WindowContent = null;
 		}
+	}
+
+	// The state animates its colors for a few frames, which blend with rounding even between equal colors.
+	private static async Task WaitForStateStoryboard(Control control, string stateName)
+	{
+		var templateRoot = (FrameworkElement)VisualTreeHelper.GetChild(control, 0);
+		var state = VisualStateManager.GetVisualStateGroups(templateRoot).SelectMany(g => g.States).Single(s => s.Name == stateName);
+		await WindowHelper.WaitFor(
+			() => state.Storyboard.GetCurrentState() == ClockState.Filling,
+			message: $"the storyboard of {stateName} should reach its end values");
 	}
 
 	// ---- T6b2 — VisualState storyboard keyframe {ThemeResource} resolves the island theme (faithful) ----
@@ -637,7 +648,7 @@ public class Given_Theme_Materialization
 			Assert.IsNotNull(outerBorder, "ToggleSwitch template should have materialized its OuterBorder.");
 
 			VisualStateManager.GoToState(toggle, "PointerOver", false);
-			await WindowHelper.WaitForIdle();
+			await WaitForStateStoryboard(toggle, "PointerOver");
 
 			Assert.AreEqual(ControlStrongStrokeLight, (outerBorder.Stroke as SolidColorBrush)?.Color,
 				"PointerOver stroke of a navigated ToggleSwitch in a Light island must resolve the Light theme color.");
