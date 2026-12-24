@@ -72,4 +72,10 @@ internal readonly record struct UnicodeTextOptions
 	/// alike, as the editors do.
 	/// </summary>
 	public bool SpaceAsTextBlock { get; init; }
+
+	/// <summary>
+	/// Detects one direction for the whole text, from its first strong character before any U+001C-U+001E, where each hard
+	/// line break would otherwise start a paragraph that detects its own. Ignored when <see cref="ParagraphDirection"/> is set.
+	/// </summary>
+	public bool DetectDirectionOnce { get; init; }
 }
