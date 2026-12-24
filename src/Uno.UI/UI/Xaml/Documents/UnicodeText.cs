@@ -980,6 +980,17 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 				using var enumerator = possibleTrimPoints.GetEnumerator();
 				var hasMore = enumerator.MoveNext();
+				LinkedListNode<Cluster>? rejectedTrimPoint = null;
+				var rejectedLineWidth = 0f;
+				// The line's leading whitespace (spaces, tabs) is no word for WordEllipsis: where it ends.
+				var leadingWhitespaceEnd = line.start;
+				if (textTrimming is TextTrimming.WordEllipsis)
+				{
+					for (var node = line.clusterStart; node.Value.containsOnlyWhitespace && node != line.clusterLast; node = node.Next!)
+					{
+						leadingWhitespaceEnd = node.Value.end;
+					}
+				}
 				while (hasMore)
 				{
 					var trimPoint = enumerator.Current;
@@ -1001,19 +1012,50 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 						lastClusterIncludedInLine = lastClusterIncludedInLine.Previous!;
 					}
 
-					var trimFontDetails = trimPoint.Value.fontDetails;
-					if (!trimFontDetails.FontHandle.ContainsGlyph(HorizontalEllipsis[0]))
-					{
-						trimFontDetails = GetFallbackFont(HorizontalEllipsis[0], trimFontDetails.FontSize, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal, fontListener, out _) ?? trimFontDetails;
-					}
 					// This can be cached and reused across trim points, but it's not expected to be a hotspot.
-					var trimGlyphRun = trimFontDetails.FontHandle.Shape(HorizontalEllipsis, TextDirection.LeftToRight);
-					float ellipsisWidth = 0;
-					for (var i = 0; i < trimGlyphRun.Count; i++)
+					var (trimFontDetails, trimGlyphRun, ellipsisWidth) = ShapeEllipsis(trimPoint.Value.fontDetails, fontListener);
+					var isLeadingWhitespace = trimPoint.Value.end <= leadingWhitespaceEnd;
+					var cutInsideWord = textTrimming is TextTrimming.WordEllipsis
+						&& (isLeadingWhitespace
+							|| (!hasMore && IsGreater(lineWidth + ellipsisWidth, trimAvailableWidth, ref minWidth, ref maxWidthExclusive)));
+					if (cutInsideWord)
 					{
-						ellipsisWidth += trimGlyphRun.Advances[i];
+						// Not even the first word fits with the ellipsis, or only leading whitespace would be kept: cut inside the word
+						// as CharacterEllipsis does, keeping at least one cluster. A line of one cluster isn't trimmed.
+						if (line.clusterStart == line.clusterLast)
+						{
+							break;
+						}
+
+						var ellipsisFontSource = trimPoint.Value.fontDetails;
+						if (isLeadingWhitespace && rejectedTrimPoint is not null)
+						{
+							// The point is in the leading whitespace: walk from the end of the first word.
+							(trimPoint, lineWidth) = (rejectedTrimPoint, rejectedLineWidth);
+						}
+						while (trimPoint != line.clusterStart)
+						{
+							do
+							{
+								lineWidth -= trimPoint.Value.width;
+								trimPoint = trimPoint.Previous!;
+							}
+							while (trimPoint.Value is { containsOnlyWhitespace: true, containsTab: false } && trimPoint.Value.start > line.start);
+
+							if (!ReferenceEquals(trimPoint.Value.fontDetails, ellipsisFontSource))
+							{
+								ellipsisFontSource = trimPoint.Value.fontDetails;
+								(trimFontDetails, trimGlyphRun, ellipsisWidth) = ShapeEllipsis(ellipsisFontSource, fontListener);
+							}
+
+							if (!IsGreater(lineWidth + ellipsisWidth, trimAvailableWidth, ref minWidth, ref maxWidthExclusive))
+							{
+								break;
+							}
+						}
 					}
-					if (!hasMore || !IsGreater(lineWidth + ellipsisWidth, trimAvailableWidth, ref minWidth, ref maxWidthExclusive))
+
+					if (cutInsideWord || !hasMore || !IsGreater(lineWidth + ellipsisWidth, trimAvailableWidth, ref minWidth, ref maxWidthExclusive))
 					{
 						// An ellipsis stands for the text it hides: with nothing cut, the line keeps its text and overflows.
 						var ellipsisEnd = isEarlyLastLine ? _text.Length : line.end;
@@ -1049,13 +1091,15 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 							-1,
 							false,
 							false,
-							line.paragraphLayout?.RightToLeft ?? _rtl,
+							false,
 							-1,
 							-1);
 						var ellipsisNode = trimPoint.List!.AddAfter(trimPoint, ellipsisCluster);
 						lines[lineIndex] = line = line with { clusterLast = ellipsisNode, widthWithoutTrailingSpaces = lineWidth + ellipsisWidth, width = lineWidth + ellipsisWidth, hasEllipsis = true, end = ellipsisCluster.end };
 						break;
 					}
+
+					(rejectedTrimPoint, rejectedLineWidth) = (trimPoint, lineWidth);
 				}
 			}
 
@@ -1155,6 +1199,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		}
 
 		List<LinkedListNode<Cluster>>? lineNodes = null;
+		// The text's levels, read on the first trimmed line: the ellipsis takes the level of the character it replaces.
+		byte* paragraphLevels = null;
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
@@ -1170,8 +1216,13 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 				}
 				continue;
 			}
-			var lineRtl = line.paragraphLayout?.RightToLeft ?? _rtl;
 			var ellipsisCluster = line.hasEllipsis ? line.clusterLast : null;
+			if (ellipsisCluster is not null && paragraphLevels is null)
+			{
+				// Read once: the bidi spans the whole text, every hard-broken paragraph of it, and stays open until the layout ends.
+				paragraphLevels = (byte*)ICU.GetMethod<ICU.ubidi_getLevels>()(bidi, out var getParagraphLevelsErrorCode).ToPointer();
+				ICU.CheckErrorCode<ICU.ubidi_getLevels>(getParagraphLevelsErrorCode);
+			}
 			var limit = line.hasEllipsis ? line.clusterLast.Value.start : line.clusterLast.Value.end;
 			// ubidi_setLine rejects a line that crosses an ICU paragraph. Each of those ends at a hard line break (see
 			// ParagraphBiDi.Create), so a line lies in one, and in ICU's copy the line ends right after its last
@@ -1210,47 +1261,82 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 				clusterNode = next;
 			}
 
+			// As WinUI draws TextBlock.Text (measured), the ellipsis takes the paragraph's level of the first character it
+			// replaces and is reordered with the line at that level (rule L2): beside the cut run, or past it at a boundary.
+			// Its neighbour is the trailing kept clusters above that level, or else the last kept one, and it goes on that
+			// neighbour's far side in reading order: the left when the lower of the two levels is odd.
+			// On purpose the same for every host, where WinUI puts it at the paragraph's end for Runs, a RichTextBlock, a
+			// CharacterSpacing and some Languages (microsoft/microsoft-ui-xaml#13083).
+			var ellipsisBefore = false;
+			var blockStart = int.MaxValue;
 			if (ellipsisCluster is not null)
 			{
+				var lastKeptLevel = levelsSpan[ToBidiIndex(textToBidi, nodes[^1].Value.start) - bidiLineStart];
+				var ellipsisLevel = lastKeptLevel;
+				if (ellipsisCluster.Value.start < _text.Length)
+				{
+					ellipsisLevel = paragraphLevels[ToBidiIndex(textToBidi, ellipsisCluster.Value.start)];
+				}
+
+				var anchorLevel = lastKeptLevel;
+				for (var index = nodes.Count - 1; index >= 0 && levelsSpan[ToBidiIndex(textToBidi, nodes[index].Value.start) - bidiLineStart] > ellipsisLevel; index--)
+				{
+					blockStart = nodes[index].Value.start;
+					anchorLevel = ellipsisLevel;
+				}
+				ellipsisBefore = anchorLevel % 2 == 1;
+				if (blockStart == int.MaxValue)
+				{
+					blockStart = nodes[^1].Value.start;
+				}
+				ellipsisCluster.Value = ellipsisCluster.Value with { rtl = ellipsisLevel % 2 == 1 };
 				clusterBreaks.Remove(ellipsisCluster);
-				ellipsisCluster.Value = ellipsisCluster.Value with { indexInLine = lineRtl ? 0 : nodes.Count };
 			}
 
 			var lineTextToBidi = textToBidi; // captured instead of textToBidi, which would put a closure on every layout
 			nodes.Sort((node1, node2) => logicalToVisualMap[ToBidiIndex(lineTextToBidi, node1.Value.start) - bidiLineStart]
 				.CompareTo(logicalToVisualMap[ToBidiIndex(lineTextToBidi, node2.Value.start) - bidiLineStart]));
 
-			for (var index = 0; index < nodes.Count; index++)
-			{
-				var clusterNode = nodes[index];
-				clusterNode.Value = clusterNode.Value with { indexInLine = index + (ellipsisCluster is not null && lineRtl ? 1 : 0) };
-				var anchorNode = index == 0 ? clusterBeforeBegin : nodes[index - 1];
-				if (anchorNode is null)
-				{
-					clusterBreaks.AddFirst(clusterNode);
-				}
-				else
-				{
-					clusterBreaks.AddAfter(anchorNode, clusterNode);
-				}
-			}
-
-			var newFirstNode = nodes[0];
-			var newLastNode = nodes[^1];
+			var ellipsisIndex = -1;
 			if (ellipsisCluster is not null)
 			{
-				if (!lineRtl)
+				// The anchor is the kept clusters from blockStart on, which the reordering keeps side by side.
+				for (var index = 0; index < nodes.Count; index++)
 				{
-					clusterBreaks.AddAfter(nodes[^1], ellipsisCluster);
-					newLastNode = ellipsisCluster;
+					if (nodes[index].Value.start >= blockStart)
+					{
+						if (ellipsisBefore)
+						{
+							ellipsisIndex = index;
+							break;
+						}
+						ellipsisIndex = index + 1;
+					}
 				}
-				else
-				{
-					clusterBreaks.AddBefore(nodes[0], ellipsisCluster);
-					newFirstNode = ellipsisCluster;
-				}
+				ellipsisCluster.Value = ellipsisCluster.Value with { indexInLine = ellipsisIndex };
 			}
-			lines[lineIndex] = line = line with { clusterStart = newFirstNode, clusterLast = newLastNode };
+
+			var anchorNode = clusterBeforeBegin;
+			for (var index = 0; index <= nodes.Count; index++)
+			{
+				if (index == ellipsisIndex)
+				{
+					AddAfterOrFirst(clusterBreaks, anchorNode, ellipsisCluster!);
+					anchorNode = ellipsisCluster;
+				}
+				if (index == nodes.Count)
+				{
+					break;
+				}
+
+				var clusterNode = nodes[index];
+				clusterNode.Value = clusterNode.Value with { indexInLine = ellipsisIndex >= 0 && index >= ellipsisIndex ? index + 1 : index };
+				AddAfterOrFirst(clusterBreaks, anchorNode, clusterNode);
+				anchorNode = clusterNode;
+			}
+
+			var newFirstNode = ellipsisIndex == 0 ? ellipsisCluster! : nodes[0];
+			lines[lineIndex] = line = line with { clusterStart = newFirstNode, clusterLast = anchorNode! };
 		}
 
 		_xyTable = new List<(float prefixSummedHeight, List<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> prefixSummedWidths, Line line)>(lines.Count);
@@ -1632,6 +1718,18 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		}
 	}
 
+	private static void AddAfterOrFirst(LinkedList<Cluster> list, LinkedListNode<Cluster>? anchor, LinkedListNode<Cluster> node)
+	{
+		if (anchor is null)
+		{
+			list.AddFirst(node);
+		}
+		else
+		{
+			list.AddAfter(anchor, node);
+		}
+	}
+
 	private static void ThrowForcedEllipsisLineBeforeResume(int forcedEllipsisLine, int firstResumedLine)
 		=> throw new ArgumentOutOfRangeException("options", $"{nameof(UnicodeTextOptions.ForcedEllipsisLine)} {forcedEllipsisLine} is before the first resumed line, {firstResumedLine}.");
 
@@ -1733,6 +1831,24 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		return true;
 	}
 
+	// The ellipsis after a cluster of this font: in that font, or in a fallback font when it has no ellipsis glyph.
+	private static (FontDetails fontDetails, GlyphRun glyphRun, float width) ShapeEllipsis(FontDetails fontDetails, IFontCacheUpdateListener fontListener)
+	{
+		if (!fontDetails.FontHandle.ContainsGlyph(HorizontalEllipsis[0]))
+		{
+			fontDetails = GetFallbackFont(HorizontalEllipsis[0], fontDetails.FontSize, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal, fontListener, out _) ?? fontDetails;
+		}
+
+		var glyphRun = fontDetails.FontHandle.Shape(HorizontalEllipsis, TextDirection.LeftToRight);
+		float width = 0;
+		for (var i = 0; i < glyphRun.Count; i++)
+		{
+			width += glyphRun.Advances[i];
+		}
+
+		return (fontDetails, glyphRun, width);
+	}
+
 	private static IEnumerable<LinkedListNode<Cluster>> EnumeratePossibleCharacterTrimmingBreaks(Line line)
 	{
 		for (var i = line.clusterLast; ; i = i.Previous!)
@@ -1770,6 +1886,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			{
 				possibleTrimPoints.Push(currentCluster);
 			}
+		}
+
+		// A line with no word boundary, such as part of a long word wrapped over lines, is cut inside it.
+		if (possibleTrimPoints.Count == 0)
+		{
+			possibleTrimPoints.Push(line.clusterLast);
 		}
 
 		return (possibleTrimPoints, lineBreakOpportunitiesLookupStart);
