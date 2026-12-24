@@ -31,8 +31,9 @@ internal readonly partial struct UnicodeText
 		private readonly FlowDirection _flowDirection;
 		// Whether each paragraph takes its base direction from its runs (a RichEditBox's right-to-left flags).
 		private readonly bool _paragraphDirectionFromRuns;
-		// A paragraph direction the layout gives (RichTextBlock.TextReadingOrder), or null to detect it from the text.
-		private readonly FlowDirection? _paragraphDirection;
+		// The paragraph direction the layout gives (TextReadingOrder): null detects it from the text. A bool? fits the
+		// object's padding, where a FlowDirection? would grow every label's shaping by 8 bytes.
+		private readonly bool? _paragraphRightToLeft;
 		// ICU's line and word boundaries depend on the UI culture, and font fallback tries the symbols font first.
 		private readonly string _cultureName;
 		private readonly string _symbolsFont;
@@ -90,7 +91,7 @@ internal readonly partial struct UnicodeText
 			_inlineStates = inlineStates;
 			_flowDirection = flowDirection;
 			_paragraphDirectionFromRuns = paragraphDirectionFromRuns;
-			_paragraphDirection = paragraphDirection;
+			_paragraphRightToLeft = IsRightToLeft(paragraphDirection);
 			_cultureName = cultureName;
 			_symbolsFont = symbolsFont;
 			_allAscii = allAscii;
@@ -191,12 +192,14 @@ internal readonly partial struct UnicodeText
 			return _lineOpportunityBreaks;
 		}
 
+		private static bool? IsRightToLeft(FlowDirection? direction) => direction is { } d ? d is FlowDirection.RightToLeft : null;
+
 		private bool Matches(Inline[] inlines, FlowDirection flowDirection, bool paragraphDirectionFromRuns, FlowDirection? paragraphDirection)
 		{
 			if (_inlineStates is null
 				|| _flowDirection != flowDirection
 				|| _paragraphDirectionFromRuns != paragraphDirectionFromRuns
-				|| _paragraphDirection != paragraphDirection
+				|| _paragraphRightToLeft != IsRightToLeft(paragraphDirection)
 				|| inlines.Length != _inlineStates.Length
 				|| !string.Equals(_cultureName, CultureInfo.CurrentUICulture.Name, StringComparison.Ordinal)
 				|| !string.Equals(_symbolsFont, FeatureConfiguration.Font.SymbolsFont, StringComparison.Ordinal))
