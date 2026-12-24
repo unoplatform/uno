@@ -106,6 +106,10 @@ namespace Microsoft.UI.Xaml
 		}
 
 #if SUPPORTS_RTL
+		// Whether ArrangeVisual last applied a flow-direction mirror to this element's visual. That is what is drawn, and it
+		// can differ from GetFlowDirectionTransform() until the element is arranged again.
+		internal bool IsFlowDirectionMirrorApplied => _renderTransform is { FlowDirectionTransform.IsIdentity: false };
+
 		internal Matrix3x2 GetFlowDirectionTransform()
 		{
 			var inMirroredSubtree = ShouldMirrorVisual();

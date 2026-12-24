@@ -182,6 +182,17 @@ internal sealed partial class TextBoxCore
 
 #if __SKIA__
 	private bool _pendingUpdateScrolling;
+
+	// A scroll to the caret caused by a load or a text set from code lands at once, as WinUI's view does; every other one
+	// animates. The flag is set by those two and cleared by user input, and the first scroll evaluated with a viewport
+	// laid out with the text consumes it, whether it moves the view or not.
+	private bool _scrollLandsAtOnce;
+
+	// A scroll to the caret waits for the layout that gives the box a viewport with its current text and direction.
+	private bool _scrollWaitsForLayout;
+
+	// Which end of the selection the waiting scroll shows: the start while its gripper is dragged.
+	private bool _waitingScrollShowsSelectionEnd;
 #endif
 	/// <summary>
 	/// This is a workaround for the template pooling issue where we change IsChecked when the template is recycled.
@@ -307,6 +318,9 @@ internal sealed partial class TextBoxCore
 
 	internal void OnPointerPressed(PointerRoutedEventArgs args)
 	{
+#if __SKIA__
+		_scrollLandsAtOnce = false;
+#endif
 		bool isPointerCaptureRequired =
 			true;
 
@@ -372,7 +386,13 @@ internal sealed partial class TextBoxCore
 
 	internal void OnFlowDirectionChanged() => OnFlowDirectionChangedPartial();
 
-	internal void OnKeyDown(KeyRoutedEventArgs args) => OnKeyDownPartial(args);
+	internal void OnKeyDown(KeyRoutedEventArgs args)
+	{
+#if __SKIA__
+		_scrollLandsAtOnce = false;
+#endif
+		OnKeyDownPartial(args);
+	}
 
 	internal void OnCharacterReceived(CharacterReceivedRoutedEventArgs e) => OnCharacterReceivedPartial(e);
 
@@ -519,6 +539,14 @@ internal sealed partial class TextBoxCore
 		}
 
 		UpdatePlaceholderVisibility();
+
+#if __SKIA__
+		// Before OnTextChangedPartial, whose caret move scrolls at once when it can.
+		if (!(_isInputModifyingText || _isInputClearingText || _suppressCurrentlyTyping))
+		{
+			_scrollLandsAtOnce = true;
+		}
+#endif
 
 		OnTextChangedPartial();
 
@@ -990,6 +1018,9 @@ internal sealed partial class TextBoxCore
 			_isInputModifyingText = true;
 			_wasInputCancelled = false;
 			_isCoercingInput = true;
+#if __SKIA__
+			_scrollLandsAtOnce = false;
+#endif
 			var oldText = Text;
 			Text = newText;
 			_isCoercingInput = false;
@@ -1115,6 +1146,9 @@ internal sealed partial class TextBoxCore
 		try
 		{
 			_isInputClearingText = true;
+#if __SKIA__
+			_scrollLandsAtOnce = false;
+#endif
 
 			Text = string.Empty;
 			OnDeleteButtonClickPartial();
