@@ -33,7 +33,11 @@ partial class TimeManager
 	internal IFrameScheduler GetFrameScheduler() => _frameScheduler ??= new FrameScheduler(this);
 
 	internal static void RequestAdditionalFrame(uint delayInMilliseconds = 0)
-		=> Instance.GetFrameScheduler().RequestAdditionalFrame(delayInMilliseconds);
+	{
+		// Running timelines ask the scheduler directly, so this is always a call that waits for its tick.
+		Instance.HasCallWaitingForTick = true;
+		Instance.GetFrameScheduler().RequestAdditionalFrame(delayInMilliseconds);
+	}
 
 	// RefreshAlignedClock::GetLastTickTimeInSeconds: the time of the frame being produced.
 	private double GetLastTickTimeInSeconds() => _lastFrameTimeInSeconds;
@@ -53,6 +57,7 @@ partial class TimeManager
 		_lastFrameTimeInSeconds = Math.Max(frameTimeInSeconds, _lastFrameTimeInSeconds);
 		_hasTickedThisFrame = true;
 		HasSkippedAnimations = false;
+		HasCallWaitingForTick = false;
 		FrameTickCount++;
 
 		try
@@ -133,10 +138,10 @@ partial class TimeManager
 	}
 
 	/// <summary>
-	/// Whether a tick was requested for the next frame, and the number of frames ticked so far: lets the tests wait for the
-	/// values a storyboard call applies on the next tick.
+	/// Whether a storyboard call takes effect on the next tick, and the number of frames ticked so far: lets the tests wait
+	/// for its values, without waiting while an animation merely runs.
 	/// </summary>
-	internal bool IsFrameTickRequested => _frameScheduler?.IsFrameRequested ?? false;
+	internal bool HasCallWaitingForTick { get; private set; }
 
 	internal uint FrameTickCount { get; private set; }
 
@@ -192,8 +197,6 @@ partial class TimeManager
 			_owner = owner;
 			_onFrameStarting = OnFrameStarting;
 		}
-
-		internal bool IsFrameRequested => _isFrameRequested;
 
 		public void RequestAdditionalFrame(uint delayInMilliseconds)
 		{
