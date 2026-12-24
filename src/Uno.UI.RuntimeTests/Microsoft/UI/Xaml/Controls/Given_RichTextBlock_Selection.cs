@@ -37,14 +37,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.IsTrue(SUT.IsTextSelectionEnabled, "IsTextSelectionEnabled should default to true on RichTextBlock");
 		}
 
-		// Uno-only: WinUI throws ArgumentException here, Uno throws ArgumentNullException.
-		// Measured on the WinAppSDK head.
+		// Uno-only: for a null position WinUI throws ArgumentException (measured), Uno ArgumentNullException.
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[TestMethod]
 		public void When_Select_Null_Throws()
 		{
 			var SUT = CreateRichTextBlock("Hello world");
-			// WinUI's Select fails with E_POINTER for null positions (ArgumentNullException in the projection).
 			Assert.ThrowsExactly<ArgumentNullException>(() => SUT.Select(null, null));
 		}
 
