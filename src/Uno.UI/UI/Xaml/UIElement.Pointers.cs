@@ -1353,6 +1353,9 @@ namespace Microsoft.UI.Xaml
 			return RaisePointerEvent(PointerWheelChangedEvent, args);
 		}
 
+		internal bool RaisePendingPointerExited(PointerRoutedEventArgs args)
+			=> RaisePointerEvent(PointerExitedEvent, args, new BubblingContext { Mode = BubblingMode.IgnoreParents });
+
 		private static (UIElement sender, RoutedEvent @event, PointerRoutedEventArgs args) _pendingRaisedEvent;
 		private bool RaisePointerEvent(RoutedEvent evt, PointerRoutedEventArgs args, BubblingContext ctx = default)
 		{

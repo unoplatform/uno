@@ -732,9 +732,37 @@ internal partial class InputManager
 			// Finally raise the event, either on the OriginalSource or on the capture owners if any
 			result += RaiseUsingCaptures(Move, originalSource, routedArgs, setCursor: true);
 
+			RaisePendingPublicExits(args, routedArgs);
+
 			AfterMoveForManipulations(routedArgs);
 
 			args.DispatchResult = result;
+		}
+
+		private void RaisePendingPublicExits(PointerEventArgs args, PointerRoutedEventArgs routedArgs)
+		{
+			if (_pendingPublicExits.Count == 0)
+			{
+				return;
+			}
+
+			if (PointerCapture.TryGet(args.CurrentPoint.Pointer, out var capture) && capture.IsImplicitOnly is false)
+			{
+				// Still explicitly captured - keep them pending until the capture ends.
+				return;
+			}
+
+			foreach (var element in _pendingPublicExits.ToList())
+			{
+				_pendingPublicExits.Remove(element);
+
+				if (!element.IsInLiveTree || element.IsPointerOver)
+				{
+					continue;
+				}
+
+				element.RaisePendingPointerExited(routedArgs);
+			}
 		}
 
 		private void OnPointerCancelled(PointerEventArgs args, bool isInjected = false)
@@ -883,6 +911,9 @@ internal partial class InputManager
 			return result;
 		}
 
+
+		private readonly HashSet<UIElement> _pendingPublicExits = new();
+
 		private PointerEventDispatchResult RaiseLeaveEnter(
 			PointerRoutedEventArgs args,
 			VisualTreeHelper.Branch? overStaleBranch,
@@ -918,6 +949,17 @@ internal partial class InputManager
 				}
 				if (overStaleBranch is not null)
 				{
+					// Remember the elements whose IsPointerOver is about to be silently cleared while
+					// an explicit capture is active: their public PointerExited is deferred until the
+					// capture ends and the pointer moves again (see RaisePendingPublicExits).
+					foreach (var element in overStaleBranch.Value.EnumerateLeafToRoot())
+					{
+						if (element.IsPointerOver)
+						{
+							_pendingPublicExits.Add(element);
+						}
+					}
+
 					// Second, we raise again the leave but starting from the originalSource and **silently**.
 					// This is to make sure to not leave element flagged as IsOver = true.
 					// Note: This means that, public listener of the exit events will **never** be raised for those elements.
@@ -957,6 +999,12 @@ internal partial class InputManager
 					var enterResult = Raise(Enter, originalSource, args, enterCtx);
 					isOriginalSourceStale |= enterCaptureResult.VisualTreeAltered;
 					result += enterResult;
+
+					// Elements that are over again have their deferred exit cancelled, so enter/exit stay paired.
+					for (var current = originalSource; current is not null; current = current.GetParent() as UIElement)
+					{
+						_pendingPublicExits.Remove(current);
+					}
 				}
 			}
 			else
