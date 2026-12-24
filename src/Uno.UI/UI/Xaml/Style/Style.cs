@@ -31,6 +31,12 @@ namespace Microsoft.UI.Xaml
 		private static int _genericXamlCachesVersion;
 
 		/// <summary>
+		/// Default style providers registered by type name (see <see cref="RegisterDefaultStyleForType(string, IXamlResourceDictionaryProvider)"/>),
+		/// keyed by the assembly that defines both the provider and the type, and the type's full name.
+		/// </summary>
+		private readonly static Dictionary<(Assembly Assembly, string FullName), IXamlResourceDictionaryProvider> _lookupByName = new();
+
+		/// <summary>
 		/// Removes entries from the style caches whose Type key belongs to a non-default ALC.
 		/// These caches rebuild on demand, so the sweep may safely cover ALL non-default contexts.
 		/// </summary>
@@ -47,6 +53,14 @@ namespace Microsoft.UI.Xaml
 			foreach (var assembly in nonDefaultAlcAssemblies)
 			{
 				_genericXamlStylesCache.Remove(assembly);
+				removed++;
+			}
+
+			foreach (var key in _lookupByName.Keys
+				.Where(key => AssemblyLoadContext.GetLoadContext(key.Assembly) is { } alc && alc != AssemblyLoadContext.Default)
+				.ToArray())
+			{
+				_lookupByName.Remove(key);
 				removed++;
 			}
 
@@ -321,6 +335,47 @@ namespace Microsoft.UI.Xaml
 		}
 
 		/// <summary>
+		/// Registers a lazy default style provider for a type of the provider's own assembly, by the type's full (metadata)
+		/// name. Unlike <see cref="RegisterDefaultStyleForType(Type, IXamlResourceDictionaryProvider)"/>, this doesn't load
+		/// the type (nor the assemblies of its base types) until an instance needs its style.
+		/// </summary>
+		/// <remarks>This is an Uno-specific method, normally only called from Xaml-generated code.</remarks>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static void RegisterDefaultStyleForType(string typeFullName, IXamlResourceDictionaryProvider dictionaryProvider)
+			=> _lookupByName[(dictionaryProvider.GetType().Assembly, typeFullName)] = dictionaryProvider;
+
+		private static bool TryGetStyleProvider(Type type, [NotNullWhen(true)] out StyleProviderHandler? styleProvider)
+		{
+			if (_lookup.TryGetValue(type, out styleProvider))
+			{
+				return true;
+			}
+
+			if (_lookupByName.Count != 0 && type.FullName is { } fullName && _lookupByName.Remove((type.Assembly, fullName), out var dictionaryProvider))
+			{
+				styleProvider = () =>
+				{
+					var styleSource = dictionaryProvider.GetResourceDictionary();
+					if (styleSource.TryGetValue(type, out var style, shouldCheckSystem: false))
+					{
+						return (Style)style;
+					}
+
+					throw new InvalidOperationException($"{styleSource} was registered as style provider for {type} but doesn't contain matching style.");
+				};
+				return true;
+			}
+
+			// The default styles of a library assembly may still be waiting for its first use (see ResourceResolver.RegisterLazyAssemblyInitializer).
+			if (ResourceResolver.HasPendingAssemblyInitializers && ResourceResolver.RunLazyAssemblyInitializer(type.Assembly.GetName().Name))
+			{
+				return TryGetStyleProvider(type, out styleProvider);
+			}
+
+			return false;
+		}
+
+		/// <summary>
 		/// Binary-compat shim for XAML-generated code in libraries compiled before the native-style
 		/// registry was removed; native registrations are ignored.
 		/// </summary>
@@ -349,7 +404,7 @@ namespace Microsoft.UI.Xaml
 
 			if (!_defaultStyleCache.TryGetValue(type, out Style? style))
 			{
-				if (_lookup.TryGetValue(type, out var styleProvider))
+				if (TryGetStyleProvider(type, out var styleProvider))
 				{
 					style = styleProvider();
 

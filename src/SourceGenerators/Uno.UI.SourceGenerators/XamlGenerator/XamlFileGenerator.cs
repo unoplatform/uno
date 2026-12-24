@@ -1769,6 +1769,21 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		///
 		/// An implicit key is the TargetType of a Style resource.
 		/// </summary>
+		/// <summary>
+		/// The type's name as <see cref="System.Type.FullName"/> gives it at runtime: namespace, then nested types
+		/// joined with '+', with generic arity suffixes.
+		/// </summary>
+		private static string GetMetadataFullName(INamedTypeSymbol type)
+		{
+			var name = type.MetadataName;
+			for (var containing = type.ContainingType; containing is not null; containing = containing.ContainingType)
+			{
+				name = containing.MetadataName + "+" + name;
+			}
+
+			return type.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() + "." + name : name;
+		}
+
 		private string? GetImplicitDictionaryResourceKey(XamlObjectDefinition resource)
 		{
 			if (resource.Type.Name == "Style"
@@ -1835,8 +1850,10 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 					{
 						using (TrySingleLineIfForLinkerHint(writer, style))
 						{
+							// By name rather than typeof: typeof would load the type, and with it the assemblies of its base
+							// types, for every default style of the library, whether or not the application ever uses them.
 							writer.AppendLineInvariantIndented("global::Microsoft.UI.Xaml.Style.RegisterDefaultStyleForType({0}, {1});",
-										implicitKey,
+										_enableAlcAppSupport ? implicitKey : "\"" + GetMetadataFullName(targetType) + "\"",
 										SingletonInstanceAccess
 									);
 						}
