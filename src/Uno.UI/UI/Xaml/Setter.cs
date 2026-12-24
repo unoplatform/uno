@@ -165,6 +165,14 @@ namespace Microsoft.UI.Xaml
 			{
 				RefreshBindingPath();
 
+				if (Value == DependencyProperty.UnsetValue)
+				{
+					// Allow and no-op unset VisualState setters
+					return;
+				}
+
+				TakeOverFromActiveAnimation();
+
 				if (ThemeResourceKey.HasValue && ResourceResolver.ApplyVisualStateSetter(ThemeResourceKey.Value, ThemeResourceContext, path, DependencyPropertyValuePrecedences.Animations, ResourceBindingUpdateReason))
 				{
 					// Applied as theme binding, no need to do more
@@ -263,7 +271,152 @@ namespace Microsoft.UI.Xaml
 
 		internal void ClearValue()
 		{
+			TakeOverFromActiveAnimation();
 			_bindingPath?.ClearValue();
+		}
+
+		/// <summary>
+		/// Tells the animation running on the target to give up its control, and removes it from the time manager: when the
+		/// storyboard of the previous state stops later, it must not clear the value of this setter
+		/// (VisualStateSetterHelper::PerformAnimatedValueOperation).
+		/// </summary>
+		private void TakeOverFromActiveAnimation()
+		{
+			if (!TryGetLeafTarget(out var targetObject, out var targetProperty))
+			{
+				return;
+			}
+
+			var timeManager = Media.Animation.TimeManager.Instance;
+			if (timeManager.GetAnimationOnProperty(targetObject, targetProperty) is { } activeAnimation)
+			{
+				timeManager.ClearAnimationOnProperty(targetObject, targetProperty);
+				activeAnimation.ReleaseControlOfTarget();
+			}
+
+			Uno.UI.Xaml.Core.CoreServices.Instance.RemoveMatchingDeferredAnimationOperations(targetObject, targetProperty);
+		}
+
+		/// <summary>
+		/// The object and property a visual state setter targets.
+		/// </summary>
+		internal bool TryResolveTarget(IFrameworkElement owner, [NotNullWhen(true)] out DependencyObject? targetObject, [NotNullWhen(true)] out DependencyProperty? targetProperty)
+		{
+			targetObject = null;
+			targetProperty = null;
+			return TryGetOrCreateBindingPath(owner) is not null && TryGetLeafTarget(out targetObject, out targetProperty);
+		}
+
+		/// <summary>
+		/// Queues the visual state setter operation just performed to run again on the next tick, as WinUI does
+		/// (VisualStateSetterHelper::PerformSetterOperation, MSFT:11036284): a storyboard stopped in between, like the
+		/// visual transition that preceded the state, must not clear the value of the setter.
+		/// </summary>
+		internal void EnqueueDeferredSetterOperation(IFrameworkElement owner, Media.Animation.DeferredAnimationOperation.DeferredOperation operation, Action? reapplyThemeResource = null)
+		{
+			if (!TryGetLeafTarget(out var targetObject, out var targetProperty))
+			{
+				return;
+			}
+
+			var setterValue = DependencyProperty.UnsetValue;
+			if (operation == Media.Animation.DeferredAnimationOperation.DeferredOperation.Set)
+			{
+				setterValue = targetObject.GetAnimatedValue(targetProperty);
+				if (setterValue == DependencyProperty.UnsetValue)
+				{
+					return;
+				}
+			}
+
+			// TODO Uno: WinUI defers custom properties entirely; Uno performs every setter operation synchronously.
+			var core = Uno.UI.Xaml.Core.CoreServices.Instance;
+			core.RemoveMatchingDeferredAnimationOperations(targetObject, targetProperty);
+			core.EnqueueDeferredAnimationOperation(new((targetObject, targetProperty), setterValue, operation, this, ThemeResourceKey.HasValue ? reapplyThemeResource : null));
+
+			// Schedule a tick to ensure the deferred animation operation queue gets flushed
+			Media.Animation.TimeManager.RequestAdditionalFrame(0);
+		}
+
+		/// <summary>
+		/// Leaves it to the next tick to apply the value (VisualStateSetterHelper::PerformAnimatedValueOperation with
+		/// forceDeferOperation).
+		/// </summary>
+		internal void DeferApplyValue(IFrameworkElement owner, Action reapplyThemeResource)
+		{
+			if (!TryResolveVisualStateSetter(owner, out var resolved))
+			{
+				ApplyValue(owner);
+				return;
+			}
+
+			TakeOverFromActiveAnimation();
+			Uno.UI.Xaml.Core.CoreServices.Instance.EnqueueDeferredAnimationOperation(
+				new(
+					(resolved.TargetObject, resolved.TargetProperty),
+					resolved.Value,
+					Media.Animation.DeferredAnimationOperation.DeferredOperation.Set,
+					this,
+					ThemeResourceKey.HasValue ? reapplyThemeResource : null));
+			Media.Animation.TimeManager.RequestAdditionalFrame(0);
+		}
+
+		/// <summary>
+		/// The object and property a visual state setter targets, with its value converted to the type of the property
+		/// (VisualStateSetterHelper::ResolvedVisualStateSetter).
+		/// </summary>
+		internal bool TryResolveVisualStateSetter(IFrameworkElement owner, out ResolvedVisualStateSetter resolved)
+		{
+			resolved = default;
+
+			if (!TryResolveTarget(owner, out var targetObject, out var targetProperty))
+			{
+				return false;
+			}
+
+			object? value;
+			if (ThemeResourceKey.HasValue)
+			{
+				if (!ResourceResolver.TryStaticRetrieval(ThemeResourceKey.Value, ThemeResourceContext, out value))
+				{
+					return false;
+				}
+			}
+			else
+			{
+				value = _valueProvider != null ? _valueProvider() : _value;
+			}
+
+			resolved = new ResolvedVisualStateSetter(targetObject, targetProperty, BindingPropertyHelper.Convert(targetProperty.Type, value));
+			return true;
+		}
+
+		private bool TryGetLeafTarget([NotNullWhen(true)] out DependencyObject? targetObject, [NotNullWhen(true)] out DependencyProperty? targetProperty)
+		{
+			targetObject = null;
+			targetProperty = null;
+
+			if (_bindingPath is null)
+			{
+				return false;
+			}
+
+			IBindingItem? leaf = null;
+			foreach (var item in _bindingPath.GetPathItems())
+			{
+				leaf = item;
+			}
+
+			if (leaf?.DataContext is not DependencyObject leafObject
+				|| string.IsNullOrEmpty(leaf.PropertyName)
+				|| DependencyProperty.GetProperty(leafObject.GetType(), leaf.PropertyName) is not { } leafProperty)
+			{
+				return false;
+			}
+
+			targetObject = leafObject;
+			targetProperty = leafProperty;
+			return true;
 		}
 
 		private string DebuggerDisplay => $"Property={Property?.Name ?? "<null>"},Target={Target?.Target?.ToString() ?? Target?.TargetName ?? "<null>"},Value={Value?.ToString() ?? "<null>"}";

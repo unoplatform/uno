@@ -39,6 +39,9 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 		private readonly List<(string elementName, ElementNameSubject bindingSubject)> _elementNames = new List<(string, ElementNameSubject)>();
 		private readonly Stack<Type> _styleTargetTypeStack = new Stack<Type>();
 		private Queue<Action> _postActions = new Queue<Action>();
+
+		// The namescope of the file, or of the template content that is being created.
+		private NameScope _nameScope = new();
 		private List<XamlParseException>? _parseExceptions;
 
 		private static Type[] _genericConvertibles = new[]
@@ -216,8 +219,17 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 				FrameworkTemplateBuilder builder = (o, s) =>
 				{
 					var contentOwner = unknownContent;
+					var outerNameScope = _nameScope;
+					_nameScope = new();
 
-					return LoadObject(contentOwner?.Objects.FirstOrDefault(), rootInstance: rootInstance, settings: s) as _View;
+					try
+					{
+						return LoadObject(contentOwner?.Objects.FirstOrDefault(), rootInstance: rootInstance, settings: s) as _View;
+					}
+					finally
+					{
+						_nameScope = outerNameScope;
+					}
 				};
 
 				// We're validating the content here to ensure that any parse exception is
@@ -313,6 +325,11 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 				var instance = component ?? Activator.CreateInstance(type)!;
 				rootInstance ??= instance;
 
+				if (instance is Media.Animation.Timeline timeline)
+				{
+					timeline.ParsedNameScope = _nameScope;
+				}
+
 				var instanceAsFE = instance as FrameworkElement;
 				if (instanceAsFE is { })
 				{
@@ -349,7 +366,9 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 				}
 				using (TryProcessStyle())
 				{
-					foreach (var member in control.Members)
+					// Triggers set the initial state as soon as the groups are attached. The elements that its setters target
+					// must exist by then.
+					foreach (var member in control.Members.OrderBy(m => m.Member.Name == "VisualStateGroups"))
 					{
 						try
 						{
@@ -444,6 +463,11 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 		{
 			var isAttached = TypeResolver.IsAttachedProperty(member);
 			var isNestedChildNode = IsNestedChildNode(member);
+
+			if (!isAttached && IsNameMember(member, instance) && member.Value is string { Length: > 0 } name)
+			{
+				_nameScope.RegisterName(name, instance);
+			}
 
 			// Exclude attached properties, must be set in the extended apply section.
 			// If there is no type attached, this can be a binding.
@@ -1642,6 +1666,10 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 				}
 			}
 		}
+
+		// x:Name, or FrameworkElement.Name
+		private static bool IsNameMember(XamlMemberDefinition member, object instance) =>
+			member.Member.Name == "Name" && (member.Member.DeclaringType is null || instance is FrameworkElement);
 
 		private static bool IsBlankBaseMember(XamlMemberDefinition member) =>
 			member.Member.Name == "base" &&

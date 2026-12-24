@@ -5699,6 +5699,7 @@
 	<IgnoreSet baseVersion="7.0">
 	  <Properties>
 		  <Member fullName="System.Boolean Microsoft.UI.Xaml.Controls.StackLayout::DisableVirtualization()" reason="Removed the Uno-only inverse of IsVirtualizationEnabled; WinUI has no DisableVirtualization (use !IsVirtualizationEnabled)" />
+		  <Member fullName="Microsoft\.UI\.Xaml\.Media\.Animation\.PointKeyFrameCollection::(Item|IsReadOnly|Count)\(" reason="No longer NotImplemented; inherited from DependencyObjectCollection as in the other key frame collections" isRegex="true" />
 	  </Properties>
 	  <Methods>
 		  <Member fullName="System.Boolean Microsoft.UI.Xaml.Controls.StackLayout.get_DisableVirtualization()" reason="Removed the Uno-only inverse of IsVirtualizationEnabled; WinUI has no DisableVirtualization (use !IsVirtualizationEnabled)" />
@@ -5715,6 +5716,11 @@
 		  <Member fullName="Uno\.UI\.Extensions\.PrettyPrint\.\w+\(" reason="Moved from Uno.UI to Uno.UI.Extras (same namespace), public on every target" isRegex="true" />
 		  <Member fullName="Uno\.UI\.ViewExtensions\.EnumerateAllChildren\(" reason="Moved to Uno.UI.Extras as VisualTreeExtensions.EnumerateRawDescendants" isRegex="true" />
 		  <Member fullName="Uno\.UI\.DataBinding\.BinderReferenceHolder\.GetInactiveChild(ViewBinders|InstancesOfType)\(" reason="Removed: always threw NotImplementedException (through ViewExtensions.GetTopLevelParent) since the native renderers were removed" isRegex="true" />
+		  <!-- WinUI storyboard engine port. -->
+		  <Member fullName="Microsoft\.UI\.Xaml\.Media\.Animation\.PointKeyFrameCollection\.\w+\(" reason="No longer NotImplemented; inherited from DependencyObjectCollection as in the other key frame collections" isRegex="true" />
+		  <Member fullName="Microsoft\.UI\.Xaml\.Media\.Animation\.Timeline\.(GetTargetFromName|GetNonAnimatedValue|GetValue|SetValue|ClearValue|GetTraceProperties|OnCompleted|OnFailed)\(" reason="Removed Uno-only protected members of the replaced animation engine; WinUI has none of them" isRegex="true" />
+		  <Member fullName="Microsoft\.UI\.Xaml\.Media\.Animation\.Storyboard\.(Begin|Pause|Resume|Seek|SeekAlignedToLastTick|SkipToFill|Stop)\(" reason="Still there; no longer virtual sealed, as the internal ITimeline interface is gone" isRegex="true" />
+		  <Member fullName="Microsoft\.UI\.Xaml\.Media\.Animation\.((Color|Double|Point)KeyFrame\.get_KeyTime|ObjectKeyFrame\.get_Value)\(" reason="Still there; only its virtual sealed modifier changed, with the internal interface it implements" isRegex="true" />
 	  </Methods>
 	  <Types>
 		  <!-- Emulated LinearGradientBrush borders for the native renderers removed in 7.0; on Skia it rendered nothing. -->
@@ -5722,6 +5728,7 @@
 		  <Member fullName="Uno.UI.Extensions.ViewExtensions" reason="Moved from Uno.UI to Uno.UI.Extras, renamed VisualTreeExtensions and made public on every target" />
 		  <Member fullName="Uno.UI.Extensions.PrettyPrint" reason="Moved from Uno.UI to Uno.UI.Extras (same namespace), public on every target" />
 		  <Member fullName="Uno.UI.ViewExtensions" reason="Removed; EnumerateAllChildren moved to Uno.UI.Extras as VisualTreeExtensions.EnumerateRawDescendants" />
+		  <Member fullName="Microsoft.UI.Xaml.Media.Animation.TimelineExtensions" reason="Removed with the replaced animation engine; it had no public members" />
 	  </Types>
 	</IgnoreSet>
 	<![CDATA[

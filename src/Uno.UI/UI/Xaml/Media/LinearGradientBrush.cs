@@ -7,10 +7,21 @@ using Microsoft.UI.Composition;
 
 namespace Microsoft.UI.Xaml.Media;
 
-public partial class LinearGradientBrush : GradientBrush
+public partial class LinearGradientBrush : GradientBrush, IShareableDependencyObject
 {
+	private readonly bool _isClone;
+
 	public LinearGradientBrush()
 	{
+	}
+
+	private LinearGradientBrush(LinearGradientBrush original)
+	{
+		_isClone = true;
+
+		CopyFrom(original);
+		StartPoint = original.StartPoint;
+		EndPoint = original.EndPoint;
 	}
 
 	public LinearGradientBrush(
@@ -22,6 +33,10 @@ public partial class LinearGradientBrush : GradientBrush
 		var rad = MathEx.ToRadians(angle);
 		EndPoint = new Point(Math.Cos(rad), Math.Sin(rad));
 	}
+
+	bool IShareableDependencyObject.IsClone => _isClone;
+
+	DependencyObject IShareableDependencyObject.Clone() => new LinearGradientBrush(this);
 
 	public Point StartPoint
 	{

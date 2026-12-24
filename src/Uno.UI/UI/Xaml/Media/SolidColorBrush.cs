@@ -43,8 +43,8 @@ namespace Microsoft.UI.Xaml.Media
 			UpdateColorWithOpacity(Color);
 
 			Opacity = original.Opacity;
-			Transform = original.Transform;
-			RelativeTransform = original.RelativeTransform;
+			Transform = original.Transform?.Clone();
+			RelativeTransform = original.RelativeTransform?.Clone();
 		}
 
 		/// <remarks>

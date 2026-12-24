@@ -409,9 +409,10 @@ namespace Uno.UI
 		public static class ThemeAnimation
 		{
 			/// <summary>
-			/// Default duration for xxxThemeAnimation
+			/// Default duration of <see cref="Microsoft.UI.Xaml.Media.Animation.FadeInThemeAnimation"/> and <see cref="Microsoft.UI.Xaml.Media.Animation.FadeOutThemeAnimation"/>. The default value
+			/// is 167ms, as on Windows.
 			/// </summary>
-			public static TimeSpan DefaultThemeAnimationDuration { get; set; } = TimeSpan.FromSeconds(0.75);
+			public static TimeSpan DefaultThemeAnimationDuration { get; set; } = TimeSpan.FromMilliseconds(167);
 		}
 
 		public static class ToolTip

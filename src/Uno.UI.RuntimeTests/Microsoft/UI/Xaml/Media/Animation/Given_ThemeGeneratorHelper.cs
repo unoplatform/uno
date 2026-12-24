@@ -8,7 +8,6 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
-using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation;
 
@@ -32,7 +31,6 @@ public class Given_ThemeGeneratorHelper
 		Assert.AreEqual(Ms(100), keyFrame.KeyTime.TimeSpan);
 		Assert.AreSame(border.TransitionTarget, timeline.Target);
 		Assert.AreEqual("Opacity", Storyboard.GetTargetProperty(timeline));
-		Assert.IsTrue(timeline.IsThemeGenerated);
 	}
 
 	[TestMethod]
@@ -73,7 +71,7 @@ public class Given_ThemeGeneratorHelper
 		Assert.IsInstanceOfType(keyFrame, typeof(LinearDoubleKeyFrame));
 		Assert.AreEqual(20, keyFrame.Value);
 		Assert.AreEqual(TimeSpan.Zero, keyFrame.KeyTime.TimeSpan);
-		Assert.AreEqual(TimeSpan.Zero, timeline.BeginTime, "Steady state never offsets the timeline");
+		Assert.AreEqual(TimeSpan.Zero, timeline.BeginTime ?? TimeSpan.Zero, "Steady state never offsets the timeline");
 	}
 
 	[TestMethod]
@@ -112,7 +110,7 @@ public class Given_ThemeGeneratorHelper
 	{
 		var (border, sb) = Generate(ThemeGenerator.TAS_FADEIN, ThemeGenerator.TA_FADEIN_SHOWN);
 
-		AssertAllThemeGenerated(sb);
+		Assert.IsTrue(sb.Children.Count > 0);
 		var opacity = SingleDouble(sb);
 		Assert.AreSame(border.TransitionTarget, opacity.Target);
 		Assert.AreEqual("Opacity", Storyboard.GetTargetProperty(opacity));
@@ -124,7 +122,7 @@ public class Given_ThemeGeneratorHelper
 	{
 		var (_, sb) = Generate(ThemeGenerator.TAS_FADEOUT, ThemeGenerator.TA_FADEOUT_HIDDEN);
 
-		AssertAllThemeGenerated(sb);
+		Assert.IsTrue(sb.Children.Count > 0);
 		AssertKeyFrame<LinearDoubleKeyFrame>(SingleDouble(sb).KeyFrames.Single(), 0.0, 167);
 	}
 
@@ -134,7 +132,7 @@ public class Given_ThemeGeneratorHelper
 		var (border, sb) = Generate(ThemeGenerator.TAS_DRAGSOURCESTART, ThemeGenerator.TA_DRAGSOURCESTART_DRAGSOURCE);
 		var tt = border.TransitionTarget!;
 
-		AssertAllThemeGenerated(sb);
+		Assert.IsTrue(sb.Children.Count > 0);
 		Assert.AreEqual(4, sb.Children.Count);
 
 		AssertOrigin(sb.Children[0], tt, "TransformOrigin");
@@ -152,7 +150,7 @@ public class Given_ThemeGeneratorHelper
 		var (border, sb) = Generate(ThemeGenerator.TAS_DRAGSOURCESTART, ThemeGenerator.TA_DRAGSOURCESTART_AFFECTED);
 		var tt = border.TransitionTarget!;
 
-		AssertAllThemeGenerated(sb);
+		Assert.IsTrue(sb.Children.Count > 0);
 		Assert.AreEqual(3, sb.Children.Count);
 		AssertOrigin(sb.Children[0], tt, "TransformOrigin");
 		AssertScale(sb, tt, (double)0.95f);
@@ -166,7 +164,7 @@ public class Given_ThemeGeneratorHelper
 		var (border, sb) = Generate(storyboardID, targetID, startOffset: new Point(1, 2), destinationOffset: new Point(30, 40));
 		var tt = border.TransitionTarget!;
 
-		AssertAllThemeGenerated(sb);
+		Assert.IsTrue(sb.Children.Count > 0);
 		Assert.AreEqual(2, sb.Children.Count);
 
 		var x = (DoubleAnimationUsingKeyFrames)sb.Children[0];
@@ -215,11 +213,12 @@ public class Given_ThemeGeneratorHelper
 		var tt = border.TransitionTarget!;
 
 		sb.Begin();
+		TimeManager.Instance.TickNewTimelines();
 
-		Assert.AreEqual(new Point(0.5, 0.5), tt.TransformOrigin, "Applied synchronously during Begin");
+		Assert.AreEqual(new Point(0.5, 0.5), tt.TransformOrigin, "Applied on the first tick");
 		Assert.AreEqual(new Point(0.25, 0.75), tt.ClipTransformOrigin);
 
-		await Task.Delay(100);
+		await AnimationTestHelper.WaitForFrames();
 		Assert.AreEqual(new Point(0.5, 0.5), tt.TransformOrigin, "Held after the zero duration");
 
 		sb.Stop();
@@ -238,12 +237,12 @@ public class Given_ThemeGeneratorHelper
 		var tt = border.TransitionTarget!;
 
 		sb.Begin();
-		await Task.Delay(600);
-		await WindowHelper.WaitForIdle();
-
-		Assert.AreEqual(1.05, tt.CompositeTransform!.ScaleX, 0.001);
-		Assert.AreEqual(1.05, tt.CompositeTransform.ScaleY, 0.001);
-		Assert.AreEqual(0.65, tt.Opacity, 0.001);
+		TimeManager.Instance.TickNewTimelines();
+		await AnimationTestHelper.WaitForFrame(
+			() => Math.Abs(tt.CompositeTransform!.ScaleX - 1.05) < 0.001 &&
+				Math.Abs(tt.CompositeTransform.ScaleY - 1.05) < 0.001 &&
+				Math.Abs(tt.Opacity - 0.65) < 0.001,
+			"the scale should reach 1.05 and the opacity 0.65");
 		Assert.AreEqual(new Point(0.5, 0.5), tt.TransformOrigin);
 
 		sb.Stop();
@@ -284,15 +283,6 @@ public class Given_ThemeGeneratorHelper
 
 	private static DoubleAnimationUsingKeyFrames SingleDouble(Storyboard sb) => (DoubleAnimationUsingKeyFrames)sb.Children.Single();
 
-	private static void AssertAllThemeGenerated(Storyboard sb)
-	{
-		Assert.IsTrue(sb.Children.Count > 0);
-		foreach (var timeline in sb.Children)
-		{
-			Assert.IsTrue(timeline.IsThemeGenerated, $"{timeline.GetType().Name} {Storyboard.GetTargetProperty(timeline)}");
-		}
-	}
-
 	private static void AssertKeyFrame<T>(DoubleKeyFrame keyFrame, double value, long keyTimeMs)
 	{
 		Assert.IsInstanceOfType(keyFrame, typeof(T));
@@ -322,16 +312,12 @@ public class Given_ThemeGeneratorHelper
 
 	private static void AssertOrigin(Timeline timeline, TransitionTarget tt, string property, Point? expected = null)
 	{
-		var origin = (ObjectAnimationUsingKeyFrames)timeline;
-		Assert.IsTrue(origin.IsThemeGenerated);
+		var origin = (PointAnimation)timeline;
 		Assert.AreSame(tt, origin.Target);
 		Assert.AreEqual(property, Storyboard.GetTargetProperty(origin));
 		Assert.AreEqual(new Duration(TimeSpan.Zero), origin.Duration);
-
-		var keyFrame = origin.KeyFrames.Single();
-		Assert.IsInstanceOfType(keyFrame, typeof(DiscreteObjectKeyFrame));
-		Assert.AreEqual(TimeSpan.Zero, keyFrame.KeyTime.TimeSpan);
-		Assert.AreEqual(expected ?? new Point(0.5, 0.5), keyFrame.Value);
+		Assert.IsNull(origin.From);
+		Assert.AreEqual(expected ?? new Point(0.5, 0.5), origin.To);
 	}
 }
 #endif

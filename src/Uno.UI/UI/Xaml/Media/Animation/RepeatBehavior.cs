@@ -57,10 +57,14 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				_ => false
 			};
 
+		// Only the field that its type uses is part of the value.
 		public override int GetHashCode()
-			=> Count.GetHashCode()
-				^ Duration.GetHashCode()
-				^ Type.GetHashCode();
+			=> Type switch
+			{
+				RepeatBehaviorType.Count => Count.GetHashCode(),
+				RepeatBehaviorType.Duration => Duration.GetHashCode(),
+				_ => Type.GetHashCode(),
+			};
 
 		public override bool Equals(object value)
 			=> value is RepeatBehavior other && Equals(this, other);
@@ -75,9 +79,13 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			=> !Equals(repeatBehavior1, repeatBehavior2);
 
 		public static bool Equals(RepeatBehavior repeatBehavior1, RepeatBehavior repeatBehavior2)
-			=> repeatBehavior1.Type.Equals(repeatBehavior2.Type)
-				&& repeatBehavior1.Count.Equals(repeatBehavior2.Count)
-				&& repeatBehavior1.Duration.Equals(repeatBehavior2.Duration);
+			=> repeatBehavior1.Type == repeatBehavior2.Type
+				&& repeatBehavior1.Type switch
+				{
+					RepeatBehaviorType.Count => repeatBehavior1.Count == repeatBehavior2.Count,
+					RepeatBehaviorType.Duration => repeatBehavior1.Duration == repeatBehavior2.Duration,
+					_ => true,
+				};
 
 		public override string ToString()
 			=> ConvertToString(null, null);
@@ -124,7 +132,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			else if (TimeSpan.TryParse(str, CultureInfo.InvariantCulture, out var duration)
 				// uwp: negative time is acceptable at compilation, but will crash on Storyboard::Begin().
 				// lets throw it early here?
-				&& duration > TimeSpan.Zero)
+				&& duration >= TimeSpan.Zero)
 			{
 				return new RepeatBehavior(duration);
 			}

@@ -167,6 +167,28 @@ namespace Private.Infrastructure
 				await RootElementDispatcher.RunIdleAsync(_ => { /* Empty to wait for the idle queue to be reached */ });
 #if HAS_UNO
 				await WaitForBrowserInteropAsync();
+				// As WinUI's idle synchronizer, wait for the animation operations deferred to the next tick (visual state setters).
+				var hasWaitedForTick = false;
+				while (Uno.UI.Xaml.Core.CoreServices.Instance.HasDeferredAnimationOperations && Stopwatch.GetElapsedTime(start).TotalMilliseconds < 2000)
+				{
+					hasWaitedForTick = true;
+					await Task.Delay(5);
+				}
+
+				// Storyboard calls take effect on the next tick (Begin, Seek, a visual state snapped to its end).
+				var timeManager = Microsoft.UI.Xaml.Media.Animation.TimeManager.Instance;
+				var frameTickCount = timeManager.FrameTickCount;
+				while (timeManager.HasCallWaitingForTick && timeManager.FrameTickCount == frameTickCount && Stopwatch.GetElapsedTime(start).TotalMilliseconds < 2000)
+				{
+					hasWaitedForTick = true;
+					await Task.Delay(5);
+				}
+
+				if (hasWaitedForTick)
+				{
+					// The frame may have queued work of its own, such as the scroll offset to report.
+					await RootElementDispatcher.RunIdleAsync(_ => { /* Empty to wait for the idle queue to be reached */ });
+				}
 #endif
 
 				var elapsedMs = (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds;

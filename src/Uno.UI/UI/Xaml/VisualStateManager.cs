@@ -214,8 +214,7 @@ namespace Microsoft.UI.Xaml
 			}
 #endif
 
-			var originalState = group.CurrentState;
-			if (object.Equals(originalState, state))
+			if (group.ActiveState == state)
 			{
 				// Already in the right state. Without transitions, WinUI still snaps the state's storyboards to
 				// their end and re-applies its setters, which is how controls refresh values bound in a state.
@@ -228,7 +227,7 @@ namespace Microsoft.UI.Xaml
 				return true;
 			}
 
-			RaiseCurrentStateChanging(group, originalState, state);
+			RaiseCurrentStateChanging(group, group.CurrentState, state);
 
 			// The visual state group must not keep a hard reference to the control, 
 			// otherwise it may leak.
@@ -238,11 +237,11 @@ namespace Microsoft.UI.Xaml
 				control,
 				state,
 				useTransitions,
-				() =>
+				previousState =>
 				{
 					if (wr?.Target is Control)
 					{
-						RaiseCurrentStateChanged(group, originalState, state);
+						RaiseCurrentStateChanged(group, previousState, state);
 					}
 				}
 			);
@@ -376,8 +375,7 @@ namespace Microsoft.UI.Xaml
 			// Uno Specific
 			foreach (var visualStateGroup in GetVisualStateGroups(pControl))
 			{
-				visualStateGroup.OnOwnerElementLoaded(pControl, null);
-				visualStateGroup.RefreshStateTriggers(forceUpdate);
+				visualStateGroup.InitializeStateTriggers(pControl, forceUpdate);
 			}
 		}
 	}

@@ -1,0 +1,114 @@
+﻿<UserControl x:Class="Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation.TestPages.SetterAndAnimationControl"
+			 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+			 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+			 xmlns:local="using:Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation.TestPages">
+	<UserControl.Resources>
+		<ResourceDictionary>
+			<ResourceDictionary.ThemeDictionaries>
+				<ResourceDictionary x:Key="Light">
+					<Color x:Key="ThemedColor">#FF111111</Color>
+					<SolidColorBrush x:Key="ThemedBrush" Color="#FF111111" />
+					<x:Double x:Key="ThemedOpacity">0.25</x:Double>
+				</ResourceDictionary>
+				<ResourceDictionary x:Key="Dark">
+					<Color x:Key="ThemedColor">#FFEEEEEE</Color>
+					<SolidColorBrush x:Key="ThemedBrush" Color="#FFEEEEEE" />
+					<x:Double x:Key="ThemedOpacity">0.75</x:Double>
+				</ResourceDictionary>
+			</ResourceDictionary.ThemeDictionaries>
+			<Storyboard x:Key="ThemedStoryboard">
+				<ColorAnimationUsingKeyFrames Storyboard.TargetName="ColorBrush"
+											  Storyboard.TargetProperty="Color">
+					<LinearColorKeyFrame KeyTime="0:0:0.05"
+										 Value="{ThemeResource ThemedColor}" />
+				</ColorAnimationUsingKeyFrames>
+			</Storyboard>
+			<Storyboard x:Key="ThemedBrushStoryboard">
+				<ObjectAnimationUsingKeyFrames Storyboard.TargetName="ThemedTarget"
+											   Storyboard.TargetProperty="Background">
+					<DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ThemedBrush}" />
+				</ObjectAnimationUsingKeyFrames>
+			</Storyboard>
+		</ResourceDictionary>
+	</UserControl.Resources>
+	<Grid>
+		<VisualStateManager.VisualStateGroups>
+			<VisualStateGroup x:Name="Values">
+				<VisualState x:Name="Normal" />
+				<VisualState x:Name="AnimatesOpacity">
+					<Storyboard>
+						<DoubleAnimation Storyboard.TargetName="Target"
+										 Storyboard.TargetProperty="Opacity"
+										 To="0.5"
+										 Duration="0" />
+					</Storyboard>
+				</VisualState>
+				<VisualState x:Name="SetsOpacity">
+					<VisualState.Setters>
+						<Setter Target="Target.Opacity" Value="0.2" />
+					</VisualState.Setters>
+				</VisualState>
+				<VisualState x:Name="AnimatesProgress">
+					<Storyboard>
+						<DoubleAnimation EnableDependentAnimation="True"
+										 Storyboard.TargetName="Target"
+										 Storyboard.TargetProperty="Progress"
+										 To="0.5"
+										 Duration="0" />
+					</Storyboard>
+				</VisualState>
+				<VisualState x:Name="SetsProgress">
+					<VisualState.Setters>
+						<Setter Target="Target.Progress" Value="0.2" />
+					</VisualState.Setters>
+				</VisualState>
+			</VisualStateGroup>
+			<VisualStateGroup x:Name="Themes">
+				<VisualState x:Name="NotThemed" />
+				<VisualState x:Name="LightTarget">
+					<Storyboard>
+						<ObjectAnimationUsingKeyFrames Storyboard.TargetName="ThemedTarget"
+													   Storyboard.TargetProperty="RequestedTheme">
+							<DiscreteObjectKeyFrame KeyTime="0" Value="Light" />
+						</ObjectAnimationUsingKeyFrames>
+					</Storyboard>
+				</VisualState>
+				<VisualState x:Name="ThemedBackground">
+					<Storyboard>
+						<ObjectAnimationUsingKeyFrames Storyboard.TargetName="ThemedTarget"
+													   Storyboard.TargetProperty="Background">
+							<DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ThemedBrush}" />
+						</ObjectAnimationUsingKeyFrames>
+					</Storyboard>
+				</VisualState>
+				<VisualState x:Name="ThemedOpacityState">
+					<Storyboard>
+						<DoubleAnimationUsingKeyFrames Storyboard.TargetName="ThemedTarget"
+													   Storyboard.TargetProperty="Opacity">
+							<DiscreteDoubleKeyFrame KeyTime="0" Value="{ThemeResource ThemedOpacity}" />
+						</DoubleAnimationUsingKeyFrames>
+					</Storyboard>
+				</VisualState>
+			</VisualStateGroup>
+		</VisualStateManager.VisualStateGroups>
+		<StackPanel>
+			<local:ProgressBorder x:Name="Target"
+								  x:FieldModifier="public"
+								  Width="50"
+								  Height="50"
+								  Background="Pink" />
+			<Grid x:Name="ThemedTarget"
+				  x:FieldModifier="public"
+				  Width="50"
+				  Height="50" />
+			<Border Width="50"
+					Height="50">
+				<Border.Background>
+					<SolidColorBrush x:Name="ColorBrush"
+									 x:FieldModifier="public"
+									 Color="Red" />
+				</Border.Background>
+			</Border>
+		</StackPanel>
+	</Grid>
+</UserControl>

@@ -17,6 +17,8 @@ using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml.Controls;
 using Private.Infrastructure;
+using Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation;
+
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 
 [TestClass]
@@ -33,15 +35,18 @@ public partial class Given_VisualStateManager
 		Assert.AreEqual(Microsoft.UI.Colors.Green, ((SolidColorBrush)border.Background).Color);
 
 		VisualStateManager.GoToState(control, "Red", true);
-		await Task.Delay(1000);
+		await AnimationTestHelper.WaitForFrame(() => ((SolidColorBrush)border.Background).Color == Microsoft.UI.Colors.Red, "the state should set the color");
+		await AnimationTestHelper.WaitForFrames();
 		Assert.AreEqual(Microsoft.UI.Colors.Red, ((SolidColorBrush)border.Background).Color);
 
 		VisualStateManager.GoToState(control, "Green", true);
-		await Task.Delay(1000);
+		await AnimationTestHelper.WaitForFrame(() => ((SolidColorBrush)border.Background).Color == Microsoft.UI.Colors.Green, "the state should set the color");
+		await AnimationTestHelper.WaitForFrames();
 		Assert.AreEqual(Microsoft.UI.Colors.Green, ((SolidColorBrush)border.Background).Color);
 
 		VisualStateManager.GoToState(control, "Red", true);
-		await Task.Delay(1000);
+		await AnimationTestHelper.WaitForFrame(() => ((SolidColorBrush)border.Background).Color == Microsoft.UI.Colors.Red, "the state should set the color");
+		await AnimationTestHelper.WaitForFrames();
 		Assert.AreEqual(Microsoft.UI.Colors.Red, ((SolidColorBrush)border.Background).Color);
 	}
 
@@ -127,23 +132,25 @@ public partial class Given_VisualStateManager
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26672")]
-	public async Task When_GoToState_Current_State_Without_Transitions_Animation_Keeps_Precedence_Over_Setter()
+	public async Task When_GoToState_Current_State_Without_Transitions_Setter_Wins_Over_Animation()
 	{
 		var (control, bar) = await LoadStatesControl();
 		VisualStateManager.GoToState(control, "SetterAndAnimation", false);
-		await UITestHelper.WaitFor(() => bar.Width == 40);
+
+		// WinUI applies the setter one tick after the animation, whose value only shows until then.
+		await UITestHelper.WaitFor(() => bar.Width == 10, message: "the setter should take the property over from the animation of the state");
 
 		VisualStateManager.GoToState(control, "SetterAndAnimation", false);
-		await UITestHelper.WaitForIdle();
+		await AnimationTestHelper.WaitForFrames();
 
-		Assert.AreEqual(40, bar.Width, "The state's animation should keep precedence over its setter on the same property.");
+		Assert.AreEqual(10, bar.Width);
 	}
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26672")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI ends transitions at once when the system turns animations off, as on CI agents.
 	public async Task When_GoToState_Current_State_Without_Transitions_During_Transition()
 	{
+		AnimationTestHelper.RequireSystemAnimations();
 		var (control, bar) = await LoadStatesControl();
 		var group = VisualStateManager.GetVisualStateGroups((FrameworkElement)VisualTreeHelper.GetChild(control, 0))[0];
 		VisualStateManager.GoToState(control, "Idle", false);
@@ -161,9 +168,9 @@ public partial class Given_VisualStateManager
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26672")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI ends transitions at once when the system turns animations off, as on CI agents.
 	public async Task When_GoToState_Current_State_Without_Transitions_Completes_Transition_Into_Another_State()
 	{
+		AnimationTestHelper.RequireSystemAnimations();
 		var (control, bar) = await LoadStatesControl();
 		var group = VisualStateManager.GetVisualStateGroups((FrameworkElement)VisualTreeHelper.GetChild(control, 0))[0];
 		VisualStateManager.GoToState(control, "Idle", false);
@@ -206,7 +213,7 @@ public partial class Given_VisualStateManager
 		{
 			// Like WinUI, completing a storyboard that never ends stops it.
 			await UITestHelper.WaitFor(() => bar.Width == 5, message: "The never-ending animation should be stopped.");
-			await Task.Delay(200);
+			await AnimationTestHelper.WaitForFrames();
 			Assert.AreEqual(5, bar.Width);
 		}
 	}

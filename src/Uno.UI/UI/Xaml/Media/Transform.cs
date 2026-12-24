@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -18,11 +18,29 @@ namespace Microsoft.UI.Xaml.Media
 	// Transform isn't supposed to be abstract, but since the constructor is private protected, it
 	// cannot be subclassed outside of Uno. So it doesn't matter much whether it's abstract or not.
 	// We keep it abstract for now to force subclasses to implement the abstract method ToMatrix.
-	public abstract partial class Transform : GeneralTransform
+	public abstract partial class Transform : GeneralTransform, IShareableDependencyObject
 	{
+		private bool _isClone;
+
 		private protected Transform()
 		{
 		}
+
+		bool IShareableDependencyObject.IsClone => _isClone;
+
+		DependencyObject IShareableDependencyObject.Clone() => Clone();
+
+		/// <summary>
+		/// Creates a copy with the current values of this transform (CNoParentShareableDependencyObject::Clone).
+		/// </summary>
+		internal Transform Clone()
+		{
+			var clone = CloneCore();
+			clone._isClone = true;
+			return clone;
+		}
+
+		private protected abstract Transform CloneCore();
 
 		protected static PropertyChangedCallback NotifyChangedCallback { get; } = (snd, args) =>
 		{

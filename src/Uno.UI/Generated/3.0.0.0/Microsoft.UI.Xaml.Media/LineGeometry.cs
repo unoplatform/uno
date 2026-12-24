@@ -7,50 +7,10 @@ namespace Microsoft.UI.Xaml.Media;
 #endif
 public partial class LineGeometry : global::Microsoft.UI.Xaml.Media.Geometry
 {
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty EndPointProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(EndPoint), typeof(global::Windows.Foundation.Point),
-		typeof(global::Microsoft.UI.Xaml.Media.LineGeometry),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Windows.Foundation.Point)));
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty StartPointProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(StartPoint), typeof(global::Windows.Foundation.Point),
-		typeof(global::Microsoft.UI.Xaml.Media.LineGeometry),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Windows.Foundation.Point)));
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Windows.Foundation.Point EndPoint
-	{
-		get
-		{
-			return (global::Windows.Foundation.Point)this.GetValue(EndPointProperty);
-		}
-		set
-		{
-			this.SetValue(EndPointProperty, value);
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Windows.Foundation.Point StartPoint
-	{
-		get
-		{
-			return (global::Windows.Foundation.Point)this.GetValue(StartPointProperty);
-		}
-		set
-		{
-			this.SetValue(StartPointProperty, value);
-		}
-	}
-#endif
+	// Skipping already declared property EndPointProperty
+	// Skipping already declared property StartPointProperty
+	// Skipping already declared property EndPoint
+	// Skipping already declared property StartPoint
 	// Skipping already declared method Microsoft.UI.Xaml.Media.LineGeometry.LineGeometry()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.LineGeometry.LineGeometry()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.LineGeometry.EndPointProperty.get

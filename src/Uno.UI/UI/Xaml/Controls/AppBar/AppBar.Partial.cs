@@ -1638,18 +1638,22 @@ namespace Microsoft.UI.Xaml.Controls
 			//MUX_ASSERT(m_layoutTransitionElement is { });
 			MUX_ASSERT(m_isOverlayVisible);
 
+			// TODO Uno: Layout transition elements are not supported, so the overlay itself is animated.
+			if ((m_overlayLayoutTransitionElement ?? m_overlayElement) is not { } target)
+			{
+				return;
+			}
+
 			if (m_overlayOpeningStoryboard is { })
 			{
 				m_overlayOpeningStoryboard.Stop();
-
-				Storyboard.SetTarget(m_overlayOpeningStoryboard, m_overlayLayoutTransitionElement);
+				Storyboard.SetTarget(m_overlayOpeningStoryboard, target);
 			}
 
 			if (m_overlayClosingStoryboard is { })
 			{
 				m_overlayClosingStoryboard.Stop();
-
-				Storyboard.SetTarget(m_overlayClosingStoryboard, m_overlayLayoutTransitionElement);
+				Storyboard.SetTarget(m_overlayClosingStoryboard, target);
 			}
 		}
 

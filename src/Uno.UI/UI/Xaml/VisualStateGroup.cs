@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,10 +8,9 @@ using Uno.Foundation.Logging;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Markup;
 using Uno.UI;
+using Uno.UI.Dispatching;
 using Windows.Foundation.Collections;
-using System.Buffers;
 using Uno.UI.DataBinding;
-using static Microsoft.UI.Xaml.Media.Animation.Timeline.TimelineState;
 
 namespace Microsoft.UI.Xaml
 {
@@ -24,7 +23,27 @@ namespace Microsoft.UI.Xaml
 		private readonly XamlScope _xamlScope;
 		private readonly SerialDisposable _parentLoadedDisposable = new();
 
-		private (VisualState state, VisualTransition transition) _current;
+		// VisualStateGroupContext
+
+		// The state the group is in, or is transitioning to.
+		private VisualState _activeState;
+
+		// The last state the group reached: a running transition hasn't reached its state yet.
+		private VisualState _currentState;
+
+		// The state whose setters are applied: during a transition, still the one the transition started from.
+		private VisualState _activeSettersState;
+
+		private Storyboard _stateStoryboard;
+		private Storyboard _transitionStoryboard;
+
+		// The storyboard generated for VisualTransition.GeneratedDuration.
+		private Storyboard _dynamicStoryboard;
+		private int _transitionToken;
+
+		// Whether the setters and the storyboard of the active state still wait for its transition to complete.
+		private bool _isTransitionPending;
+		private bool _hasActivitySinceLastLeave;
 
 		public event VisualStateChangedEventHandler CurrentStateChanging;
 
@@ -40,7 +59,15 @@ namespace Microsoft.UI.Xaml
 			this.RegisterParentChangedCallbackStrong(this, OnParentChanged);
 		}
 
-		public VisualState CurrentState => _current.state;
+		/// <summary>
+		/// Gets the state the group last reached. While a transition runs, that is the state it comes from.
+		/// </summary>
+		public VisualState CurrentState => _currentState;
+
+		/// <summary>
+		/// The state the group is in, or is transitioning to (VisualStateGroupContext::CurrentVisualStateIndex).
+		/// </summary>
+		internal VisualState ActiveState => _activeState;
 
 		public string Name { get; internal set; }
 
@@ -175,8 +202,46 @@ namespace Microsoft.UI.Xaml
 			ExecuteOnTriggers(t => t.OnOwnerElementLoaded());
 		}
 
-		private void OnOwnerElementUnloaded(object sender, RoutedEventArgs args) =>
+		// VisualStateManagerActuator::InitializeStateTriggers
+		internal void InitializeStateTriggers(Control owner, bool forceUpdate)
+		{
+			OnOwnerElementLoaded(owner, null);
+			RefreshStateTriggers(forceUpdate);
+		}
+
+		private void OnOwnerElementUnloaded(object sender, RoutedEventArgs args)
+		{
 			ExecuteOnTriggers(t => t.OnOwnerElementUnloaded());
+			SnapToEndOnLeave();
+		}
+
+		// MUX Reference: CVisualStateManager2::OnVisualStateGroupCollectionLeave, VisualStateManagerActuator::SnapToEnd
+		// Outside of the tree, animations skip to their end value. A running transition ends without completing: the setters
+		// and the storyboard that wait for it are dropped, and CurrentState stays the state the transition started from.
+		private void SnapToEndOnLeave()
+		{
+			if (!_hasActivitySinceLastLeave)
+			{
+				return;
+			}
+
+			_hasActivitySinceLastLeave = false;
+			var activeStoryboards = GetActiveStoryboards((_transitionStoryboard, _stateStoryboard, _dynamicStoryboard));
+			if (_isTransitionPending)
+			{
+				_isTransitionPending = false;
+				_transitionToken++;
+			}
+
+			// They keep their end value, also when the state changes later.
+			_transitionStoryboard = null;
+			_dynamicStoryboard = null;
+
+			foreach (var storyboard in activeStoryboards)
+			{
+				storyboard.SkipToFillPrivate();
+			}
+		}
 
 		private void ExecuteOnTriggers(Action<StateTriggerBase> action)
 		{
@@ -198,23 +263,28 @@ namespace Microsoft.UI.Xaml
 		}
 
 		internal void RaiseCurrentStateChanging(VisualState oldState, VisualState newState)
-		{
-			if (this.CurrentStateChanging == null)
-			{
-				return;
-			}
-
-			this.CurrentStateChanging(this, new VisualStateChangedEventArgs() { Control = FindFirstAncestorControl(), NewState = newState, OldState = oldState });
-		}
+			=> NotifyVisualStateEvent(oldState, newState, static group => group.CurrentStateChanging);
 
 		internal void RaiseCurrentStateChanged(VisualState oldState, VisualState newState)
+			=> NotifyVisualStateEvent(oldState, newState, static group => group.CurrentStateChanged);
+
+		// MUX Reference: CVisualStateGroup::NotifyVisualStateEvent
+		private void NotifyVisualStateEvent(VisualState oldState, VisualState newState, Func<VisualStateGroup, VisualStateChangedEventHandler> getHandler)
 		{
-			if (this.CurrentStateChanged == null)
+			if (this.GetParent() is not UIElement { IsActiveInVisualTree: true } || getHandler(this) is null)
 			{
 				return;
 			}
 
-			this.CurrentStateChanged(this, new VisualStateChangedEventArgs() { Control = FindFirstAncestorControl(), NewState = newState, OldState = oldState });
+			var control = FindFirstAncestorControl();
+			VisualStateChangedEventArgs args = new() { Control = control, NewState = newState, OldState = oldState };
+
+			// To maintain SL5 comptability, the VisualStateChanged/Changing events need to arrive with their sender set
+			// to the template root, not the VSG
+			object sender = control?.GetTemplateRoot() ?? (object)this;
+
+			// CEventManager::Raise posts the event to the dispatcher (it is not raised synchronously).
+			NativeDispatcher.Main.Enqueue(() => getHandler(this)?.Invoke(sender, args), NativeDispatcherPriority.Normal);
 		}
 
 		private Control FindFirstAncestorControl()
@@ -224,11 +294,12 @@ namespace Microsoft.UI.Xaml
 			return (this.GetParent() as FrameworkElement)?.FindFirstParent<Control>();
 		}
 
+		// MUX Reference: VisualStateManagerActuator::ChangeVisualState
 		internal void GoToState(
 			IFrameworkElement element,
 			VisualState state,
 			bool useTransitions,
-			Action onStateChanged)
+			Action<VisualState> onStateChanged)
 		{
 			global::System.Diagnostics.Debug.Assert(state is null || States.Contains(state));
 
@@ -237,8 +308,8 @@ namespace Microsoft.UI.Xaml
 				this.Log().DebugFormat("Go to state [{0}/{1}] on [{2}]", Name, state?.Name, element);
 			}
 
-			var currentValues = _current;
-			var targetValues = (state, transition: FindTransition(currentValues.state?.Name, state?.Name));
+			// State triggers go back to no state at all without a transition (SynchronouslyResetToNullState).
+			var transition = useTransitions && state is not null ? FindTransition(_activeState?.Name, state.Name) : null;
 
 			// As accessing to VisualState and VisualTransition properties (Storyboard and Setters) may trigger the materialization of the VisualState,
 			// we ensure that this materialization occurs only in the right resource scope.
@@ -246,7 +317,8 @@ namespace Microsoft.UI.Xaml
 			//
 			// VisualState Storyboards/Setters materialized here resolve {ThemeResource} against the
 			// element's own theme via ResolveOwnerTheme.
-			(Storyboard transition, Storyboard animation, SetterBaseCollection setters) current, target;
+			Storyboard transitionStoryboard, destinationStoryboard;
+			SetterBaseCollection previousSetters, destinationSetters;
 			try
 			{
 				ResourceResolver.PushNewScope(_xamlScope);
@@ -263,95 +335,178 @@ namespace Microsoft.UI.Xaml
 					: Uno.UI.Xaml.Core.CoreServices.Instance
 						.ScopeRequestedThemeForSubTree(ThemeResolution.ResolveOwnerTheme(element as DependencyObject));
 
-				current = (currentValues.transition?.Storyboard, currentValues.state?.Storyboard, currentValues.state?.Setters);
-				target = (targetValues.transition?.Storyboard, targetValues.state?.Storyboard, targetValues.state?.Setters);
+				previousSetters = _activeSettersState?.Setters;
+				destinationSetters = state?.Setters;
+				destinationStoryboard = state?.Storyboard;
+				transitionStoryboard = transition?.Storyboard;
 			}
 			finally
 			{
 				ResourceResolver.PopScope();
 			}
 
-			// Stops running animations (transition or state's storyboard)
-			// Note about animations (as of 2021-08-16 win 19043):
-			//		Any "running animation", either from the current transition or the current state's storyboard,
-			//		is being "paused" for properties that are going to be animated by the "next animation" (again transition or target state's storyboard),
-			//		and rollbacked for properties that won't be animated anymore.
-			var runningAnimation = (current.transition?.State ?? Stopped) is Stopped
-				? current.animation
-				: current.transition;
-			var nextAnimation = target.transition ?? target.animation;
-			if (runningAnimation != null)
+			// The storyboards were materialized after the element entered the tree, so they missed the theme WinUI gives
+			// them at Enter (CDependencyObject::EnterImpl theme block). Without it, a later resolution of their {ThemeResource}
+			// references (e.g. on Loading) falls back to the application theme, and the animations apply that value.
+			if (element is DependencyObject { IsProcessingThemeWalk: false } themedOwner && themedOwner.GetTheme() is var ownerTheme && ownerTheme != Theme.None)
 			{
-				if (nextAnimation is null)
+				transitionStoryboard?.NotifyThemeChanged(ownerTheme);
+				destinationStoryboard?.NotifyThemeChanged(ownerTheme);
+			}
+
+			// A zero-duration transition doesn't delay the target state: both start right away (VisualTransition::IsZeroDuration).
+			var zeroDurationTransition = transition is null || transition.IsZeroDuration();
+
+			// Completes no more transition but the one started here: an interrupted transition never reaches its state.
+			var transitionToken = ++_transitionToken;
+			_isTransitionPending = !zeroDurationTransition;
+			_hasActivitySinceLastLeave = true;
+
+			// If the visual transition is of a non-zero duration we'll try to build a storyboard that smoothly
+			// transitions any properties that aren't explicitly transitioned in the VisualTransition's Storyboard.
+			var previousStoryboards = (Transition: _transitionStoryboard, State: _stateStoryboard, Dynamic: _dynamicStoryboard);
+			var dynamicStoryboard = zeroDurationTransition
+				? null
+				: DynamicTransitionStoryboardGenerator.GenerateDynamicTransitionAnimations(
+					transition,
+					GetActiveStoryboards(previousStoryboards),
+					destinationStoryboard,
+					ResolveSetters(element, previousSetters),
+					ResolveSetters(element, destinationSetters));
+
+			// Uno specific: updated before anything is applied, where WinUI does it once everything started. WinUI defers
+			// the properties that can call into the app; here their callbacks run right away and may change the state again.
+			_activeState = state;
+			_stateStoryboard = destinationStoryboard;
+			_transitionStoryboard = transitionStoryboard;
+			_dynamicStoryboard = dynamicStoryboard;
+
+			var pendingCallbacks = 0;
+			if (!zeroDurationTransition)
+			{
+				// The target state starts once every storyboard of the transition completed.
+				// Note: As of 2021-08-16 win 19043, if the transition is Repeat=Forever, we actually never apply the state!
+				SubscribeToCompletion(dynamicStoryboard);
+				if (transitionStoryboard is not null)
 				{
-					runningAnimation.Stop();
-				}
-				else
-				{
-					runningAnimation.TurnOverAnimationsTo(nextAnimation);
+					SubscribeToCompletion(transitionStoryboard);
 				}
 			}
 
-			_current = targetValues;
-
-			// Finally effectively apply the target state!
-			if (useTransitions && target.transition is { } transitionAnimation)
+			// Finally we're far enough along to attempt to actually start all these storyboards. These
+			// actions can potentially fail if they can't resolve their TargetName properties.
+			if (transitionStoryboard is not null)
 			{
-				ClearPropertiesNotSetInNextState(
-					element,
-					current.setters,
-					runningAnimation,
-					null,
-					transitionAnimation);
-
-				// Note: As of 2021-08-16 win 19043, if the transitionAnimation is Repeat=Forever, we actually never apply the state!
-
-				transitionAnimation.Completed += OnTransitionCompleted;
-				transitionAnimation.Begin();
-
-				void OnTransitionCompleted(object s, object a)
-				{
-					transitionAnimation.Completed -= OnTransitionCompleted;
-
-					if (target.animation is { } stateAnimation)
-					{
-						transitionAnimation.TurnOverAnimationsTo(stateAnimation);
-					}
-
-					ClearPropertiesNotSetInNextState(
-						element,
-						null,
-						transitionAnimation,
-						target.setters,
-						target.animation);
-
-					ApplyTargetState();
-				}
-			}
-			else
-			{
-				ClearPropertiesNotSetInNextState(
-					element,
-					current.setters,
-					runningAnimation,
-					target.setters,
-					target.animation);
-
-				ApplyTargetState();
+				StartTransitionStoryboard(transitionStoryboard);
 			}
 
-			void ApplyTargetState()
+			if (zeroDurationTransition)
 			{
-				// Apply target state setters (the right time to do it!)
-				ApplySetters(element, target.setters);
+				ApplyDestinationState();
+			}
 
-				// Starts target state animation
-				if (target.animation is { } stateAnimation)
+			if (dynamicStoryboard is not null && transitionToken == _transitionToken)
+			{
+				StartTransitionStoryboard(dynamicStoryboard);
+			}
+
+			// Finally remove the existing storyboards, starting the new storyboards ensures we do
+			// a smooth handoff of the timelines.
+			StopInactiveStoryboards(previousStoryboards);
+
+			// Remove the old property setters, but not those of a property that was just (or will be) set, whether by
+			// setter or storyboard.
+			RemoveInactiveSetters(element, previousSetters);
+
+			if (transitionToken != _transitionToken)
+			{
+				// A callback of the app changed the state meanwhile.
+				return;
+			}
+
+			if (zeroDurationTransition)
+			{
+				// Not an active storyboard anymore: WinUI doesn't stop it when the state changes, so its values stay.
+				_transitionStoryboard = null;
+				CompleteTransitionToState();
+			}
+			else if (pendingCallbacks == 0)
+			{
+				FinishVisualTransition();
+			}
+
+			void SubscribeToCompletion(Storyboard storyboard)
+			{
+				pendingCallbacks++;
+				storyboard.Completed += OnStoryboardCompleted;
+			}
+
+			void OnStoryboardCompleted(object sender, object args)
+			{
+				var storyboard = (Storyboard)sender;
+				if (transitionToken == _transitionToken && !storyboard.IsCompletedEventFired())
 				{
-					stateAnimation.Begin();
+					// The event of an earlier run, still queued when this transition started the storyboard again.
+					return;
 				}
 
-				onStateChanged();
+				storyboard.Completed -= OnStoryboardCompleted;
+
+				if (transitionToken == _transitionToken && --pendingCallbacks == 0)
+				{
+					FinishVisualTransition();
+				}
+			}
+
+			void StartTransitionStoryboard(Storyboard storyboard)
+			{
+				if (!AttemptStartStoryboard(storyboard) && pendingCallbacks > 0)
+				{
+					// It will never complete.
+					storyboard.Completed -= OnStoryboardCompleted;
+					pendingCallbacks--;
+				}
+			}
+
+			// VisualStateManagerActuator::FinishVisualTransition
+			void FinishVisualTransition()
+			{
+				_isTransitionPending = false;
+				ApplyDestinationState();
+				if (transitionToken != _transitionToken)
+				{
+					return;
+				}
+
+				// The new state's storyboard starts before the transition stops, for smooth handoff.
+				var finishedStoryboards = (_transitionStoryboard, _stateStoryboard, _dynamicStoryboard);
+				_transitionStoryboard = null;
+				_dynamicStoryboard = null;
+				StopInactiveStoryboards(finishedStoryboards);
+
+				CompleteTransitionToState();
+			}
+
+			void ApplyDestinationState()
+			{
+				_activeSettersState = state;
+				ApplySetters(element, destinationSetters);
+
+				// TODO Uno: Uno re-enters the current state on forced trigger refreshes, where WinUI's GoToState is a no-op:
+				// a running storyboard of the re-entered state keeps running rather than restarting.
+				if (transitionToken == _transitionToken
+					&& destinationStoryboard is not null
+					&& (destinationStoryboard != previousStoryboards.State || destinationStoryboard.IsInStoppedState()))
+				{
+					AttemptStartStoryboard(destinationStoryboard);
+				}
+			}
+
+			void CompleteTransitionToState()
+			{
+				var previousState = _currentState;
+				_currentState = state;
+				onStateChanged(previousState);
 			}
 		}
 
@@ -363,29 +518,21 @@ namespace Microsoft.UI.Xaml
 		// MUX Reference: VisualStateManagerActuator::SnapToEnd, CVisualStateManager2::GoToStateOptimizedImpl
 		internal void SnapToEndAndReapplySetters(IFrameworkElement element)
 		{
-			var (state, transition) = _current;
-			if (state is null)
+			if (_activeState is null)
 			{
 				return;
 			}
 
-			// Setters first, as when entering the state: Uno applies them at the animations' precedence, and the
-			// animations must win. Nothing runs after Complete, whose Completed handlers may change the state.
-			ApplySetters(element, state.Setters);
+			foreach (var storyboard in GetActiveStoryboards((_transitionStoryboard, _stateStoryboard, _dynamicStoryboard)))
+			{
+				storyboard.Complete();
+			}
 
-			// While a transition runs, the state's storyboard has not started yet: completing the transition
-			// starts it, like on WinUI.
-			if (transition?.Storyboard is { State: Active or Paused } runningTransition)
-			{
-				runningTransition.Complete();
-			}
-			else if (state.Storyboard is { State: not Stopped } stateAnimation)
-			{
-				stateAnimation.Complete();
-			}
+			_activeSettersState = _activeState;
+			ApplySetters(element, _activeState.Setters, forceDeferOperation: true);
 		}
 
-		private void ApplySetters(IFrameworkElement element, SetterBaseCollection setters)
+		private void ApplySetters(IFrameworkElement element, SetterBaseCollection setters, bool forceDeferOperation = false)
 		{
 			if (setters is not { Count: > 0 } || element is null)
 			{
@@ -402,9 +549,19 @@ namespace Microsoft.UI.Xaml
 
 				for (var i = 0; i < setters.Count; i++)
 				{
-					if (setters[i] is Setter setter)
+					if (setters[i] is not Setter setter)
+					{
+						continue;
+					}
+
+					if (forceDeferOperation)
+					{
+						setter.DeferApplyValue(element, () => ReapplySetter(setter, element));
+					}
+					else
 					{
 						setter.ApplyValue(element);
+						setter.EnqueueDeferredSetterOperation(element, DeferredAnimationOperation.DeferredOperation.Set, () => ReapplySetter(setter, element));
 					}
 				}
 			}
@@ -414,136 +571,225 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		// Older note from 17/08/2021
-		/*****************************************************************/
-		// Rollback setters that won't be re-set by the target state setters
-		// Note about setters and transition (as of 2021-08-16 win 19043):
-		//		* if current and target state have setters for the same property,
-		//		  the value of the current is kept as is and updated only once at the end of the transition
-		//		* if current has a setter which is not updated by the target state
-		//		  the value is rollbacked before the transition
-		//		* if the target has a setter for a property that was not affected by the current
-		//		  the value is applied only at the end of the transition
-		/*****************************************************************/
-
-		// Newer note from 25/04/2021
-		/*****************************************************************/
-		// WinUI rolls back properties that are set by the current state that won't be set by the
-		// setters of the next state and won't be set by the nextAnimation.
-		// It doesn't matter how it's set by the current state (setters or transition or animation) or
-		// how it will possibly be set by the new state. Simply put, if the next state (or transition) doesn't touch
-		// the property in any way, roll it back. Similarly, if the animation of the new state
-		// doesn't set a property but it's set in the transition, it should be cleared after the
-		// transition.
-		// In other words, one can think of it as actually manipulating 3 states
-		// "Active" State (Setter & runningAnimation) --> Transition (if exists) --> New State (Setter & target.animation)
-		// Moving from one to the next rolls back the properties of the one before it.
-		// Note that "touching the property" also includes modifying a subproperty. Meaning, if the previous state sets
-		// the property Prop and the "next state" sets "Prop.SubProp", then we don't roll back Prop.
-		/*****************************************************************/
-		private static void ClearPropertiesNotSetInNextState(
-			IFrameworkElement element,
-			SetterBaseCollection prevSetters,
-			Storyboard prevAnimation,
-			SetterBaseCollection nextSetters,
-			Storyboard nextAnimation)
+		// VisualStateManagerActuator::SelectExistingPropertySettersToRemove and StopAndRemovePropertySetters: a property that
+		// the active state sets, or that one of the running storyboards animates, takes over without going back to its base
+		// value. Everything else the previous setters changed is restored.
+		private void RemoveInactiveSetters(IFrameworkElement element, SetterBaseCollection previousSetters)
 		{
-			if (element is null || (prevSetters is null && prevAnimation is null))
+			if (previousSetters is not { Count: > 0 } || element is null)
 			{
 				return;
 			}
 
-			var propertiesNotToClear = ArrayPool<BindingPath>.Shared.Rent((nextSetters?.Count ?? 0) + (nextAnimation?.Children.Items.Count ?? 0));
-			var propsLength = 0;
+			var activeSetters = _activeState?.Setters;
+			TimelineLookupList activeTimelines = null;
 
-			if (nextSetters is { })
+			for (var i = 0; i < previousSetters.Count; i++)
 			{
-				foreach (var setterBase in nextSetters)
+				if (previousSetters[i] is Setter setter
+					&& !(setter.TryResolveTarget(element, out var targetObject, out var targetProperty) && IsActive(targetObject, targetProperty)))
 				{
-					if (setterBase is Setter setter)
-					{
-						propertiesNotToClear[propsLength++] = setter.TryGetOrCreateBindingPath(element);
-					}
+					setter.ClearValue();
+					setter.EnqueueDeferredSetterOperation(element, DeferredAnimationOperation.DeferredOperation.Clear);
 				}
 			}
 
-			if (nextAnimation is { })
+			bool IsActive(DependencyObject targetObject, DependencyProperty targetProperty)
 			{
-				foreach (var item in nextAnimation.Children.Items)
+				for (var i = 0; i < activeSetters?.Count; i++)
 				{
-					propertiesNotToClear[propsLength++] = item.PropertyInfo;
-				}
-			}
-
-			if (prevSetters is { })
-			{
-				foreach (var setterBase in prevSetters)
-				{
-					// Setters with a null path are always cleared.
-					if (setterBase is Setter setter &&
-						(setter.TryGetOrCreateBindingPath(element) is not { } prevPath || !propertiesNotToClear.Any(path => prevPath.PrefixOfOrEqualTo(path))))
+					if (activeSetters[i] is Setter activeSetter
+						&& activeSetter.TryResolveTarget(element, out var activeObject, out var activeProperty)
+						&& ReferenceEquals(activeObject, targetObject)
+						&& activeProperty == targetProperty)
 					{
-						setter.ClearValue();
+						return true;
 					}
 				}
+
+				activeTimelines ??= new(new[] { _transitionStoryboard, _stateStoryboard, _dynamicStoryboard });
+				foreach (var timeline in activeTimelines)
+				{
+					if (ReferenceEquals(timeline.m_do, targetObject) && timeline.m_property == targetProperty)
+					{
+						return true;
+					}
+				}
+
+				return false;
+			}
+		}
+
+		// Applies a {ThemeResource} setter again, in the resource context of the visual states.
+		private void ReapplySetter(Setter setter, IFrameworkElement element)
+		{
+			try
+			{
+				ResourceResolver.PushNewScope(_xamlScope);
+				setter.ApplyValue(element);
+			}
+			finally
+			{
+				ResourceResolver.PopScope();
+			}
+		}
+
+		// VisualStateManagerActuator::AttemptStartStoryboard
+		private bool AttemptStartStoryboard(Storyboard storyboard)
+		{
+			try
+			{
+				storyboard.BeginPrivate(true);
+			}
+			catch (InvalidOperationException e)
+			{
+				// TODO Uno: WinUI lets GoToState fail when a storyboard target can't be resolved. Uno still resolves some
+				// targets lazily (x:Load, deferred elements), so the failure is logged instead.
+				if (this.Log().IsEnabled(LogLevel.Warning))
+				{
+					this.Log().Warn($"Failed to begin a storyboard of the visual state group {Name}: {e.Message}");
+				}
+
+				return false;
 			}
 
-			if (prevAnimation is { })
+			// We do this next bit because of course VSM is a special snowflake and unlike when
+			// Storyboards are typically started, VSM applies their first-frame values synchronously.
+			Storyboard.ZeroSeekAlignedToLastTick(storyboard);
+
+			// TODO Uno: When animations aren't enabled, WinUI skips all non-essential transition storyboards to their end frame.
+			return true;
+		}
+
+		private static List<Storyboard> GetActiveStoryboards((Storyboard, Storyboard, Storyboard) storyboards)
+		{
+			List<Storyboard> active = new();
+			Add(storyboards.Item1);
+			Add(storyboards.Item2);
+			Add(storyboards.Item3);
+			return active;
+
+			void Add(Storyboard storyboard)
 			{
-				foreach (var item in prevAnimation.Children.Items)
+				if (storyboard is not null && !storyboard.IsInStoppedState())
 				{
-					// Animations with a null path are always cleared.
-					if (item.PropertyInfo is not { } prevPath || !propertiesNotToClear.Any(path => prevPath.PrefixOfOrEqualTo(path)))
-					{
-						item.PropertyInfo.ClearValue();
-					}
+					active.Add(storyboard);
 				}
 			}
 		}
 
-		private VisualTransition FindTransition(string oldStateName, string newStateName)
+		// VisualStateManagerActuator::StopAndRemoveStoryboards: stops the storyboards that don't belong to the active state.
+		private void StopInactiveStoryboards((Storyboard, Storyboard, Storyboard) storyboards)
 		{
-			// Only one transition can be run when changing state.
-			// The most specific transition wins (i.e. with matching From and To),
-			// then we validate for transitions that have only From or To defined which match.
+			Stop(storyboards.Item1);
+			Stop(storyboards.Item2);
+			Stop(storyboards.Item3);
 
-			var transitions = Transitions;
-			var hasOld = !oldStateName.IsNullOrEmpty();
-			var hasNew = !newStateName.IsNullOrEmpty();
-
-			if (hasOld && hasNew && GetFirstMatch(transitions, oldStateName, newStateName) is { } perfectMatch)
+			void Stop(Storyboard storyboard)
 			{
-				return perfectMatch;
-			}
-
-			if (hasOld && GetFirstMatch(transitions, oldStateName, null) is { } fromMatch)
-			{
-				return fromMatch;
-			}
-
-			if (hasNew && GetFirstMatch(transitions, null, newStateName) is { } newMatch)
-			{
-				return newMatch;
-			}
-
-			return default;
-
-			static VisualTransition GetFirstMatch(IList<VisualTransition> transitions, string from, string to)
-			{
-				// Avoid using Transitions.FirstOrDefault as it incurs unnecessary Func<VisualTransition, bool> allocations.
-				foreach (var transition in transitions)
+				if (storyboard is not null
+					&& storyboard != _transitionStoryboard
+					&& storyboard != _stateStoryboard
+					&& storyboard != _dynamicStoryboard)
 				{
-					if (Match(transition, from, to))
+					storyboard.StopPrivate();
+				}
+			}
+		}
+
+		// The resolved setters of a state, for the visual transition generator.
+		private List<ResolvedVisualStateSetter> ResolveSetters(IFrameworkElement element, SetterBaseCollection setters)
+		{
+			var resolved = new List<ResolvedVisualStateSetter>();
+			if (setters is null || element is null)
+			{
+				return resolved;
+			}
+
+			try
+			{
+				ResourceResolver.PushNewScope(_xamlScope);
+
+				foreach (var setterBase in setters)
+				{
+					if (setterBase is Setter setter && setter.TryResolveVisualStateSetter(element, out var resolvedSetter))
 					{
-						return transition;
+						resolved.Add(resolvedSetter);
+					}
+				}
+			}
+			finally
+			{
+				ResourceResolver.PopScope();
+			}
+
+			return resolved;
+		}
+
+
+		// MUX Reference: CVisualStateManager::GetTransition
+		private VisualTransition FindTransition(string from, string to)
+		{
+			VisualTransition best = null;
+			VisualTransition @default = null;
+
+			// Use a scoring system:
+			//      1 point if it matches the from state
+			//      2 points for matching the to state (3 points for both)
+			// Highest score wins (else use default transition)
+			var bestScore = -1;
+			foreach (var transition in Transitions)
+			{
+				if (transition.From.IsNullOrEmpty() && transition.To.IsNullOrEmpty())
+				{
+					@default = transition;
+					continue;
+				}
+
+				var score = -1;
+				var shouldSkip = false;
+
+				if (string.Equals(from, transition.From, StringComparison.OrdinalIgnoreCase))
+				{
+					score += 1;
+				}
+				else if (!transition.From.IsNullOrEmpty())
+				{
+					// If, upon a transition having a state string that doesn't match the current state we're in,
+					// we only disqualify it if it matches NO states in the VisualStateGroup.
+					shouldSkip = HasState(transition.From);
+				}
+
+				if (string.Equals(to, transition.To, StringComparison.OrdinalIgnoreCase))
+				{
+					score += 2;
+				}
+				else if (!transition.To.IsNullOrEmpty())
+				{
+					shouldSkip = HasState(transition.To);
+				}
+
+				if (!shouldSkip && score > bestScore)
+				{
+					bestScore = score;
+					best = transition;
+				}
+			}
+
+			return best ?? @default;
+
+			bool HasState(string name)
+			{
+				foreach (var state in States)
+				{
+					if (string.Equals(state.Name, name, StringComparison.Ordinal))
+					{
+						return true;
 					}
 				}
 
-				return null;
+				return false;
 			}
-
-			static bool Match(VisualTransition transition, string from, string to)
-				=> string.Equals(transition.From, from) && string.Equals(transition.To, to);
 		}
 
 		internal void RefreshStateTriggers(bool force = false)
@@ -555,8 +801,14 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
+			// The setters and storyboards have nothing to look their targets up from yet.
+			if (this.GetParent() is not IFrameworkElement parent)
+			{
+				return;
+			}
+
 			var newState = GetActiveTrigger();
-			var oldState = CurrentState;
+			var oldState = _activeState;
 
 			var currentStateHasTriggers = oldState?.StateTriggersOrDefault is { Count: > 0 };
 			if (newState is null && !currentStateHasTriggers)
@@ -571,12 +823,9 @@ namespace Microsoft.UI.Xaml
 				{
 					return;
 				}
-				else if (newState is null)
+				else if (newState is null || _currentState != newState)
 				{
-					// The 'force' has no effect is both old and new states are 'null'
-					// (setting the parent for the first time in control's init)
-					// we however raise the state changed for backward compatibility.
-					OnStateChanged();
+					// There is nothing to apply again, or the transition to the state still runs.
 					return;
 				}
 			}
@@ -586,13 +835,16 @@ namespace Microsoft.UI.Xaml
 				this.Log().Debug($"[{this}].RefreshStateTriggers() activeState={newState}, oldState={oldState}");
 			}
 
-			void OnStateChanged()
+			if (newState == oldState)
 			{
-				RaiseCurrentStateChanged(oldState, newState);
+				GoToState(parent, newState, useTransitions: false, static _ => { });
+				return;
 			}
 
-			var parent = this.GetParent() as IFrameworkElement;
-			GoToState(parent, newState, false, OnStateChanged);
+			RaiseCurrentStateChanging(_currentState, newState);
+
+			// WinUI means to apply the initial state without transitions, but never sets VariantMap::m_isInitialEvaluation.
+			GoToState(parent, newState, useTransitions: true, previousState => RaiseCurrentStateChanged(previousState, newState));
 		}
 
 		private bool HasStateTriggers()

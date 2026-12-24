@@ -46,6 +46,7 @@ namespace Uno.WinAppSDKSyncGenerator
 			BaseXamlNamespace + ".Media.Animation.ColorKeyFrameCollection",
 			BaseXamlNamespace + ".Media.Animation.DoubleKeyFrameCollection",
 			BaseXamlNamespace + ".Media.Animation.ObjectKeyFrameCollection",
+			BaseXamlNamespace + ".Media.Animation.PointKeyFrameCollection",
 			BaseXamlNamespace + ".Media.Animation.TimelineCollection",
 			BaseXamlNamespace + ".Media.GeometryCollection",
 			BaseXamlNamespace + ".Media.GradientStopCollection",

@@ -44,6 +44,15 @@ namespace Uno.UI.DataBinding
 				return true;
 			}
 
+			// Color? and Point?, as on ColorAnimation.From or PointAnimation.From. Primitives have their own conversion.
+			if (input is string { Length: > 0 } nonEmptyInput
+				&& outputType is { IsValueType: true, IsGenericType: true }
+				&& Nullable.GetUnderlyingType(outputType) is { IsPrimitive: false } underlyingType
+				&& FastStringConvert(underlyingType, nonEmptyInput, ref output))
+			{
+				return true;
+			}
+
 			if (FastNumberConvert(outputType, input, ref output))
 			{
 				return true;
@@ -475,11 +484,12 @@ namespace Uno.UI.DataBinding
 		{
 			if (outputType == typeof(Duration))
 			{
-				if (input == nameof(Duration.Forever))
+				var name = input.AsSpan().Trim();
+				if (name.Equals(nameof(Duration.Forever), StringComparison.OrdinalIgnoreCase))
 				{
 					output = Duration.Forever;
 				}
-				else if (input == nameof(Duration.Automatic))
+				else if (name.Equals(nameof(Duration.Automatic), StringComparison.OrdinalIgnoreCase))
 				{
 					output = Duration.Automatic;
 				}
@@ -496,10 +506,9 @@ namespace Uno.UI.DataBinding
 
 		private static bool FastStringToRepeatBehavior(Type outputType, string input, ref object output)
 		{
-			if (outputType == typeof(RepeatBehavior)
-				&& input == nameof(RepeatBehavior.Forever))
+			if (outputType == typeof(RepeatBehavior))
 			{
-				output = RepeatBehavior.Forever;
+				output = (RepeatBehavior)input;
 
 				return true;
 			}

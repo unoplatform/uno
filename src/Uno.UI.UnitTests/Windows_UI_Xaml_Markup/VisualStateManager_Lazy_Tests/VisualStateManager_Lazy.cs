@@ -53,7 +53,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Markup.VisualStateManager_Lazy_Tests
 
 			await GoTo(nameof(SUT.PointerOver));
 
-			Assert.IsNull(SUT.testTransition.LazyBuilder);
+			Assert.IsNotNull(SUT.testTransition.LazyBuilder);
 			Assert.IsNull(SUT.Normal.LazyBuilder);
 			Assert.IsNull(SUT.PointerOver.LazyBuilder);
 			Assert.IsNotNull(SUT.Pressed.LazyBuilder);
@@ -61,7 +61,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Markup.VisualStateManager_Lazy_Tests
 
 			await GoTo(nameof(SUT.Pressed));
 
-			Assert.IsNull(SUT.testTransition.LazyBuilder);
+			Assert.IsNotNull(SUT.testTransition.LazyBuilder);
 			Assert.IsNull(SUT.Normal.LazyBuilder);
 			Assert.IsNull(SUT.PointerOver.LazyBuilder);
 			Assert.IsNull(SUT.Pressed.LazyBuilder);
@@ -69,15 +69,21 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Markup.VisualStateManager_Lazy_Tests
 
 			await GoTo(nameof(SUT.Disabled));
 
-			Assert.IsNull(SUT.testTransition.LazyBuilder);
+			Assert.IsNotNull(SUT.testTransition.LazyBuilder);
 			Assert.IsNull(SUT.Normal.LazyBuilder);
 			Assert.IsNull(SUT.PointerOver.LazyBuilder);
 			Assert.IsNull(SUT.Pressed.LazyBuilder);
 			Assert.IsNull(SUT.Disabled.LazyBuilder);
 
-			async Task GoTo(string stateName)
+			// Only a state change that uses transitions looks for one.
+			await GoTo(nameof(SUT.Normal));
+			await GoTo(nameof(SUT.PointerOver), useTransitions: true);
+
+			Assert.IsNull(SUT.testTransition.LazyBuilder);
+
+			async Task GoTo(string stateName, bool useTransitions = false)
 			{
-				var goToResult = VisualStateManager.GoToState(SUT, stateName, useTransitions: false);
+				var goToResult = VisualStateManager.GoToState(SUT, stateName, useTransitions);
 				Assert.IsTrue(goToResult);
 				await WaitForIdle();
 			}

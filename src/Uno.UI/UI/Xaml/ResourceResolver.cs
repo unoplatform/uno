@@ -526,7 +526,7 @@ namespace Uno.UI
 			if (TryVisualTreeRetrieval(resourceKey, context, out var value, out var providingDictionary)
 				&& bindingPath.DataContext != null)
 			{
-				var property = DependencyProperty.GetProperty(bindingPath.DataContext.GetType(), bindingPath.LeafPropertyName);
+				var property = DependencyProperty.GetProperty((bindingPath.DataItem ?? bindingPath.DataContext).GetType(), bindingPath.LeafPropertyName);
 				if (property != null && bindingPath.DataContext is DependencyObject provider)
 				{
 					// Set current resource value
