@@ -58,7 +58,7 @@ internal readonly partial struct UnicodeText
 		// The alignment a layout with no explicit alignment takes from the text: the start edge of the first logical bidi
 		// run, relative to the flow direction.
 		internal readonly TextAlignment AlignmentFromText;
-		internal readonly LinkedList<Glyph> Glyphs;
+		internal readonly List<Glyph> Glyphs;
 		internal readonly StrongBox<List<int>?> WordBoundaries = new();
 
 		/// <summary>Whether a later layout can reuse this; text shaped once, or shaped while a font it needs loads, can't.</summary>
@@ -85,7 +85,7 @@ internal readonly partial struct UnicodeText
 			bool rtl,
 			List<(int end, FlowDirection direction)> bidiBreaks,
 			TextAlignment alignmentFromText,
-			LinkedList<Glyph> glyphs)
+			List<Glyph> glyphs)
 		{
 			_inlineStates = inlineStates;
 			_flowDirection = flowDirection;
@@ -152,6 +152,15 @@ internal readonly partial struct UnicodeText
 			int resumeIndex,
 			out FreshShaping? fresh)
 			=> Create(inlines, reusableInlineCount: -1, flowDirection, paragraphDirectionFromRuns, paragraphDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
+
+		// Sized at the first run break: a text without any allocates nothing.
+		private static void SizeRunBreaks(List<RunBreak> runBreaks, int inlineCount)
+		{
+			if (runBreaks.Capacity == 0)
+			{
+				runBreaks.Capacity = inlineCount;
+			}
+		}
 
 		/// <summary>A copy of the clusters, for a layout to break into lines.</summary>
 		internal LinkedList<Cluster> CopyClusters()
@@ -231,9 +240,15 @@ internal readonly partial struct UnicodeText
 			var textLength = 0;
 			var hardLineBreaks = 0;
 			var hyperlinkRanges = new List<(int start, int end, Hyperlink hyperlink)>();
+			// One run break per inline with text; at least as many script and font breaks, often more (fallback, scripts).
+			var inlineCount = reusableInlineCount;
+			if (inlineCount < 0)
+			{
+				inlineCount = global::System.Linq.Enumerable.TryGetNonEnumeratedCount(inlines, out var knownCount) ? knownCount : 0;
+			}
 			var runBreaks = new List<RunBreak>();
-			var scriptBreaks = new List<int>();
-			var fontBreaks = new List<(int end, FontDetails fontDetails)>();
+			var scriptBreaks = new List<int>(inlineCount > 4 ? inlineCount : 0);
+			var fontBreaks = new List<(int end, FontDetails fontDetails)>(inlineCount > 4 ? inlineCount : 0);
 			var allAscii = true;
 			var allRunsLtr = true;
 			string? singleInlineText = null;
@@ -270,6 +285,7 @@ internal readonly partial struct UnicodeText
 							stringBuilder.Append(pendingText);
 							pendingText = null;
 						}
+						SizeRunBreaks(runBreaks, inlineCount);
 						inlineObjects = AppendInlineContainer(container, inlineContainers, resumeIndex, flowDirection, stringBuilder, inlineObjects, scriptBreaks, fontBreaks, runBreaks);
 						textLength = stringBuilder.Length;
 					}
@@ -376,6 +392,7 @@ internal readonly partial struct UnicodeText
 				scriptBreaks.Add(inlineStart + inlineText.Length);
 				allRunsLtr &= state.Direction is FlowDirection.LeftToRight;
 				hasBaselineOffsets |= state.Rich?.BaselineOffset is not (null or 0);
+				SizeRunBreaks(runBreaks, inlineCount);
 				runBreaks.Add(new RunBreak(
 					inlineStart + inlineText.Length,
 					state.Foreground,
@@ -394,9 +411,10 @@ internal readonly partial struct UnicodeText
 			}
 
 			var text = singleInlineText ?? stringBuilder?.ToString() ?? "";
-			var bidiBreaks = new List<(int end, FlowDirection direction)>();
-			var glyphs = new LinkedList<Glyph>();
 			var trivialLtr = allAscii && allRunsLtr && (flowDirection is FlowDirection.LeftToRight || paragraphDirectionFromRuns) && paragraphLayouts is null && paragraphDirection is null or FlowDirection.LeftToRight;
+			// Trivial left-to-right text is one bidi run.
+			var bidiBreaks = new List<(int end, FlowDirection direction)>(trivialLtr && text.Length > 0 ? 1 : 0);
+			var glyphs = new List<Glyph>(text.Length);
 			if (text.Length == 0)
 			{
 				return new ShapedText(
@@ -481,7 +499,7 @@ internal readonly partial struct UnicodeText
 					{
 						// Even though textRun is nonempty and fontDetails contains a font that can shape all the characters in it,
 						// shaping may still decide to yield 0 glyphs.
-						glyphs.AddLast(new Glyph(0, 0, 0, 0));
+						glyphs.Add(new Glyph(0, 0, 0, 0));
 					}
 					else
 					{
@@ -496,14 +514,14 @@ internal readonly partial struct UnicodeText
 										text,
 										clusterBreaks.Last?.Value.end ?? 0,
 										shapingRun.start + clusters[index],
-										clusterBreaks.Last?.Value.glyphLast?.Next ?? glyphs.First!,
-										glyphs.Last!,
+										glyphs,
+										clusterBreaks.Last?.Value.glyphEnd ?? 0,
 										shapingRun.fontDetails,
 										shapingRun.runIndex,
 										run.characterSpacing,
 										run.hidden));
 								}
-								glyphs.AddLast(new Glyph(glyphRun.Glyphs[index], glyphRun.Advances[index], glyphRun.Offsets[index].X, glyphRun.Offsets[index].Y));
+								glyphs.Add(new Glyph(glyphRun.Glyphs[index], glyphRun.Advances[index], glyphRun.Offsets[index].X, glyphRun.Offsets[index].Y));
 							}
 						}
 						else
@@ -516,14 +534,14 @@ internal readonly partial struct UnicodeText
 										text,
 										clusterBreaks.Last?.Value.end ?? 0,
 										shapingRun.start + clusters[index],
-										clusterBreaks.Last?.Value.glyphLast?.Next ?? glyphs.First!,
-										glyphs.Last!,
+										glyphs,
+										clusterBreaks.Last?.Value.glyphEnd ?? 0,
 										shapingRun.fontDetails,
 										shapingRun.runIndex,
 										run.characterSpacing,
 										run.hidden));
 								}
-								glyphs.AddLast(new Glyph(glyphRun.Glyphs[index], glyphRun.Advances[index], glyphRun.Offsets[index].X, glyphRun.Offsets[index].Y));
+								glyphs.Add(new Glyph(glyphRun.Glyphs[index], glyphRun.Advances[index], glyphRun.Offsets[index].X, glyphRun.Offsets[index].Y));
 							}
 						}
 
@@ -531,8 +549,8 @@ internal readonly partial struct UnicodeText
 							text,
 							clusterBreaks.Last?.Value.end ?? 0,
 							shapingRun.end,
-							clusterBreaks.Last?.Value.glyphLast?.Next ?? glyphs.First!,
-							glyphs.Last!,
+							glyphs,
+							clusterBreaks.Last?.Value.glyphEnd ?? 0,
 							shapingRun.fontDetails,
 							shapingRun.runIndex,
 							run.characterSpacing,

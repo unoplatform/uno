@@ -255,8 +255,9 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	private record struct Cluster(
 		int start,
 		int end,
-		LinkedListNode<Glyph> glyphStart,
-		LinkedListNode<Glyph> glyphLast,
+		int glyphStart, // an index in the layout's glyphs (see GetGlyphs)
+		int glyphEnd,
+		float glyphAdvance, // the sum of the glyphs' advances
 		FontDetails fontDetails,
 		float width,
 		int runIndex,
@@ -274,8 +275,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			string _text,
 			int indexStart,
 			int indexEnd,
-			LinkedListNode<Glyph> glyphsStart,
-			LinkedListNode<Glyph> glyphsLast,
+			List<Glyph> glyphs, // the cluster's glyphs are the last ones, from glyphStart
+			int glyphStart,
 			FontDetails fontDetails,
 			int runIndex,
 			float characterSpacing,
@@ -289,10 +290,16 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 				clusterContainsOnlyWhitespace &= char.IsWhiteSpace(_text[i]);
 			}
 
-			var advance = GetGlyphAdvance(glyphsStart, glyphsLast);
+			var glyphEnd = glyphs.Count;
+			var advance = 0f;
+			foreach (var glyph in CollectionsMarshal.AsSpan(glyphs)[glyphStart..glyphEnd])
+			{
+				advance += glyph.XAdvance;
+			}
+
 			var clusterWidth = advance + GetEffectiveCharacterSpacing(characterSpacing, advance, clusterContainsTab, _text, indexStart);
 
-			return new(indexStart, indexEnd, glyphsStart, glyphsLast, fontDetails, hidden ? 0 : clusterWidth, runIndex, clusterContainsOnlyWhitespace, clusterContainsTab, false, -1, -1);
+			return new(indexStart, indexEnd, glyphStart, glyphEnd, advance, fontDetails, hidden ? 0 : clusterWidth, runIndex, clusterContainsOnlyWhitespace, clusterContainsTab, false, -1, -1);
 		}
 	}
 
@@ -377,7 +384,10 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 	private List<int> WordBoundaries => _wordBoundaries.Value ??= _text.Length == 0 ? [] : GetWords(_text);
 	private readonly List<LinkedListNode<Cluster>> _clustersInLogicalOrder;
-	private readonly LinkedList<Glyph> _glyphs;
+	// The shaped glyphs, shared by the layouts of the same shaping: never written once shaped.
+	private readonly List<Glyph> _glyphs;
+	// This layout's own glyphs (ellipses), which clusters index after _glyphs.
+	private readonly List<Glyph>? _ownGlyphs;
 	private readonly List<(int end, FlowDirection direction)> _bidiBreaks;
 	private readonly List<RunBreak> _runBreaks;
 	private readonly List<(int correctionStart, int correctionEnd)?>? _corrections;
@@ -875,6 +885,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		double totalHeight = 0;
 		int nextTrimPointLookupStart = 0;
 		var endedEarly = false;
+		var droppedLines = false;
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
@@ -962,17 +973,20 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 							clusterNode = next;
 						}
 
-						var ellipsisGlyphList = new LinkedList<Glyph>();
+						// Not added to the shaped glyphs, which other layouts of the same text share.
+						var ownGlyphs = _ownGlyphs ??= new List<Glyph>(trimGlyphRun.Count);
+						var ellipsisGlyphStart = _glyphs.Count + ownGlyphs.Count;
 						for (var i = 0; i < trimGlyphRun.Count; i++)
 						{
-							ellipsisGlyphList.AddLast(new Glyph(trimGlyphRun.Glyphs[i], trimGlyphRun.Advances[i], trimGlyphRun.Offsets[i].X, trimGlyphRun.Offsets[i].Y));
+							ownGlyphs.Add(new Glyph(trimGlyphRun.Glyphs[i], trimGlyphRun.Advances[i], trimGlyphRun.Offsets[i].X, trimGlyphRun.Offsets[i].Y));
 						}
 
 						var ellipsisCluster = new Cluster(
 							trimPoint.Value.end,
 							ellipsisEnd,
-							ellipsisGlyphList.First!,
-							ellipsisGlyphList.Last!,
+							ellipsisGlyphStart,
+							_glyphs.Count + ownGlyphs.Count,
+							ellipsisWidth,
 							trimFontDetails,
 							ellipsisWidth,
 							-1,
@@ -990,6 +1004,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 			if (isEarlyLastLine)
 			{
+				droppedLines = lineIndex + 1 < lines.Count;
 				lines = lines[..(lineIndex + 1)];
 				if (lineStackingStrategy is LineStackingStrategy.BaselineToBaseline && lineHeight > 0)
 				{
@@ -1017,8 +1032,9 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 		float maxLineWidth = 0;
 		Dictionary<(IFont font, string text), MarkerShape>? markerShapes = null;
-		// One entry per cluster: sized exactly, unless trimming or MaxLines dropped clusters (then they'd over-reserve).
-		var clusterCapacity = textTrimming is TextTrimming.None && maxLines == 0 ? clusterBreaks.Count : 0;
+		// One entry per kept cluster. Lines dropped at the end (height, MaxLines, a forced ellipsis line) leave their
+		// clusters in the list, so the kept ones are counted then.
+		var clusterCapacity = droppedLines ? CountClusters(lines) : clusterBreaks.Count;
 		_indexToCluster = new List<(int start, int end, LinkedListNode<Cluster> cluster)>(clusterCapacity);
 		_clustersInLogicalOrder = new(clusterCapacity);
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
@@ -1116,7 +1132,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 			var clusterBeforeBegin = line.clusterStart.Previous;
 
-			var nodes = lineNodes ??= new List<LinkedListNode<Cluster>>();
+			// A single line's clusters are all the kept ones; other lines grow the list once and reuse it.
+			var nodes = lineNodes ??= new List<LinkedListNode<Cluster>>(lines.Count == 1 ? clusterCapacity : 0);
 			nodes.Clear();
 			for (var (clusterNode, end) = (line.clusterStart, (ellipsisCluster ?? line.clusterLast.Next)); clusterNode != end;)
 			{
@@ -1321,6 +1338,24 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	internal bool KeepsShaping => _shapedText is not null;
 
 	internal bool SharesShapingWith(in UnicodeText other) => _shapedText is not null && ReferenceEquals(_shapedText, other._shapedText);
+
+	// The clusters of these lines, as the layout's cluster lists hold them.
+	private static int CountClusters(List<Line> lines)
+	{
+		var count = 0;
+		foreach (var line in lines)
+		{
+			for (var node = line.clusterStart; ; node = node.Next!)
+			{
+				count++;
+				if (node == line.clusterLast)
+				{
+					break;
+				}
+			}
+		}
+		return count;
+	}
 
 	// Appends a placeholder character the size of the hosted element. U+FFFC breaks on both sides (line break class CB).
 	private static Dictionary<int, InlineObjectInfo> AppendInlineContainer(InlineUIContainer container, Func<InlineUIContainer, InlineObjectInfo?> measure, int resumeIndex, FlowDirection flowDirection, StringBuilder text, Dictionary<int, InlineObjectInfo>? inlineObjects, List<int> scriptBreaks, List<(int end, FontDetails fontDetails)> fontBreaks, List<RunBreak> runBreaks)
@@ -2363,15 +2398,10 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			}
 			var glyphBaseline = baseline - GetRunBaselineOffset(cluster, runBreaks);
 			float minY = 0, maxY = 0, minX = 0, maxX = cluster.width;
-			for (var glyphNode = cluster.glyphStart; ; glyphNode = glyphNode.Next!)
+			foreach (ref readonly var glyph in GetGlyphs(cluster))
 			{
-				ref readonly var glyph = ref glyphNode.ValueRef;
 				(minY, maxY) = (Math.Min(minY, glyph.YOffset), Math.Max(maxY, glyph.YOffset));
 				(minX, maxX) = (Math.Min(minX, glyph.XOffset), Math.Max(maxX, glyph.XOffset + glyph.XAdvance));
-				if (cluster.glyphLast == glyphNode)
-				{
-					break;
-				}
 			}
 			// The glyph's y as the draw places it (y + YOffset): keep both in step.
 			(left, right) = (Math.Min(left, x + minX - font.FontSize), Math.Max(right, x + maxX + font.FontSize));
@@ -2673,23 +2703,17 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 				var glyphs = batch.Glyphs;
 				var positions = batch.Positions;
 
-				var characterSpacing = GetClusterCharacterSpacing(cv, runBreaksSpan, _text);
 				if (_spacedAsTextBlock)
 				{
-					positionAcc.X += GetGlyphOffsetInCluster(cv, characterSpacing);
+					positionAcc.X += GetGlyphOffsetInCluster(cv, GetClusterCharacterSpacing(cv, runBreaksSpan, _text));
 				}
-				for (var glyphNode = cv.glyphStart; ; glyphNode = glyphNode.Next!)
+				// The next cluster starts at its own laid-out x, which includes this cluster's character spacing.
+				foreach (ref readonly var glyph in GetGlyphs(cv))
 				{
-					ref readonly var glyph = ref glyphNode.ValueRef;
 					glyphs.Add(glyph.GlyphId);
 					// GetLinesContent bounds a band's ink with the same y (+ YOffset): keep both in step.
 					positions.Add(new Vector2(positionAcc.X + glyph.XOffset, positionAcc.Y + glyph.YOffset - clusterBaselineOffset));
 					positionAcc.X += glyph.XAdvance;
-					if (cv.glyphLast == glyphNode)
-					{
-						positionAcc.X += characterSpacing;
-						break;
-					}
 				}
 			}
 			else if (drawTop
@@ -3986,16 +4010,13 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		var x = alignmentOffset;
 		for (var node = line.clusterStart; ; node = node.Next!)
 		{
-			var glyphs = new List<ushort>();
-			for (var glyph = node.Value.glyphStart; ; glyph = glyph.Next!)
+			var clusterGlyphs = GetGlyphs(node.Value);
+			var glyphs = new ushort[clusterGlyphs.Length];
+			for (var i = 0; i < glyphs.Length; i++)
 			{
-				glyphs.Add(glyph.Value.GlyphId);
-				if (glyph == node.Value.glyphLast)
-				{
-					break;
-				}
+				glyphs[i] = clusterGlyphs[i].GlyphId;
 			}
-			clusters.Add(new(node.Value.start, node.Value.end, node.Value.rtl, x, node.Value.width, glyphs.ToArray()));
+			clusters.Add(new(node.Value.start, node.Value.end, node.Value.rtl, x, node.Value.width, glyphs));
 			x += node.Value.width;
 			if (node == line.clusterLast)
 			{
@@ -4356,17 +4377,13 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		};
 	}
 
-	private static float GetGlyphAdvance(LinkedListNode<Glyph> glyphStart, LinkedListNode<Glyph> glyphLast)
+	// A cluster's glyphs: shaped ones, or past them, this layout's own.
+	private ReadOnlySpan<Glyph> GetGlyphs(in Cluster cluster)
 	{
-		float advance = 0;
-		for (var glyphNode = glyphStart; ; glyphNode = glyphNode.Next!)
-		{
-			advance += glyphNode.Value.XAdvance;
-			if (glyphNode == glyphLast)
-			{
-				return advance;
-			}
-		}
+		var shapedCount = _glyphs.Count;
+		return cluster.glyphStart < shapedCount
+			? CollectionsMarshal.AsSpan(_glyphs)[cluster.glyphStart..cluster.glyphEnd]
+			: CollectionsMarshal.AsSpan(_ownGlyphs)[(cluster.glyphStart - shapedCount)..(cluster.glyphEnd - shapedCount)];
 	}
 
 	private static bool IsCombiningMark(string text, int index)
@@ -4390,7 +4407,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		}
 
 		var characterSpacing = runBreaks[cluster.runIndex].characterSpacing;
-		var advance = GetGlyphAdvance(cluster.glyphStart, cluster.glyphLast);
+		var advance = cluster.glyphAdvance;
 		return cluster.spacedAtRunEnd
 			? (advance <= 0 ? 0 : Math.Max(characterSpacing, -advance))
 			: GetEffectiveCharacterSpacing(characterSpacing, advance, cluster.containsTab, text, cluster.start);
@@ -4762,7 +4779,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		{
 			return 0;
 		}
-		var gaps = cluster.width - GetGlyphAdvance(cluster.glyphStart, cluster.glyphLast);
+		var gaps = cluster.width - cluster.glyphAdvance;
 		if (gaps == 0)
 		{
 			return 0;
