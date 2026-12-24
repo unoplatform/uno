@@ -7,6 +7,6 @@ namespace Microsoft.UI.Xaml.Media.Animation;
 #endif
 public partial class LinearPointKeyFrame : global::Microsoft.UI.Xaml.Media.Animation.PointKeyFrame
 {
-	// Skipping already declared method LinearPointKeyFrame
+	// Skipping already declared method Microsoft.UI.Xaml.Media.Animation.LinearPointKeyFrame.LinearPointKeyFrame()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.LinearPointKeyFrame.LinearPointKeyFrame()
 }

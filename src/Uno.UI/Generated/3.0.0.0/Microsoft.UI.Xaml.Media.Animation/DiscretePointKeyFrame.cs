@@ -7,6 +7,6 @@ namespace Microsoft.UI.Xaml.Media.Animation;
 #endif
 public partial class DiscretePointKeyFrame : global::Microsoft.UI.Xaml.Media.Animation.PointKeyFrame
 {
-	// Skipping already declared method DiscretePointKeyFrame
+	// Skipping already declared method Microsoft.UI.Xaml.Media.Animation.DiscretePointKeyFrame.DiscretePointKeyFrame()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.DiscretePointKeyFrame.DiscretePointKeyFrame()
 }

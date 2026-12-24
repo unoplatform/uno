@@ -11,7 +11,7 @@ public partial class PointKeyFrame : global::Microsoft.UI.Xaml.DependencyObject
 	// Skipping already declared property ValueProperty
 	// Skipping already declared property KeyTime
 	// Skipping already declared property Value
-	// Skipping already declared method PointKeyFrame
+	// Skipping already declared method Microsoft.UI.Xaml.Media.Animation.PointKeyFrame.PointKeyFrame()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointKeyFrame.PointKeyFrame()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointKeyFrame.KeyTimeProperty.get
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointKeyFrame.ValueProperty.get

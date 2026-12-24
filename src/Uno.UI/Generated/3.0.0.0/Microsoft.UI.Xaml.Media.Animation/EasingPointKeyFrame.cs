@@ -9,7 +9,7 @@ public partial class EasingPointKeyFrame : global::Microsoft.UI.Xaml.Media.Anima
 {
 	// Skipping already declared property EasingFunctionProperty
 	// Skipping already declared property EasingFunction
-	// Skipping already declared method EasingPointKeyFrame
+	// Skipping already declared method Microsoft.UI.Xaml.Media.Animation.EasingPointKeyFrame.EasingPointKeyFrame()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.EasingPointKeyFrame.EasingPointKeyFrame()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.EasingPointKeyFrame.EasingFunctionProperty.get
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.EasingPointKeyFrame.EasingFunction.get

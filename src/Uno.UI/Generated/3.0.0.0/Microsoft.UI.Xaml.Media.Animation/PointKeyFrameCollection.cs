@@ -10,21 +10,21 @@ public partial class PointKeyFrameCollection : global::System.Collections.Generi
 	// Skipping already declared property Count
 	// Skipping already declared property IsReadOnly
 	// Skipping collection property provided by base class: this[]
-	// Skipping already declared method PointKeyFrameCollection
+	// Skipping already declared method Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.PointKeyFrameCollection()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.PointKeyFrameCollection()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.Count.get
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.IsReadOnly.get
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.this[int].get
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.this[int].set
-	// Skipping already declared method IndexOf
-	// Skipping already declared method Insert
-	// Skipping already declared method RemoveAt
-	// Skipping already declared method Add
-	// Skipping already declared method Clear
-	// Skipping already declared method Contains
-	// Skipping already declared method CopyTo
-	// Skipping already declared method Remove
-	// Skipping already declared method GetEnumerator
+	// Skipping collection method provided by base class: Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.IndexOf(Microsoft.UI.Xaml.Media.Animation.PointKeyFrame)
+	// Skipping collection method provided by base class: Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.Insert(int, Microsoft.UI.Xaml.Media.Animation.PointKeyFrame)
+	// Skipping already declared method Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.RemoveAt(int)
+	// Skipping collection method provided by base class: Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.Add(Microsoft.UI.Xaml.Media.Animation.PointKeyFrame)
+	// Skipping already declared method Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.Clear()
+	// Skipping collection method provided by base class: Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.Contains(Microsoft.UI.Xaml.Media.Animation.PointKeyFrame)
+	// Skipping collection method provided by base class: Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.CopyTo(Microsoft.UI.Xaml.Media.Animation.PointKeyFrame[], int)
+	// Skipping collection method provided by base class: Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.Remove(Microsoft.UI.Xaml.Media.Animation.PointKeyFrame)
+	// Skipping already declared method Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.GetEnumerator()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.System.Collections.IEnumerable.GetEnumerator()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.System.Collections.Generic.IList<Microsoft.UI.Xaml.Media.Animation.PointKeyFrame>.get_Item(int)
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointKeyFrameCollection.System.Collections.Generic.IList<Microsoft.UI.Xaml.Media.Animation.PointKeyFrame>.set_Item(int, Microsoft.UI.Xaml.Media.Animation.PointKeyFrame)
@@ -32,5 +32,10 @@ public partial class PointKeyFrameCollection : global::System.Collections.Generi
 	// Processing: System.Collections.Generic.ICollection<Microsoft.UI.Xaml.Media.Animation.PointKeyFrame>
 	// Processing: System.Collections.Generic.IEnumerable<Microsoft.UI.Xaml.Media.Animation.PointKeyFrame>
 	// Processing: System.Collections.IEnumerable
-	// Skipping collection method provided by base class: System.Collections.IEnumerable.GetEnumerator()
+	// Processing: System.Collections.Generic.ICollection<Microsoft.UI.Xaml.Media.Animation.PointKeyFrame>
+	// Processing: System.Collections.Generic.IEnumerable<Microsoft.UI.Xaml.Media.Animation.PointKeyFrame>
+	// Processing: System.Collections.IEnumerable
+	// Processing: System.Collections.Generic.IEnumerable<Microsoft.UI.Xaml.Media.Animation.PointKeyFrame>
+	// Processing: System.Collections.IEnumerable
+	// Processing: System.Collections.IEnumerable
 }

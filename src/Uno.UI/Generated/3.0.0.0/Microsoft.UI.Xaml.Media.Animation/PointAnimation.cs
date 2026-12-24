@@ -17,7 +17,7 @@ public partial class PointAnimation : global::Microsoft.UI.Xaml.Media.Animation.
 	// Skipping already declared property EnableDependentAnimation
 	// Skipping already declared property From
 	// Skipping already declared property To
-	// Skipping already declared method PointAnimation
+	// Skipping already declared method Microsoft.UI.Xaml.Media.Animation.PointAnimation.PointAnimation()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointAnimation.PointAnimation()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointAnimation.ByProperty.get
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.PointAnimation.EasingFunctionProperty.get
