@@ -86,8 +86,9 @@ internal static class SharedParentAssociations
 		}
 	}
 
+	// Runs on every property change: the class check rules out boxed values, whose many interfaces are slow to search.
 	private static DependencyObject? AsTracked(object? value)
-		=> value is IMultiParentShareableDependencyObject or Geometry or Projection ? (DependencyObject)value : null;
+		=> value is DependencyObject instance && instance is (IMultiParentShareableDependencyObject or Geometry or Projection) ? instance : null;
 
 	private sealed class Holders
 	{
