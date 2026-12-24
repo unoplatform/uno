@@ -95,6 +95,9 @@ internal readonly struct TextLayoutView
 		return position with { CharacterRect = FromEngine(position.CharacterRect), CaretRect = FromEngine(position.CaretRect) };
 	}
 
+	/// <summary>The first line's baseline, from the element's top.</summary>
+	public double FirstLineBaseline => Engine.FirstLineBaseline + _padding.Top;
+
 	public double GetBaselineForIndex(int index) => Engine.GetBaselineForIndex(index) + _padding.Top;
 
 	public int VisualLineCount => Engine.VisualLineCount;

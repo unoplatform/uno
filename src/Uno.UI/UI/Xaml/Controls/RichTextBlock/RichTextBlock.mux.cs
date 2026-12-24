@@ -130,6 +130,15 @@ namespace Microsoft.UI.Xaml.Controls
 			base.OnChildDesiredSizeChanged(child);
 		}
 
+		// A hosted element's baseline moved while its size stayed (BlockLayoutHelpers.OnBaselineElementMeasured).
+		internal void OnEmbeddedElementMeasured(UIElement child)
+		{
+			if (_pageNode?.IsHostedBaselineStale(child) == true)
+			{
+				OnChildDesiredSizeChanged(child);
+			}
+		}
+
 		// Ensures the embedded UIElements of a RichTextBlock or RichTextBlockOverflow are measured: when the owner
 		// is dirty itself, the base measure does not walk to dirty children. A size change invalidates the page
 		// node through OnChildDesiredSizeChanged.
@@ -190,6 +199,7 @@ namespace Microsoft.UI.Xaml.Controls
 				desiredSize.Height = ((int)Math.Ceiling(desiredSize.Height * plateauScale)) / plateauScale;
 			}
 
+			BlockLayoutHelpers.OnBaselineElementMeasured(this);
 			return desiredSize;
 		}
 
