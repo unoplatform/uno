@@ -9,7 +9,7 @@ namespace Microsoft.UI.Xaml.Media.Animation;
 
 // TODO Uno specific: In WinUI CPointAnimationUsingKeyFrames derives from CPointAnimation; the public types don't, so the
 // CPointAnimation members it inherits are repeated here (see PointAnimation.mux.cs).
-partial class PointAnimationUsingKeyFrames
+partial class PointAnimationUsingKeyFrames : IAdditionalChildrenProvider
 {
 	private XPOINTF m_ptFrom;
 	private XPOINTF m_ptTo;
@@ -21,6 +21,8 @@ partial class PointAnimationUsingKeyFrames
 	internal override bool IsAnimation() => true;
 
 	private protected override IEnumerable<IKeyFrame> KeyFrames_Core => KeyFrames.Items;
+
+	IEnumerable<DependencyObject> IAdditionalChildrenProvider.GetAdditionalChildObjects() => KeyFrames;
 
 	private protected override bool m_enableDependentAnimation => EnableDependentAnimation;
 

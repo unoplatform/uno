@@ -350,8 +350,8 @@ namespace Microsoft.UI.Xaml
 			// references (e.g. on Loading) falls back to the application theme, and the animations apply that value.
 			if (element is DependencyObject { IsProcessingThemeWalk: false } themedOwner && themedOwner.GetTheme() is var ownerTheme && ownerTheme != Theme.None)
 			{
-				transitionStoryboard?.EstablishTheme(ownerTheme);
-				destinationStoryboard?.EstablishTheme(ownerTheme);
+				transitionStoryboard?.NotifyThemeChanged(ownerTheme);
+				destinationStoryboard?.NotifyThemeChanged(ownerTheme);
 			}
 
 			// A zero-duration transition doesn't delay the target state: both start right away (VisualTransition::IsZeroDuration).

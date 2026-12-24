@@ -747,19 +747,20 @@ public partial class DependencyObject
 				}
 			}
 
-			if (propertyValue is IAdditionalChildrenProvider updateable)
-			{
-				foreach (var innerValue in new DependencyObjectItems(updateable.GetAdditionalChildObjects()))
-				{
-					UpdateResourceBindingsIfNeeded((DependencyObject)innerValue, updateReason, resourceContextProvider);
-				}
-			}
-
 			// MUX: Theming.cpp:218 — skip UIElements that are active (they're handled
 			// by the visual tree walk in CUIElement::NotifyThemeChangedCore)
 			if (propertyValue is DependencyObject dependencyObject)
 			{
 				UpdateResourceBindingsIfNeeded(dependencyObject, updateReason, resourceContextProvider);
+			}
+		}
+
+		// These are property values in WinUI. Reached from the object itself, as a resource is no one's property value.
+		if (ActualInstance is IAdditionalChildrenProvider additionalChildrenProvider)
+		{
+			foreach (var innerValue in new DependencyObjectItems(additionalChildrenProvider.GetAdditionalChildObjects()))
+			{
+				UpdateResourceBindingsIfNeeded((DependencyObject)innerValue, updateReason, resourceContextProvider);
 			}
 		}
 	}

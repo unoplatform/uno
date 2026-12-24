@@ -7,7 +7,7 @@ namespace Microsoft.UI.Xaml.Media.Animation;
 
 // TODO Uno specific: In WinUI CDoubleAnimationUsingKeyFrames derives from CDoubleAnimation; the public types don't, so the
 // CDoubleAnimation members it inherits are repeated here (see DoubleAnimation.mux.cs and DoubleAnimation.components.mux.cs).
-partial class DoubleAnimationUsingKeyFrames
+partial class DoubleAnimationUsingKeyFrames : IAdditionalChildrenProvider
 {
 	private float m_vFrom;
 	private float m_vTo;
@@ -19,6 +19,8 @@ partial class DoubleAnimationUsingKeyFrames
 	internal override bool IsAnimation() => true;
 
 	private protected override IEnumerable<IKeyFrame> KeyFrames_Core => KeyFrames.Items;
+
+	IEnumerable<DependencyObject> IAdditionalChildrenProvider.GetAdditionalChildObjects() => KeyFrames;
 
 	private protected override bool m_enableDependentAnimation => EnableDependentAnimation;
 
