@@ -154,11 +154,11 @@ public class Temp_Perf
 
 		// Counts the updates of one element without asking for frames.
 		List<long> stamps = new(4096);
+		foreach (var s in boards) { s.Begin(); }
+		await Task.Delay(300);
 		var (source, property) = observe(items[0]);
 		var token = source.RegisterPropertyChangedCallback(property, (s, e) => stamps.Add(Stopwatch.GetTimestamp()));
-
-		foreach (var s in boards) { s.Begin(); }
-		await Task.Delay(600);
+		await Task.Delay(300);
 		await Collect();
 		await Task.Delay(200);
 		stamps.Clear();
@@ -402,17 +402,28 @@ public class Temp_Perf
 			var after = await Retained();
 			Emit(s, "KB kept per round", (after - before) / 20 / 1024);
 			Emit(s, "elements alive (of 40)", references.Count(r => r.IsAlive));
+			await Task.Delay(300);
+			var from = Counters.Now(); await Task.Delay(1500); var used = Counters.Now() - from;
+			Emit(s, "UI ms/s afterwards", used.Ui * 1000 / used.Wall);
+			Emit(s, "process ms/s afterwards", used.Process * 1000 / used.Wall);
+			Emit(s, "bytes/s afterwards", used.Bytes * 1000 / used.Wall);
 		});
 
 		// Same order for both builds of a pair, another one for each pair.
 		Random random = new(int.Parse(Environment.GetEnvironmentVariable("PERF_SEED") ?? "1"));
-		foreach (var (name, run) in all.OrderBy(_ => random.Next()).ToList())
+		foreach (var (name, run) in all.OrderBy(p => p.Key.StartsWith("Leak") ? 1 : 0).ThenBy(_ => random.Next()).ToList())
 		{
 			if (only is { Length: > 0 } && !only.Split('|').Any(o => name.Contains(o, StringComparison.OrdinalIgnoreCase))) { continue; }
 			try { await run(); }
 			catch (Exception e) { Emit(name, "FAILED " + e.GetType().Name + " " + e.Message.Replace('\n', ' ').Replace('\t', ' '), 1); }
 			await Show(Blank());
 			await Collect();
+			if (!name.StartsWith("Leak"))
+			{
+				await Task.Delay(100);
+				var from = Counters.Now(); await Task.Delay(150); var rest = Counters.Now() - from;
+				if (rest.Bytes > 100_000) { Emit(name, "LEFT RUNNING bytes/s", rest.Bytes * 1000 / rest.Wall); }
+			}
 		}
 		using (var self = Process.GetCurrentProcess()) { Emit("Whole run", "MB peak working set", self.PeakWorkingSet64 / 1e6); }
 		TestServices.WindowHelper.WindowContent = null;

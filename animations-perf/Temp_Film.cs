@@ -62,7 +62,12 @@ public class Temp_Film
 			await bitmap.RenderAsync(area, width, height);
 			var slider = (Slider)page.FindName("SeekSlider");
 
-			List<(double Time, int Width, int Height, byte[] Pixels)> frames = new();
+			// Frames go to ffmpeg while recording: holding them all takes gigabytes.
+			var file = Path.Combine(dir, entry.Replace(", ", "-").Replace(' ', '-').Replace('@', '-').ToLowerInvariant());
+			System.Collections.Concurrent.BlockingCollection<(double Time, byte[] Pixels)> frames = new(40);
+			int w = bitmap.PixelWidth, h = bitmap.PixelHeight;
+			var encoder = Task.Run(() => Encode(file, w, h, frames));
+			List<double> times = new();
 			var length = seek ? 6.0 : double.Parse(Env("FILM_SECONDS", "6"), System.Globalization.CultureInfo.InvariantCulture);
 			var again = !seek && name is "Visual states" or "Storyboards";
 			var clock = Stopwatch.StartNew();
@@ -83,42 +88,40 @@ public class Temp_Film
 				}
 				await bitmap.RenderAsync(area, width, height);
 				var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
-				frames.Add(((start + clock.Elapsed.TotalMilliseconds) / 2, bitmap.PixelWidth, bitmap.PixelHeight, pixels));
+				times.Add((start + clock.Elapsed.TotalMilliseconds) / 2);
+				frames.Add((times[^1], pixels));
 				await Task.Delay(1);
 			}
 			Click(page, "OnStopAll");
 
-			var file = Path.Combine(dir, entry.Replace(", ", "-").Replace(' ', '-').Replace('@', '-').ToLowerInvariant());
-			await Task.Run(() => Encode(file, frames));
-			var gaps = frames.Zip(frames.Skip(1), (a, b) => b.Time - a.Time).ToList();
-			File.AppendAllText(Path.Combine(dir, "log.txt"), FormattableString.Invariant($"{entry}: {frames.Count} frames {frames[0].Width}x{frames[0].Height}, mean gap {gaps.Average():0.0} ms, longest {gaps.Max():0} ms\n"));
-			frames.Clear();
+			frames.CompleteAdding();
+			await encoder;
+			var gaps = times.Zip(times.Skip(1), (a, b) => b - a).ToList();
+			File.AppendAllText(Path.Combine(dir, "log.txt"), FormattableString.Invariant($"{entry}: {times.Count} frames {w}x{h}, mean gap {gaps.Average():0.0} ms, longest {gaps.Max():0} ms\n"));
 			GC.Collect();
 		}
 		TestServices.WindowHelper.WindowContent = null;
 	}
 
 	// 60 fps, each video frame shows the last frame captured before its time.
-	private static void Encode(string file, List<(double Time, int Width, int Height, byte[] Pixels)> frames)
+	private static void Encode(string file, int w, int h, System.Collections.Concurrent.BlockingCollection<(double Time, byte[] Pixels)> frames)
 	{
-		int w = frames[0].Width, h = frames[0].Height;
 		ProcessStartInfo info = new(Env("FFMPEG", "ffmpeg")) { RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
-		foreach (var a in $"-y -loglevel error -f rawvideo -pix_fmt bgra -s {w}x{h} -r 60 -i - -an -c:v libx264 -preset veryfast -crf 12 -pix_fmt yuv444p -map_metadata -1".Split(' ')) { info.ArgumentList.Add(a); }
+		foreach (var a in $"-y -loglevel error -f rawvideo -pix_fmt bgra -s {w}x{h} -r 60 -i - -an -c:v libx264 -preset ultrafast -crf 10 -pix_fmt yuv444p -map_metadata -1".Split(' ')) { info.ArgumentList.Add(a); }
 		info.ArgumentList.Add(file + ".mp4");
 		using var process = Process.Start(info);
-		var row = new byte[w * h * 4];
-		var next = 0;
-		for (var k = 0; k * 1000 / 60.0 < frames[^1].Time; k++)
+		byte[] shown = null;
+		var k = 0;
+		foreach (var (time, pixels) in frames.GetConsumingEnumerable())
 		{
-			while (next + 1 < frames.Count && frames[next + 1].Time <= k * 1000 / 60.0) { next++; }
+			for (; shown is not null && k * 1000 / 60.0 < time; k++) { process.StandardInput.BaseStream.Write(shown); }
 			// Transparent pixels on white.
-			var source = frames[next].Pixels;
-			for (var i = 0; i < row.Length; i += 4)
+			for (var i = 0; i < pixels.Length; i += 4)
 			{
-				var rest = 255 - source[i + 3];
-				row[i] = (byte)Math.Min(255, source[i] + rest); row[i + 1] = (byte)Math.Min(255, source[i + 1] + rest); row[i + 2] = (byte)Math.Min(255, source[i + 2] + rest); row[i + 3] = 255;
+				var rest = 255 - pixels[i + 3];
+				if (rest != 0) { pixels[i] = (byte)Math.Min(255, pixels[i] + rest); pixels[i + 1] = (byte)Math.Min(255, pixels[i + 1] + rest); pixels[i + 2] = (byte)Math.Min(255, pixels[i + 2] + rest); pixels[i + 3] = 255; }
 			}
-			process.StandardInput.BaseStream.Write(row);
+			shown = pixels;
 		}
 		process.StandardInput.Close();
 		process.WaitForExit();

@@ -1,0 +1,2149 @@
+﻿<Page
+    x:Class="UITests.Windows_UI_Xaml_Media_Animation.Storyboard_Showcase"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:UITests.Windows_UI_Xaml_Media_Animation"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    d:DesignHeight="800"
+    d:DesignWidth="1200"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+    mc:Ignorable="d">
+    <Page.Resources>
+        <Style x:Key="BoxStyle" TargetType="Border">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        </Style>
+        <Style
+            x:Key="CenteredBoxStyle"
+            BasedOn="{StaticResource BoxStyle}"
+            TargetType="Border">
+            <Setter Property="Width" Value="48" />
+            <Setter Property="Height" Value="48" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+        </Style>
+        <Style x:Key="SectionStyle" TargetType="VariableSizedWrapGrid">
+            <Setter Property="ItemWidth" Value="300" />
+            <Setter Property="ItemHeight" Value="196" />
+            <Setter Property="Orientation" Value="Horizontal" />
+            <Setter Property="Visibility" Value="Collapsed" />
+        </Style>
+        <Style TargetType="local:AnimationSnippet">
+            <Setter Property="Width" Value="292" />
+            <Setter Property="Height" Value="188" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="local:AnimationSnippet">
+                        <Grid
+                            Padding="12"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{ThemeResource ControlCornerRadius}"
+                            RowDefinitions="Auto,*,Auto"
+                            RowSpacing="8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="{TemplateBinding Header}"
+                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="NoWrap" />
+                                <Button
+                                    x:Name="PlayButton"
+                                    Grid.Column="1"
+                                    Padding="8,4"
+                                    AutomationProperties.Name="Play">
+                                    <FontIcon FontSize="12" Glyph="&#xE768;" />
+                                </Button>
+                            </Grid>
+                            <Border
+                                Grid.Row="1"
+                                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                CornerRadius="{ThemeResource ControlCornerRadius}">
+                                <ContentPresenter
+                                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                    Content="{TemplateBinding Content}" />
+                            </Border>
+                            <Grid
+                                Grid.Row="2"
+                                ColumnDefinitions="*,Auto"
+                                ColumnSpacing="8">
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{TemplateBinding Description}"
+                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="NoWrap"
+                                    ToolTipService.ToolTip="{TemplateBinding Description}" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{TemplateBinding Status}" />
+                            </Grid>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <ControlTemplate x:Key="GeneratedTransitionTemplate" TargetType="ContentControl">
+            <Grid>
+                <Border x:Name="Root" Style="{StaticResource BoxStyle}">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="Shift" />
+                    </Border.RenderTransform>
+                </Border>
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup x:Name="Position">
+                        <VisualStateGroup.Transitions>
+                            <VisualTransition GeneratedDuration="0:0:0.8">
+                                <VisualTransition.GeneratedEasingFunction>
+                                    <CubicEase EasingMode="EaseInOut" />
+                                </VisualTransition.GeneratedEasingFunction>
+                            </VisualTransition>
+                        </VisualStateGroup.Transitions>
+                        <VisualState x:Name="Start" />
+                        <VisualState x:Name="End">
+                            <Storyboard>
+                                <DoubleAnimation
+                                    Storyboard.TargetName="Shift"
+                                    Storyboard.TargetProperty="X"
+                                    To="180"
+                                    Duration="0" />
+                                <DoubleAnimation
+                                    Storyboard.TargetName="Root"
+                                    Storyboard.TargetProperty="Opacity"
+                                    To="0.4"
+                                    Duration="0" />
+                            </Storyboard>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+            </Grid>
+        </ControlTemplate>
+        <ControlTemplate x:Key="ExplicitTransitionTemplate" TargetType="ContentControl">
+            <Grid>
+                <Border x:Name="Root" Style="{StaticResource BoxStyle}">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="Shift" />
+                    </Border.RenderTransform>
+                </Border>
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup x:Name="Position">
+                        <VisualStateGroup.Transitions>
+                            <VisualTransition From="Start" To="End">
+                                <Storyboard>
+                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Shift" Storyboard.TargetProperty="X">
+                                        <SplineDoubleKeyFrame
+                                            KeySpline="0.8,0 0.2,1"
+                                            KeyTime="0:0:0.5"
+                                            Value="200" />
+                                        <LinearDoubleKeyFrame KeyTime="0:0:0.8" Value="180" />
+                                    </DoubleAnimationUsingKeyFrames>
+                                </Storyboard>
+                            </VisualTransition>
+                            <VisualTransition From="End" To="Start">
+                                <Storyboard>
+                                    <DoubleAnimation
+                                        Storyboard.TargetName="Shift"
+                                        Storyboard.TargetProperty="X"
+                                        To="0"
+                                        Duration="0:0:0.3" />
+                                </Storyboard>
+                            </VisualTransition>
+                        </VisualStateGroup.Transitions>
+                        <VisualState x:Name="Start" />
+                        <VisualState x:Name="End">
+                            <VisualState.Setters>
+                                <Setter Target="Shift.X" Value="180" />
+                                <Setter Target="Root.CornerRadius" Value="16" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+            </Grid>
+        </ControlTemplate>
+        <ControlTemplate x:Key="EndlessStateTemplate" TargetType="ContentControl">
+            <Grid>
+                <Border x:Name="Root" Style="{StaticResource CenteredBoxStyle}">
+                    <Border.RenderTransform>
+                        <RotateTransform x:Name="Spin" />
+                    </Border.RenderTransform>
+                </Border>
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup x:Name="Position">
+                        <VisualState x:Name="Start" />
+                        <VisualState x:Name="End">
+                            <Storyboard RepeatBehavior="Forever">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="Spin"
+                                    Storyboard.TargetProperty="Angle"
+                                    From="0"
+                                    To="360"
+                                    Duration="0:0:2" />
+                            </Storyboard>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+            </Grid>
+        </ControlTemplate>
+    </Page.Resources>
+    <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,*">
+        <TextBlock
+            Margin="16,12"
+            VerticalAlignment="Center"
+            Style="{StaticResource SubtitleTextBlockStyle}"
+            Text="Storyboards" />
+        <Grid
+            Grid.Column="1"
+            Margin="8,12,16,12"
+            ColumnDefinitions="Auto,*,Auto"
+            ColumnSpacing="16">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button
+                    x:Name="PlayAllButton"
+                    Click="OnPlayAll"
+                    Content="Play all"
+                    Style="{StaticResource AccentButtonStyle}" />
+                <Button
+                    x:Name="PauseAllButton"
+                    Click="OnPauseAll"
+                    Content="Pause" />
+                <Button
+                    x:Name="ResumeAllButton"
+                    Click="OnResumeAll"
+                    Content="Resume" />
+                <Button
+                    x:Name="SkipAllButton"
+                    Click="OnSkipAll"
+                    Content="Skip to end" />
+                <Button
+                    x:Name="StopAllButton"
+                    Click="OnStopAll"
+                    Content="Stop" />
+            </StackPanel>
+            <Slider
+                x:Name="SeekSlider"
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Seek all storyboards, in milliseconds"
+                LargeChange="250"
+                Maximum="4000"
+                SmallChange="50"
+                StepFrequency="50"
+                ValueChanged="OnSeek" />
+            <TextBlock
+                x:Name="SeekText"
+                Grid.Column="2"
+                MinWidth="64"
+                VerticalAlignment="Center"
+                Text="0 ms" />
+        </Grid>
+        <ListView
+            x:Name="SectionList"
+            Grid.Row="1"
+            AutomationProperties.Name="Sections"
+            SelectionChanged="OnSectionChanged" />
+        <ScrollViewer
+            Grid.Row="1"
+            Grid.Column="1"
+            HorizontalScrollMode="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <Grid x:Name="Sections" Margin="8,0,16,16">
+                <VariableSizedWrapGrid
+                    x:Name="ValuesSection"
+                    Style="{StaticResource SectionStyle}"
+                    Tag="From, To, By">
+                    <local:AnimationSnippet Description="From 0 to 200" Header="From and To">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="FromToX"
+                                    Storyboard.TargetProperty="X"
+                                    From="0"
+                                    To="200"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="FromToX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Starts at the base value, 60" Header="To only">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="ToOnlyX"
+                                    Storyboard.TargetProperty="X"
+                                    To="200"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="ToOnlyX" X="60" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Ends at the base value, 60" Header="From only">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="FromOnlyX"
+                                    Storyboard.TargetProperty="X"
+                                    From="200"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="FromOnlyX" X="60" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Base value 60, plus 100" Header="By only">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    By="100"
+                                    Storyboard.TargetName="ByOnlyX"
+                                    Storyboard.TargetProperty="X"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="ByOnlyX" X="60" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="From 20 to 120" Header="From and By">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    By="100"
+                                    Storyboard.TargetName="FromByX"
+                                    Storyboard.TargetProperty="X"
+                                    From="20"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="FromByX" X="60" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="To wins over By" Header="To and By">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    By="40"
+                                    Storyboard.TargetName="ToByX"
+                                    Storyboard.TargetProperty="X"
+                                    To="200"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="ToByX" X="60" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Stays at the base value, 60" Header="No values">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="NoValuesX"
+                                    Storyboard.TargetProperty="X"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="NoValuesX" X="60" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="From 1 to 0.1" Header="Opacity">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="OpacityBox"
+                                    Storyboard.TargetProperty="Opacity"
+                                    From="1"
+                                    To="0.1"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border x:Name="OpacityBox" Style="{StaticResource CenteredBoxStyle}" />
+                        </Grid>
+                    </local:AnimationSnippet>
+                </VariableSizedWrapGrid>
+                <VariableSizedWrapGrid
+                    x:Name="TimingSection"
+                    Style="{StaticResource SectionStyle}"
+                    Tag="Timing">
+                    <local:AnimationSnippet Description="Waits 0.5 s at the base value" Header="Animation BeginTime">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    BeginTime="0:0:0.5"
+                                    Storyboard.TargetName="BeginAnimX"
+                                    Storyboard.TargetProperty="X"
+                                    From="40"
+                                    To="200"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="BeginAnimX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="The whole storyboard waits 0.5 s" Header="Storyboard BeginTime">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard" BeginTime="0:0:0.5">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="BeginBoardX"
+                                    Storyboard.TargetProperty="X"
+                                    From="40"
+                                    To="200"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="BeginBoardX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="SpeedRatio 2: 1.5 s in 0.75 s" Header="Animation SpeedRatio">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    SpeedRatio="2"
+                                    Storyboard.TargetName="SpeedAnimX"
+                                    Storyboard.TargetProperty="X"
+                                    From="0"
+                                    To="200"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="SpeedAnimX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="SpeedRatio 0.5: 1.5 s in 3 s" Header="Storyboard SpeedRatio">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard" SpeedRatio="0.5">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="SpeedBoardX"
+                                    Storyboard.TargetProperty="X"
+                                    From="0"
+                                    To="200"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="SpeedBoardX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="1 s there, 1 s back" Header="AutoReverse">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    AutoReverse="True"
+                                    Storyboard.TargetName="ReverseX"
+                                    Storyboard.TargetProperty="X"
+                                    From="0"
+                                    To="200"
+                                    Duration="0:0:1" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="ReverseX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Stops half way through the third round" Header="Repeat 2.5 times">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    RepeatBehavior="2.5x"
+                                    Storyboard.TargetName="RepeatX"
+                                    Storyboard.TargetProperty="X"
+                                    From="0"
+                                    To="200"
+                                    Duration="0:0:1" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="RepeatX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Stops a quarter into the third round" Header="Repeat for 2.25 s">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    RepeatBehavior="0:0:2.25"
+                                    Storyboard.TargetName="RepeatDurationX"
+                                    Storyboard.TargetProperty="X"
+                                    From="0"
+                                    To="200"
+                                    Duration="0:0:1" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="RepeatDurationX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="There and back, two times" Header="AutoReverse, twice">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    AutoReverse="True"
+                                    RepeatBehavior="2x"
+                                    Storyboard.TargetName="ReverseRepeatX"
+                                    Storyboard.TargetProperty="X"
+                                    From="0"
+                                    To="200"
+                                    Duration="0:0:0.75" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="ReverseRepeatX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Never completes" Header="Forever">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    AutoReverse="True"
+                                    RepeatBehavior="Forever"
+                                    Storyboard.TargetName="ForeverX"
+                                    Storyboard.TargetProperty="X"
+                                    From="0"
+                                    To="200"
+                                    Duration="0:0:1" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="ForeverX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Top holds its end value, bottom goes back" Header="FillBehavior">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="HoldX"
+                                    Storyboard.TargetProperty="X"
+                                    From="0"
+                                    To="200"
+                                    Duration="0:0:1" />
+                                <DoubleAnimation
+                                    FillBehavior="Stop"
+                                    Storyboard.TargetName="StopX"
+                                    Storyboard.TargetProperty="X"
+                                    From="0"
+                                    To="200"
+                                    Duration="0:0:1" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <Border Style="{StaticResource BoxStyle}">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="HoldX" />
+                                    </Border.RenderTransform>
+                                </Border>
+                                <Border Style="{StaticResource BoxStyle}">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="StopX" />
+                                    </Border.RenderTransform>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="2 s animation in a 1 s storyboard" Header="Clipped by the parent">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard" Duration="0:0:1">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="ClippedX"
+                                    Storyboard.TargetProperty="X"
+                                    From="0"
+                                    To="200"
+                                    Duration="0:0:2" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="ClippedX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="No Duration: 1 s" Header="Default duration">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="DefaultDurationX"
+                                    Storyboard.TargetProperty="X"
+                                    From="0"
+                                    To="200" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="DefaultDurationX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Jumps to the end value" Header="Zero duration">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="ZeroX"
+                                    Storyboard.TargetProperty="X"
+                                    To="200"
+                                    Duration="0" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="ZeroX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                </VariableSizedWrapGrid>
+                <VariableSizedWrapGrid
+                    x:Name="EasingSection"
+                    Style="{StaticResource SectionStyle}"
+                    Tag="Easing" />
+                <VariableSizedWrapGrid
+                    x:Name="KeyFramesSection"
+                    Style="{StaticResource SectionStyle}"
+                    Tag="Key frames">
+                    <local:AnimationSnippet Description="Unequal steps at a constant pace each" Header="Linear">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LinearKfX" Storyboard.TargetProperty="X">
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.5" Value="150" />
+                                    <LinearDoubleKeyFrame KeyTime="0:0:1.5" Value="50" />
+                                    <LinearDoubleKeyFrame KeyTime="0:0:2" Value="200" />
+                                </DoubleAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="LinearKfX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Jumps at each key time" Header="Discrete">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="DiscreteKfX" Storyboard.TargetProperty="X">
+                                    <DiscreteDoubleKeyFrame KeyTime="0:0:0.5" Value="60" />
+                                    <DiscreteDoubleKeyFrame KeyTime="0:0:1" Value="130" />
+                                    <DiscreteDoubleKeyFrame KeyTime="0:0:1.5" Value="200" />
+                                </DoubleAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="DiscreteKfX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="KeySpline 0.9,0.1 0.1,0.9" Header="Spline">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SplineKfX" Storyboard.TargetProperty="X">
+                                    <SplineDoubleKeyFrame
+                                        KeySpline="0.9,0.1 0.1,0.9"
+                                        KeyTime="0:0:2"
+                                        Value="200" />
+                                </DoubleAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="SplineKfX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="BounceEase, then BackEase" Header="Easing">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="EasingKfX" Storyboard.TargetProperty="X">
+                                    <EasingDoubleKeyFrame KeyTime="0:0:1" Value="200">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <BounceEase
+                                                Bounces="2"
+                                                Bounciness="3"
+                                                EasingMode="EaseOut" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:2" Value="40">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <BackEase Amplitude="0.6" EasingMode="EaseIn" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                </DoubleAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="EasingKfX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Linear, discrete and spline frames" Header="Mixed">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="MixedKfX" Storyboard.TargetProperty="X">
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.5" Value="80" />
+                                    <DiscreteDoubleKeyFrame KeyTime="0:0:1" Value="140" />
+                                    <SplineDoubleKeyFrame
+                                        KeySpline="0,1 0,1"
+                                        KeyTime="0:0:2"
+                                        Value="200" />
+                                </DoubleAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="MixedKfX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Declared 2 s, 0.5 s, 1 s" Header="Out of order">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="UnsortedKfX" Storyboard.TargetProperty="X">
+                                    <LinearDoubleKeyFrame KeyTime="0:0:2" Value="200" />
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.5" Value="120" />
+                                    <LinearDoubleKeyFrame KeyTime="0:0:1" Value="20" />
+                                </DoubleAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="UnsortedKfX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="1 s Duration, last frame at 2 s" Header="Shorter than its frames">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimationUsingKeyFrames
+                                    Storyboard.TargetName="ShortKfX"
+                                    Storyboard.TargetProperty="X"
+                                    Duration="0:0:1">
+                                    <LinearDoubleKeyFrame KeyTime="0:0:2" Value="200" />
+                                </DoubleAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="ShortKfX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="2 s Duration, repeated, last frame at 1 s" Header="Longer than its frames">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimationUsingKeyFrames
+                                    RepeatBehavior="2x"
+                                    Storyboard.TargetName="LongKfX"
+                                    Storyboard.TargetProperty="X"
+                                    Duration="0:0:2">
+                                    <LinearDoubleKeyFrame KeyTime="0" Value="0" />
+                                    <LinearDoubleKeyFrame KeyTime="0:0:1" Value="200" />
+                                </DoubleAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="LongKfX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Linear, then discrete frames" Header="Color">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <ColorAnimationUsingKeyFrames Storyboard.TargetName="ColorKfBrush" Storyboard.TargetProperty="Color">
+                                    <LinearColorKeyFrame KeyTime="0:0:1" Value="Orange" />
+                                    <DiscreteColorKeyFrame KeyTime="0:0:1.5" Value="SeaGreen" />
+                                    <LinearColorKeyFrame KeyTime="0:0:2" Value="MediumPurple" />
+                                </ColorAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource CenteredBoxStyle}">
+                                <Border.Background>
+                                    <SolidColorBrush x:Name="ColorKfBrush" Color="SteelBlue" />
+                                </Border.Background>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Hidden from 0.5 s to 1 s" Header="Object: Visibility">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BlinkBox" Storyboard.TargetProperty="Visibility">
+                                    <DiscreteObjectKeyFrame KeyTime="0:0:0.5" Value="Collapsed" />
+                                    <DiscreteObjectKeyFrame KeyTime="0:0:1" Value="Visible" />
+                                </ObjectAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border x:Name="BlinkBox" Style="{StaticResource CenteredBoxStyle}" />
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Strings converted to each property type" Header="Object: text and layout">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ObjectText" Storyboard.TargetProperty="Text">
+                                    <DiscreteObjectKeyFrame KeyTime="0:0:0.5" Value="Steady" />
+                                    <DiscreteObjectKeyFrame KeyTime="0:0:1" Value="Go" />
+                                </ObjectAnimationUsingKeyFrames>
+                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ObjectText" Storyboard.TargetProperty="HorizontalAlignment">
+                                    <DiscreteObjectKeyFrame KeyTime="0:0:0.5" Value="Center" />
+                                    <DiscreteObjectKeyFrame KeyTime="0:0:1" Value="Right" />
+                                </ObjectAnimationUsingKeyFrames>
+                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ObjectText" Storyboard.TargetProperty="Foreground">
+                                    <DiscreteObjectKeyFrame KeyTime="0:0:1" Value="SeaGreen" />
+                                </ObjectAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <TextBlock
+                                x:Name="ObjectText"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                Text="Ready" />
+                        </Grid>
+                    </local:AnimationSnippet>
+                </VariableSizedWrapGrid>
+                <VariableSizedWrapGrid
+                    x:Name="TransformsSection"
+                    Style="{StaticResource SectionStyle}"
+                    Tag="Transforms">
+                    <local:AnimationSnippet Description="0 to 360 around the center" Header="Rotate">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="RotateTx"
+                                    Storyboard.TargetProperty="Angle"
+                                    From="0"
+                                    To="360"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource CenteredBoxStyle}">
+                                <Border.RenderTransform>
+                                    <RotateTransform x:Name="RotateTx" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="RenderTransformOrigin 0,0" Header="Rotate around a corner">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="CornerTx"
+                                    Storyboard.TargetProperty="Angle"
+                                    From="0"
+                                    To="90"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border RenderTransformOrigin="0,0" Style="{StaticResource CenteredBoxStyle}">
+                                <Border.RenderTransform>
+                                    <RotateTransform x:Name="CornerTx" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="X and Y at different speeds" Header="Scale">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    AutoReverse="True"
+                                    Storyboard.TargetName="ScaleTx"
+                                    Storyboard.TargetProperty="ScaleX"
+                                    From="1"
+                                    To="2.5"
+                                    Duration="0:0:0.75" />
+                                <DoubleAnimation
+                                    Storyboard.TargetName="ScaleTx"
+                                    Storyboard.TargetProperty="ScaleY"
+                                    From="1"
+                                    To="0.4"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource CenteredBoxStyle}">
+                                <Border.RenderTransform>
+                                    <ScaleTransform x:Name="ScaleTx" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="AngleX to 30, AngleY to 10" Header="Skew">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="SkewTx"
+                                    Storyboard.TargetProperty="AngleX"
+                                    From="0"
+                                    To="30"
+                                    Duration="0:0:1.5" />
+                                <DoubleAnimation
+                                    Storyboard.TargetName="SkewTx"
+                                    Storyboard.TargetProperty="AngleY"
+                                    From="0"
+                                    To="10"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource CenteredBoxStyle}">
+                                <Border.RenderTransform>
+                                    <SkewTransform x:Name="SkewTx" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Five properties at once" Header="CompositeTransform">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="CompositeTx"
+                                    Storyboard.TargetProperty="TranslateX"
+                                    To="60"
+                                    Duration="0:0:1.5" />
+                                <DoubleAnimation
+                                    Storyboard.TargetName="CompositeTx"
+                                    Storyboard.TargetProperty="Rotation"
+                                    To="180"
+                                    Duration="0:0:1.5" />
+                                <DoubleAnimation
+                                    Storyboard.TargetName="CompositeTx"
+                                    Storyboard.TargetProperty="ScaleX"
+                                    To="0.5"
+                                    Duration="0:0:1.5" />
+                                <DoubleAnimation
+                                    Storyboard.TargetName="CompositeTx"
+                                    Storyboard.TargetProperty="ScaleY"
+                                    To="1.4"
+                                    Duration="0:0:1.5" />
+                                <DoubleAnimation
+                                    Storyboard.TargetName="CompositeTx"
+                                    Storyboard.TargetProperty="SkewX"
+                                    To="15"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource CenteredBoxStyle}">
+                                <Border.RenderTransform>
+                                    <CompositeTransform x:Name="CompositeTx" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Property path into the group" Header="TransformGroup">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="GroupBox"
+                                    Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)"
+                                    From="1"
+                                    To="1.5"
+                                    Duration="0:0:1.5" />
+                                <DoubleAnimation
+                                    Storyboard.TargetName="GroupBox"
+                                    Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(RotateTransform.Angle)"
+                                    From="0"
+                                    To="135"
+                                    Duration="0:0:1.5" />
+                                <DoubleAnimation
+                                    Storyboard.TargetName="GroupBox"
+                                    Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[2].(TranslateTransform.X)"
+                                    From="-60"
+                                    To="60"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border x:Name="GroupBox" Style="{StaticResource CenteredBoxStyle}">
+                                <Border.RenderTransform>
+                                    <TransformGroup>
+                                        <ScaleTransform />
+                                        <RotateTransform />
+                                        <TranslateTransform />
+                                    </TransformGroup>
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="RotationY 0 to 180" Header="PlaneProjection">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="PlaneTx"
+                                    Storyboard.TargetProperty="RotationY"
+                                    From="0"
+                                    To="180"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource CenteredBoxStyle}">
+                                <Border.Projection>
+                                    <PlaneProjection x:Name="PlaneTx" />
+                                </Border.Projection>
+                                <FontIcon Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Glyph="&#xE734;" />
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Attached properties, two paces" Header="Canvas.Left and Canvas.Top">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="CanvasBox"
+                                    Storyboard.TargetProperty="(Canvas.Left)"
+                                    To="210"
+                                    Duration="0:0:1.5" />
+                                <DoubleAnimation
+                                    AutoReverse="True"
+                                    Storyboard.TargetName="CanvasBox"
+                                    Storyboard.TargetProperty="(Canvas.Top)"
+                                    To="52"
+                                    Duration="0:0:0.75" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Canvas>
+                            <Border
+                                x:Name="CanvasBox"
+                                Canvas.Left="12"
+                                Canvas.Top="8"
+                                Style="{StaticResource BoxStyle}" />
+                        </Canvas>
+                    </local:AnimationSnippet>
+                </VariableSizedWrapGrid>
+                <VariableSizedWrapGrid
+                    x:Name="ColorSection"
+                    Style="{StaticResource SectionStyle}"
+                    Tag="Color">
+                    <local:AnimationSnippet Description="SteelBlue to Orange" Header="Brush color">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <ColorAnimation
+                                    Storyboard.TargetName="FillBrush"
+                                    Storyboard.TargetProperty="Color"
+                                    From="SteelBlue"
+                                    To="Orange"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource CenteredBoxStyle}">
+                                <Border.Background>
+                                    <SolidColorBrush x:Name="FillBrush" Color="SteelBlue" />
+                                </Border.Background>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="(Border.Background).(SolidColorBrush.Color)" Header="Property path">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <ColorAnimation
+                                    Storyboard.TargetName="PathBox"
+                                    Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
+                                    To="SeaGreen"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border
+                                x:Name="PathBox"
+                                Background="SteelBlue"
+                                Style="{StaticResource CenteredBoxStyle}" />
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Adds #00402000 to the base color" Header="By">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <ColorAnimation
+                                    By="#00402000"
+                                    Storyboard.TargetName="ByBrush"
+                                    Storyboard.TargetProperty="Color"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource CenteredBoxStyle}">
+                                <Border.Background>
+                                    <SolidColorBrush x:Name="ByBrush" Color="SteelBlue" />
+                                </Border.Background>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Alpha and channels together" Header="To transparent">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <ColorAnimation
+                                    Storyboard.TargetName="AlphaBrush"
+                                    Storyboard.TargetProperty="Color"
+                                    To="Transparent"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource CenteredBoxStyle}">
+                                <Border.Background>
+                                    <SolidColorBrush x:Name="AlphaBrush" Color="Tomato" />
+                                </Border.Background>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="ElasticEase past both ends clamps" Header="Overshoot">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <ColorAnimation
+                                    Storyboard.TargetName="ElasticBrush"
+                                    Storyboard.TargetProperty="Color"
+                                    From="#FF202020"
+                                    To="#FFE0E0E0"
+                                    Duration="0:0:1.5">
+                                    <ColorAnimation.EasingFunction>
+                                        <ElasticEase
+                                            EasingMode="EaseOut"
+                                            Oscillations="3"
+                                            Springiness="3" />
+                                    </ColorAnimation.EasingFunction>
+                                </ColorAnimation>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource CenteredBoxStyle}">
+                                <Border.Background>
+                                    <SolidColorBrush x:Name="ElasticBrush" Color="#FF202020" />
+                                </Border.Background>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Both stops of a LinearGradientBrush" Header="Gradient stops">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <ColorAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="StopA"
+                                    Storyboard.TargetProperty="Color"
+                                    To="Orange"
+                                    Duration="0:0:1.5" />
+                                <ColorAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="StopB"
+                                    Storyboard.TargetProperty="Color"
+                                    To="SeaGreen"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border
+                                Height="48"
+                                VerticalAlignment="Center"
+                                CornerRadius="4">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop x:Name="StopA" Offset="0" Color="SteelBlue" />
+                                        <GradientStop x:Name="StopB" Offset="1" Color="Orange" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="One brush, a fill and a text" Header="Shared brush">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <ColorAnimation
+                                    Storyboard.TargetName="SharedBrush"
+                                    Storyboard.TargetProperty="Color"
+                                    To="Tomato"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Grid.Resources>
+                                <SolidColorBrush x:Name="SharedBrush" Color="SteelBlue" />
+                            </Grid.Resources>
+                            <Border Background="{StaticResource SharedBrush}" Style="{StaticResource BoxStyle}" />
+                            <TextBlock
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Foreground="{StaticResource SharedBrush}"
+                                Style="{StaticResource SubtitleTextBlockStyle}"
+                                Text="Same brush" />
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="1 to 0.2, text stays opaque" Header="Brush opacity">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="OpacityBrush"
+                                    Storyboard.TargetProperty="Opacity"
+                                    From="1"
+                                    To="0.2"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource CenteredBoxStyle}">
+                                <Border.Background>
+                                    <SolidColorBrush x:Name="OpacityBrush" Color="SteelBlue" />
+                                </Border.Background>
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Text="Aa" />
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                </VariableSizedWrapGrid>
+                <VariableSizedWrapGrid
+                    x:Name="PointsSection"
+                    Style="{StaticResource SectionStyle}"
+                    Tag="Points">
+                    <local:AnimationSnippet Description="EllipseGeometry.Center" Header="Ellipse center">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <PointAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="CenterGeo"
+                                    Storyboard.TargetProperty="Center"
+                                    From="30,50"
+                                    To="230,30"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Path Fill="{ThemeResource AccentFillColorDefaultBrush}">
+                            <Path.Data>
+                                <EllipseGeometry
+                                    x:Name="CenterGeo"
+                                    Center="30,50"
+                                    RadiusX="16"
+                                    RadiusY="16" />
+                            </Path.Data>
+                        </Path>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Both control points" Header="Bezier curve">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <PointAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="CurveSeg"
+                                    Storyboard.TargetProperty="Point1"
+                                    To="90,90"
+                                    Duration="0:0:1.5" />
+                                <PointAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="CurveSeg"
+                                    Storyboard.TargetProperty="Point2"
+                                    To="170,0"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Path Stroke="{ThemeResource AccentFillColorDefaultBrush}" StrokeThickness="4">
+                            <Path.Data>
+                                <PathGeometry>
+                                    <PathFigure StartPoint="20,46">
+                                        <BezierSegment
+                                            x:Name="CurveSeg"
+                                            Point1="90,0"
+                                            Point2="170,90"
+                                            Point3="240,46" />
+                                    </PathFigure>
+                                </PathGeometry>
+                            </Path.Data>
+                        </Path>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Linear, spline, then a jump" Header="Line end, key frames">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <PointAnimationUsingKeyFrames
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="LineGeo"
+                                    Storyboard.TargetProperty="EndPoint">
+                                    <LinearPointKeyFrame KeyTime="0:0:0.75" Value="240,10" />
+                                    <SplinePointKeyFrame
+                                        KeySpline="0.8,0 0.2,1"
+                                        KeyTime="0:0:1.5"
+                                        Value="240,80" />
+                                    <DiscretePointKeyFrame KeyTime="0:0:2" Value="120,46" />
+                                </PointAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Path Stroke="{ThemeResource AccentFillColorDefaultBrush}" StrokeThickness="4">
+                            <Path.Data>
+                                <LineGeometry
+                                    x:Name="LineGeo"
+                                    StartPoint="20,46"
+                                    EndPoint="60,46" />
+                            </Path.Data>
+                        </Path>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="LinearGradientBrush.EndPoint" Header="Gradient direction">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <PointAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="AngleBrush"
+                                    Storyboard.TargetProperty="EndPoint"
+                                    From="1,0"
+                                    To="0,1"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border
+                                Height="64"
+                                VerticalAlignment="Center"
+                                CornerRadius="4">
+                                <Border.Background>
+                                    <LinearGradientBrush x:Name="AngleBrush" StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Offset="0" Color="SteelBlue" />
+                                        <GradientStop Offset="1" Color="Orange" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                </VariableSizedWrapGrid>
+                <VariableSizedWrapGrid
+                    x:Name="LayoutSection"
+                    Style="{StaticResource SectionStyle}"
+                    Tag="Layout">
+                    <local:AnimationSnippet Description="Dependent, enabled" Header="Width">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="WidthBox"
+                                    Storyboard.TargetProperty="Width"
+                                    To="220"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border x:Name="WidthBox" Style="{StaticResource BoxStyle}" />
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Must not move: dependent animations are opt-in" Header="Width, not enabled">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    Storyboard.TargetName="BlockedBox"
+                                    Storyboard.TargetProperty="Width"
+                                    To="220"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border x:Name="BlockedBox" Style="{StaticResource BoxStyle}" />
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="The text below moves" Header="Height pushes content">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="PushBox"
+                                    Storyboard.TargetProperty="Height"
+                                    To="56"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <StackPanel Margin="12,4">
+                            <Border
+                                x:Name="PushBox"
+                                Width="232"
+                                Height="8"
+                                Style="{StaticResource BoxStyle}" />
+                            <TextBlock Text="Pushed" />
+                        </StackPanel>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="12 to 32" Header="FontSize">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="GrowText"
+                                    Storyboard.TargetProperty="FontSize"
+                                    To="32"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <TextBlock
+                                x:Name="GrowText"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                Text="Growing" />
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="StrokeThickness and StrokeDashOffset" Header="Stroke">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="DashEllipse"
+                                    Storyboard.TargetProperty="StrokeDashOffset"
+                                    To="10"
+                                    Duration="0:0:1.5" />
+                                <DoubleAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="DashEllipse"
+                                    Storyboard.TargetProperty="StrokeThickness"
+                                    To="6"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Ellipse
+                                x:Name="DashEllipse"
+                                Width="72"
+                                Height="72"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Stroke="{ThemeResource AccentFillColorDefaultBrush}"
+                                StrokeDashArray="3,2"
+                                StrokeThickness="2" />
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="ProgressBar and Slider values" Header="Range controls">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="AnimatedProgress"
+                                    Storyboard.TargetProperty="Value"
+                                    To="100"
+                                    Duration="0:0:1.5" />
+                                <DoubleAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="AnimatedSlider"
+                                    Storyboard.TargetProperty="Value"
+                                    To="80"
+                                    Duration="0:0:1.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <StackPanel
+                            Margin="12,0"
+                            VerticalAlignment="Center"
+                            Spacing="8">
+                            <ProgressBar x:Name="AnimatedProgress" Maximum="100" />
+                            <Slider
+                                x:Name="AnimatedSlider"
+                                AutomationProperties.Name="Animated slider"
+                                Maximum="100" />
+                        </StackPanel>
+                    </local:AnimationSnippet>
+                </VariableSizedWrapGrid>
+                <VariableSizedWrapGrid
+                    x:Name="StoryboardsSection"
+                    Style="{StaticResource SectionStyle}"
+                    Tag="Storyboards">
+                    <local:AnimationSnippet Description="Five BeginTimes in one storyboard" Header="Staggered">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimation
+                                    BeginTime="0:0:0.0"
+                                    Storyboard.TargetName="StaggerBox0"
+                                    Storyboard.TargetProperty="Opacity"
+                                    To="1"
+                                    Duration="0:0:0.6" />
+                                <DoubleAnimation
+                                    BeginTime="0:0:0.0"
+                                    Storyboard.TargetName="Stagger0"
+                                    Storyboard.TargetProperty="Y"
+                                    To="0"
+                                    Duration="0:0:0.6">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut" />
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimation
+                                    BeginTime="0:0:0.2"
+                                    Storyboard.TargetName="StaggerBox1"
+                                    Storyboard.TargetProperty="Opacity"
+                                    To="1"
+                                    Duration="0:0:0.6" />
+                                <DoubleAnimation
+                                    BeginTime="0:0:0.2"
+                                    Storyboard.TargetName="Stagger1"
+                                    Storyboard.TargetProperty="Y"
+                                    To="0"
+                                    Duration="0:0:0.6">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut" />
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimation
+                                    BeginTime="0:0:0.4"
+                                    Storyboard.TargetName="StaggerBox2"
+                                    Storyboard.TargetProperty="Opacity"
+                                    To="1"
+                                    Duration="0:0:0.6" />
+                                <DoubleAnimation
+                                    BeginTime="0:0:0.4"
+                                    Storyboard.TargetName="Stagger2"
+                                    Storyboard.TargetProperty="Y"
+                                    To="0"
+                                    Duration="0:0:0.6">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut" />
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimation
+                                    BeginTime="0:0:0.6"
+                                    Storyboard.TargetName="StaggerBox3"
+                                    Storyboard.TargetProperty="Opacity"
+                                    To="1"
+                                    Duration="0:0:0.6" />
+                                <DoubleAnimation
+                                    BeginTime="0:0:0.6"
+                                    Storyboard.TargetName="Stagger3"
+                                    Storyboard.TargetProperty="Y"
+                                    To="0"
+                                    Duration="0:0:0.6">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut" />
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimation
+                                    BeginTime="0:0:0.8"
+                                    Storyboard.TargetName="StaggerBox4"
+                                    Storyboard.TargetProperty="Opacity"
+                                    To="1"
+                                    Duration="0:0:0.6" />
+                                <DoubleAnimation
+                                    BeginTime="0:0:0.8"
+                                    Storyboard.TargetName="Stagger4"
+                                    Storyboard.TargetProperty="Y"
+                                    To="0"
+                                    Duration="0:0:0.6">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut" />
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <StackPanel
+                            Margin="12,0"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="8">
+                            <Border
+                                x:Name="StaggerBox0"
+                                Opacity="0"
+                                Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="Stagger0" Y="24" />
+                                </Border.RenderTransform>
+                            </Border>
+                            <Border
+                                x:Name="StaggerBox1"
+                                Opacity="0"
+                                Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="Stagger1" Y="24" />
+                                </Border.RenderTransform>
+                            </Border>
+                            <Border
+                                x:Name="StaggerBox2"
+                                Opacity="0"
+                                Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="Stagger2" Y="24" />
+                                </Border.RenderTransform>
+                            </Border>
+                            <Border
+                                x:Name="StaggerBox3"
+                                Opacity="0"
+                                Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="Stagger3" Y="24" />
+                                </Border.RenderTransform>
+                            </Border>
+                            <Border
+                                x:Name="StaggerBox4"
+                                Opacity="0"
+                                Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="Stagger4" Y="24" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </StackPanel>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Second storyboard starts at 1 s" Header="Nested">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <Storyboard>
+                                    <DoubleAnimation
+                                        Storyboard.TargetName="NestedTx"
+                                        Storyboard.TargetProperty="TranslateX"
+                                        To="200"
+                                        Duration="0:0:1" />
+                                </Storyboard>
+                                <Storyboard BeginTime="0:0:1">
+                                    <DoubleAnimation
+                                        Storyboard.TargetName="NestedTx"
+                                        Storyboard.TargetProperty="Rotation"
+                                        To="180"
+                                        Duration="0:0:1" />
+                                </Storyboard>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <CompositeTransform
+                                        x:Name="NestedTx"
+                                        CenterX="16"
+                                        CenterY="16" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="The parent reverses both children" Header="Nested, reversed at double speed">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <Storyboard AutoReverse="True" SpeedRatio="2">
+                                    <DoubleAnimation
+                                        Storyboard.TargetName="NestedReverseTx"
+                                        Storyboard.TargetProperty="TranslateX"
+                                        To="200"
+                                        Duration="0:0:1" />
+                                    <DoubleAnimation
+                                        BeginTime="0:0:1"
+                                        Storyboard.TargetName="NestedReverseTx"
+                                        Storyboard.TargetProperty="Rotation"
+                                        To="180"
+                                        Duration="0:0:1" />
+                                </Storyboard>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <CompositeTransform
+                                        x:Name="NestedReverseTx"
+                                        CenterX="16"
+                                        CenterY="16" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet
+                        Description="Each click starts from the current value"
+                        Header="Retarget mid-flight"
+                        PlayRequested="OnRetarget">
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="RetargetX" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet
+                        Description="Right, then back, then a spin"
+                        Header="Chained by Completed"
+                        PlayRequested="OnChain">
+                        <Grid Margin="12,0">
+                            <Border Style="{StaticResource BoxStyle}">
+                                <Border.RenderTransform>
+                                    <CompositeTransform
+                                        x:Name="ChainTx"
+                                        CenterX="16"
+                                        CenterY="16" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                </VariableSizedWrapGrid>
+                <VariableSizedWrapGrid
+                    x:Name="StatesSection"
+                    Style="{StaticResource SectionStyle}"
+                    Tag="Visual states">
+                    <local:AnimationSnippet
+                        Description="0.8 s CubicEase between two states"
+                        Header="GeneratedDuration"
+                        PlayRequested="OnToggleState">
+                        <ContentControl
+                            x:Name="GeneratedHost"
+                            Margin="12,0"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch"
+                            IsTabStop="False"
+                            Template="{StaticResource GeneratedTransitionTemplate}" />
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet
+                        Description="Different ones there and back"
+                        Header="Transition storyboards"
+                        PlayRequested="OnToggleState">
+                        <ContentControl
+                            x:Name="ExplicitHost"
+                            Margin="12,0"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch"
+                            IsTabStop="False"
+                            Template="{StaticResource ExplicitTransitionTemplate}" />
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet
+                        Description="Spins until the state changes"
+                        Header="Endless state"
+                        PlayRequested="OnToggleState">
+                        <ContentControl
+                            x:Name="EndlessHost"
+                            Margin="12,0"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch"
+                            IsTabStop="False"
+                            Template="{StaticResource EndlessStateTemplate}" />
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="The system fade" Header="FadeOutThemeAnimation">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <FadeOutThemeAnimation Storyboard.TargetName="FadeOutBox" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border x:Name="FadeOutBox" Style="{StaticResource CenteredBoxStyle}" />
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Already visible: nothing to see" Header="FadeInThemeAnimation">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <FadeInThemeAnimation Storyboard.TargetName="FadeInBox" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border x:Name="FadeInBox" Style="{StaticResource CenteredBoxStyle}" />
+                        </Grid>
+                    </local:AnimationSnippet>
+                </VariableSizedWrapGrid>
+                <VariableSizedWrapGrid
+                    x:Name="ShowcaseSection"
+                    Style="{StaticResource SectionStyle}"
+                    Tag="Put together">
+                    <local:AnimationSnippet Description="Three dots, one offset storyboard each" Header="Typing indicator">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard" RepeatBehavior="Forever">
+                                <DoubleAnimationUsingKeyFrames
+                                    Storyboard.TargetName="Dot0"
+                                    Storyboard.TargetProperty="Y"
+                                    Duration="0:0:1.2">
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.00" Value="0" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.20" Value="-16">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <SineEase EasingMode="EaseOut" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.40" Value="0">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <SineEase EasingMode="EaseIn" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                </DoubleAnimationUsingKeyFrames>
+                                <DoubleAnimationUsingKeyFrames
+                                    Storyboard.TargetName="Dot1"
+                                    Storyboard.TargetProperty="Y"
+                                    Duration="0:0:1.2">
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.15" Value="0" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.35" Value="-16">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <SineEase EasingMode="EaseOut" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.55" Value="0">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <SineEase EasingMode="EaseIn" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                </DoubleAnimationUsingKeyFrames>
+                                <DoubleAnimationUsingKeyFrames
+                                    Storyboard.TargetName="Dot2"
+                                    Storyboard.TargetProperty="Y"
+                                    Duration="0:0:1.2">
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.30" Value="0" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.50" Value="-16">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <SineEase EasingMode="EaseOut" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.70" Value="0">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <SineEase EasingMode="EaseIn" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                </DoubleAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <StackPanel
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="8">
+                            <Ellipse
+                                Width="14"
+                                Height="14"
+                                Fill="{ThemeResource AccentFillColorDefaultBrush}">
+                                <Ellipse.RenderTransform>
+                                    <TranslateTransform x:Name="Dot0" />
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
+                            <Ellipse
+                                Width="14"
+                                Height="14"
+                                Fill="{ThemeResource AccentFillColorDefaultBrush}">
+                                <Ellipse.RenderTransform>
+                                    <TranslateTransform x:Name="Dot1" />
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
+                            <Ellipse
+                                Width="14"
+                                Height="14"
+                                Fill="{ThemeResource AccentFillColorDefaultBrush}">
+                                <Ellipse.RenderTransform>
+                                    <TranslateTransform x:Name="Dot2" />
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
+                        </StackPanel>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Two beats and a rest" Header="Heartbeat">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard" RepeatBehavior="Forever">
+                                <DoubleAnimationUsingKeyFrames
+                                    Storyboard.TargetName="HeartTx"
+                                    Storyboard.TargetProperty="ScaleX"
+                                    Duration="0:0:1.4">
+                                    <LinearDoubleKeyFrame KeyTime="0" Value="1" />
+                                    <SplineDoubleKeyFrame
+                                        KeySpline="0.2,0.8 0.4,1"
+                                        KeyTime="0:0:0.15"
+                                        Value="1.25" />
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.3" Value="1" />
+                                    <SplineDoubleKeyFrame
+                                        KeySpline="0.2,0.8 0.4,1"
+                                        KeyTime="0:0:0.45"
+                                        Value="1.35" />
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.7" Value="1" />
+                                </DoubleAnimationUsingKeyFrames>
+                                <DoubleAnimationUsingKeyFrames
+                                    Storyboard.TargetName="HeartTx"
+                                    Storyboard.TargetProperty="ScaleY"
+                                    Duration="0:0:1.4">
+                                    <LinearDoubleKeyFrame KeyTime="0" Value="1" />
+                                    <SplineDoubleKeyFrame
+                                        KeySpline="0.2,0.8 0.4,1"
+                                        KeyTime="0:0:0.15"
+                                        Value="1.25" />
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.3" Value="1" />
+                                    <SplineDoubleKeyFrame
+                                        KeySpline="0.2,0.8 0.4,1"
+                                        KeyTime="0:0:0.45"
+                                        Value="1.35" />
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.7" Value="1" />
+                                </DoubleAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <FontIcon
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                FontSize="44"
+                                Foreground="Tomato"
+                                Glyph="&#xEB52;"
+                                RenderTransformOrigin="0.5,0.5">
+                                <FontIcon.RenderTransform>
+                                    <ScaleTransform x:Name="HeartTx" />
+                                </FontIcon.RenderTransform>
+                            </FontIcon>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="A gradient sliding under fixed shapes" Header="Skeleton shimmer">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard" RepeatBehavior="Forever">
+                                <DoubleAnimation
+                                    EnableDependentAnimation="True"
+                                    Storyboard.TargetName="ShimmerA"
+                                    Storyboard.TargetProperty="X"
+                                    From="-1"
+                                    To="1"
+                                    Duration="0:0:1.4" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <StackPanel VerticalAlignment="Center" Spacing="8">
+                                <Rectangle
+                                    Height="16"
+                                    RadiusX="4"
+                                    RadiusY="4">
+                                    <Rectangle.Fill>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <LinearGradientBrush.RelativeTransform>
+                                                <TranslateTransform x:Name="ShimmerA" X="-1" />
+                                            </LinearGradientBrush.RelativeTransform>
+                                            <GradientStop Offset="0" Color="#30808080" />
+                                            <GradientStop Offset="0.5" Color="#90808080" />
+                                            <GradientStop Offset="1" Color="#30808080" />
+                                        </LinearGradientBrush>
+                                    </Rectangle.Fill>
+                                </Rectangle>
+                                <Rectangle
+                                    Width="150"
+                                    Height="16"
+                                    HorizontalAlignment="Left"
+                                    Fill="#30808080"
+                                    RadiusX="4"
+                                    RadiusY="4" />
+                            </StackPanel>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Fall, squash and shadow" Header="Bouncing ball">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard" RepeatBehavior="Forever">
+                                <DoubleAnimation
+                                    AutoReverse="True"
+                                    Storyboard.TargetName="BallTx"
+                                    Storyboard.TargetProperty="TranslateY"
+                                    From="-48"
+                                    To="0"
+                                    Duration="0:0:0.5">
+                                    <DoubleAnimation.EasingFunction>
+                                        <QuadraticEase EasingMode="EaseIn" />
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimationUsingKeyFrames
+                                    Storyboard.TargetName="BallTx"
+                                    Storyboard.TargetProperty="ScaleY"
+                                    Duration="0:0:1">
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.45" Value="1" />
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.5" Value="0.7" />
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.58" Value="1" />
+                                </DoubleAnimationUsingKeyFrames>
+                                <DoubleAnimation
+                                    AutoReverse="True"
+                                    Storyboard.TargetName="BallShadow"
+                                    Storyboard.TargetProperty="Opacity"
+                                    From="0.2"
+                                    To="0.7"
+                                    Duration="0:0:0.5" />
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Ellipse
+                                x:Name="BallShadow"
+                                Width="40"
+                                Height="6"
+                                Margin="0,0,0,4"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Bottom"
+                                Fill="Gray"
+                                Opacity="0.2" />
+                            <Ellipse
+                                Width="28"
+                                Height="28"
+                                Margin="0,0,0,8"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Bottom"
+                                Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                RenderTransformOrigin="0.5,1">
+                                <Ellipse.RenderTransform>
+                                    <CompositeTransform x:Name="BallTx" TranslateY="-48" />
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Swaps faces at the half-way point" Header="Card flip">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="FlipTx" Storyboard.TargetProperty="RotationY">
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.4" Value="90">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <SineEase EasingMode="EaseIn" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                    <DiscreteDoubleKeyFrame KeyTime="0:0:0.4" Value="-90" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.8" Value="0">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <SineEase EasingMode="EaseOut" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                </DoubleAnimationUsingKeyFrames>
+                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="FlipFront" Storyboard.TargetProperty="Visibility">
+                                    <DiscreteObjectKeyFrame KeyTime="0:0:0.4" Value="Collapsed" />
+                                </ObjectAnimationUsingKeyFrames>
+                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="FlipBack" Storyboard.TargetProperty="Visibility">
+                                    <DiscreteObjectKeyFrame KeyTime="0:0:0.4" Value="Visible" />
+                                </ObjectAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border
+                                Width="96"
+                                Height="64"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                CornerRadius="8">
+                                <Border.Projection>
+                                    <PlaneProjection x:Name="FlipTx" />
+                                </Border.Projection>
+                                <Grid>
+                                    <TextBlock
+                                        x:Name="FlipFront"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                        Text="Front" />
+                                    <TextBlock
+                                        x:Name="FlipBack"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                        Text="Back"
+                                        Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                    <local:AnimationSnippet Description="Slides in, waits, fades out" Header="Notification">
+                        <local:AnimationSnippet.Resources>
+                            <Storyboard x:Key="Storyboard">
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="ToastTx" Storyboard.TargetProperty="X">
+                                    <SplineDoubleKeyFrame
+                                        KeySpline="0.1,0.9 0.2,1"
+                                        KeyTime="0:0:0.4"
+                                        Value="0" />
+                                </DoubleAnimationUsingKeyFrames>
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Toast" Storyboard.TargetProperty="Opacity">
+                                    <LinearDoubleKeyFrame KeyTime="0:0:0.2" Value="1" />
+                                    <LinearDoubleKeyFrame KeyTime="0:0:2" Value="1" />
+                                    <LinearDoubleKeyFrame KeyTime="0:0:2.4" Value="0" />
+                                </DoubleAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </local:AnimationSnippet.Resources>
+                        <Grid Margin="12,0">
+                            <Border
+                                x:Name="Toast"
+                                Padding="12,8"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                CornerRadius="4"
+                                Opacity="0">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="ToastTx" X="120" />
+                                </Border.RenderTransform>
+                                <TextBlock Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Text="Saved" />
+                            </Border>
+                        </Grid>
+                    </local:AnimationSnippet>
+                </VariableSizedWrapGrid>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</Page>

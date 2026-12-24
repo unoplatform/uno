@@ -20,7 +20,7 @@ def run(arm, folder, pair):
     rows = [l.rstrip("\n").split("\t") for l in open(out, encoding="utf-8")]
     if not any(r[0] == "Whole run" for r in rows): print(f"  {arm} pair {pair}: INCOMPLETE, exit {code}, {len(rows)} rows")
     for r in rows:
-        if "FAILED" in r[1] or "NOT COMPLETED" in r[1]: print("  ", arm, r)
+        if any(w in r[1] for w in ("FAILED", "NOT COMPLETED", "LEFT RUNNING")): print("  ", arm, r)
     return {(r[0], r[1]): float(r[2]) for r in rows if "FAILED" not in r[1]}
 
 def p_value(a, b):
