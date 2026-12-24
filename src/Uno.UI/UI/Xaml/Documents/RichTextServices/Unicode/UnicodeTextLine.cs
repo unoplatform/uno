@@ -253,10 +253,27 @@ internal sealed class UnicodeTextLine : TextLine
 			return Array.Empty<TextBounds>();
 		}
 
+		var engineStart = _layout.ToEngineEnd(start);
+		var engineEnd = _layout.ToEngineStart(end);
+		var contentEnd = _info.End - _info.NewlineLength;
+		if (!_info.IsEndingLine && _info.NewlineLength > 0 && engineEnd > contentEnd)
+		{
+			// The line break takes no room, as WinUI gives it empty bounds: alone, it is an empty box where it starts, at
+			// the line's end in the paragraph's direction; at the end of a range, the range stops before it.
+			if (engineStart >= contentEnd
+				&& _layout.Text.GetRangeBoundsInLine(_engineLine, contentEnd, _info.End) is [var lineBreak, ..])
+			{
+				var edge = LineMirror.MapX((_info.RightToLeft ? lineBreak.Right : lineBreak.Left) - _info.X0);
+				return new[] { new TextBounds(new Rect(edge, 0, 0, m_height), direction) };
+			}
+
+			engineEnd = contentEnd;
+		}
+
 		// The range covers characters only: an object at either edge is left out, one inside is covered.
-		var spans = _info.IsEndingLine
+		var spans = _info.IsEndingLine || engineEnd <= engineStart
 			? new List<UnicodeTextSpan>()
-			: _layout.Text.GetRangeBoundsInLine(_engineLine, _layout.ToEngineEnd(start), _layout.ToEngineStart(end));
+			: _layout.Text.GetRangeBoundsInLine(_engineLine, engineStart, engineEnd);
 
 		if (spans.Count == 0)
 		{
