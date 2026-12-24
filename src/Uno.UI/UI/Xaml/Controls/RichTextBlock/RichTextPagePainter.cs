@@ -250,7 +250,8 @@ internal static class RichTextPagePainter
 
 	// The element's local space must be mirrored exactly when its layout's direction is RightToLeft: that is what the
 	// counter-mirror cancels, and what hit-tests and hosted children rely on. Otherwise the glyphs draw mirrored.
-	private static void CheckCompositionMirrors(FrameworkElement owner, TextFlowMirror mirror)
+	// TextBlock checks its own in debug builds.
+	internal static void CheckCompositionMirrors(FrameworkElement owner, TextFlowMirror mirror)
 	{
 #if SUPPORTS_RTL
 		if (!owner.IsInLiveTree)
