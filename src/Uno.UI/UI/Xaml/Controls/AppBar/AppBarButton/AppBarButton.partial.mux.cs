@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference dxaml\xcp\dxaml\lib\AppBarButton_Partial.cpp, tag winui3/release/1.7.1, commit 5f27a786ac96c
+// MUX Reference dxaml\xcp\dxaml\lib\AppBarButton_Partial.cpp
 
 #nullable enable
 
@@ -215,7 +215,7 @@ partial class AppBarButton : ICommandBarElement2, ICommandBarElement3, ICommandB
 	{
 		bool useOverflowStyle = false;
 
-		// var endOnExit = DXamlCore.Current.GetHandle().GetThemeWalkResourceCache().BeginCachingThemeResources(); TODO:Uno: enable in issue #19381
+		using var endOnExit = DXamlCore.Current.GetHandle().ThemeWalkResourceCache.BeginCachingThemeResources();
 
 		base.ChangeVisualState(useTransitions);
 		useOverflowStyle = UseOverflowStyle;
@@ -339,7 +339,7 @@ partial class AppBarButton : ICommandBarElement2, ICommandBarElement3, ICommandB
 			return false;
 		}
 
-		return Label != null;
+		return !string.IsNullOrEmpty(Label);
 	}
 
 	private CommandBarDefaultLabelPosition GetEffectiveLabelPosition()

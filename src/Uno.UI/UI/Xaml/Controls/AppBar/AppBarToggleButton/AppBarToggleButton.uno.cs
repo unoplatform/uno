@@ -30,6 +30,17 @@ partial class AppBarToggleButton
 		UpdateContent();
 	}
 
+	private protected override void OnLoaded()
+	{
+		base.OnLoaded();
+
+		// Re-setup content update handlers that were disposed in OnUnloaded
+		if (m_isTemplateApplied)
+		{
+			SetupContentUpdate();
+		}
+	}
+
 	private protected override void OnUnloaded()
 	{
 		base.OnUnloaded();
