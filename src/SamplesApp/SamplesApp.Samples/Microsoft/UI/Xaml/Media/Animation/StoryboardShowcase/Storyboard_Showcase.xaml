@@ -1225,11 +1225,13 @@
                         <local:AnimationSnippet.Resources>
                             <Storyboard x:Key="Storyboard">
                                 <ColorAnimation
+                                    EnableDependentAnimation="True"
                                     Storyboard.TargetName="StopA"
                                     Storyboard.TargetProperty="Color"
                                     To="Orange"
                                     Duration="0:0:1.5" />
                                 <ColorAnimation
+                                    EnableDependentAnimation="True"
                                     Storyboard.TargetName="StopB"
                                     Storyboard.TargetProperty="Color"
                                     To="SeaGreen"
@@ -1277,6 +1279,7 @@
                         <local:AnimationSnippet.Resources>
                             <Storyboard x:Key="Storyboard">
                                 <DoubleAnimation
+                                    EnableDependentAnimation="True"
                                     Storyboard.TargetName="OpacityBrush"
                                     Storyboard.TargetProperty="Opacity"
                                     From="1"
@@ -1810,7 +1813,7 @@
                             <Border x:Name="FadeOutBox" Style="{StaticResource CenteredBoxStyle}" />
                         </Grid>
                     </local:AnimationSnippet>
-                    <local:AnimationSnippet Description="Fades in over the element&#39;s own opacity" Header="FadeInThemeAnimation">
+                    <local:AnimationSnippet Description="Already visible: nothing to see" Header="FadeInThemeAnimation">
                         <local:AnimationSnippet.Resources>
                             <Storyboard x:Key="Storyboard">
                                 <FadeInThemeAnimation Storyboard.TargetName="FadeInBox" />
@@ -1964,6 +1967,7 @@
                         <local:AnimationSnippet.Resources>
                             <Storyboard x:Key="Storyboard" RepeatBehavior="Forever">
                                 <DoubleAnimation
+                                    EnableDependentAnimation="True"
                                     Storyboard.TargetName="ShimmerA"
                                     Storyboard.TargetProperty="X"
                                     From="-1"
