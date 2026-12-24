@@ -290,6 +290,7 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 		Visual.Compositor.InvalidateRender(Visual);
 
 		Size renderSize = default;
+		var drawn = false;
 
 		if (_pPageNode is not null && !_pPageNode.IsMeasureDirty())
 		{
@@ -297,6 +298,7 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 			renderSize = _pPageNode.GetRenderSize();
 
 			// The lines the page node records are painted by the visual.
+			drawn = !_pPageNode.IsDrawBypassed();
 			_pPageNode.Draw(false);
 			UpdateIsTextTrimmed();
 		}
@@ -313,6 +315,8 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 			Math.Max(finalSize.Height, renderSize.Height));
 
 		base.ArrangeOverride(finalSize);
+		// A long page is recorded in bands, laid out here, outside the render walk.
+		RichTextPageLines.UpdateBands(this, Visual, _pPageNode, _pMaster, drawn, newFinalSize.Width);
 		return newFinalSize;
 	}
 
@@ -409,10 +413,16 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 		SetIsTextTrimmed(isTrimmed);
 	}
 
+	private protected override void OnUnloaded()
+	{
+		base.OnUnloaded();
+		TextBandHost.Find(Visual)?.DiscardRecordings();
+	}
+
 	// The column shows the master's content, so it paints the master's highlighters and selection over its own slice.
 	internal void Draw(in Visual.PaintingSession session)
 	{
-		if (_pMaster is { } master)
+		if (_pMaster is { } master && TextBandHost.Find(Visual) is null) // else its bands draw the page
 		{
 			RichTextPagePainter.Paint(this, _pPageNode, master, session);
 		}
@@ -565,9 +575,14 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 		DeletePageNode();
 	}
 
-	// delete m_pPageNode; delete m_pTextView; - the render data built from the page goes with it.
+	// delete m_pPageNode; delete m_pTextView; - the render data built from the page goes with it, its bands too.
 	private void DeletePageNode()
 	{
+		if (TextBandHost.Find(Visual) is { } bands)
+		{
+			bands.Release();
+			Visual.Compositor.InvalidateRender(Visual);
+		}
 		_pPageNode?.Dispose();
 		_pPageNode = null;
 		_pTextView = null;
