@@ -80,6 +80,9 @@ public class Temp_Film
 					// Forward for 2.5 s, back for 2.5 s, then forward again.
 					var t = start / 2500; var phase = t % 2;
 					slider.Value = Math.Max(1, 2000 * (phase <= 1 ? phase : 2 - phase));
+					// Seek applies its value with the next frame, so capture after it.
+					TaskCompletionSource drawn = new(); EventHandler<object> rendering = (_, _) => drawn.TrySetResult();
+					CompositionTarget.Rendering += rendering; await drawn.Task; CompositionTarget.Rendering -= rendering;
 				}
 				else if (again && start > length * 500)
 				{
