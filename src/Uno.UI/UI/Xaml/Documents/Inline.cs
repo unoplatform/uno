@@ -118,12 +118,6 @@ namespace Microsoft.UI.Xaml.Documents
 			}
 		}
 
-		internal float LineHeight => FontInfo.LineHeight;
-
-		internal float AboveBaselineHeight => -FontInfo.FontHandle.Ascent;
-
-		internal float BelowBaselineHeight => FontInfo.FontHandle.Descent;
-
 		protected override void OnFontFamilyChanged()
 		{
 			base.OnFontFamilyChanged();

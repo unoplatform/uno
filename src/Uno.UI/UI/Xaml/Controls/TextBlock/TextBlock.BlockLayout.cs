@@ -28,6 +28,8 @@ partial class TextBlock
 	// WinUI's two text paths disagree here. Its block layout (inline content, a non-default CharacterSpacing or Clip
 	// trimming) counts the top padding (ContainerNode::GetBaselineAlignmentOffset); its DirectWrite fast path (Text
 	// otherwise) doesn't. Uno lays out every TextBlock the same way, so it takes the block layout's value for all.
+	// Before the first measure there is no layout and WinUI gives 0 (m_hasBeenMeasured is false); a measured block keeps
+	// its last layout, so it keeps its baseline when collapsed or detached, as WinUI's does.
 	internal void GetBaselineOffset(out float pBaselineOffset)
-		=> pBaselineOffset = (float)LayoutView.FirstLineBaseline;
+		=> pBaselineOffset = HasTextLayout ? (float)LayoutView.FirstLineBaseline : 0;
 }
