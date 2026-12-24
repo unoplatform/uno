@@ -1,10 +1,13 @@
 ﻿using System;
 using System.Threading.Tasks;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Private.Infrastructure;
+using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation.TestPages;
 using Windows.UI;
 
@@ -157,21 +160,72 @@ public class Given_VisualState_SetterAndAnimation
 		await TestServices.WindowHelper.WaitFor(() => control.ThemedTarget.Opacity == 0.25, message: "the light value should apply");
 	}
 
+	// Both directions, as one of them starts in the theme of the app.
 	[TestMethod]
-	public async Task When_Theme_Changes_Between_Runs_Then_Storyboard_In_Resources_Uses_The_New_Theme()
+	[DataRow(ElementTheme.Dark, ElementTheme.Light)]
+	[DataRow(ElementTheme.Light, ElementTheme.Dark)]
+	public async Task When_Theme_Changes_Between_Runs_Then_Storyboard_In_Resources_Uses_The_New_Theme(ElementTheme first, ElementTheme second)
 	{
-		var control = await LoadControl(ElementTheme.Dark);
+		var control = await LoadControl(first);
 		var storyboard = (Storyboard)control.Resources["ThemedStoryboard"];
 		storyboard.Begin();
-		await TestServices.WindowHelper.WaitFor(() => control.ColorBrush.Color == _dark, message: "the first run should use the dark color");
+		await TestServices.WindowHelper.WaitFor(() => control.ColorBrush.Color == GetColor(first), message: "the first run should use the color of the first theme");
 		storyboard.Stop();
 
-		control.RequestedTheme = ElementTheme.Light;
+		control.RequestedTheme = second;
 		await TestServices.WindowHelper.WaitForIdle();
 		storyboard.Begin();
 
-		await TestServices.WindowHelper.WaitFor(() => control.ColorBrush.Color == _light, message: "the second run should use the light color");
+		await TestServices.WindowHelper.WaitFor(() => control.ColorBrush.Color == GetColor(second), message: "the second run should use the color of the second theme");
 	}
+
+	[TestMethod]
+	[DataRow(ElementTheme.Dark, ElementTheme.Light)]
+	[DataRow(ElementTheme.Light, ElementTheme.Dark)]
+	public async Task When_Target_Has_Another_Theme_Then_Storyboard_In_Resources_Uses_The_Theme_Of_The_Resources(ElementTheme theme, ElementTheme targetTheme)
+	{
+		var control = await LoadControl(theme);
+		control.ThemedTarget.RequestedTheme = targetTheme;
+
+		((Storyboard)control.Resources["ThemedBrushStoryboard"]).Begin();
+
+		await TestServices.WindowHelper.WaitFor(() => control.ThemedTarget.Background is not null, message: "the background should be set");
+		Assert.AreEqual(GetColor(theme), ((SolidColorBrush)control.ThemedTarget.Background).Color);
+	}
+
+#if HAS_UNO
+	[TestMethod]
+	public async Task When_App_Theme_Changes_Then_Storyboard_In_App_Resources_Uses_The_New_Theme()
+	{
+		const string key = "AppThemedStoryboard";
+		using var light = ThemeHelper.UseSystemThemeOverride(ApplicationTheme.Light);
+		var storyboard = (Storyboard)XamlReader.Load(
+			"""
+			<Storyboard xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+				<ColorAnimationUsingKeyFrames>
+					<LinearColorKeyFrame KeyTime="0" Value="{ThemeResource SystemBaseHighColor}" />
+				</ColorAnimationUsingKeyFrames>
+			</Storyboard>
+			""");
+		var keyFrame = ((ColorAnimationUsingKeyFrames)storyboard.Children[0]).KeyFrames[0];
+		Application.Current.Resources[key] = storyboard;
+		try
+		{
+			Assert.AreEqual(Colors.Black, keyFrame.Value);
+
+			using var dark = ThemeHelper.UseSystemThemeOverride(ApplicationTheme.Dark);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(Colors.White, keyFrame.Value);
+		}
+		finally
+		{
+			Application.Current.Resources.Remove(key);
+		}
+	}
+#endif
+
+	private static Color GetColor(ElementTheme theme) => theme == ElementTheme.Dark ? _dark : _light;
 
 	private static async Task<SetterAndAnimationControl> LoadControl(ElementTheme theme = ElementTheme.Default)
 	{

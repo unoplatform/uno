@@ -23,6 +23,12 @@
 										 Value="{ThemeResource ThemedColor}" />
 				</ColorAnimationUsingKeyFrames>
 			</Storyboard>
+			<Storyboard x:Key="ThemedBrushStoryboard">
+				<ObjectAnimationUsingKeyFrames Storyboard.TargetName="ThemedTarget"
+											   Storyboard.TargetProperty="Background">
+					<DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ThemedBrush}" />
+				</ObjectAnimationUsingKeyFrames>
+			</Storyboard>
 		</ResourceDictionary>
 	</UserControl.Resources>
 	<Grid>
