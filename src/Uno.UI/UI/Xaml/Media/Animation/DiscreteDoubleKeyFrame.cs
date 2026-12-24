@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -42,5 +42,5 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		// Discrete keyframes clamp to the starting value of the time segment
 		internal override float GetEffectiveProgress(float progress) => 0;
-	}
-}
+	}
+}
