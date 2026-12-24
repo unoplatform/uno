@@ -1,5 +1,6 @@
 #if HAS_UNO
 using System;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -93,6 +94,49 @@ public class Given_TimeManager
 			Assert.IsTrue(Uno.UI.Xaml.Core.CoreServices.Instance.HasDeferredAnimationOperations);
 
 			await TestServices.WindowHelper.WaitFor(() => target.Custom >= 40, message: "the deferred value should be applied after the tick");
+		}
+		finally
+		{
+			storyboard.Stop();
+		}
+	}
+
+	// Other tests rely on this: a frame that takes longer than the polling of WaitForIdle must not make it return early.
+	[TestMethod]
+	public async Task When_Slow_Frame_Queues_Work_Then_WaitForIdle_Includes_It()
+	{
+		TranslateTransform transform = new();
+		Border border = new() { Width = 50, Height = 50, RenderTransform = transform };
+		await UITestHelper.Load(border);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var isQueued = false;
+		var hasRun = false;
+		transform.RegisterPropertyChangedCallback(TranslateTransform.XProperty, (_, _) =>
+		{
+			if (!isQueued)
+			{
+				isQueued = true;
+				var start = Stopwatch.GetTimestamp();
+				while (Stopwatch.GetElapsedTime(start).TotalMilliseconds < 50)
+				{
+				}
+
+				border.DispatcherQueue.TryEnqueue(() => hasRun = true);
+			}
+		});
+
+		DoubleAnimation animation = new() { From = 40, To = 100, Duration = TimeSpan.FromSeconds(10) };
+		Storyboard.SetTarget(animation, transform);
+		Storyboard.SetTargetProperty(animation, nameof(TranslateTransform.X));
+		Storyboard storyboard = new() { Children = { animation } };
+		try
+		{
+			storyboard.Begin();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(isQueued, "WaitForIdle should wait for the first tick of the storyboard");
+			Assert.IsTrue(hasRun, "WaitForIdle should wait for the work queued by that tick");
 		}
 		finally
 		{
