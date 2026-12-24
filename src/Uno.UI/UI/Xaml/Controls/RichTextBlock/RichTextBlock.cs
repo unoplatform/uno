@@ -40,11 +40,6 @@ namespace Microsoft.UI.Xaml.Controls
 		private IDisposable? _foregroundBrushChangedSubscription;
 
 		private bool _isPressed;
-
-		// The selection when a touch press found the selection flyout open, or closed it on its way in (a transient flyout
-		// passes that press on once closed, see FlyoutBase.WasDismissedBy). A tap that leaves the selection as it was
-		// just closes the flyout, rather than showing it again.
-		private Range? _selectionAtFlyoutClosingPress;
 		private Range _selectionOnPointerPressed;
 
 		private Hyperlink? _hyperlinkOver; // do not use: use HyperlinkOver instead
@@ -235,6 +230,15 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		};
 
+		// CRichTextBlock::OnHolding: the selection manager's, which focuses the block for a touch hold.
+		private protected override void OnHoldingClassHandler(HoldingRoutedEventArgs args)
+		{
+			if (IsTextSelectionEnabled && _pSelectionManager is { } manager && _pTextView is { } view)
+			{
+				manager.OnHolding(this, args, view);
+			}
+		}
+
 		private static readonly PointerEventHandler OnPointerPressed = (object sender, PointerRoutedEventArgs e) =>
 		{
 			if (sender is not RichTextBlock that)
@@ -251,9 +255,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			if (e.Pointer.PointerDeviceType is PointerDeviceType.Touch or PointerDeviceType.Pen)
 			{
-				that._selectionAtFlyoutClosingPress = that.SelectionFlyout is { } selectionFlyout && (selectionFlyout.IsOpen || selectionFlyout.WasDismissedBy(e))
-					? that.Selection
-					: null;
+				that.FlyoutController.OnTouchPressed(e);
 			}
 
 			if (that.FindHyperlinkAt(e) is Hyperlink hyperlink)
@@ -325,6 +327,11 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				manager.OnPointerReleased(that, e, view);
 			}
+			else
+			{
+				// Uno: a press that ends without a release passed to the manager ends its drag, or a later hover would select.
+				that._pSelectionManager?.OnPressEndedWithoutRelease();
+			}
 
 			that.OnPointerReleasedForSelectionFlyout(e);
 			e.Handled |= that.IsTextSelectionEnabled;
@@ -340,13 +347,23 @@ namespace Microsoft.UI.Xaml.Controls
 					that.Selection = that._selectionOnPointerPressed;
 				}
 
-				// A pan that starts with the finger on the text ends the press here, with no release to consume the record.
+				// A pan that starts with the finger on the text ends the press here, with no release.
 				if (e.CanceledByDirectManipulation)
 				{
-					that._selectionAtFlyoutClosingPress = null;
+					that._flyoutController?.OnPressEndedWithoutRelease();
 				}
 
 				e.Handled = that.AbortHyperlinkCaptures(e.Pointer);
+			}
+		};
+
+		// The drag's capture is lost: the release won't reach the manager. Registered for handled events too, as WinUI's
+		// OnPointerCaptureLost is a class handler, and the capture-lost an explicit release raises can arrive handled.
+		private static readonly PointerEventHandler OnSelectionCaptureLost = (sender, e) =>
+		{
+			if (sender is RichTextBlock that && that._pSelectionManager is { } manager && manager.IsPressedBy(e.Pointer.PointerId))
+			{
+				manager.OnPressEndedWithoutRelease();
 			}
 		};
 
@@ -355,7 +372,11 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (sender is RichTextBlock that)
 			{
-				that._selectionAtFlyoutClosingPress = null;
+				if (that._pSelectionManager is { } manager && manager.IsPressedBy(e.Pointer.PointerId))
+				{
+					manager.OnPressEndedWithoutRelease();
+				}
+				that._flyoutController?.OnPressEndedWithoutRelease();
 			}
 		};
 
@@ -595,8 +616,14 @@ namespace Microsoft.UI.Xaml.Controls
 					InsertHandler(PointerEnteredEvent, OnPointerEntered);
 					InsertHandler(PointerExitedEvent, OnPointerExit);
 					InsertHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					InsertHandler(PointerCaptureLostEvent, OnSelectionCaptureLost, handledEventsToo: true);
 					InsertHandler(PointerCanceledEvent, OnPointerCanceled);
 					InsertHandler(RightTappedEvent, OnRightTapped);
+					if (IsTextSelectionEnabled)
+					{
+						// IsTextSelectionEnabled defaults to true, so its changed callback, which turns holds on, may never run.
+						EnsureContextMenuGesturesEnabled();
+					}
 				}
 				else
 				{
@@ -606,6 +633,7 @@ namespace Microsoft.UI.Xaml.Controls
 					RemoveHandler(PointerEnteredEvent, OnPointerEntered);
 					RemoveHandler(PointerExitedEvent, OnPointerExit);
 					RemoveHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					RemoveHandler(PointerCaptureLostEvent, OnSelectionCaptureLost);
 					RemoveHandler(PointerCanceledEvent, OnPointerCanceled);
 					RemoveHandler(RightTappedEvent, OnRightTapped);
 				}

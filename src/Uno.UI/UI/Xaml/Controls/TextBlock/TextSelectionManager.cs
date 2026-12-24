@@ -15,6 +15,7 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
+using Uno.UI.Xaml.Core;
 using static Microsoft.UI.Xaml.Controls._Tracing;
 using static Microsoft.UI.Xaml.Documents.BlockLayout.TextGravity;
 using TextGravity = Microsoft.UI.Xaml.Documents.BlockLayout.TextGravity;
@@ -237,6 +238,7 @@ internal sealed partial class TextSelectionManager
 		GetSelectionStartEndOffsets(out var previousSelectionStartOffset, out var previousSelectionEndOffset);
 
 		GetTextPosition(pPointerEventArgs.GetPosition, pSender, pTextView, out var pointerDownPosition, out var bTextPositionInLineBelow);
+		MoveToLineOfHit(ref pointerDownPosition, ref bTextPositionInLineBelow);
 
 		if (pPointerEventArgs.PointerDeviceType == PointerDeviceType.Touch ||
 			pPointerEventArgs.PointerDeviceType == PointerDeviceType.Pen)
@@ -419,6 +421,21 @@ internal sealed partial class TextSelectionManager
 		// successfully showing the CM when the user taps again on a selected word.
 		pPointerArgs.Handled = true;
 	}
+
+	// Uno: a press that ends with no release passed to the manager (its capture lost, or released while selection was off)
+	// ends the drag here. WinUI's manager keeps the press, and a later hover then moves the selection.
+	public void OnPressEndedWithoutRelease()
+	{
+		m_hasPointerCapture = false;
+		m_leftClickPressed = false;
+		m_leftClickPointerId = -1;
+		m_penPressed = false;
+		m_penPointerId = -1;
+	}
+
+	// Uno: whether the press the manager tracks is this pointer's.
+	public bool IsPressedBy(uint pointerId)
+		=> m_leftClickPointerId == (int)pointerId || m_penPointerId == (int)pointerId;
 
 	//------------------------------------------------------------------------
 	//  Method:   TextSelectionManager::OnHolding
@@ -764,8 +781,10 @@ internal sealed partial class TextSelectionManager
 
 		if (pKeyEventArgs.Key == VirtualKey.F10 && IsShiftPressed(pKeyEventArgs))
 		{
-			if (m_pTextSelection != null && !m_pTextSelection.IsEmpty() &&
-				m_owner.TryGetLastPointerPosition(out var worldPoint))
+			// The menu opens at the element's origin.
+			var worldPoint = pSender.TransformToVisual(null).TransformPoint(default);
+
+			if (m_pTextSelection != null && !m_pTextSelection.IsEmpty())
 			{
 				ShowContextMenu(
 					worldPoint,
@@ -773,6 +792,15 @@ internal sealed partial class TextSelectionManager
 					false /*isTouchInput*/);
 
 				handled = true;
+
+				// TODO Uno: WinUI's KeyboardInputProcessor raises ContextRequested after every key down, handled or not; Uno's
+				// InputManager raises it only for an unhandled one, so the manager raises it here. Drop this once the input
+				// manager raises it for a handled key too (#24690).
+				var source = pKeyEventArgs.OriginalSource as UIElement ?? pSender;
+				VisualTree.GetContentRootForElement(source)?.InputManager.ContextMenuProcessor.RaiseContextRequestedEvent(
+					source,
+					new Point(-1, -1),
+					isTouchInput: false);
 			}
 		}
 
@@ -802,8 +830,9 @@ internal sealed partial class TextSelectionManager
 	private static bool IsShiftPressed(KeyRoutedEventArgs args)
 		=> args.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Shift);
 
+	// Uno: the platform's command key (Command on macOS), as TextBox's shortcuts use.
 	private static bool IsCtrlPressed(KeyRoutedEventArgs args)
-		=> args.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Control);
+		=> args.KeyboardModifiers.HasFlag(Uno.UI.Helpers.DeviceTargetHelper.PlatformCommandModifier);
 
 	private void UpdateLastSelectedTextElement()
 	{
@@ -830,7 +859,12 @@ internal sealed partial class TextSelectionManager
 	//  Synopsis: Notifies TextContainer owner that context menu is showing.
 	//------------------------------------------------------------------------
 	private void NotifyContextMenuOpening(Point point, bool isSelectionEmpty)
-		=> m_owner.RaiseContextMenuOpening(point, isSelectionEmpty);
+	{
+		if (m_pOwnerUIElement.ContextFlyout is null)
+		{
+			m_owner.RaiseContextMenuOpening(point, isSelectionEmpty);
+		}
+	}
 
 	//------------------------------------------------------------------------
 	//  Method:   TextSelectionManager::GetSelectedText
@@ -1054,7 +1088,13 @@ internal sealed partial class TextSelectionManager
 			containerEndPosition,
 			LineForwardCharacterBackward);
 
-		if (sendSelectionChangedNotification)
+		// Uno: a view's reserved start isn't an insertion position here, so Select moves it to the first character and the
+		// check above misses a selection that already holds everything: compare with what Select made.
+		textSelection.GetStartTextPosition(out var newStartTextPosition);
+		textSelection.GetEndTextPosition(out var newEndTextPosition);
+		newStartTextPosition.GetOffset(out var newStartOffset);
+		newEndTextPosition.GetOffset(out var newEndOffset);
+		if (sendSelectionChangedNotification && (newStartOffset != startOffset || newEndOffset != endOffset))
 		{
 			NotifySelectionChanged(
 				startOffset,
@@ -1202,6 +1242,20 @@ internal sealed partial class TextSelectionManager
 		HideGrippers(true /* fAnimate */);
 	}
 
+	// Uno: a double-tap at a line's end (backward line gravity, also at a soft wrap) is on that line, for mouse and touch: it
+	// selects the word ending there, where WinUI's hit is on the next line (microsoft/microsoft-ui-xaml#13245).
+	private void MoveToLineOfHit(ref TextPosition position, ref bool inLineBelow)
+	{
+		if (inLineBelow
+			&& position.GetPreviousInsertionPosition(out var found, out var previous)
+			&& found
+			&& previous.GetOffset(out var offset))
+		{
+			position = new TextPosition(new PlainTextPosition(m_pContainer, offset, LineForwardCharacterForward));
+			inLineBelow = false;
+		}
+	}
+
 	// Sets selection to the word at 'position'.
 	private void SetSelectionToWord(TextPosition position)
 	{
@@ -1238,6 +1292,10 @@ internal sealed partial class TextSelectionManager
 
 	// Called by the owner once the queued flyout update runs.
 	public void UpdateSelectionFlyoutVisibility() => m_isSelectionFlyoutUpdateQueued = false;
+
+	// The device of the last press, tap or double-tap the manager handled, for the owner's flyout update.
+	internal PointerDeviceType? LastInputDeviceType
+		=> m_lastInputDeviceType == (PointerDeviceType)(-1) ? null : m_lastInputDeviceType;
 
 	//------------------------------------------------------------------------
 	//  Method:   TextSelectionManager::ForceFocusLoss
