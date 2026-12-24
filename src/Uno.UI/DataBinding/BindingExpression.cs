@@ -760,8 +760,7 @@ namespace Microsoft.UI.Xaml.Data
 					return;
 				}
 
-				var canSetTarget = _updateSources?.None(s => s.ValueType == null) ?? true;
-				if (canSetTarget)
+				if (CanReadXBindSources())
 				{
 					var (isResolved, value) = ParentBinding.XBindSelector(DataContext);
 					if (isResolved)
@@ -818,6 +817,34 @@ namespace Microsoft.UI.Xaml.Data
 			{
 				SetTargetValue();
 			}
+		}
+
+		/// <summary>
+		/// Whether no source path of the x:Bind is known to be broken.
+		/// </summary>
+		private bool CanReadXBindSources()
+		{
+			if (_updateSources is { } sources)
+			{
+				foreach (var source in sources)
+				{
+					if (source.IsKnownBroken(out var hasUnreadableStep))
+					{
+						return false;
+					}
+
+					if (hasUnreadableStep
+						&& this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug)
+						&& source.ReportUnreadableStep() is { } step)
+					{
+						this.Log().Debug(
+							$"x:Bind [{source.Path}] on [{TargetName}] of [{_view.Target?.GetType() ?? _targetOwnerType}]: the member [{step.Member}] cannot be found on [{step.SourceType}] at runtime, " +
+							"so changes made past it in the path are not observed.");
+					}
+				}
+			}
+
+			return true;
 		}
 
 		private void SetTargetValueSafe(object v)
