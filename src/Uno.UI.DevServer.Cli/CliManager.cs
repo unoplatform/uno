@@ -136,7 +136,7 @@ internal class CliManager
 				return await RunHealthAsync(requestedWorkingDirectory, workspaceResolution!, healthJson);
 			}
 
-			if (originalArgs is { Length: > 0 } && string.Equals(originalArgs[0], "login", StringComparison.OrdinalIgnoreCase))
+			if (originalArgs is [var settingsVerb, ..] && SettingsCommand.IsSettingsVerb(settingsVerb))
 			{
 				var loginWorkspace = (await ResolveWorkspaceAsync(requestedWorkingDirectory, hasExplicitWorkspaceOverride)).EffectiveWorkspaceDirectory ?? requestedWorkingDirectory;
 				return await OpenSettings(originalArgs, loginWorkspace);
@@ -151,6 +151,11 @@ internal class CliManager
 			}
 
 			var hostPath = hostLaunchPlan.HostPath;
+			if (!HostTokenSupport.Allows(hostPath))
+			{
+				await Console.Error.WriteLineAsync(HostTokenSupport.TooOldMessage);
+				return HostTokenSupport.TooOldExitCode;
+			}
 
 			// Resolve add-ins via convention-based discovery for the start command
 			string? resolvedAddIns = null;
@@ -185,6 +190,11 @@ internal class CliManager
 			// Information (verbatim); everything else relays host output at Debug for diagnostics.
 			var stdLevel = requiresHostOutputPassthrough ? LogLevel.Information : LogLevel.Debug;
 			return await DevServerProcessHelper.RunConsoleProcessAsync(startInfo, _logger, stdLevel);
+		}
+		catch (DevServerSignInMismatchException ex)
+		{
+			await Console.Error.WriteLineAsync(ex.Message);
+			return 1;
 		}
 		catch (Exception ex)
 		{
@@ -539,16 +549,22 @@ internal class CliManager
 			return 1; // errors already logged
 		}
 
-		// `login --headless` runs the settings app as a CLI rather than opening its window. It prints the
-		// loopback redirect URI the sign-in has to complete on, and exits with a meaningful code. Both are
-		// lost on the windowed path below, which buffers the child's streams and treats "still running after
-		// the grace period" as success — so let the child own the console and wait for it to finish,
-		// forwarding its exit code without adding parent output that would interleave with the prompt.
-		if (originalArgs.Any(a => string.Equals(a, "--headless", StringComparison.OrdinalIgnoreCase)))
+		// Every settings command except a bare `login` runs the settings app as a CLI rather than opening its
+		// window. It prints what the command produces (a token, a redirect URI, the sign-in status) and exits
+		// with a meaningful code. Both are lost on the windowed path below, which buffers the child's streams
+		// and treats "still running after the grace period" as success — so let the child own the console and
+		// wait for it to finish, forwarding its exit code without adding or logging any output.
+		if (SettingsCommand.RunsHeadless(originalArgs))
 		{
+			if (SettingsCommand.NeedsTokenSupport(originalArgs) && !SettingsCommand.SupportsTokens(studioExecutable))
+			{
+				await Console.Error.WriteLineAsync(SettingsCommand.TooOldMessage);
+				return SettingsCommand.TooOldExitCode;
+			}
+
 			var headlessStartInfo = DevServerProcessHelper.CreateDotnetProcessStartInfo(
 				studioExecutable,
-				originalArgs,
+				SettingsCommand.WithHeadless(originalArgs),
 				workingDirectory,
 				redirectOutput: false);
 
@@ -1133,7 +1149,9 @@ internal class CliManager
 			args.Add(addins);
 		}
 
-		return DevServerProcessHelper.CreateDotnetProcessStartInfo(hostPath, args, workingDirectory, redirectOutput, enableMajorRollForward: enableMajorRollForward);
+		var startInfo = DevServerProcessHelper.CreateDotnetProcessStartInfo(hostPath, args, workingDirectory, redirectOutput, enableMajorRollForward: enableMajorRollForward);
+		PlatformToken.HandOn(startInfo);
+		return startInfo;
 	}
 
 	/// <summary>
@@ -1166,6 +1184,12 @@ internal class CliManager
 		if (hostLaunchPlan is null)
 		{
 			return null; // errors already logged
+		}
+
+		if (!HostTokenSupport.Allows(hostLaunchPlan.HostPath))
+		{
+			_logger.LogError("{Message}", HostTokenSupport.TooOldMessage);
+			return null;
 		}
 
 		var exitCode = await CreateStartCommandHandler().RunAsync(
@@ -1223,16 +1247,24 @@ internal class CliManager
 		private readonly AmbientRegistry _registry = new(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
 
 		public (int ProcessId, int Port, string? SolutionPath, int ParentProcessId)? FindBySolution(string solution)
-		{
-			var existing = _registry.GetActiveDevServerForPath(solution);
-			return existing is not null
-				? (existing.ProcessId, existing.Port, existing.SolutionPath, existing.ParentProcessId)
-				: null;
-		}
+			=> ToResult(() => _registry.GetActiveDevServerForPath(solution));
 
 		public (int ProcessId, int Port, string? SolutionPath, int ParentProcessId)? FindByPort(int port)
+			=> ToResult(() => _registry.GetActiveDevServerForPort(port));
+
+		// A devserver left behind by a dead parent is still returned whatever its sign-in, so the caller replaces it.
+		private static (int ProcessId, int Port, string? SolutionPath, int ParentProcessId)? ToResult(Func<AmbientRegistry.DevServerRegistration?> find)
 		{
-			var existing = _registry.GetActiveDevServerForPort(port);
+			AmbientRegistry.DevServerRegistration? existing;
+			try
+			{
+				existing = find();
+			}
+			catch (DevServerSignInMismatchException ex) when (StartCommandHandler.IsOrphanedServer(ex.Registration.ParentProcessId))
+			{
+				existing = ex.Registration;
+			}
+
 			return existing is not null
 				? (existing.ProcessId, existing.Port, existing.SolutionPath, existing.ParentProcessId)
 				: null;

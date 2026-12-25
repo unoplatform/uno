@@ -7,6 +7,7 @@ using Uno.UI.DevServer.Cli.Helpers;
 using Uno.UI.DevServer.Cli.Logging;
 using Uno.UI.DevServer.Cli.Mcp;
 using Uno.UI.DevServer.Cli.Mcp.Setup;
+using Uno.UI.RemoteControl.Host;
 
 namespace Uno.UI.DevServer.Cli;
 
@@ -14,6 +15,13 @@ internal class Program
 {
 	private static async Task<int> Main(string[] args)
 	{
+		// See PlatformToken: only the host this CLI starts gets the token back.
+		if (!PlatformToken.TryCapture())
+		{
+			await Console.Error.WriteLineAsync(PlatformToken.NotATokenMessage);
+			return 1;
+		}
+
 		if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
 		{
 			if (IsAppCommand(args))
