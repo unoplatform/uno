@@ -631,7 +631,7 @@ namespace Uno.UI.Helpers.WinUI
 				}
 			}
 
-			DependencyObject parentTemp = VisualTreeHelper.GetParent(child);
+			DependencyObject parentTemp = VisualTreeHelper.GetParentCore(child);
 			while (parentTemp != null)
 			{
 				if (checkVisibility)
@@ -649,7 +649,7 @@ namespace Uno.UI.Helpers.WinUI
 					return true;
 				}
 
-				parentTemp = VisualTreeHelper.GetParent(parentTemp);
+				parentTemp = VisualTreeHelper.GetParentCore(parentTemp);
 			}
 
 			return false;
@@ -1026,7 +1026,7 @@ namespace Uno.UI.Helpers.WinUI
 			while (obj != null && matchedAncestor == null)
 			{
 				matchedAncestor = obj as AncestorType;
-				obj = VisualTreeHelper.GetParent(obj);
+				obj = VisualTreeHelper.GetParentCore(obj);
 			}
 
 			if (matchedAncestor != null)
