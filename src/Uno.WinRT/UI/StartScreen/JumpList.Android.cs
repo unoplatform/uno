@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using Uno.UI.StartScreen.Extensions;
 using Uno.Extensions;
 using AndroidX.Core.Content.PM;
+using Uno.Foundation.Logging;
 using Uno.UI;
 
 namespace Windows.UI.StartScreen
@@ -47,7 +48,27 @@ namespace Windows.UI.StartScreen
 					convertedItems.Add(await item.ToShortcutInfoCompatAsync());
 				}
 
-				ShortcutManagerCompat.SetDynamicShortcuts(ContextHelper.ApplicationContext, nonUnoShortcuts.Union(convertedItems).ToArray());
+				// The launcher caps the number of dynamic shortcuts per activity
+				// (ShortcutManager.GetMaxShortcutCountPerActivity, typically 4-5) and throws
+				// IllegalArgumentException when they exceed it. Windows has no such limit, so keep
+				// the first items (non-Uno shortcuts come first, then the JumpList items in display
+				// order) and drop the rest instead of faulting SaveAsync.
+				var shortcuts = nonUnoShortcuts.Union(convertedItems).ToArray();
+				// A launcher can report 0 before it is ready to load shortcuts; capping to that
+				// would drop every shortcut, so treat a non-positive limit as "at least one".
+				var maxShortcuts = Math.Max(1, ShortcutManagerCompat.GetMaxShortcutCountPerActivity(ContextHelper.ApplicationContext));
+				if (shortcuts.Length > maxShortcuts)
+				{
+					if (typeof(JumpList).Log().IsEnabled(LogLevel.Warning))
+					{
+						typeof(JumpList).Log().Warn(
+							$"JumpList.SaveAsync: {shortcuts.Length} shortcuts exceed the launcher's limit of {maxShortcuts}, only the first {maxShortcuts} will be saved.");
+					}
+
+					shortcuts = shortcuts.Take(maxShortcuts).ToArray();
+				}
+
+				ShortcutManagerCompat.SetDynamicShortcuts(ContextHelper.ApplicationContext, shortcuts);
 			});
 		}
 	}

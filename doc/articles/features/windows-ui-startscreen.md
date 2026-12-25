@@ -23,6 +23,8 @@ The API supports interoperability with native "app shortcuts". This means items 
 
 Note the order of shortcut items on iOS is **reversed**. This is the default system, but you can write a platform-specific snippet that reverses the list before saving to have the same top-down order as on Android and WinUI. iOS also limits the number of items that can be displayed at the same time (for example, 4 on iPhone 6 Plus), this is device-specific.
 
+Android also limits the number of shortcuts the launcher shows per app (typically 4-5, see [`ShortcutManager.GetMaxShortcutCountPerActivity`](https://developer.android.com/reference/android/content/pm/ShortcutManager#getMaxShortcutCountPerActivity())). Unlike iOS, this limit is enforced: `JumpList.SaveAsync` keeps the first items in display order (after the non-Uno shortcuts) and drops the rest, instead of letting the save fail.
+
 ## Handling a `JumpListItem` activation
 
 Tapping a jump list item activates the app with the item's `Arguments`, reported as an
