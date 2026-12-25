@@ -84,7 +84,8 @@ public partial class AmbientRegistry(ILogger logger)
 				Port = httpPort,
 				MachineName = Environment.MachineName,
 				UserName = Environment.UserName,
-				IdeChannelId = ideChannelId
+				IdeChannelId = ideChannelId,
+				CredentialFingerprint = PlatformToken.Fingerprint,
 			};
 
 			// Serialize and write to file
@@ -202,6 +203,7 @@ public partial class AmbientRegistry(ILogger logger)
 	/// <summary>
 	/// Returns the active DevServerRegistration for the provided solution path if any; otherwise null.
 	/// </summary>
+	/// <exception cref="DevServerSignInMismatchException">The devserver found runs with another personal access token.</exception>
 	public DevServerRegistration? GetActiveDevServerForPath(string? solution)
 	{
 		if (string.IsNullOrWhiteSpace(solution))
@@ -209,10 +211,11 @@ public partial class AmbientRegistry(ILogger logger)
 			return null;
 		}
 
+		DevServerRegistration? match;
 		try
 		{
 			var solutionFull = Path.GetFullPath(solution);
-			return GetActiveDevServers().FirstOrDefault(s =>
+			match = GetActiveDevServers().FirstOrDefault(s =>
 				!string.IsNullOrWhiteSpace(s.SolutionPath) &&
 				Path.GetFullPath(s.SolutionPath).Equals(solutionFull, StringComparison.OrdinalIgnoreCase) &&
 				s.MachineName == Environment.MachineName &&
@@ -224,11 +227,14 @@ public partial class AmbientRegistry(ILogger logger)
 
 			return null;
 		}
+
+		return EnsureSameSignIn(match);
 	}
 
 	/// <summary>
 	/// Returns the active DevServerRegistration for the provided port if any; otherwise null.
 	/// </summary>
+	/// <exception cref="DevServerSignInMismatchException">The devserver found runs with another personal access token.</exception>
 	public DevServerRegistration? GetActiveDevServerForPort(int port)
 	{
 		if (port <= 0)
@@ -236,7 +242,22 @@ public partial class AmbientRegistry(ILogger logger)
 			return null;
 		}
 
-		return GetActiveDevServers().FirstOrDefault(s => s.Port == port && s.MachineName == Environment.MachineName && s.UserName == Environment.UserName);
+		return EnsureSameSignIn(GetActiveDevServers().FirstOrDefault(s => s.Port == port && s.MachineName == Environment.MachineName && s.UserName == Environment.UserName));
+	}
+
+	/// <summary>
+	/// A devserver is reused only when it runs with the same personal access token as this process, or both have none.
+	/// </summary>
+	/// <exception cref="DevServerSignInMismatchException">The running devserver has another sign-in.</exception>
+	internal static DevServerRegistration? EnsureSameSignIn(DevServerRegistration? registration)
+	{
+		if (registration is not null
+			&& !string.Equals(registration.CredentialFingerprint, PlatformToken.Fingerprint, StringComparison.Ordinal))
+		{
+			throw new DevServerSignInMismatchException(registration);
+		}
+
+		return registration;
 	}
 
 	/// <summary>
@@ -273,6 +294,12 @@ public partial class AmbientRegistry(ILogger logger)
 		public string MachineName { get; set; } = string.Empty;
 		public string UserName { get; set; } = string.Empty;
 		public string? IdeChannelId { get; set; }
+
+		/// <summary>
+		/// Identifies the personal access token the devserver was started with (see <see cref="PlatformToken.Fingerprint"/>);
+		/// null when it has none.
+		/// </summary>
+		public string? CredentialFingerprint { get; set; }
 	}
 
 	/// <summary>

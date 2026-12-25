@@ -599,6 +599,29 @@ public class Given_HealthService
 	}
 
 	[TestMethod]
+	[Description("A devserver running with another personal access token is reported as a fatal issue.")]
+	public void HealthReport_WhenSignInMismatch_ReportsHostSignInMismatch()
+	{
+		var report = HealthReportFactory.Create(
+			discovery: null,
+			devServerStarted: false,
+			upstreamConnected: false,
+			toolCount: 0,
+			connectionState: ConnectionState.Degraded,
+			discoveredSolutions: null,
+			tokenIssue: new ValidationIssue
+			{
+				Code = IssueCode.HostSignInMismatch,
+				Severity = ValidationSeverity.Fatal,
+				Message = "A devserver for this solution is running with a different sign-in.",
+			});
+
+		var issue = report.Issues.Should().ContainSingle().Subject;
+		issue.Code.Should().Be(IssueCode.HostSignInMismatch);
+		issue.Severity.Should().Be(ValidationSeverity.Fatal);
+	}
+
+	[TestMethod]
 	[Description("HealthReport includes HostMcpEndpointNotAvailable as Fatal when host responds but /mcp is 404")]
 	public void HealthReport_WhenHostRespondedNoMcp_ReportsHostMcpEndpointNotAvailable()
 	{
