@@ -460,10 +460,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24934")]
+		[DataRow(false)]
+		[DataRow(true)]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		public async Task When_Mouse_Drags_ScrollViewer_Thumb_Then_ViewChanged_Is_Intermediate_Until_Released()
+		public async Task When_Mouse_Drags_ScrollViewer_Thumb_Then_ViewChanged_Is_Intermediate_Until_Released(bool returnToStart)
 		{
 			// WinUI (ScrollViewer::HandleVerticalScroll) raises intermediate ViewChanged events while the thumb
 			// is dragged, and the final one when it is released.
@@ -501,6 +504,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 				mouse.Press();
 				mouse.MoveTo(new Point(start.X, start.Y + 60), steps: 20);
 				await TestServices.WindowHelper.WaitForIdle();
+				Assert.IsTrue(SUT.VerticalOffset > 0, $"The thumb drag should scroll, but VerticalOffset is {SUT.VerticalOffset}.");
+
+				if (returnToStart)
+				{
+					mouse.MoveTo(start, steps: 20);
+					await TestServices.WindowHelper.WaitForIdle();
+				}
 
 				Assert.IsTrue(records.Count > 0, "Dragging the thumb should raise ViewChanged.");
 				CollectionAssert.DoesNotContain(records, false, "ViewChanged must stay intermediate while the thumb is still held.");
@@ -508,7 +518,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 				mouse.Release();
 				await TestServices.WindowHelper.WaitForIdle();
 
-				Assert.IsTrue(SUT.VerticalOffset > 0, $"The thumb drag should scroll, but VerticalOffset is {SUT.VerticalOffset}.");
 				Assert.IsFalse(records[^1], "Releasing the thumb should raise a final, non-intermediate ViewChanged.");
 				Assert.AreEqual(1, records.Count(isIntermediate => !isIntermediate), $"Expected a single final ViewChanged, got [{string.Join(", ", records)}].");
 			}
