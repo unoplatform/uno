@@ -62,6 +62,22 @@ public class Given_PlatformToken
 	}
 
 	[TestMethod]
+	[Description("The host a start command relaunches captures the token it was handed, so it registers the fingerprint its parent would have.")]
+	public void When_TheRelaunchedHostCapturesTheHandedOnToken_Then_ItsFingerprintMatchesTheParents()
+	{
+		PlatformToken.SetForTests(Token);
+		var parentFingerprint = PlatformToken.Fingerprint;
+		var child = new ProcessStartInfo("dotnet");
+		PlatformToken.HandOn(child);
+		PlatformToken.SetForTests(null);
+		Environment.SetEnvironmentVariable(PlatformToken.VariableName, child.Environment[PlatformToken.VariableName]);
+
+		PlatformToken.TryCapture().Should().BeTrue();
+
+		PlatformToken.Fingerprint.Should().NotBeNull().And.Be(parentFingerprint);
+	}
+
+	[TestMethod]
 	public void When_Fingerprinting_Then_ItIsStableAndDoesNotRevealTheToken()
 	{
 		PlatformToken.SetForTests(Token);
