@@ -84,7 +84,8 @@ public partial class AmbientRegistry(ILogger logger)
 				Port = httpPort,
 				MachineName = Environment.MachineName,
 				UserName = Environment.UserName,
-				IdeChannelId = ideChannelId
+				IdeChannelId = ideChannelId,
+				CredentialFingerprint = PlatformToken.Fingerprint,
 			};
 
 			// Serialize and write to file
@@ -273,6 +274,12 @@ public partial class AmbientRegistry(ILogger logger)
 		public string MachineName { get; set; } = string.Empty;
 		public string UserName { get; set; } = string.Empty;
 		public string? IdeChannelId { get; set; }
+
+		/// <summary>
+		/// Identifies the personal access token the devserver was started with (see <see cref="PlatformToken.Fingerprint"/>);
+		/// null when it has none.
+		/// </summary>
+		public string? CredentialFingerprint { get; set; }
 	}
 
 	/// <summary>

@@ -142,4 +142,26 @@ public class Given_Program
 	{
 		Program.IsAppCommand(new[] { "mcp", "serve" }).Should().BeFalse();
 	}
+
+	[TestMethod]
+	[Description("Account commands are recognised after global options, as app is.")]
+	public void SettingsVerbIndex_SkipsGlobalOptions()
+	{
+		Program.SettingsVerbIndex(["token", "create"]).Should().Be(0);
+		Program.SettingsVerbIndex(["-l", "warning", "--solution-dir", "x", "token", "create"]).Should().Be(4);
+		Program.SettingsVerbIndex(["start"]).Should().Be(-1);
+		Program.SettingsVerbIndex(["app", "status"]).Should().Be(-1);
+	}
+
+	[TestMethod]
+	[Description("Commands whose stdout is data send every log to stderr, so TOKEN=$(uno.devserver token create) captures only the token.")]
+	public void KeepsStdoutForData_ForAccountAppAndMcpCommands()
+	{
+		Program.KeepsStdoutForData(["token", "create"]).Should().BeTrue();
+		Program.KeepsStdoutForData(["-l", "debug", "status"]).Should().BeTrue();
+		Program.KeepsStdoutForData(["app", "info"]).Should().BeTrue();
+		Program.KeepsStdoutForData(["--mcp-app"]).Should().BeTrue();
+		Program.KeepsStdoutForData(["start"]).Should().BeFalse();
+		Program.KeepsStdoutForData(["list"]).Should().BeFalse();
+	}
 }

@@ -141,6 +141,152 @@ public class Given_StartCommandHandler
 	}
 
 	[TestMethod]
+	[Description("A running devserver signed in otherwise is neither reused nor duplicated: start refuses with exit code 8 and names it.")]
+	[DataRow(true)]
+	[DataRow(false)]
+	public async Task RunAsync_ExistingServerWithAnotherSignIn_RefusesWithoutSpawning(bool foundBySolution)
+	{
+		var spawned = false;
+		var rebound = false;
+		var running = new FakeServerInfo(ProcessId: 100, Port: 9000, SolutionPath: "/app/app.sln", ParentProcessId: Environment.ProcessId, CredentialFingerprint: "0123456789abcdef0123456789abcdef");
+		var handler = CreateHandler(
+			existingServerBySolution: foundBySolution ? running : null,
+			existingServerByPort: foundBySolution ? null : running,
+			onRebindIdeChannel: (_, _) => Task.FromResult(rebound = true),
+			onSpawnProcess: _ =>
+			{
+				spawned = true;
+				return Task.FromResult(DirectSpawnResult.Ready);
+			});
+
+		var start = () => handler.RunAsync(
+			hostPath: "/path/to/host.dll",
+			originalArgs: ["start", "--httpPort", "9000", "--solution", "/app/app.sln", "--ideChannel", "test-channel"],
+			workingDirectory: "/app",
+			addins: null);
+
+		var refusal = (await start.Should().ThrowAsync<CommandExitException>()).Which;
+		refusal.ExitCode.Should().Be(8);
+		refusal.Message.Should().Contain("PID 100").And.Contain("port 9000");
+		spawned.Should().BeFalse();
+		rebound.Should().BeFalse();
+	}
+
+	[TestMethod]
+	[Description("A devserver its parent left behind is replaced whatever its sign-in.")]
+	public async Task RunAsync_OrphanedServerWithAnotherSignIn_IsReplaced()
+	{
+		var spawned = false;
+		var handler = CreateHandler(
+			existingServerBySolution: new FakeServerInfo(ProcessId: int.MaxValue, Port: 9000, SolutionPath: "/app/app.sln", ParentProcessId: 0, CredentialFingerprint: "0123456789abcdef0123456789abcdef"),
+			onSpawnProcess: _ =>
+			{
+				spawned = true;
+				return Task.FromResult(DirectSpawnResult.Ready);
+			});
+
+		var exitCode = await handler.RunAsync(
+			hostPath: "/path/to/host.dll",
+			originalArgs: ["start", "--httpPort", "50000", "--solution", "/app/app.sln"],
+			workingDirectory: "/app",
+			addins: null);
+
+		exitCode.Should().Be(0);
+		spawned.Should().BeTrue();
+	}
+
+	[TestMethod]
+	[Description("With a token, a host too old for tokens is not started: exit code 7.")]
+	public async Task RunAsync_WithTokenAndHostTooOld_RefusesWithoutSpawning()
+	{
+		var spawned = false;
+		var handler = CreateHandler(onSpawnProcess: _ =>
+		{
+			spawned = true;
+			return Task.FromResult(DirectSpawnResult.Ready);
+		});
+		Uno.UI.RemoteControl.Host.PlatformToken.SetForTests("uno_pat_0123456789abcdefghijklmnopqrstuvwxyzABCD");
+		try
+		{
+			var start = () => handler.RunAsync(
+				hostPath: Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}", "host.dll"),
+				originalArgs: ["start", "--httpPort", "50000", "--solution", "/app/app.sln"],
+				workingDirectory: "/app",
+				addins: null);
+
+			(await start.Should().ThrowAsync<CommandExitException>()).Which.ExitCode.Should().Be(HostTokenSupport.TooOldExitCode);
+			spawned.Should().BeFalse();
+		}
+		finally
+		{
+			Uno.UI.RemoteControl.Host.PlatformToken.SetForTests(null);
+		}
+	}
+
+	[TestMethod]
+	[Description("With a token, add-ins discovery couldn't resolve leave the licensing add-in unchecked, so the host is not started: exit code 7. Zero resolved add-ins is fine.")]
+	[DataRow(null, true)]
+	[DataRow("", false)]
+	public async Task RunAsync_WithTokenAndUnknownAddIns_RefusesWithoutSpawning(string? addins, bool refused)
+	{
+		var spawned = false;
+		var handler = CreateHandler(onSpawnProcess: _ =>
+		{
+			spawned = true;
+			return Task.FromResult(DirectSpawnResult.Ready);
+		});
+		Uno.UI.RemoteControl.Host.PlatformToken.SetForTests("uno_pat_0123456789abcdefghijklmnopqrstuvwxyzABCD");
+		try
+		{
+			var start = () => handler.RunAsync(
+				hostPath: typeof(Uno.UI.RemoteControl.Host.PlatformToken).Assembly.Location,
+				originalArgs: ["start", "--httpPort", "50000"],
+				workingDirectory: Path.GetTempPath(),
+				addins: addins);
+
+			if (refused)
+			{
+				var refusal = (await start.Should().ThrowAsync<CommandExitException>()).Which;
+				refusal.ExitCode.Should().Be(HostTokenSupport.TooOldExitCode);
+				refusal.Message.Should().Be(HostTokenSupport.AddInsUnknownMessage);
+			}
+			else
+			{
+				(await start()).Should().Be(0);
+			}
+
+			spawned.Should().Be(!refused);
+		}
+		finally
+		{
+			Uno.UI.RemoteControl.Host.PlatformToken.SetForTests(null);
+		}
+	}
+
+	[TestMethod]
+	[Description("A devserver signed in otherwise is reported before the host's version: exit code 8 wins over 7.")]
+	public async Task RunAsync_WithTokenOldHostAndLiveMismatch_ExitsWithMismatch()
+	{
+		var handler = CreateHandler(
+			existingServerBySolution: new FakeServerInfo(ProcessId: 100, Port: 9000, SolutionPath: "/app/app.sln", ParentProcessId: Environment.ProcessId, CredentialFingerprint: null));
+		Uno.UI.RemoteControl.Host.PlatformToken.SetForTests("uno_pat_0123456789abcdefghijklmnopqrstuvwxyzABCD");
+		try
+		{
+			var start = () => handler.RunAsync(
+				hostPath: Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}", "host.dll"),
+				originalArgs: ["start", "--solution", "/app/app.sln"],
+				workingDirectory: "/app",
+				addins: null);
+
+			(await start.Should().ThrowAsync<CommandExitException>()).Which.ExitCode.Should().Be(8);
+		}
+		finally
+		{
+			Uno.UI.RemoteControl.Host.PlatformToken.SetForTests(null);
+		}
+	}
+
+	[TestMethod]
 	[Description("When no existing server is found, handler should spawn a process in direct mode")]
 	public async Task RunAsync_NoExistingServer_SpawnsDirectProcess()
 	{
@@ -386,16 +532,16 @@ public class Given_StartCommandHandler
 			onSpawnProcess ?? (_ => Task.FromResult(DirectSpawnResult.Ready)));
 	}
 
-	internal record FakeServerInfo(int ProcessId, int Port, string? SolutionPath, int ParentProcessId = 0);
+	internal record FakeServerInfo(int ProcessId, int Port, string? SolutionPath, int ParentProcessId = 0, string? CredentialFingerprint = null);
 
 	private sealed class FakeAmbientLookup(
 		FakeServerInfo? bySolution,
 		FakeServerInfo? byPort) : IDevServerLookup
 	{
-		public (int ProcessId, int Port, string? SolutionPath, int ParentProcessId)? FindBySolution(string solution)
-			=> bySolution is not null ? (bySolution.ProcessId, bySolution.Port, bySolution.SolutionPath, bySolution.ParentProcessId) : null;
+		public (int ProcessId, int Port, string? SolutionPath, int ParentProcessId, string? CredentialFingerprint)? FindBySolution(string solution)
+			=> bySolution is not null ? (bySolution.ProcessId, bySolution.Port, bySolution.SolutionPath, bySolution.ParentProcessId, bySolution.CredentialFingerprint) : null;
 
-		public (int ProcessId, int Port, string? SolutionPath, int ParentProcessId)? FindByPort(int port)
-			=> byPort is not null ? (byPort.ProcessId, byPort.Port, byPort.SolutionPath, byPort.ParentProcessId) : null;
+		public (int ProcessId, int Port, string? SolutionPath, int ParentProcessId, string? CredentialFingerprint)? FindByPort(int port)
+			=> byPort is not null ? (byPort.ProcessId, byPort.Port, byPort.SolutionPath, byPort.ParentProcessId, byPort.CredentialFingerprint) : null;
 	}
 }

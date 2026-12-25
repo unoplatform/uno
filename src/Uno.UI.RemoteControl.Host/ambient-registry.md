@@ -35,6 +35,14 @@ Each JSON file contains a `DevServerRegistration`:
 | `GetActiveDevServerForPath(solution)` | Find DevServer for a solution path |
 | `GetActiveDevServerForPort(port)` | Find DevServer by HTTP port |
 
+Each registration records `CredentialFingerprint`: the first 16 bytes, in hex, of the SHA-256 of the `UNO_PLATFORM_TOKEN` the host was started with, or null without one. The lookups return what they find whatever its fingerprint; each caller compares it with its own (`PlatformToken.IsSameSignIn`, null included), so a client never adopts a DevServer signed in as someone else:
+
+- `uno.devserver start` and the `app` verbs replace a mismatched DevServer whose parent is gone, and otherwise refuse with a message naming it (PID and port) and exit code 8; `app` never uses a mismatched DevServer's port.
+- The App MCP reports it as the `HostSignInMismatch` health issue and starts nothing.
+- Controller mode (`--command start`) writes the same message to standard error and exits with code 8.
+
+`GetActiveDevServers()`, used by `stop` and `list`, does not check it.
+
 Stale registrations (process no longer running) are automatically cleaned up during enumeration.
 
 ## Usage in `DevServerMonitor.StartProcess()`

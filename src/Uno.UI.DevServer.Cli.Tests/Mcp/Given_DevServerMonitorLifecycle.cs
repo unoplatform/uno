@@ -370,6 +370,90 @@ public class Given_DevServerMonitorLifecycle
 		}
 	}
 
+	[TestMethod]
+	[Description("A devserver for the solution signed in with another token is neither reused nor duplicated: the monitor reports it and starts nothing.")]
+	public async Task WhenDevServerForSolutionHasAnotherSignIn_ReportsTokenIssueAndStartsNothing()
+	{
+		var directory = CreateTempDirectory();
+		var solution = Path.Combine(directory, "App.sln");
+		File.WriteAllText(solution, string.Empty);
+		var registry = new Uno.UI.RemoteControl.Host.AmbientRegistry(NullLogger.Instance);
+		Uno.UI.RemoteControl.Host.PlatformToken.SetForTests("uno_pat_ZYXWVUTSRQPONMLKJIHGFEDCBA9876543210zyxwvu");
+		registry.Register(solution, ppid: Environment.ProcessId, httpPort: 51792, ideChannelId: null);
+		try
+		{
+			Uno.UI.RemoteControl.Host.PlatformToken.SetForTests("uno_pat_0123456789abcdefghijklmnopqrstuvwxyzABCD");
+			var log = new ConcurrentQueue<string>();
+			var monitor = new DevServerMonitor(new ServiceCollection().BuildServiceProvider(), new MessageCollector(log));
+
+			var (success, port) = await monitor.StartProcess(TokenAwareHostPath, 51793, directory, solution, CancellationToken.None);
+
+			success.Should().BeFalse();
+			port.Should().Be(0);
+			monitor.TokenIssue.Should().NotBeNull();
+			monitor.TokenIssue!.Code.Should().Be(IssueCode.HostSignInMismatch);
+			monitor.TokenIssue.Message.Should().Contain($"PID {Environment.ProcessId}").And.Contain("port 51792");
+			log.Should().NotContain(m => m.StartsWith(StartingServerLog, StringComparison.Ordinal));
+		}
+		finally
+		{
+			registry.Unregister();
+			Uno.UI.RemoteControl.Host.PlatformToken.SetForTests(null);
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("With a token, add-ins discovery couldn't resolve leave the licensing add-in unchecked: the monitor reports it and starts nothing.")]
+	public async Task WhenAddInsAreUnknownWithAToken_ReportsTokenIssueAndStartsNothing()
+	{
+		var directory = CreateTempDirectory();
+		Uno.UI.RemoteControl.Host.PlatformToken.SetForTests("uno_pat_0123456789abcdefghijklmnopqrstuvwxyzABCD");
+		try
+		{
+			var log = new ConcurrentQueue<string>();
+			var monitor = new DevServerMonitor(new ServiceCollection().BuildServiceProvider(), new MessageCollector(log));
+
+			var (success, _) = await monitor.StartProcess(TokenAwareHostPath, 51795, directory, solution: null, CancellationToken.None);
+
+			success.Should().BeFalse();
+			monitor.TokenIssue.Should().NotBeNull();
+			monitor.TokenIssue!.Code.Should().Be(IssueCode.HostTooOldForTokens);
+			monitor.TokenIssue.Message.Should().Be(HostTokenSupport.AddInsUnknownMessage);
+			log.Should().NotContain(m => m.StartsWith(StartingServerLog, StringComparison.Ordinal));
+		}
+		finally
+		{
+			Uno.UI.RemoteControl.Host.PlatformToken.SetForTests(null);
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("Add-ins are unknown when discovery found no packages.json or failed; the host then finds them itself.")]
+	public void ResolvedAddIns_WhenDiscoveryCouldNotResolveThem_IsNull()
+	{
+		DevServerMonitor.ResolvedAddIns(null).Should().BeNull();
+		DevServerMonitor.ResolvedAddIns(new DiscoveryInfo { PackagesJsonPath = null }).Should().BeNull();
+		DevServerMonitor.ResolvedAddIns(new DiscoveryInfo { PackagesJsonPath = "packages.json", AddInDiscoveryFailed = true }).Should().BeNull();
+		DevServerMonitor.ResolvedAddIns(new DiscoveryInfo { PackagesJsonPath = "packages.json" }).Should().BeEmpty();
+	}
+
+	// The CLI assembly compiles PlatformToken in, so it passes the host's token-support check.
+	private static string TokenAwareHostPath => typeof(Uno.UI.RemoteControl.Host.PlatformToken).Assembly.Location;
+
+	private const string StartingServerLog = "Starting server process";
+
+	private sealed class MessageCollector(ConcurrentQueue<string> messages) : ILogger<DevServerMonitor>
+	{
+		public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+		public bool IsEnabled(LogLevel logLevel) => true;
+
+		public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+			=> messages.Enqueue(formatter(state, exception));
+	}
+
 	private static string CreateTempDirectory()
 	{
 		var path = Path.Combine(Path.GetTempPath(), $"uno-monitor-tests-{Guid.NewGuid():N}");

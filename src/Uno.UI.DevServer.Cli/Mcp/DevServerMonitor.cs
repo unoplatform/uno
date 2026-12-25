@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
@@ -87,6 +88,28 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 	/// </summary>
 	public bool HostRespondedNoMcp { get; private set; }
 
+	/// <summary>
+	/// Set when the personal access token stops the monitor: a devserver for the solution runs with another sign-in
+	/// (it is neither reused nor duplicated), or the project's host is too old for tokens.
+	/// </summary>
+	public ValidationIssue? TokenIssue { get; private set; }
+
+	/// <summary>The one place <see cref="TokenIssue"/> is set; it is cleared only when monitoring restarts.</summary>
+	private void ReportTokenIssue(ValidationIssue issue)
+	{
+		_logger.LogError("{Message}", issue.Message);
+		TokenIssue = issue;
+	}
+
+	/// <summary>The add-in entry points discovery resolved; null when it couldn't, and the host would find them itself.</summary>
+	internal static IEnumerable<string>? ResolvedAddIns(DiscoveryInfo? discovery)
+		=> discovery is null || discovery.PackagesJsonPath is null || discovery.AddInDiscoveryFailed
+			? null
+			: discovery.AddIns.Select(a => a.EntryPointDll);
+
+	private static bool HasAnotherSignIn([NotNullWhen(true)] AmbientRegistry.DevServerRegistration? existing)
+		=> existing is not null && !PlatformToken.IsSameSignIn(existing.CredentialFingerprint);
+
 	internal void StartMonitoring(string currentDirectory, int port, List<string> forwardedArgs,
 		WorkspaceResolution? workspaceResolution = null)
 	{
@@ -148,6 +171,7 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 		_adoptedServerPid = null;
 		HostRespondedNoMcp = false;
 		SolutionNotFound = false;
+		TokenIssue = null;
 	}
 
 	private async Task RunMonitor(CancellationToken ct)
@@ -250,6 +274,13 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 							await StartProcess(hostPath, port, _currentDirectory, solution, ct, enableMajorRollForward: discovery.HostRequiresMajorRollForward);
 						LogTimeline("start-process.complete", monitorCycleStopwatch.ElapsedMilliseconds,
 							$"success={success};port={effectivePort}");
+						if (!success && TokenIssue is not null)
+						{
+							// Retrying can't change another devserver's sign-in or the host's version.
+							ServerFailed?.Invoke();
+							break;
+						}
+
 						if (!success)
 						{
 							retryCount++;
@@ -292,8 +323,13 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 						if (readinessResult == MonitorDecisions.ReadinessProbeResult.ProcessExited
 							&& !string.IsNullOrWhiteSpace(solution))
 						{
-							var fallbackAmbient = new AmbientRegistry(_logger);
-							var existing = fallbackAmbient.GetActiveDevServerForPath(solution);
+							var existing = new AmbientRegistry(_logger).GetActiveDevServerForPath(solution);
+							if (HasAnotherSignIn(existing))
+							{
+								// Not adopted: the next start reports it.
+								existing = null;
+							}
+
 							if (MonitorDecisions.ShouldAttemptAmbientFallback(
 								readinessResult, solution, existing?.Port, effectivePort))
 							{
@@ -679,6 +715,12 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 		if (!string.IsNullOrWhiteSpace(solution))
 		{
 			var existing = ambient.GetActiveDevServerForPath(solution);
+			if (HasAnotherSignIn(existing))
+			{
+				ReportTokenIssue(HostTokenSupport.SignInMismatchIssue(PlatformToken.SignInMismatchMessage(existing.ProcessId, existing.Port)));
+				return (false, 0);
+			}
+
 			if (existing is not null)
 			{
 				_logger.LogInformation(
@@ -689,6 +731,13 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 				_adoptedServerPid = existing.ProcessId;
 				return (true, existing.Port);
 			}
+		}
+
+		// Checked after reuse, as the CLI's start does: a devserver signed in otherwise is reported first.
+		if (HostTokenSupport.Refusal(hostPath, ResolvedAddIns(_lastDiscoveryInfo), _logger) is { } refusal)
+		{
+			ReportTokenIssue(HostTokenSupport.TooOldIssue(refusal));
+			return (false, 0);
 		}
 
 		// Write .csproj.user files for Hot Reload port sync
@@ -745,6 +794,7 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 		// the AI agent — and steals incoming JSON-RPC messages, causing random hangs.
 		var startInfo =
 			DevServerProcessHelper.CreateDotnetProcessStartInfo(hostPath, args, workingDirectory, redirectOutput: true, redirectInput: true, enableMajorRollForward: enableMajorRollForward);
+		PlatformToken.HandOn(startInfo);
 
 		_logger.LogDebug("Starting server process: {File} {Args}", startInfo.FileName,
 			startInfo.Arguments);

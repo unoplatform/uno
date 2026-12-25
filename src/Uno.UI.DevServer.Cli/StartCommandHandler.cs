@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
 using Uno.UI.DevServer.Cli.Helpers;
+using Uno.UI.RemoteControl.Host;
 using Uno.UI.RemoteControl.Host.Helpers;
 
 namespace Uno.UI.DevServer.Cli;
@@ -163,8 +164,10 @@ internal sealed class StartCommandHandler
 		// Forward all pass-through args (e.g., --metadata-updates true)
 		args.AddRange(parsed.PassthroughArgs);
 
-		return DevServerProcessHelper.CreateDotnetProcessStartInfo(
+		var startInfo = DevServerProcessHelper.CreateDotnetProcessStartInfo(
 			hostPath, args, workingDirectory, redirectOutput: true, enableMajorRollForward: enableMajorRollForward);
+		PlatformToken.HandOn(startInfo);
+		return startInfo;
 	}
 
 	/// <summary>
@@ -191,8 +194,10 @@ internal sealed class StartCommandHandler
 			args.Add(addins);
 		}
 
-		return DevServerProcessHelper.CreateDotnetProcessStartInfo(
+		var startInfo = DevServerProcessHelper.CreateDotnetProcessStartInfo(
 			hostPath, args, workingDirectory, redirectOutput: true, enableMajorRollForward: enableMajorRollForward);
+		PlatformToken.HandOn(startInfo);
+		return startInfo;
 	}
 
 	/// <summary>
@@ -234,6 +239,7 @@ internal sealed class StartCommandHandler
 				}
 				else
 				{
+					EnsureSameSignIn(existing.Value);
 					if (!string.IsNullOrWhiteSpace(parsed.IdeChannel))
 					{
 						_logger.LogInformation(
@@ -272,6 +278,7 @@ internal sealed class StartCommandHandler
 				}
 				else
 				{
+					EnsureSameSignIn(existing.Value);
 					if (!string.IsNullOrWhiteSpace(parsed.IdeChannel))
 					{
 						_logger.LogInformation(
@@ -294,6 +301,9 @@ internal sealed class StartCommandHandler
 				}
 			}
 		}
+
+		// Checked after the reuse paths: a devserver signed in otherwise is refused with its own exit code (8) first.
+		HostTokenSupport.EnsureAllows(hostPath, HostTokenSupport.SplitAddIns(addins), _logger);
 
 		// Ensure Uno.UI.RemoteControl.Host.exe has a Private+Domain inbound Allow rule
 		// on Windows.  CreateNoWindow=true on the host process suppresses the Windows
@@ -430,6 +440,17 @@ internal sealed class StartCommandHandler
 		{
 			// Process not found → parent is dead → orphaned.
 			return true;
+		}
+	}
+
+	/// <summary>A running devserver is reused only with this process's sign-in; one left behind is replaced instead.</summary>
+	/// <exception cref="CommandExitException">The devserver runs with another sign-in.</exception>
+	private static void EnsureSameSignIn((int ProcessId, int Port, string? SolutionPath, int ParentProcessId, string? CredentialFingerprint) existing)
+	{
+		if (!PlatformToken.IsSameSignIn(existing.CredentialFingerprint))
+		{
+			throw new CommandExitException(
+				PlatformToken.SignInMismatchExitCode, PlatformToken.SignInMismatchMessage(existing.ProcessId, existing.Port));
 		}
 	}
 

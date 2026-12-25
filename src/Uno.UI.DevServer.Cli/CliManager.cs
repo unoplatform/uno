@@ -81,6 +81,14 @@ internal class CliManager
 					noStart => EnsureHostAsync(appWorkingDirectory, appWorkspaceResolution.SelectedSolutionPath, noStart));
 			}
 
+			// Before the banner: `TOKEN=$(uno.devserver token create)` must capture only the settings app's output.
+			// Like app, the global options (--log-level, --file-log) may come before the verb.
+			if (Program.SettingsVerbIndex(originalArgs) is var settingsIndex and >= 0)
+			{
+				var settingsWorkspace = (await ResolveWorkspaceAsync(requestedWorkingDirectory, hasExplicitWorkspaceOverride)).EffectiveWorkspaceDirectory ?? requestedWorkingDirectory;
+				return await OpenSettings(originalArgs[settingsIndex..], settingsWorkspace);
+			}
+
 			var isDisco = originalArgs is { Length: > 0 } &&
 				string.Equals(originalArgs[0], "disco", StringComparison.OrdinalIgnoreCase);
 			var discoJson = isDisco &&
@@ -136,12 +144,6 @@ internal class CliManager
 				return await RunHealthAsync(requestedWorkingDirectory, workspaceResolution!, healthJson);
 			}
 
-			if (originalArgs is { Length: > 0 } && string.Equals(originalArgs[0], "login", StringComparison.OrdinalIgnoreCase))
-			{
-				var loginWorkspace = (await ResolveWorkspaceAsync(requestedWorkingDirectory, hasExplicitWorkspaceOverride)).EffectiveWorkspaceDirectory ?? requestedWorkingDirectory;
-				return await OpenSettings(originalArgs, loginWorkspace);
-			}
-
 			workingDirectory ??= requestedWorkingDirectory;
 			var hostLaunchPlan = await _unoToolsLocator.ResolveHostExecutableAsync(workingDirectory);
 
@@ -185,6 +187,11 @@ internal class CliManager
 			// Information (verbatim); everything else relays host output at Debug for diagnostics.
 			var stdLevel = requiresHostOutputPassthrough ? LogLevel.Information : LogLevel.Debug;
 			return await DevServerProcessHelper.RunConsoleProcessAsync(startInfo, _logger, stdLevel);
+		}
+		catch (CommandExitException ex)
+		{
+			await Console.Error.WriteLineAsync(ex.Message);
+			return ex.ExitCode;
 		}
 		catch (Exception ex)
 		{
@@ -539,18 +546,30 @@ internal class CliManager
 			return 1; // errors already logged
 		}
 
-		// `login --headless` runs the settings app as a CLI rather than opening its window. It prints the
-		// loopback redirect URI the sign-in has to complete on, and exits with a meaningful code. Both are
-		// lost on the windowed path below, which buffers the child's streams and treats "still running after
-		// the grace period" as success — so let the child own the console and wait for it to finish,
-		// forwarding its exit code without adding parent output that would interleave with the prompt.
-		if (originalArgs.Any(a => string.Equals(a, "--headless", StringComparison.OrdinalIgnoreCase)))
+		var supportsTokens = SettingsCommand.SupportsTokens(studioExecutable, _logger);
+		if (SettingsCommand.NeedsTokenSupport(originalArgs) && !supportsTokens)
+		{
+			await Console.Error.WriteLineAsync(SettingsCommand.TooOldMessage);
+			return HostTokenSupport.TooOldExitCode;
+		}
+
+		// A headless settings command runs the settings app as a CLI rather than opening its window. It prints what
+		// the command produces (a token, a redirect URI, the sign-in status) and exits with a meaningful code. Both
+		// are lost on the windowed path below, which buffers the child's streams and treats "still running after
+		// the grace period" as success — so let the child own the console and wait for it to finish, forwarding its
+		// exit code without adding or logging any output.
+		if (SettingsCommand.RunsHeadless(originalArgs, supportsTokens))
 		{
 			var headlessStartInfo = DevServerProcessHelper.CreateDotnetProcessStartInfo(
 				studioExecutable,
-				originalArgs,
+				SettingsCommand.WithHeadless(originalArgs),
 				workingDirectory,
 				redirectOutput: false);
+			if (supportsTokens)
+			{
+				// Account commands report, or refuse, a sign-in from UNO_PLATFORM_TOKEN.
+				PlatformToken.HandOn(headlessStartInfo);
+			}
 
 			return await DevServerProcessHelper.RunInteractiveProcessAsync(headlessStartInfo, _logger);
 		}
@@ -1141,6 +1160,10 @@ internal class CliManager
 	/// <c>start</c> does when none is registered, unless <paramref name="noStart"/>. Null when no solution was
 	/// resolved, no host may be started, or the start failed.
 	/// </summary>
+	/// <exception cref="CommandExitException">
+	/// Exit code 8: a devserver for the solution runs with another sign-in (checked first). Exit code 7: with a token,
+	/// the host or its licensing add-in is too old for tokens, or couldn't be checked.
+	/// </exception>
 	private async Task<int?> EnsureHostAsync(string workingDirectory, string? solutionPath, bool noStart)
 	{
 		if (string.IsNullOrWhiteSpace(solutionPath))
@@ -1152,11 +1175,21 @@ internal class CliManager
 		var lookup = new AmbientRegistryLookup();
 		if (lookup.FindBySolution(solutionPath) is { } existing)
 		{
-			_logger.LogDebug("Using DevServer on port {Port} (PID {Pid}) for {Solution}", existing.Port, existing.ProcessId, solutionPath);
-			return existing.Port;
-		}
+			if (PlatformToken.IsSameSignIn(existing.CredentialFingerprint))
+			{
+				_logger.LogDebug("Using DevServer on port {Port} (PID {Pid}) for {Solution}", existing.Port, existing.ProcessId, solutionPath);
+				return existing.Port;
+			}
 
-		if (noStart)
+			if (noStart)
+			{
+				throw new CommandExitException(
+					PlatformToken.SignInMismatchExitCode, PlatformToken.SignInMismatchMessage(existing.ProcessId, existing.Port));
+			}
+
+			// The start below replaces a devserver its parent left behind, and refuses any other.
+		}
+		else if (noStart)
 		{
 			_logger.LogError("No DevServer is running for {Solution} (--no-start); run `uno-devserver start` first.", solutionPath);
 			return null;
@@ -1179,7 +1212,13 @@ internal class CliManager
 
 		if (lookup.FindBySolution(solutionPath) is { } started)
 		{
-			return started.Port;
+			if (PlatformToken.IsSameSignIn(started.CredentialFingerprint))
+			{
+				return started.Port;
+			}
+
+			_logger.LogError("{Message}", PlatformToken.SignInMismatchMessage(started.ProcessId, started.Port));
+			return null;
 		}
 
 		_logger.LogError("The DevServer started but did not register for {Solution}; run `uno-devserver health`.", solutionPath);
@@ -1222,20 +1261,15 @@ internal class CliManager
 	{
 		private readonly AmbientRegistry _registry = new(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
 
-		public (int ProcessId, int Port, string? SolutionPath, int ParentProcessId)? FindBySolution(string solution)
-		{
-			var existing = _registry.GetActiveDevServerForPath(solution);
-			return existing is not null
-				? (existing.ProcessId, existing.Port, existing.SolutionPath, existing.ParentProcessId)
-				: null;
-		}
+		public (int ProcessId, int Port, string? SolutionPath, int ParentProcessId, string? CredentialFingerprint)? FindBySolution(string solution)
+			=> ToResult(_registry.GetActiveDevServerForPath(solution));
 
-		public (int ProcessId, int Port, string? SolutionPath, int ParentProcessId)? FindByPort(int port)
-		{
-			var existing = _registry.GetActiveDevServerForPort(port);
-			return existing is not null
-				? (existing.ProcessId, existing.Port, existing.SolutionPath, existing.ParentProcessId)
+		public (int ProcessId, int Port, string? SolutionPath, int ParentProcessId, string? CredentialFingerprint)? FindByPort(int port)
+			=> ToResult(_registry.GetActiveDevServerForPort(port));
+
+		private static (int ProcessId, int Port, string? SolutionPath, int ParentProcessId, string? CredentialFingerprint)? ToResult(AmbientRegistry.DevServerRegistration? existing)
+			=> existing is not null
+				? (existing.ProcessId, existing.Port, existing.SolutionPath, existing.ParentProcessId, existing.CredentialFingerprint)
 				: null;
-		}
 	}
 }
