@@ -1198,10 +1198,7 @@ namespace Microsoft.UI.Xaml.Controls
 				shouldSnap: true,
 				isIntermediate: e.ScrollEventType == ScrollEventType.ThumbTrack);
 
-			if (e.ScrollEventType == ScrollEventType.EndScroll)
-			{
-				PublishFinalScrollOffsets();
-			}
+			PublishThumbScroll(e.ScrollEventType);
 		}
 
 		private void OnHorizontalScrollBarScrolled(object sender, ScrollEventArgs e)
@@ -1232,7 +1229,18 @@ namespace Microsoft.UI.Xaml.Controls
 				shouldSnap: true,
 				isIntermediate: e.ScrollEventType == ScrollEventType.ThumbTrack);
 
-			if (e.ScrollEventType == ScrollEventType.EndScroll)
+			PublishThumbScroll(e.ScrollEventType);
+		}
+
+		private void PublishThumbScroll(ScrollEventType scrollEventType)
+		{
+			if (scrollEventType == ScrollEventType.ThumbTrack && _hasPendingUpdate)
+			{
+				// The content has already moved: raise the intermediate ViewChanged now rather than batched, so that a
+				// virtualizing panel realizes its items before the next frame is drawn.
+				Update(isIntermediate: true);
+			}
+			else if (scrollEventType == ScrollEventType.EndScroll)
 			{
 				PublishFinalScrollOffsets();
 			}
