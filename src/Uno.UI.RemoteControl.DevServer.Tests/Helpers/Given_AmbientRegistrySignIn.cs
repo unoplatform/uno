@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Uno.UI.RemoteControl.Host;
 
 namespace Uno.UI.RemoteControl.DevServer.Tests.Helpers;
@@ -13,56 +14,61 @@ public class Given_AmbientRegistrySignIn
 	public void Cleanup() => PlatformToken.SetForTests(null);
 
 	[TestMethod]
-	public void When_BothUseTheSameToken_Then_DevServerIsReused()
+	public void When_BothUseTheSameToken_Then_SignInMatches()
 	{
 		PlatformToken.SetForTests(Token);
-		var running = Registration(PlatformToken.ComputeFingerprint(Token));
 
-		AmbientRegistry.EnsureSameSignIn(running).Should().BeSameAs(running);
+		PlatformToken.IsSameSignIn(PlatformToken.ComputeFingerprint(Token)).Should().BeTrue();
 	}
 
 	[TestMethod]
-	public void When_NeitherHasAToken_Then_DevServerIsReused()
-	{
-		var running = Registration(fingerprint: null);
-
-		AmbientRegistry.EnsureSameSignIn(running).Should().BeSameAs(running);
-	}
+	public void When_NeitherHasAToken_Then_SignInMatches()
+		=> PlatformToken.IsSameSignIn(null).Should().BeTrue();
 
 	[TestMethod]
 	[Description("A token client never adopts a devserver signed in otherwise, including one from a version that records no fingerprint.")]
 	[DataRow(null)]
 	[DataRow(OtherToken)]
-	public void When_ClientHasATokenAndDevServerDiffers_Then_ReuseIsRefused(string? runningToken)
+	public void When_ClientHasATokenAndDevServerDiffers_Then_SignInDiffers(string? runningToken)
 	{
 		PlatformToken.SetForTests(Token);
-		var running = Registration(runningToken is null ? null : PlatformToken.ComputeFingerprint(runningToken));
 
-		var reuse = () => AmbientRegistry.EnsureSameSignIn(running);
-
-		reuse.Should().Throw<DevServerSignInMismatchException>().WithMessage("*different sign-in*")
-			.Which.Registration.Should().BeSameAs(running);
+		PlatformToken.IsSameSignIn(runningToken is null ? null : PlatformToken.ComputeFingerprint(runningToken)).Should().BeFalse();
 	}
 
 	[TestMethod]
 	[Description("A client without a token never adopts a devserver that runs on one.")]
-	public void When_DevServerHasATokenAndClientHasNone_Then_ReuseIsRefused()
+	public void When_DevServerHasATokenAndClientHasNone_Then_SignInDiffers()
+		=> PlatformToken.IsSameSignIn(PlatformToken.ComputeFingerprint(Token)).Should().BeFalse();
+
+	[TestMethod]
+	[Description("The lookups return a devserver whatever its sign-in, so each caller decides: replace an orphan, refuse, or report.")]
+	public void When_DevServerHasAnotherSignIn_Then_LookupsStillReturnIt()
 	{
-		var running = Registration(PlatformToken.ComputeFingerprint(Token));
+		var registry = new AmbientRegistry(NullLogger.Instance);
+		var solution = Path.Combine(Path.GetTempPath(), $"signin-{Guid.NewGuid():N}.sln");
+		PlatformToken.SetForTests(OtherToken);
+		registry.Register(solution, ppid: Environment.ProcessId, httpPort: 51791, ideChannelId: null);
+		try
+		{
+			PlatformToken.SetForTests(Token);
 
-		var reuse = () => AmbientRegistry.EnsureSameSignIn(running);
+			var bySolution = registry.GetActiveDevServerForPath(solution);
+			var byPort = registry.GetActiveDevServerForPort(51791);
 
-		reuse.Should().Throw<DevServerSignInMismatchException>();
+			bySolution.Should().NotBeNull();
+			bySolution!.CredentialFingerprint.Should().Be(PlatformToken.ComputeFingerprint(OtherToken));
+			byPort.Should().NotBeNull();
+		}
+		finally
+		{
+			registry.Unregister();
+		}
 	}
 
 	[TestMethod]
-	public void When_NoDevServerIsRunning_Then_NothingIsReused()
-	{
-		PlatformToken.SetForTests(Token);
-
-		AmbientRegistry.EnsureSameSignIn(null).Should().BeNull();
-	}
-
-	private static AmbientRegistry.DevServerRegistration Registration(string? fingerprint)
-		=> new() { ProcessId = 1, Port = 1234, CredentialFingerprint = fingerprint };
+	[Description("The refusal names the devserver in the way, so the user can find and stop it.")]
+	public void When_FormattingTheMismatch_Then_ItNamesTheDevServer()
+		=> PlatformToken.SignInMismatchMessage(4321, 51791).Should()
+			.Contain("PID 4321").And.Contain("port 51791").And.Contain("different sign-in").And.Contain(PlatformToken.VariableName);
 }

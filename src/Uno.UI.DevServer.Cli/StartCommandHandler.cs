@@ -239,6 +239,7 @@ internal sealed class StartCommandHandler
 				}
 				else
 				{
+					EnsureSameSignIn(existing.Value);
 					if (!string.IsNullOrWhiteSpace(parsed.IdeChannel))
 					{
 						_logger.LogInformation(
@@ -277,6 +278,7 @@ internal sealed class StartCommandHandler
 				}
 				else
 				{
+					EnsureSameSignIn(existing.Value);
 					if (!string.IsNullOrWhiteSpace(parsed.IdeChannel))
 					{
 						_logger.LogInformation(
@@ -299,6 +301,9 @@ internal sealed class StartCommandHandler
 				}
 			}
 		}
+
+		// Checked after the reuse paths: a devserver signed in otherwise is refused with its own exit code (8) first.
+		HostTokenSupport.EnsureAllows(hostPath, HostTokenSupport.SplitAddIns(addins), _logger);
 
 		// Ensure Uno.UI.RemoteControl.Host.exe has a Private+Domain inbound Allow rule
 		// on Windows.  CreateNoWindow=true on the host process suppresses the Windows
@@ -417,7 +422,7 @@ internal sealed class StartCommandHandler
 	/// never self-terminate — we treat that as orphaned so it gets killed and respawned
 	/// with proper parent tracking.
 	/// </summary>
-	internal static bool IsOrphanedServer(int parentProcessId)
+	private bool IsOrphanedServer(int parentProcessId)
 	{
 		if (parentProcessId <= 0)
 		{
@@ -435,6 +440,17 @@ internal sealed class StartCommandHandler
 		{
 			// Process not found → parent is dead → orphaned.
 			return true;
+		}
+	}
+
+	/// <summary>A running devserver is reused only with this process's sign-in; one left behind is replaced instead.</summary>
+	/// <exception cref="CommandExitException">The devserver runs with another sign-in.</exception>
+	private static void EnsureSameSignIn((int ProcessId, int Port, string? SolutionPath, int ParentProcessId, string? CredentialFingerprint) existing)
+	{
+		if (!PlatformToken.IsSameSignIn(existing.CredentialFingerprint))
+		{
+			throw new CommandExitException(
+				PlatformToken.SignInMismatchExitCode, PlatformToken.SignInMismatchMessage(existing.ProcessId, existing.Port));
 		}
 	}
 

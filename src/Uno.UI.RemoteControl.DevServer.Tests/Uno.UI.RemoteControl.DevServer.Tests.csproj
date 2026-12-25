@@ -65,6 +65,7 @@
 		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\SettingsCommand.cs" Link="Helpers\SettingsCommand.cs" />
 		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\AssemblyMetadata.cs" Link="Helpers\AssemblyMetadata.cs" />
 		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\HostTokenSupport.cs" Link="Helpers\HostTokenSupport.cs" />
+		<Compile Include="..\Uno.UI.DevServer.Cli\CommandExitException.cs" Link="Helpers\CommandExitException.cs" />
 		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\ISolutionFileFinder.cs" Link="Helpers\ISolutionFileFinder.cs" />
 		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\GlobalJsonLocator.cs" Link="Helpers\GlobalJsonLocator.cs" />
 		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\IWorkspaceResolver.cs" Link="Helpers\IWorkspaceResolver.cs" />
@@ -101,7 +102,6 @@
 		<!-- Link AmbientRegistry and CsprojUserGenerator for controller bypass testing -->
 		<Compile Include="..\Uno.UI.RemoteControl.Host\AmbientRegistry.cs" Link="Mcp\AmbientRegistry.cs" />
 		<Compile Include="..\Uno.UI.RemoteControl.Host\PlatformToken.cs" Link="Mcp\PlatformToken.cs" />
-		<Compile Include="..\Uno.UI.RemoteControl.Host\DevServerSignInMismatchException.cs" Link="Mcp\DevServerSignInMismatchException.cs" />
 		<Compile Include="..\Uno.UI.RemoteControl.Host\AmbientRegistry.Diagnostics.cs" Link="Mcp\AmbientRegistry.Diagnostics.cs" />
 		<Compile Include="..\Uno.UI.RemoteControl.Host\Helpers\CsprojUserGenerator.cs" Link="Helpers\CsprojUserGenerator.cs" />
 	</ItemGroup>

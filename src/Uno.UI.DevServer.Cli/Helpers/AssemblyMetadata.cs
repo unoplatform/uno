@@ -1,13 +1,17 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using Microsoft.Extensions.Logging;
 
 namespace Uno.UI.DevServer.Cli.Helpers;
 
 /// <summary>Reads an assembly's metadata without loading it.</summary>
 internal static class AssemblyMetadata
 {
-	/// <summary>Whether the assembly at <paramref name="path"/> defines <paramref name="ns"/>.<paramref name="name"/>.</summary>
-	public static bool DefinesType(string path, string ns, string name)
+	/// <summary>
+	/// Whether the assembly at <paramref name="path"/> defines <paramref name="ns"/>.<paramref name="name"/>; false,
+	/// logged at Debug, when it can't be read.
+	/// </summary>
+	public static bool DefinesType(string path, string ns, string name, ILogger? logger = null)
 	{
 		try
 		{
@@ -27,6 +31,7 @@ internal static class AssemblyMetadata
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException)
 		{
+			logger?.LogDebug(ex, "Couldn't read {Path} to look for {Namespace}.{Type}; treating it as not defined.", path, ns, name);
 			return false;
 		}
 	}
