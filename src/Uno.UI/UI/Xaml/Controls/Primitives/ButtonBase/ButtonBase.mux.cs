@@ -622,7 +622,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				IsPressed = false;
 				_pointerForPendingRightTapped = args.Pointer;
 			}
-
 			var gestureFollowing = args.GestureFollowing;
 			if (gestureFollowing == GestureModes.RightTapped)
 			{
