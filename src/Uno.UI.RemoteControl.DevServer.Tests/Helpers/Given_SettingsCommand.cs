@@ -19,10 +19,20 @@ public class Given_SettingsCommand
 	[Description("Only a bare login opens the settings window; everything else runs in the console.")]
 	public void When_CheckingHeadless_Then_OnlyBareLoginIsWindowed()
 	{
-		SettingsCommand.RunsHeadless(["login"]).Should().BeFalse();
-		SettingsCommand.RunsHeadless(["login", "--with-token"]).Should().BeTrue();
-		SettingsCommand.RunsHeadless(["status"]).Should().BeTrue();
-		SettingsCommand.RunsHeadless(["token", "create"]).Should().BeTrue();
+		SettingsCommand.RunsHeadless(["login"], supportsTokens: true).Should().BeFalse();
+		SettingsCommand.RunsHeadless(["login", "--with-token"], supportsTokens: true).Should().BeTrue();
+		SettingsCommand.RunsHeadless(["status"], supportsTokens: true).Should().BeTrue();
+		SettingsCommand.RunsHeadless(["token", "create"], supportsTokens: true).Should().BeTrue();
+	}
+
+	[TestMethod]
+	[Description("An older settings app may open its window for --headless status or logout, so those keep the windowed path; an explicit login --headless still runs in the console.")]
+	public void When_SettingsAppPredatesTokens_Then_OnlyExplicitHeadlessRunsInTheConsole()
+	{
+		SettingsCommand.RunsHeadless(["status"], supportsTokens: false).Should().BeFalse();
+		SettingsCommand.RunsHeadless(["logout"], supportsTokens: false).Should().BeFalse();
+		SettingsCommand.RunsHeadless(["login"], supportsTokens: false).Should().BeFalse();
+		SettingsCommand.RunsHeadless(["login", "--headless"], supportsTokens: false).Should().BeTrue();
 	}
 
 	[TestMethod]

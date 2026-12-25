@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+
 namespace Uno.UI.DevServer.Cli.Helpers;
 
 /// <summary>
@@ -5,8 +7,6 @@ namespace Uno.UI.DevServer.Cli.Helpers;
 /// </summary>
 internal static class SettingsCommand
 {
-	public const int TooOldExitCode = 7;
-
 	public const string TooOldMessage = "This Uno.Settings doesn't support tokens. Update Uno.Sdk.";
 
 	private const string LoginVerb = "login";
@@ -14,7 +14,8 @@ internal static class SettingsCommand
 	private const string HeadlessSwitch = "--headless";
 	private const string WithTokenSwitch = "--with-token";
 
-	// A settings app that can create and save tokens ships this type; older ones would open their window instead.
+	// A settings app that runs every account command headless ships this type; older ones may open their window instead.
+	// The type's full name is the capability contract with uno.licensing.
 	internal const string TokenCommandsNamespace = "Uno.Settings.Cli";
 	internal const string TokenCommandsType = "TokenCommands";
 
@@ -22,9 +23,14 @@ internal static class SettingsCommand
 
 	public static bool IsSettingsVerb(string verb) => Verbs.Contains(verb);
 
-	/// <summary>Everything but a bare <c>login</c> runs as a console process.</summary>
-	public static bool RunsHeadless(IReadOnlyList<string> args)
-		=> !args[0].Equals(LoginVerb, StringComparison.OrdinalIgnoreCase) || HasSwitch(args, HeadlessSwitch) || HasSwitch(args, WithTokenSwitch);
+	/// <summary>
+	/// Whether the command runs as a console process. With a settings app that knows tokens, everything but a bare
+	/// <c>login</c> does; with an older one, only what asks for <c>--headless</c> itself.
+	/// </summary>
+	public static bool RunsHeadless(IReadOnlyList<string> args, bool supportsTokens)
+		=> supportsTokens
+			? !args[0].Equals(LoginVerb, StringComparison.OrdinalIgnoreCase) || HasSwitch(args, HeadlessSwitch) || HasSwitch(args, WithTokenSwitch)
+			: HasSwitch(args, HeadlessSwitch);
 
 	public static bool NeedsTokenSupport(IReadOnlyList<string> args)
 		=> args[0].Equals(TokenVerb, StringComparison.OrdinalIgnoreCase) || HasSwitch(args, WithTokenSwitch);
@@ -33,8 +39,8 @@ internal static class SettingsCommand
 		=> HasSwitch(args, HeadlessSwitch) ? args : [.. args, HeadlessSwitch];
 
 	/// <summary>Whether the settings app at <paramref name="settingsPath"/> knows the token commands.</summary>
-	public static bool SupportsTokens(string settingsPath)
-		=> AssemblyMetadata.DefinesType(Path.ChangeExtension(settingsPath, ".dll"), TokenCommandsNamespace, TokenCommandsType);
+	public static bool SupportsTokens(string settingsPath, ILogger? logger = null)
+		=> AssemblyMetadata.DefinesType(Path.ChangeExtension(settingsPath, ".dll"), TokenCommandsNamespace, TokenCommandsType, logger);
 
 	private static bool HasSwitch(IReadOnlyList<string> args, string name)
 		=> args.Any(a => a.Equals(name, StringComparison.OrdinalIgnoreCase));

@@ -41,6 +41,12 @@ partial class Program
 				var existingBySolution = ambient.GetActiveDevServerForPath(solution);
 				if (existingBySolution is not null)
 				{
+					if (!PlatformToken.IsSameSignIn(existingBySolution.CredentialFingerprint))
+					{
+						await RefuseSignInMismatchAsync(existingBySolution);
+						return;
+					}
+
 					if (!string.IsNullOrWhiteSpace(ideChannel))
 					{
 						await Console.Out.WriteLineAsync($"A DevServer is already running for solution {Path.GetFullPath(solution)} (PID {existingBySolution.ProcessId}, Port {existingBySolution.Port}). Reusing the existing instance and updating the IDE channel.");
@@ -71,6 +77,12 @@ partial class Program
 				var existingByPort = ambient.GetActiveDevServerForPort(httpPort);
 				if (existingByPort is not null)
 				{
+					if (!PlatformToken.IsSameSignIn(existingByPort.CredentialFingerprint))
+					{
+						await RefuseSignInMismatchAsync(existingByPort);
+						return;
+					}
+
 					if (!string.IsNullOrWhiteSpace(ideChannel))
 					{
 						await Console.Out.WriteLineAsync($"A DevServer is already running on port {httpPort} (PID {existingByPort.ProcessId}). Reusing the existing instance and updating the IDE channel.");
@@ -220,6 +232,12 @@ partial class Program
 			await Console.Error.WriteLineAsync($"Controller error: {ex.Message}");
 			Environment.ExitCode = 1;
 		}
+	}
+
+	private static async Task RefuseSignInMismatchAsync(AmbientRegistry.DevServerRegistration existing)
+	{
+		await Console.Error.WriteLineAsync(PlatformToken.SignInMismatchMessage(existing.ProcessId, existing.Port));
+		Environment.ExitCode = PlatformToken.SignInMismatchExitCode;
 	}
 
 	private static (Task stdoutCompleted, Task stderrCompleted, StringBuilder stdoutBuffer, StringBuilder stderrBuffer) ObserveProcessOutputs(Process process)

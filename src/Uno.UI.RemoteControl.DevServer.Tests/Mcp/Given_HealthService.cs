@@ -622,6 +622,25 @@ public class Given_HealthService
 	}
 
 	[TestMethod]
+	[Description("A host too old for personal access tokens is reported as the only issue, instead of a generic host-not-started.")]
+	public void HealthReport_WhenHostTooOldForTokens_ReportsHostTooOldForTokens()
+	{
+		var report = HealthReportFactory.Create(
+			discovery: null,
+			devServerStarted: false,
+			upstreamConnected: false,
+			toolCount: 0,
+			connectionState: ConnectionState.Degraded,
+			discoveredSolutions: null,
+			tokenIssue: Uno.UI.DevServer.Cli.Helpers.HostTokenSupport.TooOldIssue(Uno.UI.DevServer.Cli.Helpers.HostTokenSupport.TooOldMessage));
+
+		var issue = report.Issues.Should().ContainSingle().Subject;
+		issue.Code.Should().Be(IssueCode.HostTooOldForTokens);
+		issue.Severity.Should().Be(ValidationSeverity.Fatal);
+		issue.Message.Should().Be(Uno.UI.DevServer.Cli.Helpers.HostTokenSupport.TooOldMessage);
+	}
+
+	[TestMethod]
 	[Description("HealthReport includes HostMcpEndpointNotAvailable as Fatal when host responds but /mcp is 404")]
 	public void HealthReport_WhenHostRespondedNoMcp_ReportsHostMcpEndpointNotAvailable()
 	{

@@ -199,6 +199,10 @@ internal sealed class AppCommandHandler
 	/// <c>--solution-dir app list</c> is the <c>list</c> command.
 	/// </summary>
 	internal static int AppVerbIndex(string[] args)
+		=> CommandIndex(args) is var i and >= 0 && string.Equals(args[i], "app", StringComparison.OrdinalIgnoreCase) ? i : -1;
+
+	/// <summary>The index of the command verb, after any global options; -1 when there is none.</summary>
+	internal static int CommandIndex(string[] args)
 	{
 		for (var i = 0; i < args.Length; i++)
 		{
@@ -208,7 +212,7 @@ internal sealed class AppCommandHandler
 			}
 			else if (!args[i].StartsWith('-'))
 			{
-				return string.Equals(args[i], "app", StringComparison.OrdinalIgnoreCase) ? i : -1;
+				return i;
 			}
 		}
 

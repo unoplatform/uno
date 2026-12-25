@@ -15,7 +15,7 @@ internal class Program
 {
 	private static async Task<int> Main(string[] args)
 	{
-		// See PlatformToken: only the host this CLI starts gets the token back.
+		// See PlatformToken: only the host this CLI starts, and the settings app running an account command, get it back.
 		if (!PlatformToken.TryCapture())
 		{
 			await Console.Error.WriteLineAsync(PlatformToken.NotATokenMessage);
@@ -101,8 +101,8 @@ internal class Program
 		// structured output (e.g. `disco --json`, `health --json`). The default
 		// LogToStandardErrorThreshold is LogLevel.None, which would send everything
 		// (including errors) to stdout and corrupt JSON output.
-		// `app` prints the tool result on stdout, so its logs go to stderr too.
-		var isMcpMode = IsMcpMode(args) || IsAppCommand(args);
+		// `app` prints the tool result and `token create` the token on stdout, so their logs go to stderr too.
+		var logsToStderr = KeepsStdoutForData(args);
 
 		var services = new ServiceCollection();
 		services.AddLogging(builder =>
@@ -110,7 +110,7 @@ internal class Program
 			builder.AddConsole(options =>
 			{
 				options.FormatterName = "clean";
-				options.LogToStandardErrorThreshold = isMcpMode ? LogLevel.Trace : LogLevel.Error;
+				options.LogToStandardErrorThreshold = logsToStderr ? LogLevel.Trace : LogLevel.Error;
 			});
 			builder.AddConsoleFormatter<CleanConsoleFormatter, ConsoleFormatterOptions>();
 
@@ -200,6 +200,16 @@ internal class Program
 
 	internal static bool IsAppCommand(string[] args)
 		=> AppCommandHandler.AppVerbIndex(args) >= 0;
+
+	/// <summary>The index of an account command's verb (login, logout, status, token), after any global options; -1 otherwise.</summary>
+	internal static int SettingsVerbIndex(string[] args)
+		=> AppCommandHandler.CommandIndex(args) is var i and >= 0 && SettingsCommand.IsSettingsVerb(args[i]) ? i : -1;
+
+	/// <summary>
+	/// Commands whose standard output is data (MCP messages, a tool result, a token), so every log goes to standard error.
+	/// </summary>
+	internal static bool KeepsStdoutForData(string[] args)
+		=> IsMcpMode(args) || IsAppCommand(args) || SettingsVerbIndex(args) >= 0;
 
 	internal static bool IsMcpMode(string[] args)
 	{
