@@ -213,10 +213,45 @@ namespace SamplesApp
 
 #if !WINAPPSDK
 			ApplicationView.GetForCurrentView().Title = appTitle;
+			if (RenderingInfo.Current is null)
+			{
+				UpdateWindowTitleOnceRendererIsKnown(appTitle);
+			}
 #else
 			MainWindow!.Title = appTitle;
 #endif
 		}
+
+#if HAS_UNO
+		// Android negotiates its renderer once its surface exists, however long that takes. Nothing renders before then,
+		// so the first frame means the renderer is known.
+		private static void UpdateWindowTitleOnceRendererIsKnown(string initialTitle)
+		{
+			if (MainWindow?.RootElement?.XamlRoot?.VisualTree.ContentRoot.CompositionTarget is not { } compositionTarget)
+			{
+				return;
+			}
+
+			var dispatcherQueue = MainWindow.DispatcherQueue;
+			compositionTarget.FrameRendered += OnFrameRendered;
+
+			void OnFrameRendered()
+			{
+				compositionTarget.FrameRendered -= OnFrameRendered;
+				dispatcherQueue.TryEnqueue(() =>
+				{
+					SampleChooserViewModel.Instance?.OnRendererKnown();
+
+					// The test runner writes its progress to the title; leave that alone.
+					var view = ApplicationView.GetForCurrentView();
+					if (view.Title == initialTitle)
+					{
+						view.Title = SampleChooserViewModel.DefaultAppTitle;
+					}
+				});
+			}
+		}
+#endif
 
 		[MemberNotNull(nameof(_mainWindow))]
 		private void EnsureMainWindow()

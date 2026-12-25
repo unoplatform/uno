@@ -49,6 +49,9 @@ internal interface ISwapChain : IGraphicsContext
 	/// browser's) keep a slow GPU from queueing frames without bound.
 	/// </summary>
 	bool IsReadyForFrame => true;
+
+	/// <summary>What this context renders with, for diagnostics.</summary>
+	GraphicsDescription Description => new(Kind);
 }
 
 /// <summary>

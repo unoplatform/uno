@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
 using Uno.Foundation.Logging;
@@ -50,6 +51,13 @@ internal static class GraphicsRegistry
 {
 	private static readonly object _gate = new();
 	private static IReadOnlyList<IGraphicsProvider> _backends = Array.Empty<IGraphicsProvider>();
+
+	// Weak: a renderer belongs to the window that negotiated it and must be free to go with it.
+	private static readonly ConditionalWeakTable<IDrawingFactory, GraphicsDescription> _descriptions = new();
+
+	/// <summary>What <paramref name="renderer"/> was negotiated on, or null when it did not come from negotiation.</summary>
+	public static GraphicsDescription? GetDescription(IDrawingFactory renderer)
+		=> _descriptions.TryGetValue(renderer, out var description) ? description : null;
 
 	/// <summary>
 	/// The host's window+context creator (set once by the host): the <em>only</em> platform-specific, GPU-agnostic
@@ -264,6 +272,9 @@ internal static class GraphicsRegistry
 				{
 					typeof(GraphicsRegistry).Log().Info($"Graphics backend '{backend.GetType().Name}' won negotiation on context kind '{kind}'.");
 				}
+
+				// A WebGPU renderer is shared by every window on its device, so it can come back more than once.
+				_descriptions.AddOrUpdate(backendFactory, context.Description);
 				return new GraphicsInitialization(backend, context, backendFactory);
 			}
 			catch (Exception e)

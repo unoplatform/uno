@@ -329,6 +329,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <TextBlock Style="{StaticResource ShellAboutLabelStyle}" Text="Platform" />
                             <TextBlock
@@ -338,55 +339,64 @@
                             <TextBlock
                                 Grid.Row="1"
                                 Style="{StaticResource ShellAboutLabelStyle}"
-                                Text="Framework" />
+                                Text="Graphics" />
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="1"
                                 Style="{StaticResource ShellAboutValueStyle}"
-                                Text="{Binding AppInfo.TargetFramework}" />
+                                Text="{Binding AppInfo.Graphics}" />
                             <TextBlock
                                 Grid.Row="2"
                                 Style="{StaticResource ShellAboutLabelStyle}"
-                                Text="Configuration" />
+                                Text="Framework" />
                             <TextBlock
                                 Grid.Row="2"
+                                Grid.Column="1"
+                                Style="{StaticResource ShellAboutValueStyle}"
+                                Text="{Binding AppInfo.TargetFramework}" />
+                            <TextBlock
+                                Grid.Row="3"
+                                Style="{StaticResource ShellAboutLabelStyle}"
+                                Text="Configuration" />
+                            <TextBlock
+                                Grid.Row="3"
                                 Grid.Column="1"
                                 Style="{StaticResource ShellAboutValueStyle}"
                                 Text="{Binding AppInfo.Configuration}" />
                             <TextBlock
-                                Grid.Row="3"
+                                Grid.Row="4"
                                 Style="{StaticResource ShellAboutLabelStyle}"
                                 Text="Runtime" />
                             <TextBlock
-                                Grid.Row="3"
+                                Grid.Row="4"
                                 Grid.Column="1"
                                 Style="{StaticResource ShellAboutValueStyle}"
                                 Text="{Binding AppInfo.Runtime}" />
                             <TextBlock
-                                Grid.Row="4"
+                                Grid.Row="5"
                                 Style="{StaticResource ShellAboutLabelStyle}"
                                 Text="{Binding AppInfo.UIFramework}" />
                             <TextBlock
                                 x:Name="ShellAboutUIFrameworkVersion"
-                                Grid.Row="4"
+                                Grid.Row="5"
                                 Grid.Column="1"
                                 Style="{StaticResource ShellAboutValueStyle}"
                                 Text="{Binding AppInfo.UIFrameworkVersionShort}" />
                             <TextBlock
-                                Grid.Row="5"
+                                Grid.Row="6"
                                 Style="{StaticResource ShellAboutLabelStyle}"
                                 Text="OS" />
                             <TextBlock
-                                Grid.Row="5"
+                                Grid.Row="6"
                                 Grid.Column="1"
                                 Style="{StaticResource ShellAboutValueStyle}"
                                 Text="{Binding AppInfo.OperatingSystem}" />
                             <TextBlock
-                                Grid.Row="6"
+                                Grid.Row="7"
                                 Style="{StaticResource ShellAboutLabelStyle}"
                                 Text="Repository" />
                             <TextBlock
-                                Grid.Row="6"
+                                Grid.Row="7"
                                 Grid.Column="1"
                                 Style="{StaticResource ShellMonospaceTextStyle}"
                                 Text="{Binding AppInfo.RepositoryDisplay}"
