@@ -398,6 +398,10 @@ namespace Microsoft.UI.Xaml
 			}
 			else // i.e. args.TapCount == 2
 			{
+#if UNO_HAS_MANAGED_POINTERS
+				// Raised on down: the recognizer completed the press, which no RightTapped follows.
+				that.XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.NotifyGestureCompleted(new PointerIdentifier((PointerDeviceType)args.PointerDeviceType, args.PointerId));
+#endif
 				that.SafeRaiseEvent(DoubleTappedEvent, new DoubleTappedRoutedEventArgs(src, args));
 			}
 		};
@@ -410,6 +414,18 @@ namespace Microsoft.UI.Xaml
 			var that = (UIElement)sender.Owner;
 			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
 
+#if UNO_HAS_MANAGED_POINTERS
+			if (that.XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers is { } pointers)
+			{
+				var pointer = new PointerIdentifier((PointerDeviceType)args.PointerDeviceType, args.PointerId);
+
+				// The release of a hold can be over an unrelated element (e.g. the overlay of a flyout the hold opened):
+				// like on WinUI, the gesture is raised from the element where the press landed, so the controls which wait for it find it.
+				pointers.NotifyRightTapRaised(pointer);
+				src = pointers.GetPressedGestureSource(pointer) ?? src;
+			}
+#endif
+
 			// Raise ContextRequested for mouse/pen input after RightTapped.
 			// For touch input, ContextRequested is raised via Holding gesture instead.
 			// This matches WinUI behavior where right-click triggers context menu.
@@ -420,6 +436,19 @@ namespace Microsoft.UI.Xaml
 
 			that.RaiseAfterPointerReleased(() => RaiseRightTapped(that, src, args, contextRequestRoot));
 		};
+
+		/// <summary>
+		/// Raises the RightTapped which follows the release of a touch or pen hold, when no recognizer did (cf. PointerRoutedEventArgs.GestureFollowing).
+		/// </summary>
+		internal void RaiseRightTappedForHold(Pointer pointer, Point windowPosition)
+		{
+			var args = new RightTappedEventArgs(pointer.PointerId, pointer.PointerDeviceType, windowPosition, windowPosition);
+			var contextRequestRoot = args.PointerDeviceType is MuxPointerDeviceType.Pen
+				? VisualTree.GetContentRootForElement(this)
+				: null;
+
+			RaiseRightTapped(this, this, args, contextRequestRoot);
+		}
 
 		private static void RaiseRightTapped(UIElement that, UIElement src, RightTappedEventArgs args, ContentRoot contextRequestRoot)
 		{
@@ -768,6 +797,10 @@ namespace Microsoft.UI.Xaml
 		{
 			// This flags allow us to complete the gesture on pressed (i.e. even before the gesture started)
 			_isGestureCompleted = true;
+
+#if UNO_HAS_MANAGED_POINTERS
+			XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.NotifyGestureCompleted();
+#endif
 
 			if (IsGestureRecognizerCreated)
 			{

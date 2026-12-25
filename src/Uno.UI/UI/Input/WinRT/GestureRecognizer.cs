@@ -104,9 +104,15 @@ namespace Windows.UI.Input
 		/// </remarks>
 		internal bool MeasuresTapRangeInWindow { get; init; }
 
-		// The press (pointer and down timestamp) for which a UIElement recognizer last raised Holding.
-		// A single slot: when two fingers hold at once, the first one's release falls back to its timestamps.
-		private static (PointerIdentifier Pointer, ulong Timestamp) _lastHeldPress;
+		// The press (down timestamp) of each pointer for which a UIElement recognizer last raised Holding, until the pointer is released or cancelled
+		// (cf. ForgetHeldPress); per UI thread, like the holding timers.
+		[ThreadStatic]
+		private static Dictionary<PointerIdentifier, ulong> _heldPresses;
+
+		private static Dictionary<PointerIdentifier, ulong> HeldPresses => _heldPresses ??= new();
+
+		internal static void ForgetHeldPress(PointerIdentifier pointer)
+			=> _heldPresses?.Remove(pointer);
 
 		// The gestures whose holding timer is running; per UI thread, like the timers themselves.
 		[ThreadStatic]
@@ -120,7 +126,7 @@ namespace Windows.UI.Input
 		/// </summary>
 		internal static bool IsHold(PointerIdentifier pointer, ulong pressedTimestamp, ulong currentTimestamp)
 			=> IsLongPress(pressedTimestamp, currentTimestamp)
-				|| _lastHeldPress == (pointer, pressedTimestamp);
+				|| _heldPresses is not null && _heldPresses.TryGetValue(pointer, out var heldTimestamp) && heldTimestamp == pressedTimestamp;
 
 		internal static bool IsLongPress(ulong pressedTimestamp, ulong currentTimestamp)
 			=> currentTimestamp - pressedTimestamp > HoldMinDelayMicroseconds;

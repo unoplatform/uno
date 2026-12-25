@@ -484,6 +484,7 @@ internal partial class InputManager
 
 			// Second raise the PointerPressed event
 			_pressedElements[routedArgs.Pointer] = originalSource;
+			TrackPressedGesture(routedArgs, originalSource);
 			result += Raise(Pressed, originalSource, routedArgs);
 
 			AfterPressForDirectManipulation(args);
@@ -500,6 +501,8 @@ internal partial class InputManager
 			}
 			finally
 			{
+				ForgetPressedGesture(args.CurrentPoint.Pointer);
+
 				if (--_releaseDepth == 0 && _afterRelease is { } afterRelease)
 				{
 					_afterRelease = null;
@@ -549,6 +552,7 @@ internal partial class InputManager
 			TraceHandling(originalSource);
 
 			var routedArgs = new PointerRoutedEventArgs(args, originalSource) { IsInjected = isInjected };
+			routedArgs.GestureFollowing = GetGestureFollowing(routedArgs);
 			var hadCapture = PointerCapture.TryGet(args.CurrentPoint.Pointer, out var capture) && capture.IsImplicitOnly is false;
 
 			var result = RaiseReleasedThenGestures(originalSource, routedArgs);
@@ -658,21 +662,34 @@ internal partial class InputManager
 				_pendingRelease = outer;
 			}
 
-			if (pending.Gestures is { } gestures)
+			if (pending.Gestures is not null || routedArgs.GestureFollowing == GestureModes.RightTapped)
 			{
 				if (_trace)
 				{
-					Trace($"Raising {gestures.Count} gesture(s) deferred until {Released.Name} has bubbled (args: {routedArgs.GetHashCode():X8})");
+					Trace($"Raising {pending.Gestures?.Count ?? 0} gesture(s) deferred until {Released.Name} has bubbled (args: {routedArgs.GetHashCode():X8})");
 				}
 
 				// Gesture handlers can alter the visual tree just like the PointerReleased ones.
 				UIElement.BeginPointerEventDispatch();
-				foreach (var raiseGesture in gestures)
+				if (pending.Gestures is { } deferred)
 				{
-					RunDeferred(raiseGesture, isGesture: true);
+					foreach (var raiseGesture in deferred)
+					{
+						RunDeferred(raiseGesture, isGesture: true);
+					}
 				}
+
+				// The controls skipped their release action to wait for the RightTapped: make sure it is raised.
+				if (routedArgs.GestureFollowing == GestureModes.RightTapped)
+				{
+					RunDeferred(() => RaiseExpectedRightTap(routedArgs), isGesture: true);
+				}
+
 				result += UIElement.EndPointerEventDispatch();
 			}
+
+			// The same args are used for the rest of the release (e.g. the exit and the capture lost).
+			routedArgs.GestureFollowing = GestureModes.None;
 
 			if (pending.UnhandledUp is { } unhandledUp)
 			{
@@ -726,6 +743,8 @@ internal partial class InputManager
 			var routedArgs = new PointerRoutedEventArgs(args, originalSource) { IsInjected = isInjected };
 			var result = default(PointerEventDispatchResult);
 
+			UpdatePressedGesture(routedArgs);
+
 			// Raise enter/exit events
 			result += RaiseLeaveEnter(routedArgs, overStaleBranch, ref originalSource, needsNonStaleOriginalSource: true);
 
@@ -739,6 +758,8 @@ internal partial class InputManager
 
 		private void OnPointerCancelled(PointerEventArgs args, bool isInjected = false)
 		{
+			ForgetPressedGesture(args.CurrentPoint.Pointer);
+
 			// A cancelled pointer no longer requests the delayed hold menu; stopped here too, as a pointer redirected to a
 			// manipulation returns before CancelPointer.
 			_inputManager.ContextMenuProcessor.StopContextMenuTimer();
@@ -756,6 +777,7 @@ internal partial class InputManager
 
 		internal void CancelPointer(PointerEventArgs args, bool isInjected = false, bool isDirectManipulation = false, bool isDirectManipulationResume = false)
 		{
+			ForgetPressedGesture(args.CurrentPoint.Pointer);
 			_inputManager.ContextMenuProcessor.StopContextMenuTimer();
 
 			if (!HitTestOrRoot(args, _isOver, out var originalSource, out var overStaleBranch))
