@@ -46,6 +46,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_System
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // https://github.com/unoplatform/uno/issues/22862
 		public async Task When_Enqueued_Same_Priority_Runs_In_Fifo_Order()
 		{
 			var queue = DispatcherQueue.GetForCurrentThread();
