@@ -7,6 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Private.Infrastructure;
 using Uno.UI.DevTools.Input;
@@ -510,6 +511,101 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 				Assert.IsTrue(SUT.VerticalOffset > 0, $"The thumb drag should scroll, but VerticalOffset is {SUT.VerticalOffset}.");
 				Assert.IsFalse(records[^1], "Releasing the thumb should raise a final, non-intermediate ViewChanged.");
 				Assert.AreEqual(1, records.Count(isIntermediate => !isIntermediate), $"Expected a single final ViewChanged, got [{string.Join(", ", records)}].");
+			}
+			finally
+			{
+				mouse.Release();
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[DataRow(Orientation.Vertical)]
+		[DataRow(Orientation.Horizontal)]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Relies on injected input being handled synchronously.
+		public async Task When_Mouse_Drags_ListView_Thumb_Then_Items_Fill_Viewport(Orientation orientation)
+		{
+			var isVertical = orientation == Orientation.Vertical;
+			var SUT = new ListView
+			{
+				Width = 400,
+				Height = 400,
+				ItemsSource = Enumerable.Range(0, 1000).ToArray(),
+				ItemContainerStyle = new Style(typeof(ListViewItem))
+				{
+					Setters =
+					{
+						new Setter(FrameworkElement.MinWidthProperty, 0d),
+						new Setter(FrameworkElement.MinHeightProperty, 0d),
+						new Setter(isVertical ? FrameworkElement.HeightProperty : FrameworkElement.WidthProperty, 40d),
+					},
+				},
+				ItemsPanel = (ItemsPanelTemplate)XamlReader.Load(
+					$"""
+					<ItemsPanelTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+						<ItemsStackPanel Orientation="{orientation}" />
+					</ItemsPanelTemplate>
+					"""),
+			};
+			ScrollViewer.SetVerticalScrollMode(SUT, isVertical ? ScrollMode.Enabled : ScrollMode.Disabled);
+			ScrollViewer.SetVerticalScrollBarVisibility(SUT, isVertical ? ScrollBarVisibility.Visible : ScrollBarVisibility.Disabled);
+			ScrollViewer.SetHorizontalScrollMode(SUT, isVertical ? ScrollMode.Disabled : ScrollMode.Enabled);
+			ScrollViewer.SetHorizontalScrollBarVisibility(SUT, isVertical ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Visible);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			try
+			{
+				await UITestHelper.Load(SUT);
+
+				var scrollViewer = FindTemplateChild<ScrollViewer>(SUT, "ScrollViewer");
+				var scrollBar = FindTemplateChild<ScrollBar>(scrollViewer, $"{orientation}ScrollBar");
+
+				mouse.MoveTo(Center(scrollBar.GetAbsoluteBounds()));
+				await TestServices.WindowHelper.WaitFor(
+					() => FindTemplateChild<Thumb>(scrollBar, $"{orientation}Thumb") is { ActualWidth: > 0, ActualHeight: > 0 },
+					message: "The thumb should be laid out once the mouse hovers the scrollbar.");
+
+				mouse.MoveTo(Center(FindTemplateChild<Thumb>(scrollBar, $"{orientation}Thumb").GetAbsoluteBounds()));
+				mouse.Press();
+
+				for (var i = 0; i < 30; i++)
+				{
+					mouse.MoveBy(isVertical ? 0 : 3, isVertical ? 3 : 0);
+
+					// Same as the next frame: layout runs, but no other dispatcher item has to.
+					SUT.UpdateLayout();
+
+					var blank = GetBlankLength();
+					Assert.IsTrue(blank < 1, $"{blank:F0}px of the viewport is blank after move #{i + 1}.");
+
+					await TestServices.WindowHelper.WaitForIdle();
+				}
+
+				Assert.IsTrue(
+					(isVertical ? scrollViewer.VerticalOffset : scrollViewer.HorizontalOffset) > 400,
+					"The thumb drag should scroll by more than a viewport.");
+
+				double GetBlankLength()
+				{
+					var viewport = isVertical ? scrollViewer.ViewportHeight : scrollViewer.ViewportWidth;
+					var covered = 0d;
+					var blank = 0d;
+					foreach (var (start, end) in SUT.ItemsPanelRoot.Children
+						.Select(child => child.TransformToVisual(scrollViewer).TransformBounds(new Rect(default, child.RenderSize)))
+						.Select(bounds => isVertical ? (bounds.Top, bounds.Bottom) : (bounds.Left, bounds.Right))
+						.OrderBy(range => range.Item1))
+					{
+						blank += Math.Max(0, Math.Min(start, viewport) - covered);
+						covered = Math.Max(covered, end);
+					}
+
+					return blank + Math.Max(0, viewport - covered);
+				}
 			}
 			finally
 			{
