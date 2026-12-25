@@ -87,6 +87,34 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 	/// </summary>
 	public bool HostRespondedNoMcp { get; private set; }
 
+	/// <summary>
+	/// Set when the personal access token stops the monitor: a devserver for the solution runs with another sign-in
+	/// (it is neither reused nor duplicated), or the project's host is too old for tokens.
+	/// </summary>
+	public ValidationIssue? TokenIssue { get; private set; }
+
+	private AmbientRegistry.DevServerRegistration? FindReusableDevServer(AmbientRegistry ambient, string solution)
+	{
+		try
+		{
+			var existing = ambient.GetActiveDevServerForPath(solution);
+			TokenIssue = null;
+			return existing;
+		}
+		catch (DevServerSignInMismatchException ex)
+		{
+			_logger.LogError("{Message}", ex.Message);
+			TokenIssue = new ValidationIssue
+			{
+				Code = IssueCode.HostSignInMismatch,
+				Severity = ValidationSeverity.Fatal,
+				Message = ex.Message,
+				Remediation = "Stop the running devserver (uno.devserver stop) or use the same UNO_PLATFORM_TOKEN, then restart the MCP client.",
+			};
+			return null;
+		}
+	}
+
 	internal void StartMonitoring(string currentDirectory, int port, List<string> forwardedArgs,
 		WorkspaceResolution? workspaceResolution = null)
 	{
@@ -148,6 +176,7 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 		_adoptedServerPid = null;
 		HostRespondedNoMcp = false;
 		SolutionNotFound = false;
+		TokenIssue = null;
 	}
 
 	private async Task RunMonitor(CancellationToken ct)
@@ -227,6 +256,14 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 						_logger.LogTrace("DevServerMonitor resolved host executable {HostPath}", hostPath);
 					}
 
+					if (hostPath is not null && !HostTokenSupport.Allows(hostPath))
+					{
+						_logger.LogError("{Message}", HostTokenSupport.TooOldMessage);
+						TokenIssue = HostTokenSupport.Issue;
+						ServerFailed?.Invoke();
+						break;
+					}
+
 					if (hostPath is not null)
 					{
 						var port = _originalPort;
@@ -250,6 +287,13 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 							await StartProcess(hostPath, port, _currentDirectory, solution, ct, enableMajorRollForward: discovery.HostRequiresMajorRollForward);
 						LogTimeline("start-process.complete", monitorCycleStopwatch.ElapsedMilliseconds,
 							$"success={success};port={effectivePort}");
+						if (!success && TokenIssue is not null)
+						{
+							// Retrying can't change another devserver's sign-in.
+							ServerFailed?.Invoke();
+							break;
+						}
+
 						if (!success)
 						{
 							retryCount++;
@@ -292,8 +336,7 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 						if (readinessResult == MonitorDecisions.ReadinessProbeResult.ProcessExited
 							&& !string.IsNullOrWhiteSpace(solution))
 						{
-							var fallbackAmbient = new AmbientRegistry(_logger);
-							var existing = fallbackAmbient.GetActiveDevServerForPath(solution);
+							var existing = FindReusableDevServer(new AmbientRegistry(_logger), solution);
 							if (MonitorDecisions.ShouldAttemptAmbientFallback(
 								readinessResult, solution, existing?.Port, effectivePort))
 							{
@@ -678,7 +721,12 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 
 		if (!string.IsNullOrWhiteSpace(solution))
 		{
-			var existing = ambient.GetActiveDevServerForPath(solution);
+			var existing = FindReusableDevServer(ambient, solution);
+			if (TokenIssue is not null)
+			{
+				return (false, 0);
+			}
+
 			if (existing is not null)
 			{
 				_logger.LogInformation(
@@ -745,6 +793,7 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 		// the AI agent — and steals incoming JSON-RPC messages, causing random hangs.
 		var startInfo =
 			DevServerProcessHelper.CreateDotnetProcessStartInfo(hostPath, args, workingDirectory, redirectOutput: true, redirectInput: true, enableMajorRollForward: enableMajorRollForward);
+		PlatformToken.HandOn(startInfo);
 
 		_logger.LogDebug("Starting server process: {File} {Args}", startInfo.FileName,
 			startInfo.Arguments);
