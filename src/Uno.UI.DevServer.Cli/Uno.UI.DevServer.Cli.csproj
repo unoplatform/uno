@@ -47,6 +47,8 @@
 	<ItemGroup>
 		<!-- Linked from Host for controller bypass -->
 		<Compile Include="..\Uno.UI.RemoteControl.Host\AmbientRegistry.cs" Link="Mcp\AmbientRegistry.cs" />
+		<Compile Include="..\Uno.UI.RemoteControl.Host\PlatformToken.cs" Link="Mcp\PlatformToken.cs" />
+		<Compile Include="..\Uno.UI.RemoteControl.Host\DevServerSignInMismatchException.cs" Link="Mcp\DevServerSignInMismatchException.cs" />
 		<Compile Include="..\Uno.UI.RemoteControl.Host\AmbientRegistry.Diagnostics.cs" Link="Mcp\AmbientRegistry.Diagnostics.cs" />
 		<Compile Include="..\Uno.UI.RemoteControl.Host\Helpers\CsprojUserGenerator.cs" Link="Helpers\CsprojUserGenerator.cs" />
 	</ItemGroup>

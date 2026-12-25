@@ -33,6 +33,16 @@ namespace Uno.UI.RemoteControl.Host
 	{
 		static async Task Main(string[] args)
 		{
+			// See PlatformToken: only a relaunched server child gets the token back; the licensing add-in reads the slot.
+			if (!PlatformToken.TryCapture())
+			{
+				await Console.Error.WriteLineAsync(PlatformToken.NotATokenMessage);
+				Environment.ExitCode = 1;
+				return;
+			}
+
+			AppContext.SetData(PlatformToken.AppContextSlotName, PlatformToken.Value);
+
 			var startTime = Stopwatch.GetTimestamp();
 
 			ITelemetry? telemetry = null;

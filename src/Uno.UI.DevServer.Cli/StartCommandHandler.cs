@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
 using Uno.UI.DevServer.Cli.Helpers;
+using Uno.UI.RemoteControl.Host;
 using Uno.UI.RemoteControl.Host.Helpers;
 
 namespace Uno.UI.DevServer.Cli;
@@ -163,8 +164,10 @@ internal sealed class StartCommandHandler
 		// Forward all pass-through args (e.g., --metadata-updates true)
 		args.AddRange(parsed.PassthroughArgs);
 
-		return DevServerProcessHelper.CreateDotnetProcessStartInfo(
+		var startInfo = DevServerProcessHelper.CreateDotnetProcessStartInfo(
 			hostPath, args, workingDirectory, redirectOutput: true, enableMajorRollForward: enableMajorRollForward);
+		PlatformToken.HandOn(startInfo);
+		return startInfo;
 	}
 
 	/// <summary>
@@ -191,8 +194,10 @@ internal sealed class StartCommandHandler
 			args.Add(addins);
 		}
 
-		return DevServerProcessHelper.CreateDotnetProcessStartInfo(
+		var startInfo = DevServerProcessHelper.CreateDotnetProcessStartInfo(
 			hostPath, args, workingDirectory, redirectOutput: true, enableMajorRollForward: enableMajorRollForward);
+		PlatformToken.HandOn(startInfo);
+		return startInfo;
 	}
 
 	/// <summary>
@@ -412,7 +417,7 @@ internal sealed class StartCommandHandler
 	/// never self-terminate — we treat that as orphaned so it gets killed and respawned
 	/// with proper parent tracking.
 	/// </summary>
-	private bool IsOrphanedServer(int parentProcessId)
+	internal static bool IsOrphanedServer(int parentProcessId)
 	{
 		if (parentProcessId <= 0)
 		{
