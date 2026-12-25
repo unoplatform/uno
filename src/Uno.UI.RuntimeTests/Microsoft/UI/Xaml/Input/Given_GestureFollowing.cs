@@ -1,3 +1,4 @@
+// Skia only: the WinAppSDK test head doesn't define HAS_INPUT_INJECTOR, so injected-input tests don't run there.
 #if __SKIA__
 #nullable enable
 
@@ -14,6 +15,7 @@ using Uno.UI.DevTools.Input;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
 using Windows.UI.Input.Preview.Injection;
+using AccentColorOverride = Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents.Given_Hyperlink.AccentColorOverride;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Input;
 
@@ -347,6 +349,8 @@ public class Given_GestureFollowing
 		var host = new Border { Child = text };
 		text.RightTapped += (_, e) => events.Add($"RightTapped from {e.OriginalSource}");
 
+		// Pressing the hyperlink caches its pressed brush, which Given_Hyperlink expects with the default accent.
+		using var accent = new AccentColorOverride();
 		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(host);
 
@@ -354,7 +358,8 @@ public class Given_GestureFollowing
 		await finger.Hold(text.GetAbsoluteCenter());
 		await TestServices.WindowHelper.WaitForIdle();
 
-		// Uno-specific: the hyperlink completes the gesture of its press, which no RightTapped follows.
+		// Uno-specific: WinUI raises a RightTapped for this hold and doesn't navigate (its links navigate on Tapped). Uno's hyperlinks
+		// navigate on release, so their press completes the gesture instead, and no RightTapped follows.
 		CollectionAssert.AreEqual(Array.Empty<string>(), events, string.Join(", ", events));
 	}
 
