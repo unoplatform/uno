@@ -43,9 +43,9 @@ namespace Uno.UI.Extensions
 				yield return element;
 			}
 
-			for (var parent = (element as FrameworkElement)?.Parent ?? VisualTreeHelper.GetParent(element);
+			for (var parent = (element as FrameworkElement)?.Parent ?? VisualTreeHelper.GetParentCore(element);
 				parent != null;
-				parent = VisualTreeHelper.GetParent(parent))
+				parent = VisualTreeHelper.GetParentCore(parent))
 			{
 				yield return parent;
 			}

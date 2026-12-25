@@ -1726,7 +1726,7 @@ namespace Microsoft.UI.Xaml
 					}
 					else
 					{
-						_candidate = VisualTreeHelper.GetParent(_candidate);
+						_candidate = VisualTreeHelper.GetParentCore(_candidate);
 					}
 				}
 

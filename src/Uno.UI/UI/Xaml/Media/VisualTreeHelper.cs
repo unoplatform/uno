@@ -12,6 +12,7 @@ using Uno.UI;
 using Uno.UI.Extensions;
 using Uno.UI.Xaml.Core;
 using Windows.Foundation;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using WinUICoreServices = Uno.UI.Xaml.Core.CoreServices;
@@ -28,6 +29,7 @@ using _View = Microsoft.UI.Xaml.UIElement;
 using _ViewGroup = Microsoft.UI.Xaml.UIElement;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Shapes;
+using System.Runtime.InteropServices;
 
 namespace Microsoft.UI.Xaml.Media
 {
@@ -234,6 +236,46 @@ namespace Microsoft.UI.Xaml.Media
 
 		public static DependencyObject/* ? */ GetParent(DependencyObject reference)
 		{
+			if (reference is TextElement textElement)
+			{
+				var host = textElement.GetContainingFrameworkElement();
+
+				if (host is not { IsInLiveTree: true })
+				{
+					return null;
+				}
+
+				if (reference is Hyperlink)
+				{
+					return host;
+				}
+
+				throw new COMException("The parameter is incorrect.", unchecked((int)0x8000FFFF));
+			}
+
+			if (reference is not UIElement)
+			{
+				throw new COMException("The parameter is incorrect.", unchecked((int)0x8000FFFF));
+			}
+
+			var realParent = GetParentCore(reference);
+
+			// WinUI's GetRelative keeps walking while the parent is not a UIElement,
+			// so the result is always a UIElement (or null).
+			while (realParent is not null and not UIElement)
+			{
+				realParent = realParent.GetParent() as DependencyObject;
+			}
+
+			return realParent;
+		}
+
+		/// <summary>
+		/// The lenient parent lookup used internally (logical parent, visual parent fallback, popup panel skip),
+		/// which is also used by <c>DependencyObjectExtensions.GetParentInternal</c>.
+		/// </summary>
+		internal static DependencyObject/* ? */ GetParentCore(DependencyObject reference)
+		{
 			DependencyObject realParent = null;
 
 			realParent ??= reference.GetParent() as DependencyObject;
@@ -246,7 +288,7 @@ namespace Microsoft.UI.Xaml.Media
 			if (realParent is PopupPanel)
 			{
 				// Skip the popup panel and go to PopupRoot instead.
-				realParent = GetParent(realParent);
+				realParent = GetParentCore(realParent);
 			}
 
 			return realParent;
