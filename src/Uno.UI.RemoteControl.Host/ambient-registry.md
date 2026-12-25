@@ -35,6 +35,8 @@ Each JSON file contains a `DevServerRegistration`:
 | `GetActiveDevServerForPath(solution)` | Find DevServer for a solution path |
 | `GetActiveDevServerForPort(port)` | Find DevServer by HTTP port |
 
+Each registration records `CredentialFingerprint`: the first 16 bytes, in hex, of the SHA-256 of the `UNO_PLATFORM_TOKEN` the host was started with, or null without one. The two lookups above throw `DevServerSignInMismatchException` when the DevServer they find has a different fingerprint than the caller's own token (null included), so a client never adopts a DevServer signed in as someone else. `GetActiveDevServers()`, used by `stop` and `list`, does not check it.
+
 Stale registrations (process no longer running) are automatically cleaned up during enumeration.
 
 ## Usage in `DevServerMonitor.StartProcess()`

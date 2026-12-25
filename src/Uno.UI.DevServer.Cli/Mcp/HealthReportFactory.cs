@@ -20,11 +20,17 @@ internal static class HealthReportFactory
 		bool rootsProvided = false,
 		bool hostRespondedNoMcp = false,
 		ValidationIssue? selectionIssue = null,
-		IReadOnlyList<ValidationIssue>? workspaceWarnings = null)
+		IReadOnlyList<ValidationIssue>? workspaceWarnings = null,
+		ValidationIssue? tokenIssue = null)
 	{
 		var issues = new List<ValidationIssue>();
 
-		if (!devServerStarted && !hostRespondedNoMcp)
+		if (tokenIssue is not null)
+		{
+			issues.Add(tokenIssue);
+		}
+
+		if (!devServerStarted && !hostRespondedNoMcp && tokenIssue is null)
 		{
 			var remediation = forceRootsFallback && !rootsProvided
 				? "Call uno_app_initialize with the workspaceDirectory path to your Uno workspace folder to initialize the DevServer."

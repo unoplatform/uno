@@ -70,6 +70,8 @@ These are added directly by `HealthService.BuildHealthReport()`:
 | `WorkspaceNotResolved` | Fatal | An explicitly selected solution is not served (see [Solution selection](#solution-selection)) |
 | `HostCrashed` | Warning/Fatal | Connection state `Reconnecting` / `Degraded` |
 | `HostUnreachable` | Warning | Started but not yet connected |
+| `HostSignInMismatch` | Fatal | A devserver for the solution is already running with a different personal access token (`UNO_PLATFORM_TOKEN`), or one of the two has none. It is not reused and no second one is started. Remediation: stop it with `uno.devserver stop`, or use the same token, then restart the MCP client. |
+| `HostTooOldForTokens` | Fatal | `UNO_PLATFORM_TOKEN` is set but the workspace's Uno.Sdk ships a devserver host from before personal access tokens, which would keep the token in its environment. The host is not started. Remediation: update Uno.Sdk, or start without the token. |
 | `HostMcpEndpointNotAvailable` | Fatal | Host responds to HTTP but `/mcp` returns 404/400 — the host version predates MCP support (requires 6.6 or later). The MCP bridge cannot function without this endpoint. Remediation: upgrade the Uno.WinUI.DevServer package. |
 | `UpstreamError` | Fatal | Upstream task faulted |
 

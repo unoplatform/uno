@@ -115,6 +115,7 @@ partial class Program
 				RedirectStandardError = true,
 				WorkingDirectory = workingDir,
 			};
+			PlatformToken.HandOn(psi);
 
 			if (selfPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
 			{
