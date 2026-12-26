@@ -11,6 +11,29 @@ public class Given_InjectedInputState
 {
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26163")]
+	public void When_PerformanceCount_Decreases_Then_FrameId_Still_Increases()
+	{
+		var state = new InjectedInputState(PointerDeviceType.Touch);
+		var press = new InjectedInputPointerInfo
+		{
+			PointerId = 1,
+			PointerOptions = InjectedInputPointerOptions.New | InjectedInputPointerOptions.InRange | InjectedInputPointerOptions.InContact | InjectedInputPointerOptions.PointerDown,
+			PerformanceCount = 1000
+		};
+		var move = new InjectedInputPointerInfo
+		{
+			PointerId = 1,
+			PointerOptions = InjectedInputPointerOptions.InRange | InjectedInputPointerOptions.InContact | InjectedInputPointerOptions.Update
+		};
+
+		var first = press.ToPointerPoint(state);
+		var second = move.ToPointerPoint(state);
+
+		Assert.IsTrue(second.FrameId > first.FrameId);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26163")]
 	public void When_Touch_Sequence_Injected_Then_FrameId_Advances_And_Is_Not_Zero()
 	{
 		var frameIds = new List<uint>();
