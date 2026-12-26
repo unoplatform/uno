@@ -10,7 +10,7 @@ uid: Uno.Controls.GLCanvasElement
 `GLCanvasElement` is a control for drawing 3D graphics with OpenGL. It can be enabled by adding the [`GLCanvas` UnoFeature](xref:Uno.Features.Uno.Sdk). The OpenGL APIs provided are provided by [Silk.NET](https://dotnet.github.io/Silk.NET/).
 
 > [!NOTE]
-> The `GLCanvas` UnoFeature only adds the `Uno.WinUI.Graphics3DGL` package on Skia Desktop and WinAppSDK. To use `GLCanvasElement` on Android, iOS, or WebAssembly, reference the package explicitly in your project file, with the same version as the Uno.Sdk:
+> The `GLCanvas` UnoFeature only adds the `Uno.WinUI.Graphics3DGL` package on Skia Desktop and WinAppSDK. To use `GLCanvasElement` on Android, iOS, or WebAssembly, reference the package explicitly in your project file, using `$(UnoVersion)` to match the version of `Uno.WinUI`:
 >
 > ```xml
 > <ItemGroup>
