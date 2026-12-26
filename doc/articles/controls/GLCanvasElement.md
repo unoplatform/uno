@@ -5,9 +5,20 @@ uid: Uno.Controls.GLCanvasElement
 # GLCanvasElement
 
 > [!IMPORTANT]
-> This functionality is available on WinAppSDK, Skia Desktop (`netX.0-desktop`) targets that are running on platforms with support for hardware acceleration, and Skia WebAssembly. On Windows and Linux, OpenGL 3.0+ is used directly; on macOS, Metal is used through the [ANGLE](https://en.wikipedia.org/wiki/ANGLE_(software)) library; on WebAssembly, an offscreen WebGL 2.0 context (with a WebGL 1.0 fallback) is used.
+> This functionality is available on WinAppSDK, Skia Desktop (`netX.0-desktop`) targets that are running on platforms with support for hardware acceleration, Skia Android, Skia iOS, and Skia WebAssembly. On Windows and Linux, OpenGL 3.0+ is used directly; on macOS, Metal is used through the [ANGLE](https://en.wikipedia.org/wiki/ANGLE_(software)) library; on Android and iOS, OpenGL ES 3.0 is used (through EGL and EAGL respectively); on WebAssembly, an offscreen WebGL 2.0 context (with a WebGL 1.0 fallback) is used.
 
 `GLCanvasElement` is a control for drawing 3D graphics with OpenGL. It can be enabled by adding the [`GLCanvas` UnoFeature](xref:Uno.Features.Uno.Sdk). The OpenGL APIs provided are provided by [Silk.NET](https://dotnet.github.io/Silk.NET/).
+
+> [!NOTE]
+> The `GLCanvas` UnoFeature only adds the `Uno.WinUI.Graphics3DGL` package on Skia Desktop and WinAppSDK. To use `GLCanvasElement` on Android, iOS, or WebAssembly, reference the package explicitly in your project file, with the same version as the Uno.Sdk:
+>
+> ```xml
+> <ItemGroup>
+>   <PackageReference Include="Uno.WinUI.Graphics3DGL" VersionOverride="$(UnoVersion)" />
+> </ItemGroup>
+> ```
+>
+> If your project doesn't use [Central Package Management](xref:Uno.Features.Uno.Sdk#using-central-package-management-with-implicit-packages), use `Version` instead of `VersionOverride`.
 
 ## Using the GLCanvasElement
 
