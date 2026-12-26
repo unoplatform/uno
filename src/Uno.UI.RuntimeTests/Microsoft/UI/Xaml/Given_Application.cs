@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Private.Infrastructure;
+using Uno.Disposables;
 #endif
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
@@ -33,15 +34,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26078")]
 		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.Wayland | RuntimeTestPlatforms.MacOS)]
-		[DataRow(DispatcherShutdownMode.OnLastWindowClose)]
-		[DataRow(DispatcherShutdownMode.OnExplicitShutdown)]
-		public async Task When_Exit_Then_Windows_Close(DispatcherShutdownMode mode)
+		[DataRow(DispatcherShutdownMode.OnLastWindowClose, false)]
+		[DataRow(DispatcherShutdownMode.OnLastWindowClose, true)]
+		[DataRow(DispatcherShutdownMode.OnExplicitShutdown, true)]
+		public async Task When_Exit_Then_Windows_Close_And_App_Quits(DispatcherShutdownMode mode, bool keepOpen)
 		{
 			var app = Application.Current;
 			var initialMode = app.DispatcherShutdownMode;
 			var closed = new Window();
 			var kept = new Window();
-			var keepOpen = true;
 			var events = new List<string>();
 			closed.AppWindow.Closing += (s, e) => events.Add("closed: AppWindow.Closing");
 			closed.Closed += (s, e) => events.Add("closed: Window.Closed");
@@ -52,20 +53,24 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				events.Add("kept: Window.Closed");
 			};
 
+			using var exitScope = ScopeExit(app, [closed, kept], () => events.Add("quit"));
 			try
 			{
 				await Activate(closed);
 				await Activate(kept);
 				app.DispatcherShutdownMode = mode;
 
-				var quits = app.CloseWindowsForExit([closed, kept]);
+				app.Exit();
 
-				CollectionAssert.AreEqual(new[] { "closed: Window.Closed", "kept: Window.Closed" }, events);
+				var expected = new List<string> { "closed: Window.Closed", "kept: Window.Closed" };
+				if (!keepOpen || mode == DispatcherShutdownMode.OnExplicitShutdown)
+				{
+					expected.Add("quit");
+				}
+
+				CollectionAssert.AreEqual(expected, events, string.Join(" > ", events));
 				Assert.IsFalse(ApplicationHelper.Windows.Contains(closed));
-				Assert.IsTrue(ApplicationHelper.Windows.Contains(kept), "A handled Window.Closed keeps its window open.");
-
-				// The test window is still open, so only OnExplicitShutdown quits.
-				Assert.AreEqual(mode == DispatcherShutdownMode.OnExplicitShutdown, quits);
+				Assert.AreEqual(keepOpen, ApplicationHelper.Windows.Contains(kept), "Only a handled Window.Closed keeps its window open.");
 			}
 			finally
 			{
@@ -81,9 +86,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26078")]
 		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.Wayland | RuntimeTestPlatforms.MacOS)]
-		public async Task When_Exit_And_Closed_Handler_Throws_Then_Reported_And_Other_Windows_Close()
+		public async Task When_Exit_And_Closed_Handler_Throws_Then_Reported_And_App_Quits()
 		{
 			var app = Application.Current;
+			var initialMode = app.DispatcherShutdownMode;
 			var failing = new Window();
 			var other = new Window();
 			var error = new InvalidOperationException("Window.Closed handler failure");
@@ -107,21 +113,26 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				}
 			}
 
+			var quits = 0;
+			using var exitScope = ScopeExit(app, [failing, other], () => quits++);
 			app.UnhandledException += OnUnhandledException;
 			try
 			{
 				await Activate(failing);
 				await Activate(other);
+				app.DispatcherShutdownMode = DispatcherShutdownMode.OnLastWindowClose;
 
-				app.CloseWindowsForExit([failing, other]);
+				app.Exit();
 
 				Assert.AreSame(error, reported);
 				Assert.IsTrue(otherClosed);
 				Assert.IsFalse(ApplicationHelper.Windows.Contains(other));
+				Assert.AreEqual(1, quits, "The window whose Window.Closed handler threw kept the app running.");
 			}
 			finally
 			{
 				app.UnhandledException -= OnUnhandledException;
+				app.DispatcherShutdownMode = initialMode;
 				fail = false;
 				failing.Close();
 				other.Close();
@@ -136,33 +147,37 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		public async Task When_Closed_Handler_Calls_Exit_During_Exit_Then_It_Has_No_Further_Effect()
 		{
 			var app = Application.Current;
+			var initialMode = app.DispatcherShutdownMode;
 			var first = new Window();
 			var second = new Window();
 			var secondClosedDuringFirstHandler = false;
 			var secondClosed = false;
 			first.Closed += (s, e) =>
 			{
-				// Closing every window here, the test window included, would end the test run.
 				app.Exit();
 				secondClosedDuringFirstHandler = secondClosed;
 			};
 			second.Closed += (s, e) => secondClosed = true;
 
+			var quits = 0;
+			using var exitScope = ScopeExit(app, [first, second], () => quits++);
 			try
 			{
 				await Activate(first);
 				await Activate(second);
+				app.DispatcherShutdownMode = DispatcherShutdownMode.OnLastWindowClose;
 
-				var quits = app.CloseWindowsForExit([first, second]);
+				app.Exit();
 
 				Assert.IsFalse(secondClosedDuringFirstHandler, "The nested Exit() closed the windows.");
 				Assert.IsTrue(secondClosed);
 				Assert.IsFalse(ApplicationHelper.Windows.Contains(first));
 				Assert.IsFalse(ApplicationHelper.Windows.Contains(second));
-				Assert.AreEqual(app.DispatcherShutdownMode == DispatcherShutdownMode.OnExplicitShutdown, quits);
+				Assert.AreEqual(1, quits, "The nested Exit() quit the app again.");
 			}
 			finally
 			{
+				app.DispatcherShutdownMode = initialMode;
 				first.Close();
 				second.Close();
 			}
@@ -177,57 +192,42 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		{
 			var app = Application.Current;
 			var initialMode = app.DispatcherShutdownMode;
-			var openWindows = ApplicationHelper.Windows.ToArray();
-			var reclosed = 0;
-			void KeepOpen(object sender, WindowEventArgs e)
-			{
-				// An Exit() running after the test's own would close every window.
-				e.Handled = true;
-				reclosed++;
-			}
-
 			var window = new Window();
 			var keepOpen = true;
 			var closedCount = 0;
+			var backgroundExitReturned = false;
 			window.Closed += (s, e) =>
 			{
 				closedCount++;
 				e.Handled = keepOpen;
 				if (keepOpen)
 				{
-					Task.Run(app.Exit).Wait();
+					backgroundExitReturned = Task.Run(app.Exit).Wait(BackgroundExitTimeout);
 				}
 			};
 
-			foreach (var openWindow in openWindows)
-			{
-				openWindow.Closed += KeepOpen;
-			}
-
+			var quits = 0;
+			using var exitScope = ScopeExit(app, [window], () => quits++);
 			try
 			{
 				await Activate(window);
 				app.DispatcherShutdownMode = DispatcherShutdownMode.OnLastWindowClose;
 
-				app.CloseWindowsForExit([window]);
+				app.Exit();
 				await WaitForQueuedWork();
 
+				Assert.IsTrue(backgroundExitReturned, "The background Exit() waited for the UI thread.");
 				Assert.AreEqual(1, closedCount, "The background Exit() closed the windows again.");
-				Assert.AreEqual(0, reclosed);
 				Assert.IsTrue(ApplicationHelper.Windows.Contains(window), "A handled Window.Closed keeps its window open.");
+				Assert.AreEqual(0, quits, "The app quit, while a window stayed open.");
 			}
 			finally
 			{
 				keepOpen = false;
 				window.Close();
 
-				// Lets an Exit() still queued run while the test windows stay open.
+				// Lets an Exit() still queued run while it is limited to the test window.
 				await WaitForQueuedWork();
-				foreach (var openWindow in openWindows)
-				{
-					openWindow.Closed -= KeepOpen;
-				}
-
 				app.DispatcherShutdownMode = initialMode;
 			}
 		}
@@ -241,15 +241,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		{
 			var app = Application.Current;
 			var initialMode = app.DispatcherShutdownMode;
-			var openWindows = ApplicationHelper.Windows.ToArray();
-			var testWindowsClosed = 0;
-			void KeepOpen(object sender, WindowEventArgs e)
-			{
-				// Exit() closes every window: handling Closed keeps the test windows open, and with them the app.
-				e.Handled = true;
-				testWindowsClosed++;
-			}
-
 			var window = new Window();
 			var keepOpen = true;
 			var closedCount = 0;
@@ -259,40 +250,33 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				e.Handled = keepOpen;
 			};
 
-			foreach (var openWindow in openWindows)
-			{
-				openWindow.Closed += KeepOpen;
-			}
-
+			var quits = 0;
+			using var exitScope = ScopeExit(app, [window], () => quits++);
 			try
 			{
 				await Activate(window);
 				app.DispatcherShutdownMode = DispatcherShutdownMode.OnLastWindowClose;
 
 				// The UI thread is blocked until both calls return, so neither has closed the windows yet.
-				Task.Run(() =>
+				var returned = Task.Run(() =>
 				{
 					app.Exit();
 					app.Exit();
-				}).Wait();
+				}).Wait(BackgroundExitTimeout);
 				await WaitForQueuedWork();
 
+				Assert.IsTrue(returned, "The background Exit() waited for the UI thread.");
 				Assert.AreEqual(1, closedCount, "Each background Exit() closed the windows.");
-				Assert.AreEqual(openWindows.Length, testWindowsClosed);
 				Assert.IsTrue(ApplicationHelper.Windows.Contains(window), "A handled Window.Closed keeps its window open.");
+				Assert.AreEqual(0, quits, "The app quit, while a window stayed open.");
 			}
 			finally
 			{
 				keepOpen = false;
 				window.Close();
 
-				// Lets an Exit() still queued run while the test windows stay open.
+				// Lets an Exit() still queued run while it is limited to the test window.
 				await WaitForQueuedWork();
-				foreach (var openWindow in openWindows)
-				{
-					openWindow.Closed -= KeepOpen;
-				}
-
 				app.DispatcherShutdownMode = initialMode;
 			}
 		}
@@ -302,72 +286,108 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26078")]
 		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.Wayland | RuntimeTestPlatforms.MacOS)]
-		public async Task When_Closed_Handler_Calls_Exit_And_Keeps_Its_Window_Open_Then_App_Keeps_Running()
+		[DataRow(DispatcherShutdownMode.OnLastWindowClose, false)]
+		[DataRow(DispatcherShutdownMode.OnLastWindowClose, true)]
+		[DataRow(DispatcherShutdownMode.OnExplicitShutdown, true)]
+		public async Task When_Closed_Handler_Calls_Exit_Then_App_Quits_Once_Its_Window_Is_Done_Closing(DispatcherShutdownMode mode, bool keepOpen)
 		{
 			var app = Application.Current;
 			var initialMode = app.DispatcherShutdownMode;
-			var openWindows = ApplicationHelper.Windows.ToArray();
+			var events = new List<string>();
 			var window = new Window();
-			var keepOpen = true;
+			var callExit = true;
 			window.Closed += (s, e) =>
 			{
-				if (keepOpen)
+				if (callExit)
 				{
 					app.Exit();
-					e.Handled = true;
+					e.Handled = keepOpen;
+					events.Add("window: Exit() returned");
 				}
 			};
 			var other = new Window();
-			var otherClosed = false;
-			other.Closed += (s, e) => otherClosed = true;
+			other.Closed += (s, e) => events.Add("other: Window.Closed");
 
-			var exiting = 0;
-			void OnExiting(object sender, object e) => exiting++;
-
-			// Each test window closes from the previous one's Closed handler, which then keeps it open: while the
-			// window's handler calls Exit(), they are all closing, so that window alone decides whether the app quits.
-			void CloseFrom(int index)
-			{
-				if (index == openWindows.Length)
-				{
-					window.Close();
-					return;
-				}
-
-				var openWindow = openWindows[index];
-				void KeepOpen(object sender, WindowEventArgs e)
-				{
-					openWindow.Closed -= KeepOpen;
-					e.Handled = true;
-					CloseFrom(index + 1);
-				}
-
-				openWindow.Closed += KeepOpen;
-				openWindow.Close();
-			}
-
-			global::Windows.ApplicationModel.Core.CoreApplication.Exiting += OnExiting;
+			using var exitScope = ScopeExit(app, [window, other], () => events.Add("quit"));
 			try
 			{
 				await Activate(window);
 				await Activate(other);
-				app.DispatcherShutdownMode = DispatcherShutdownMode.OnLastWindowClose;
+				app.DispatcherShutdownMode = mode;
 
-				CloseFrom(0);
+				window.Close();
 
-				Assert.IsTrue(otherClosed, "Exit() did not close the other windows.");
+				var expected = new List<string> { "other: Window.Closed", "window: Exit() returned" };
+				if (!keepOpen || mode == DispatcherShutdownMode.OnExplicitShutdown)
+				{
+					expected.Add("quit");
+				}
+
+				CollectionAssert.AreEqual(expected, events, string.Join(" > ", events));
 				Assert.IsFalse(ApplicationHelper.Windows.Contains(other));
-				Assert.IsTrue(ApplicationHelper.Windows.Contains(window), "A handled Window.Closed keeps its window open.");
-				CollectionAssert.IsSubsetOf(openWindows, ApplicationHelper.Windows.ToArray());
-				Assert.AreEqual(0, exiting, "CoreApplication.Exiting was raised, while windows stayed open.");
+				Assert.AreEqual(keepOpen, ApplicationHelper.Windows.Contains(window), "Only a handled Window.Closed keeps its window open.");
 			}
 			finally
 			{
-				global::Windows.ApplicationModel.Core.CoreApplication.Exiting -= OnExiting;
 				app.DispatcherShutdownMode = initialMode;
-				keepOpen = false;
+				callExit = false;
 				window.Close();
 				other.Close();
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26078")]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.Wayland | RuntimeTestPlatforms.MacOS)]
+		public async Task When_Closed_Handler_Calls_Exit_And_Throws_Then_App_Quits_After_The_Exception()
+		{
+			var app = Application.Current;
+			var initialMode = app.DispatcherShutdownMode;
+			var window = new Window();
+			var error = new InvalidOperationException("Window.Closed handler failure");
+			var fail = true;
+			window.Closed += (s, e) =>
+			{
+				if (fail)
+				{
+					app.Exit();
+					throw error;
+				}
+			};
+
+			var quits = 0;
+			using var exitScope = ScopeExit(app, [window], () => quits++);
+			try
+			{
+				await Activate(window);
+				app.DispatcherShutdownMode = DispatcherShutdownMode.OnLastWindowClose;
+
+				Exception thrown = null;
+				var quitsWhenThrown = -1;
+				try
+				{
+					window.Close();
+				}
+				catch (Exception e)
+				{
+					thrown = e;
+					quitsWhenThrown = quits;
+				}
+
+				await WaitForQueuedWork();
+
+				Assert.AreSame(error, thrown);
+				Assert.AreEqual(0, quitsWhenThrown, "The app quit while the Window.Closed exception propagated.");
+				Assert.AreEqual(1, quits, "The window whose Window.Closed handler threw kept the app running.");
+			}
+			finally
+			{
+				app.DispatcherShutdownMode = initialMode;
+				fail = false;
+				window.Close();
+				await WaitForQueuedWork();
 			}
 		}
 
@@ -390,9 +410,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				keptOpen.Add((Window)sender);
 			}
 
-			var exiting = 0;
-			void OnExiting(object sender, object e) => exiting++;
-
 			var window = new Window();
 			var windowClosed = false;
 			window.Closed += (s, e) => windowClosed = true;
@@ -403,7 +420,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				openWindow.Closed += KeepOpen;
 			}
 
-			global::Windows.ApplicationModel.Core.CoreApplication.Exiting += OnExiting;
+			var quits = 0;
+			using var exitScope = ScopeExit(app, windows: null, () => quits++);
 			try
 			{
 				await Activate(window);
@@ -422,11 +440,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				Assert.IsFalse(ApplicationHelper.Windows.Contains(window));
 				CollectionAssert.AreEquivalent(openWindows, keptOpen);
 				CollectionAssert.IsSubsetOf(openWindows, ApplicationHelper.Windows.ToArray());
-				Assert.AreEqual(0, exiting, "CoreApplication.Exiting was raised, while windows stayed open.");
+				Assert.AreEqual(0, quits, "The app quit, while windows stayed open.");
 			}
 			finally
 			{
-				global::Windows.ApplicationModel.Core.CoreApplication.Exiting -= OnExiting;
 				foreach (var openWindow in openWindows)
 				{
 					openWindow.Closed -= KeepOpen;
@@ -435,6 +452,21 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				app.DispatcherShutdownMode = initialMode;
 				window.Close();
 			}
+		}
+
+		private static readonly TimeSpan BackgroundExitTimeout = TimeSpan.FromSeconds(10);
+
+		// Runtime tests run inside the app: Exit() closes only the given windows (every window when null), and records
+		// its quit instead of ending the test run.
+		private static IDisposable ScopeExit(Application app, IList<Window> windows, Action quit)
+		{
+			app.ExitWindowsForTesting = windows;
+			app.ExitQuitForTesting = quit;
+			return Disposable.Create(() =>
+			{
+				app.ExitWindowsForTesting = null;
+				app.ExitQuitForTesting = null;
+			});
 		}
 
 		private static async Task Activate(Window window)

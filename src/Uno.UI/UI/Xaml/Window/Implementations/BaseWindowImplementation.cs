@@ -291,7 +291,7 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 		if (!_isClosed && !_isClosing)
 		{
 			bool cancelGuard = false;
-			bool closedRaised = false;
+			bool failed = true;
 			using var guard = Disposable.Create(() =>
 			{
 				_isClosing = false;
@@ -304,7 +304,7 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 				}
 
 				// An Application.Exit() called from a Closed handler decides whether the app quits once the window is done closing.
-				Application.Current?.OnWindowCloseEnded(Window, closedHandlerFailed: !closedRaised);
+				Application.Current?.OnWindowCloseEnded(Window, failed);
 			});
 
 			_isClosing = true;
@@ -314,7 +314,6 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 
 			// Raise the window closed event
 			RaiseClosed(windowClosedEventArgs);
-			closedRaised = true;
 
 			if (windowClosedEventArgs.Handled)
 			{
@@ -330,6 +329,7 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 				}
 				else
 				{
+					failed = false;
 					return false;
 				}
 			}
@@ -362,6 +362,7 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 			// Close native window, cleanup, and unregister from hwnd mapping from DXamlCore
 			Shutdown();
 
+			failed = false;
 			return true;
 		}
 
