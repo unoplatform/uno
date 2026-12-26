@@ -22,6 +22,8 @@ internal class WebAssemblyWindowFactoryExtension : INativeWindowFactoryExtension
 
 	public bool SupportsClosingCancellation => false;
 
+	public bool SupportsDispatcherShutdownMode => false;
+
 	public INativeWindowWrapper CreateWindow(Window window, XamlRoot xamlRoot)
 	{
 		if (

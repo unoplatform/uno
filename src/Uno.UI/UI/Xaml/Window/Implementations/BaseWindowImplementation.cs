@@ -65,6 +65,8 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 
 	public bool Visible => NativeWindowWrapper?.IsVisible ?? false;
 
+	public bool IsClosing => _isClosing;
+
 	private bool IsClosingCancellable =>
 		NativeWindowWrapper?.IsClosingCancellable ?? NativeWindowFactory.SupportsClosingCancellation;
 
@@ -162,6 +164,13 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 			_appWindowClosingEventArgs = e;
 
 			Window.AppWindow.RaiseClosing(e);
+
+			if (_isClosed)
+			{
+				// A handler closed the window (Window.Close(), Application.Exit()), leaving its native close to this request.
+				e.Cancel = false;
+				return;
+			}
 
 			if (e.Cancel && IsClosingCancellable)
 			{
@@ -282,18 +291,20 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 		if (!_isClosed && !_isClosing)
 		{
 			bool cancelGuard = false;
+			bool failed = true;
 			using var guard = Disposable.Create(() =>
 			{
 				_isClosing = false;
 
-				if (cancelGuard)
+				if (!cancelGuard)
 				{
-					return;
+					// in case of any failure, closing and closed states
+					// will reset so that closing operation can be attempted again
+					_isClosed = false;
 				}
 
-				// in case of any failure, closing and closed states
-				// will reset so that closing operation can be attempted again
-				_isClosed = false;
+				// An Application.Exit() called from a Closed handler decides whether the app quits once the window is done closing.
+				Application.Current?.OnWindowCloseEnded(Window, failed);
 			});
 
 			_isClosing = true;
@@ -318,6 +329,7 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 				}
 				else
 				{
+					failed = false;
 					return false;
 				}
 			}
@@ -350,6 +362,7 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 			// Close native window, cleanup, and unregister from hwnd mapping from DXamlCore
 			Shutdown();
 
+			failed = false;
 			return true;
 		}
 

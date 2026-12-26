@@ -61,6 +61,8 @@ internal partial class NativeWindowFactory
 
 	public static bool SupportsMultipleWindows => _nativeWindowFactory.Value?.SupportsMultipleWindows ?? false;
 
+	internal static bool SupportsDispatcherShutdownMode => _nativeWindowFactory.Value?.SupportsDispatcherShutdownMode ?? false;
+
 	private static INativeWindowWrapper? CreateWindowPlatform(Microsoft.UI.Xaml.Window window, XamlRoot xamlRoot)
 	{
 		if (_nativeWindowFactory.Value is not { } windowFactory)

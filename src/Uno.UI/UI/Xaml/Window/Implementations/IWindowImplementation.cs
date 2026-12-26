@@ -12,6 +12,11 @@ internal interface IWindowImplementation
 
 	bool Visible { get; }
 
+	/// <summary>
+	/// Whether <see cref="Close"/> runs: from raising <see cref="Closed"/> until the window is closed or kept open.
+	/// </summary>
+	bool IsClosing { get; }
+
 	string Title { get; set; }
 
 	XamlRoot? XamlRoot { get; }
