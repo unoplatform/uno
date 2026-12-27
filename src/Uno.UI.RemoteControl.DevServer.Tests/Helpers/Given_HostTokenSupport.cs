@@ -24,14 +24,14 @@ public class Given_HostTokenSupport
 
 	[TestMethod]
 	public void When_NoToken_Then_AnyHostIsAllowed()
-		=> HostTokenSupport.Allows(Path.Combine(_dir, "missing.dll"), []).Should().BeTrue();
+		=> HostTokenSupport.Allows(Path.Join(_dir, "missing.dll"), []).Should().BeTrue();
 
 	[TestMethod]
 	[Description("A host from before tokens would keep the token in its environment, so a client holding one doesn't start it.")]
 	public void When_TokenAndHostPredatesTokens_Then_HostIsRefused()
 	{
 		PlatformToken.SetForTests(Token);
-		var host = Path.Combine(_dir, "Uno.UI.RemoteControl.Host.dll");
+		var host = Path.Join(_dir, "Uno.UI.RemoteControl.Host.dll");
 		TestAssemblies.Emit(host, "Uno.UI.RemoteControl.Host", "Program");
 
 		HostTokenSupport.Allows(host, []).Should().BeFalse();
@@ -83,7 +83,7 @@ public class Given_HostTokenSupport
 		PlatformToken.SetForTests(Token);
 		var host = EmitTokenHost();
 		var addIn = EmitLicensingAddIn(HostTokenSupport.LicensingSdkTokenType);
-		var otherAddIn = Path.Combine(_dir, "other", "Some.Other.AddIn.dll");
+		var otherAddIn = Path.Join(_dir, "other", "Some.Other.AddIn.dll");
 
 		HostTokenSupport.Allows(host, [addIn, otherAddIn]).Should().BeTrue();
 	}
@@ -94,7 +94,7 @@ public class Given_HostTokenSupport
 	{
 		PlatformToken.SetForTests(Token);
 
-		var ensure = () => HostTokenSupport.EnsureAllows(Path.Combine(_dir, "missing.dll"), []);
+		var ensure = () => HostTokenSupport.EnsureAllows(Path.Join(_dir, "missing.dll"), []);
 
 		var thrown = ensure.Should().Throw<CommandExitException>().Which;
 		thrown.ExitCode.Should().Be(7);
@@ -108,7 +108,7 @@ public class Given_HostTokenSupport
 		PlatformToken.SetForTests(Token);
 		var logger = new CollectingLogger();
 
-		HostTokenSupport.Allows(Path.Combine(_dir, "missing.exe"), [], logger).Should().BeFalse();
+		HostTokenSupport.Allows(Path.Join(_dir, "missing.exe"), [], logger).Should().BeFalse();
 
 		logger.Messages.Should().ContainSingle();
 		logger.Messages[0].Level.Should().Be(LogLevel.Debug);
@@ -145,19 +145,19 @@ public class Given_HostTokenSupport
 
 	private string EmitTokenHost()
 	{
-		var host = Path.Combine(_dir, "Uno.UI.RemoteControl.Host.dll");
+		var host = Path.Join(_dir, "Uno.UI.RemoteControl.Host.dll");
 		TestAssemblies.Emit(host, typeof(PlatformToken).Namespace!, nameof(PlatformToken));
 		return host;
 	}
 
 	private string EmitLicensingAddIn(string? sdkType)
 	{
-		var addInDir = Directory.CreateDirectory(Path.Combine(_dir, "devserver")).FullName;
-		var addIn = Path.Combine(addInDir, HostTokenSupport.LicensingAddInFileName);
+		var addInDir = Directory.CreateDirectory(Path.Join(_dir, "devserver")).FullName;
+		var addIn = Path.Join(addInDir, HostTokenSupport.LicensingAddInFileName);
 		TestAssemblies.Emit(addIn, "Uno.Settings.DevServer", "Entry");
 		if (sdkType is not null)
 		{
-			TestAssemblies.Emit(Path.Combine(addInDir, HostTokenSupport.LicensingSdkFileName), HostTokenSupport.LicensingSdkTokenNamespace, sdkType);
+			TestAssemblies.Emit(Path.Join(addInDir, HostTokenSupport.LicensingSdkFileName), HostTokenSupport.LicensingSdkTokenNamespace, sdkType);
 		}
 
 		return addIn;

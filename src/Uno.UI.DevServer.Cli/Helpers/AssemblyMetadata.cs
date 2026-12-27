@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Microsoft.Extensions.Logging;
@@ -18,9 +19,8 @@ internal static class AssemblyMetadata
 			using var stream = File.OpenRead(path);
 			using var pe = new PEReader(stream);
 			var metadata = pe.GetMetadataReader();
-			foreach (var handle in metadata.TypeDefinitions)
+			foreach (var type in metadata.TypeDefinitions.Select(metadata.GetTypeDefinition))
 			{
-				var type = metadata.GetTypeDefinition(handle);
 				if (metadata.StringComparer.Equals(type.Name, name) && metadata.StringComparer.Equals(type.Namespace, ns))
 				{
 					return true;
