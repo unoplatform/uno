@@ -119,6 +119,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Shapes
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27278")]
+		[PlatformSensitive]
 		public async Task When_PathGeometry_No_Figure_Filled()
 		{
 			static PathGeometry CreateSquare(bool isFilled) => new()
