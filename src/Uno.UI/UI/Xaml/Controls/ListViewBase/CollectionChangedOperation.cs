@@ -20,6 +20,11 @@ namespace Microsoft.UI.Xaml.Controls
 		public NotifyCollectionChangedAction Action { get; }
 		public Element ElementType { get; }
 
+		/// <summary>
+		/// The number of items in the groups before the one that changed, which maps its rows to flat item indices.
+		/// </summary>
+		public int PrecedingItemsCount { get; init; }
+
 		public Uno.UI.IndexPath EndIndex => ElementType == Element.Item ?
 			Uno.UI.IndexPath.FromRowSection(StartingIndex.Row + Range - 1, StartingIndex.Section) :
 			//Group change
@@ -152,7 +157,29 @@ namespace Microsoft.UI.Xaml.Controls
 			return newIndex;
 		}
 
-		public static int? Offset(int index, IEnumerable<CollectionChangedOperation> collectionChanges) => Offset(Uno.UI.IndexPath.FromRowSection(index, section: 0), collectionChanges)?.Row;
+		/// <summary>
+		/// Sequentially applies offsets to a flat item index resulting from multiple collection operations.
+		/// </summary>
+		/// <param name="index">The flat index in the source prior to the operation</param>
+		/// <param name="collectionChanges">The changes to be applied, in order from oldest to newest.</param>
+		/// <returns>The offset flat index, or null if this position is no longer valid (ie because it has been removed by one of the operations).</returns>
+		public static int? Offset(int index, IEnumerable<CollectionChangedOperation> collectionChanges)
+		{
+			foreach (var change in collectionChanges)
+			{
+				// Relative to the changed group: items of earlier groups get a negative row, which no change affects,
+				// and items of later groups a row past its end, which shifts like the rest of the group.
+				var row = index - change.PrecedingItemsCount;
+				if (change.Offset(Uno.UI.IndexPath.FromRowSection(row, change.StartingIndex.Section)) is not { } newIndex)
+				{
+					return null;
+				}
+
+				index = newIndex.Row + change.PrecedingItemsCount;
+			}
+
+			return index;
+		}
 
 		public enum Element
 		{

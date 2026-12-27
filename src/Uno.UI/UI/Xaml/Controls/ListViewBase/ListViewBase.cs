@@ -1229,7 +1229,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 					// Because new items are added, the containers for existing items with higher indices
 					// will be moved, and we must make sure to increase their indices
-					SaveContainersBeforeAddForIndexRepair(args.NewItems, args.NewStartingIndex, args.NewItems.Count);
+					var flatAddedIdx = GetIndexFromIndexPath(Uno.UI.IndexPath.FromRowSection(args.NewStartingIndex, section));
+					SaveContainersBeforeAddForIndexRepair(args.NewItems, flatAddedIdx, args.NewItems.Count);
 					AddItems(args.NewStartingIndex, args.NewItems.Count, section);
 					RepairIndices();
 
@@ -1247,8 +1248,9 @@ namespace Microsoft.UI.Xaml.Controls
 						this.Log().Debug($"Deleting {args.OldItems.Count} items starting at {args.OldStartingIndex}");
 					}
 
-					SaveContainersBeforeRemoveForIndexRepair(args.OldStartingIndex, args.OldItems.Count);
-					var removedContainers = CaptureContainers(args.OldStartingIndex, args.OldItems.Count);
+					var flatRemovedIdx = GetIndexFromIndexPath(Uno.UI.IndexPath.FromRowSection(args.OldStartingIndex, section));
+					SaveContainersBeforeRemoveForIndexRepair(flatRemovedIdx, args.OldItems.Count);
+					var removedContainers = CaptureContainers(flatRemovedIdx, args.OldItems.Count);
 					RemoveItems(args.OldStartingIndex, args.OldItems.Count, section);
 					RepairIndices();
 					CleanUpContainers(removedContainers);
