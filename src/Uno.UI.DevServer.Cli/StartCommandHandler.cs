@@ -158,7 +158,7 @@ internal sealed class StartCommandHandler
 		if (addins is not null)
 		{
 			args.Add("--addins");
-			args.Add(addins);
+			args.Add(addins.Length == 0 ? SafeModeAddInsValue : addins);
 		}
 
 		// Forward all pass-through args (e.g., --metadata-updates true)
@@ -191,7 +191,7 @@ internal sealed class StartCommandHandler
 		if (addins is not null)
 		{
 			args.Add("--addins");
-			args.Add(addins);
+			args.Add(addins.Length == 0 ? SafeModeAddInsValue : addins);
 		}
 
 		var startInfo = DevServerProcessHelper.CreateDotnetProcessStartInfo(
@@ -303,7 +303,7 @@ internal sealed class StartCommandHandler
 		}
 
 		// Checked after the reuse paths: a devserver signed in otherwise is refused with its own exit code (8) first.
-		HostTokenSupport.EnsureAllows(hostPath, HostTokenSupport.SplitAddIns(addins), _logger);
+		HostTokenSupport.EnsureAllows(hostPath, HostTokenSupport.SplitAddIns(HostTokenSupport.EffectiveAddIns(addins, parsed.PassthroughArgs)), _logger);
 
 		// Ensure Uno.UI.RemoteControl.Host.exe has a Private+Domain inbound Allow rule
 		// on Windows.  CreateNoWindow=true on the host process suppresses the Windows
