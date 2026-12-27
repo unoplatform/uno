@@ -141,7 +141,8 @@ partial class RichEditBox
 					block.AlignmentIncludesTrailingWhitespace,
 					block.IgnoreTrailingCharacterSpacing,
 					out size,
-					_shapingCache);
+					_shapingCache,
+					includeLineGap: false);
 			}
 
 			var paragraphAvailableSize = new Size(availableSize.Width, double.PositiveInfinity);
@@ -204,7 +205,8 @@ partial class RichEditBox
 					block.IgnoreTrailingCharacterSpacing,
 					out var paragraphSize,
 					_shapingCache,
-					suppressEndingNewLineLine);
+					suppressEndingNewLineLine,
+					includeLineGap: false);
 				paragraph.StoreLayout(layoutKey, parsedText, paragraphSize);
 				_paragraphLayoutRebuildCount++;
 				layoutChanged = true;

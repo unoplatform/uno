@@ -214,11 +214,11 @@ public partial class CoreWebView2
 	}
 
 	// A closed CoreWebView2 never gets a native WebView, so the queued operations would stay pending forever.
-	private void FailPendingDocumentCreatedScripts()
+	private void FailPendingDocumentCreatedScripts(Exception e)
 	{
 		foreach (var pending in _pendingDocumentCreatedScripts)
 		{
-			pending.Completion.TrySetException(CreateClosedException());
+			pending.Completion.TrySetException(e);
 		}
 
 		_pendingDocumentCreatedScripts.Clear();

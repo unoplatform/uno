@@ -56,7 +56,7 @@ public class Given_TimePicker
 			TimeChanged changed from 08:17:49 to 08:17:00
 			SelectedTimeChanged changed from 08:17:49 to 08:17:00
 
-			""", log);
+			""".ReplaceLineEndings(), log.ReplaceLineEndings());
 
 		void TimePicker_TimeChanged(object sender, TimePickerValueChangedEventArgs e)
 		{

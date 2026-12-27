@@ -655,7 +655,7 @@ namespace Uno.UI.Runtime {
 				BrowserPointerInputSource._exports.OnNativeEventAsync(
 					this._source,
 					event, evt.timeStamp, pointerType, pointerId,
-					evt.clientX, evt.clientY, evt.ctrlKey, evt.shiftKey,
+					evt.clientX, evt.clientY, evt.ctrlKey, evt.shiftKey, evt.altKey, evt.metaKey,
 					evt.buttons, evt.button, pressure,
 					wheelDeltaX, wheelDeltaY, evt.relatedTarget !== null
 				);
@@ -681,6 +681,8 @@ namespace Uno.UI.Runtime {
 				evt.clientY, //double y,
 				evt.ctrlKey, //bool ctrl,
 				evt.shiftKey, //bool shift,
+				evt.altKey, //bool alt,
+				evt.metaKey, //bool meta,
 				evt.buttons, //int buttons,
 				evt.button, //int buttonUpdate,
 				pressure, //double pressure,

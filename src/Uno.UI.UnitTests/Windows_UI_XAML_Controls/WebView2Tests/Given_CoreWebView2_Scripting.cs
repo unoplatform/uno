@@ -28,7 +28,7 @@ public class Given_CoreWebView2_Scripting
 
 		Assert.AreEqual(AsyncStatus.Started, operation.Status);
 
-		core.SetNativeWebView(native);
+		core.SetNativeWebView(() => native);
 
 		Assert.AreEqual("window.first = 1;", native.Scripts["script-1"]);
 		CollectionAssert.AreEqual(new[] { "add:window.first = 1;", "navigate-html" }, native.Calls);
@@ -40,7 +40,7 @@ public class Given_CoreWebView2_Scripting
 	{
 		var core = new CoreWebView2(new FakeOwner());
 		var native = new FakeScriptingNativeWebView();
-		core.SetNativeWebView(native);
+		core.SetNativeWebView(() => native);
 
 		var id = await core.AddScriptToExecuteOnDocumentCreatedAsync("window.a = 1;").AsTask();
 		var otherId = await core.AddScriptToExecuteOnDocumentCreatedAsync("window.b = 2;").AsTask();
@@ -62,7 +62,7 @@ public class Given_CoreWebView2_Scripting
 		var task = operation.AsTask();
 		operation.Cancel();
 
-		core.SetNativeWebView(native);
+		core.SetNativeWebView(() => native);
 
 		await Assert.ThrowsAsync<OperationCanceledException>(() => task);
 		Assert.AreEqual(0, native.Scripts.Count);
@@ -72,7 +72,7 @@ public class Given_CoreWebView2_Scripting
 	public void When_Capability_Missing_AddScript_Throws_NotImplemented()
 	{
 		var core = new CoreWebView2(new FakeOwner());
-		core.SetNativeWebView(new FakeNativeWebView());
+		core.SetNativeWebView(() => new FakeNativeWebView());
 
 		Assert.ThrowsExactly<NotImplementedException>(() => core.AddScriptToExecuteOnDocumentCreatedAsync("1"));
 	}
@@ -83,7 +83,7 @@ public class Given_CoreWebView2_Scripting
 		var core = new CoreWebView2(new FakeOwner());
 
 		var task = core.AddScriptToExecuteOnDocumentCreatedAsync("1").AsTask();
-		core.SetNativeWebView(new FakeNativeWebView());
+		core.SetNativeWebView(() => new FakeNativeWebView());
 
 		await Assert.ThrowsExactlyAsync<NotImplementedException>(() => task);
 	}
@@ -93,7 +93,7 @@ public class Given_CoreWebView2_Scripting
 	{
 		var core = new CoreWebView2(new FakeOwner());
 		var native = new FakeScriptingNativeWebView();
-		core.SetNativeWebView(native);
+		core.SetNativeWebView(() => native);
 
 		core.PostWebMessageAsString("hello");
 		core.PostWebMessageAsJson("{\"a\":1}");
@@ -105,7 +105,7 @@ public class Given_CoreWebView2_Scripting
 	public void When_Capability_Missing_Members_Report_NotImplemented()
 	{
 		var core = new CoreWebView2(new FakeOwner());
-		core.SetNativeWebView(new FakeNativeWebView());
+		core.SetNativeWebView(() => new FakeNativeWebView());
 
 		var original = ApiInformation.IsFailWhenNotImplemented;
 		ApiInformation.IsFailWhenNotImplemented = true;
@@ -127,7 +127,7 @@ public class Given_CoreWebView2_Scripting
 	{
 		var core = new CoreWebView2(new FakeOwner());
 		var native = new FakeScriptingNativeWebView();
-		core.SetNativeWebView(native);
+		core.SetNativeWebView(() => native);
 
 		ulong startingId = 0;
 		var loadedIds = new List<ulong>();
@@ -150,8 +150,8 @@ public class Given_CoreWebView2_Scripting
 		var count = 0;
 		core.DOMContentLoaded += (s, e) => count++;
 
-		core.SetNativeWebView(first);
-		core.SetNativeWebView(second);
+		core.SetNativeWebView(() => first);
+		core.SetNativeWebView(() => second);
 		first.RaiseDOMContentLoaded();
 		second.RaiseDOMContentLoaded();
 
@@ -181,6 +181,47 @@ public class Given_CoreWebView2_Scripting
 
 		await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => pending);
 		Assert.ThrowsExactly<ObjectDisposedException>(() => core.AddScriptToExecuteOnDocumentCreatedAsync("2"));
+	}
+
+	[TestMethod]
+	public async Task When_Native_Starts_Later_Then_Pending_Script_Is_Registered_Before_First_Navigation()
+	{
+		var core = new CoreWebView2(new FakeOwner());
+		var native = new FakeAsyncNativeWebView();
+		var operation = core.AddScriptToExecuteOnDocumentCreatedAsync("window.a = 1;");
+		core.NavigateToString("<html></html>");
+
+		core.SetNativeWebView(() => native);
+		Assert.AreEqual(0, native.Calls.Count);
+
+		native.Started.SetResult();
+
+		Assert.AreEqual("script-1", await operation.AsTask());
+		await core.EnsureNativeWebViewAsync();
+		CollectionAssert.AreEqual(new[] { "add:window.a = 1;", "navigate-html" }, native.Calls);
+	}
+
+	[TestMethod]
+	[Timeout(10000)]
+	public async Task When_Native_Fails_To_Start_Then_Pending_Script_Fails()
+	{
+		var core = new CoreWebView2(new FakeOwner());
+		var native = new FakeAsyncNativeWebView();
+		var operation = core.AddScriptToExecuteOnDocumentCreatedAsync("window.a = 1;");
+
+		core.SetNativeWebView(() => native);
+		native.Started.SetException(new InvalidOperationException("No browser."));
+
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => operation.AsTask());
+	}
+
+	[TestMethod]
+	public void When_Closed_Then_No_Native_Is_Created()
+	{
+		var core = new CoreWebView2(new FakeOwner());
+		core.Close();
+
+		core.SetNativeWebView(() => throw new AssertFailedException("A closed CoreWebView2 must not create a browser."));
 	}
 
 	[TestMethod]
@@ -246,7 +287,7 @@ public class Given_CoreWebView2_Scripting
 		public void SetScrollingEnabled(bool isScrollingEnabled) { }
 	}
 
-	private sealed class FakeScriptingNativeWebView : FakeNativeWebView, ISupportsDocumentCreatedScripts, ISupportsPostWebMessage, ISupportsDOMContentLoaded
+	private class FakeScriptingNativeWebView : FakeNativeWebView, ISupportsDocumentCreatedScripts, ISupportsPostWebMessage, ISupportsDOMContentLoaded
 	{
 		private int _nextId;
 
@@ -269,5 +310,12 @@ public class Given_CoreWebView2_Scripting
 		public void PostWebMessageAsJson(string webMessageAsJson) => Calls.Add("json:" + webMessageAsJson);
 
 		public void PostWebMessageAsString(string webMessageAsString) => Calls.Add("string:" + webMessageAsString);
+	}
+
+	private sealed class FakeAsyncNativeWebView : FakeScriptingNativeWebView, ISupportsAsyncInitialization
+	{
+		public TaskCompletionSource Started { get; } = new();
+
+		public Task Initialization => Started.Task;
 	}
 }

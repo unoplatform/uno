@@ -1,0 +1,35 @@
+{
+  "id": "teachingtip",
+  "title": "TeachingTip",
+  "baseline": "1b5b1a0ccc05ce5c8b5931dc303666975b57f498",
+  "upstream": {
+    "sources": [
+      "controls/dev/TeachingTip"
+    ],
+    "tests": [
+      "controls/dev/TeachingTip/APITests",
+      "controls/dev/TeachingTip/TestUI"
+    ],
+    "strings": "controls/dev/TeachingTip/Strings"
+  },
+  "uno": {
+    "sources": [
+      "src/Uno.UI/UI/Xaml/Controls/TeachingTip"
+    ],
+    "tests": [
+      "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/TeachingTip",
+      "src/SamplesApp/SamplesApp.Samples/Microsoft/UI/Xaml/Controls/TeachingTipTests"
+    ],
+    "strings": "src/Uno.UI/UI/Xaml/Controls/TeachingTip/Strings"
+  },
+  "mirror": [
+    {
+      "upstream": "controls/dev/TeachingTip/TeachingTip.xaml",
+      "uno": "src/Uno.UI.FluentTheme/Resources/PriorityDefault/TeachingTip.xaml"
+    },
+    {
+      "upstream": "controls/dev/TeachingTip/TeachingTip_themeresources.xaml",
+      "uno": "src/Uno.UI.FluentTheme/Resources/PriorityDefault/TeachingTip_themeresources.xaml"
+    }
+  ]
+}

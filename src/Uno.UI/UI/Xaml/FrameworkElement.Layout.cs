@@ -189,7 +189,7 @@ namespace Microsoft.UI.Xaml
 					}
 
 					addedVisuals = true;
-					AddChild(child);
+					AddTemplateChild(child);
 				}
 			}
 		}

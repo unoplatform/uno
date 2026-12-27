@@ -36,7 +36,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 {
 	[TestClass]
 	[RunsOnUIThread]
-	public class Given_Flyout
+	public partial class Given_Flyout
 	{
 		private string GetAllIsOpens() => string.Join(" ", VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot).Select(p => p.IsOpen));
 
@@ -405,6 +405,56 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			finally
 			{
 				flyout.Hide();
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27357")]
+		public async Task When_Shown_At_Point_Near_Left_Edge_Then_Nudged_Into_Window()
+		{
+			var content = new Border
+			{
+				Width = 200,
+				Height = 40,
+				Background = new SolidColorBrush(Colors.Tomato),
+			};
+			var flyout = new Flyout { Content = content };
+#if WINAPPSDK
+			flyout.ShouldConstrainToRootBounds = true;
+#endif
+			var target = new Border
+			{
+				Width = 100,
+				Height = 100,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+				Background = new SolidColorBrush(Colors.Red),
+			};
+
+			TestServices.WindowHelper.WindowContent = target;
+			await TestServices.WindowHelper.WaitForLoaded(target);
+
+			try
+			{
+				// The test content isn't at the window's origin, so the point is made relative to the target to land 10px from the window's left edge.
+				var targetOrigin = target.TransformToVisual(null).TransformPoint(default);
+				flyout.ShowAt(target, new FlyoutShowOptions { Position = new Point(10 - targetOrigin.X, 200 - targetOrigin.Y) });
+				await TestServices.WindowHelper.WaitForLoaded(content);
+
+				FlyoutPresenter presenter = null;
+				for (DependencyObject current = content; current is not null && presenter is null; current = VisualTreeHelper.GetParent(current))
+				{
+					presenter = current as FlyoutPresenter;
+				}
+				Assert.IsNotNull(presenter, "The flyout presenter was not found.");
+
+				// The centered presenter would start about 90px before the left edge, WinUI nudges it into the window.
+				await TestServices.WindowHelper.WaitFor(() => presenter.GetOnScreenBounds().Left >= -0.5, message: "The flyout was placed outside the window's left edge.");
+			}
+			finally
+			{
+				flyout.Hide();
+				TestServices.WindowHelper.WindowContent = null;
 			}
 		}
 

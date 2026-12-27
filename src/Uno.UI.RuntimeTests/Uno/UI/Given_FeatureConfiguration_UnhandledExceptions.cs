@@ -1,5 +1,7 @@
 ﻿#if HAS_UNO // Exercises Uno-only APIs (FeatureConfiguration, SafeRaiseEvent, Uno.UI.Xaml.BindingHelper) absent from native WinUI.
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -340,6 +342,7 @@ public class Given_FeatureConfiguration_UnhandledExceptions
 			var sut = (ContentControl)XamlReader.Load(xaml);
 
 			// Load with the flag off, so only the explicit post-load update below is under test.
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = false;
 			await UITestHelper.Load(sut, x => x.IsLoaded);
 
 			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = true;
@@ -373,6 +376,7 @@ public class Given_FeatureConfiguration_UnhandledExceptions
 			var xaml = "<ContentControl xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" Tag=\"{ThemeResource NonExistentThemeResource_ShouldThrow}\" />";
 			var sut = (ContentControl)XamlReader.Load(xaml);
 
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = false;
 			await UITestHelper.Load(sut, x => x.IsLoaded);
 
 			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = true;
@@ -479,6 +483,186 @@ public class Given_FeatureConfiguration_UnhandledExceptions
 		}
 		finally
 		{
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = originalFlag;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow("<Border Background=\"{StaticResource MissingKey}\" />", DisplayName = "StaticResource brush")]
+	[DataRow("<Border Background=\"{ThemeResource MissingKey}\" />", DisplayName = "ThemeResource brush")]
+	[DataRow("<Button Style=\"{StaticResource MissingKey}\" />", DisplayName = "StaticResource style")]
+	[DataRow("<Border><Border.Background><LinearGradientBrush><GradientStop Color=\"{StaticResource MissingKey}\" /></LinearGradientBrush></Border.Background></Border>", DisplayName = "Nested in a brush")]
+	[DataRow("<Border><Border.Resources><Style x:Key=\"S\" TargetType=\"Border\"><Setter Property=\"Background\" Value=\"{ThemeResource MissingKey}\" /></Style></Border.Resources><Border Style=\"{StaticResource S}\" /></Border>", DisplayName = "Style setter")]
+	[DataRow("<ContentControl Content=\"x\"><ContentControl.ContentTemplate><DataTemplate><Border Background=\"{StaticResource MissingKey}\" /></DataTemplate></ContentControl.ContentTemplate></ContentControl>", DisplayName = "DataTemplate")]
+	public async Task When_Resource_Missing_FlagOn_Load_Reports_XamlParseException(string content)
+	{
+		// WinUI throws for all of these while parsing (verified on WinAppSDK 2.7.0).
+		var reported = await LoadAndCollectUnhandledAsync(content);
+
+		Assert.AreEqual(1, reported.Count, $"Reported: {string.Join(" | ", reported)}");
+		Assert.IsInstanceOfType<XamlParseException>(reported[0]);
+		StringAssert.Contains(reported[0].Message, "MissingKey");
+		Assert.AreEqual(unchecked((int)0x802B000A), reported[0].HResult);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow("<Border><Border.Resources><SolidColorBrush x:Key=\"HostKey\" Color=\"Red\" /></Border.Resources><Border><Border Background=\"{StaticResource HostKey}\" /></Border></Border>", DisplayName = "Key defined by an ancestor")]
+	[DataRow("<Border><Border.Resources><Style x:Key=\"Unused\" TargetType=\"Border\"><Setter Property=\"Background\" Value=\"{StaticResource MissingKey}\" /></Style></Border.Resources></Border>", DisplayName = "Unused style")]
+	[DataRow("<Button Content=\"x\" Background=\"{ThemeResource ButtonBackground}\" />", DisplayName = "Existing theme key")]
+	public async Task When_Resource_Not_Missing_FlagOn_Load_Reports_Nothing(string content)
+	{
+		var reported = await LoadAndCollectUnhandledAsync(content);
+
+		Assert.AreEqual(0, reported.Count, $"Reported: {string.Join(" | ", reported)}");
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow(typeof(UnresolvedConverter_Binding))]
+	[DataRow(typeof(UnresolvedConverter_Bind))]
+	public void When_Converter_Missing_FlagOn_Throws(Type controlType)
+	{
+		var originalFlag = FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource;
+		try
+		{
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = true;
+
+			var exception = Assert.ThrowsExactly<TargetInvocationException>(() => Activator.CreateInstance(controlType)).InnerException;
+
+			Assert.IsInstanceOfType<XamlParseException>(exception);
+			StringAssert.Contains(exception.Message, "MissingConverter_ShouldThrow");
+			Assert.AreEqual(unchecked((int)0x802B000A), exception.HResult);
+		}
+		finally
+		{
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = originalFlag;
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow(typeof(UnresolvedConverter_Binding))]
+	[DataRow(typeof(UnresolvedConverter_Bind))]
+	public void When_Converter_Missing_FlagOff_DoesNotThrow(Type controlType)
+	{
+		var originalFlag = FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource;
+		try
+		{
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = false;
+
+			Assert.IsNotNull(Activator.CreateInstance(controlType));
+		}
+		finally
+		{
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = originalFlag;
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	public void When_Converter_Missing_XamlReader_FlagOn_Throws()
+	{
+		var originalFlag = FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource;
+		try
+		{
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = true;
+
+			var exception = Assert.ThrowsExactly<XamlParseException>(() => XamlReader.Load(
+				"<ContentControl xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" Content=\"{Binding Tag, Converter={StaticResource MissingConverter_ShouldThrow}}\" />"));
+
+			StringAssert.Contains(exception.ToString(), "MissingConverter_ShouldThrow");
+		}
+		finally
+		{
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = originalFlag;
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_Resources_Missing_FlagOn_Load_Reports_All_Once()
+	{
+		var reported = await LoadAndCollectUnhandledAsync("<Border Background=\"{StaticResource MissingKey1}\" BorderBrush=\"{StaticResource MissingKey2}\" />");
+
+		Assert.AreEqual(1, reported.Count, $"Reported: {string.Join(" | ", reported)}");
+		StringAssert.Contains(reported[0].Message, "MissingKey1");
+		StringAssert.Contains(reported[0].Message, "MissingKey2");
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_Resource_Missing_FlagOn_Unhandled_Throws_Once()
+	{
+		var originalFlag = FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource;
+		var reportedCount = 0;
+
+		void Handler(object sender, MuxUnhandledExceptionEventArgs e) => reportedCount++;
+
+		Application.Current.UnhandledException += Handler;
+		try
+		{
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = true;
+
+			var sut = (Border)XamlReader.Load("""
+				<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+						Width="50" Height="50" Background="{StaticResource MissingKey}" />
+				""");
+			var loadedCount = 0;
+			sut.Loaded += (_, _) => loadedCount++;
+
+			WindowHelper.WindowContent = sut;
+
+			var exception = Assert.ThrowsExactly<XamlParseException>(() => sut.UpdateLayout());
+			StringAssert.Contains(exception.Message, "MissingKey");
+
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, reportedCount);
+			Assert.AreEqual(1, loadedCount);
+		}
+		finally
+		{
+			Application.Current.UnhandledException -= Handler;
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = originalFlag;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	/// <summary>
+	/// Loads the content with the flag on and returns what reached <see cref="Application.UnhandledException"/>.
+	/// </summary>
+	private static async Task<List<Exception>> LoadAndCollectUnhandledAsync(string content)
+	{
+		var originalFlag = FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource;
+		var reported = new List<Exception>();
+
+		void Handler(object sender, MuxUnhandledExceptionEventArgs e)
+		{
+			reported.Add(e.Exception);
+			e.Handled = true;
+		}
+
+		Application.Current.UnhandledException += Handler;
+		try
+		{
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = true;
+
+			var root = (Grid)XamlReader.Load($"""
+				<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+					  Width="50" Height="50">{content}</Grid>
+				""");
+
+			await UITestHelper.Load(root, x => x.IsLoaded);
+			await WindowHelper.WaitForIdle();
+
+			return reported;
+		}
+		finally
+		{
+			Application.Current.UnhandledException -= Handler;
 			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = originalFlag;
 			WindowHelper.WindowContent = null;
 		}
