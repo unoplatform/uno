@@ -673,8 +673,7 @@
 			BrowserInvisibleTextBoxViewExtension.detachGeneration++;
 
 			// With accessibility enabled, the semantic input of the text control is its native editing surface. Focus it
-			// directly: focusing the shared input first would have the semantic sync blur it right away, and that
-			// browser-initiated blur would unfocus the TextBox (focus bouncing off and back on).
+			// directly, so browser focus makes no detour through the shared input.
 			const semanticElement = document.getElementById(`uno-semantics-${handle}`);
 			if (BrowserInvisibleTextBoxViewExtension.isSemanticTextInput(semanticElement)) {
 				semanticElement.setAttribute("inputmode", inputMode);

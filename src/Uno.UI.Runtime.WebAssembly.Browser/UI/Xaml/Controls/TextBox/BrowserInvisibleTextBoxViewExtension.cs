@@ -285,7 +285,8 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 	{
 		_suppressSoftwareKeyboard = suppressSoftwareKeyboard;
 		var host = _view.Host;
-		_isNativeInputActive = NativeMethods.Focus(
+		// With accessibility enabled, this focuses the semantic input, whose focus event would come back as a new focus change.
+		_isNativeInputActive = WebAssemblyAccessibility.Instance.MirrorFocusToBrowser(() => NativeMethods.Focus(
 			host?.Owner.Visual.Handle ?? 0,
 			_view.IsPasswordBox,
 			host?.Text,
@@ -296,7 +297,7 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 				_ => false,
 			},
 			suppressSoftwareKeyboard ? "none" : GetInputModeValue(),
-			GetEnterKeyHintValue());
+			GetEnterKeyHintValue()));
 
 		if (_isNativeInputActive)
 		{

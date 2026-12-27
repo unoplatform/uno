@@ -177,6 +177,34 @@ public class Given_WasmAccessibleTextBoxFocus
 		Assert.AreSame(inner, FocusManager.GetFocusedElement(inner.XamlRoot), "The echo should not move focus onto the outer button.");
 	}
 
+	[TestMethod]
+	public async Task When_Dialog_Starting_With_TextBox_Closes_Then_Focus_Returns()
+	{
+		var (textBox, _) = await LoadAsync(new TextBox { Text = "hello" });
+		RaiseFocusEventsWithoutWindowFocus();
+		var dialog = new ContentDialog { XamlRoot = textBox.XamlRoot, Content = new TextBox { Text = "in dialog" }, CloseButtonText = "Close" };
+
+		try
+		{
+			textBox.Focus(FocusState.Pointer);
+			await SettleAsync();
+
+			_ = dialog.ShowAsync();
+			await SettleAsync();
+			Assert.AreNotSame(textBox, FocusManager.GetFocusedElement(textBox.XamlRoot), "The dialog should have taken focus.");
+
+			dialog.Hide();
+			await SettleAsync();
+
+			Assert.AreSame(textBox, FocusManager.GetFocusedElement(textBox.XamlRoot));
+		}
+		finally
+		{
+			dialog.Hide();
+			InvokeBrowserJs("(function(){if (window.__unoTestFocus) { HTMLElement.prototype.focus = window.__unoTestFocus; delete window.__unoTestFocus; } return 'ok';})()");
+		}
+	}
+
 	private partial class CustomPeerTextBox : TextBox
 	{
 		protected override AutomationPeer OnCreateAutomationPeer() => new CustomPeer(this);
@@ -240,6 +268,12 @@ public class Given_WasmAccessibleTextBoxFocus
 	/// </summary>
 	private static bool StopWatchingSharedInput()
 		=> InvokeBrowserJs("(function(){const s = window.__unoTestSharedInput; delete window.__unoTestSharedInput; s.scan(s.observer.takeRecords()); s.observer.disconnect(); return String(s.attached || document.getElementById('uno-input') !== null);})()") == "true";
+
+	/// <summary>
+	/// Raises focus events as a focused window would. Chrome holds them back while its window lacks OS focus, as on the CI agents.
+	/// </summary>
+	private static void RaiseFocusEventsWithoutWindowFocus()
+		=> InvokeBrowserJs("(function(){const focus = window.__unoTestFocus = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function(options) { const before = document.activeElement; let raised = false; const mark = () => raised = true; this.addEventListener('focus', mark); focus.call(this, options); this.removeEventListener('focus', mark); if (!raised && before !== this && document.activeElement === this) { this.dispatchEvent(new FocusEvent('focus')); } }; return 'ok';})()");
 
 	private static string DescribeWindowFocus()
 		=> $"(window has focus: {InvokeBrowserJs("(function(){return String(document.hasFocus());})()")})";
