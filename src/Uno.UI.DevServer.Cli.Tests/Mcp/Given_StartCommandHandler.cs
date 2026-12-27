@@ -40,6 +40,18 @@ public class Given_StartCommandHandler
 	}
 
 	[TestMethod]
+	[Description("An empty add-in list survives the command line, so the host does not find add-ins itself.")]
+	public void BuildDirectLaunchArgs_KeepsAnEmptyAddInList()
+	{
+		var handler = CreateHandler();
+		var parsed = StartCommandHandler.ParseStartArgs(["start", "--httpPort", "50000", "--metadata-updates", "true"]);
+
+		var args = handler.BuildDirectLaunchArgs("/path/to/host.dll", parsed, addins: "", workingDirectory: "/app");
+
+		args.Arguments.Should().Contain("--addins ; --metadata-updates");
+	}
+
+	[TestMethod]
 	[Description("Direct launch args must forward --addins when provided")]
 	public void BuildDirectLaunchArgs_ForwardsAddins()
 	{

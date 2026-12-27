@@ -127,6 +127,22 @@ public class Given_HostTokenSupport
 	public void When_SplittingAddIns_Then_EachPathIsReturned()
 		=> HostTokenSupport.SplitAddIns(" a.dll ; b.dll;").Should().Equal("a.dll", "b.dll");
 
+	[TestMethod]
+	[Description("A later --addins in the passed-through arguments is the list the host loads, so it is the one checked.")]
+	[DataRow(new[] { "--addins", "old.dll" })]
+	[DataRow(new[] { "--addins=old.dll" })]
+	[DataRow(new[] { "addins=old.dll" })]
+	[DataRow(new[] { "/addins", "old.dll" })]
+	[DataRow(new[] { "--metadata-updates", "true", "--AddIns", "old.dll" })]
+	public void When_ArgumentsOverrideTheAddIns_Then_TheOverrideIsEffective(string[] passthrough)
+		=> HostTokenSupport.EffectiveAddIns("resolved.dll", passthrough).Should().Be("old.dll");
+
+	[TestMethod]
+	[DataRow(new[] { "--metadata-updates", "true" })]
+	[DataRow(new[] { "---addins", "old.dll" })]
+	public void When_ArgumentsDoNotOverrideTheAddIns_Then_TheResolvedListIsEffective(string[] passthrough)
+		=> HostTokenSupport.EffectiveAddIns("resolved.dll", passthrough).Should().Be("resolved.dll");
+
 	private string EmitTokenHost()
 	{
 		var host = Path.Combine(_dir, "Uno.UI.RemoteControl.Host.dll");
