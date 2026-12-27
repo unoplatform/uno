@@ -408,8 +408,8 @@ public class Given_DevServerMonitorLifecycle
 	public async Task WhenDevServerOnRequestedPortHasAnotherSignIn_ReportsTokenIssueAndStartsNothing()
 	{
 		var directory = CreateTempDirectory();
-		var otherSolution = Path.Combine(directory, "Other.sln");
-		var solution = Path.Combine(directory, "App.sln");
+		var otherSolution = Path.Join(directory, "Other.sln");
+		var solution = Path.Join(directory, "App.sln");
 		File.WriteAllText(otherSolution, string.Empty);
 		File.WriteAllText(solution, string.Empty);
 		var registry = new Uno.UI.RemoteControl.Host.AmbientRegistry(NullLogger.Instance);
