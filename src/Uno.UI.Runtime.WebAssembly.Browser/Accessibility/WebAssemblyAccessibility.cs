@@ -25,7 +25,6 @@ using Uno.Foundation.Logging;
 using Uno.Helpers;
 using Uno.UI.Dispatching;
 using Uno.UI.Extensions;
-using Windows.Foundation.Collections;
 
 namespace Uno.UI.Runtime;
 
@@ -715,12 +714,12 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			}
 
 			// Realized items carry their position and the list's size, which an insertion or a removal changes
-			// for items that are not realized or recycled by it. The containers realized by the change itself
-			// are only known after the next layout. That pass also restores the shifted items the first one drops:
-			// the region maps indices to items, and re-emitting an item at its new index evicts the item mapped there.
+			// for items that are not realized or recycled by it. The indices are synced with the change, so that
+			// several changes in one turn stay consistent; the items are only re-emitted after the next layout,
+			// once the containers realized by the change are known and however many changes came before it.
 			var refreshAfterLayout = false;
 
-			void RefreshRealizedItems()
+			List<(UIElement Container, int Index)> SyncRealizedIndices()
 			{
 				var count = listView.Items?.Count ?? 0;
 				region.UpdateItemCount(count);
@@ -737,8 +736,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				}
 
 				// A removed item is not necessarily recycled through ContainerContentChanging: its node would
-				// stay behind, exposing an item that no longer exists. Removed before re-emitting, as an item
-				// shifted onto its index would evict it from the region first.
+				// stay behind, exposing an item that no longer exists.
 				foreach (var handle in region.GetRealizedHandles())
 				{
 					if (!current.Contains(handle) && region.TryGetRealizedIndex(handle, out var staleIndex))
@@ -749,7 +747,22 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 				foreach (var (container, index) in realized)
 				{
-					EmitRealizedItem(region, listView.Visual.Handle, container, index, count, itemRole, listView);
+					if (region.TryGetRealizedIndex(container.Visual.Handle, out var previousIndex) && previousIndex != index)
+					{
+						region.OnItemIndexChanged(container.Visual.Handle, index, count);
+					}
+				}
+
+				return realized;
+			}
+
+			// Both run inside the app's own collection change or layout, which a failure here (e.g. thrown by an
+			// app-defined peer) must not break.
+			void LogRefreshFailure(Exception ex)
+			{
+				if (this.Log().IsEnabled(LogLevel.Error))
+				{
+					this.Log().Error($"[A11y] Refreshing the realized items of {listView.GetType().Name} failed: {ex.Message}", ex);
 				}
 			}
 
@@ -757,25 +770,50 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			{
 				listView.LayoutUpdated -= OnLayoutUpdated;
 				refreshAfterLayout = false;
-				RefreshRealizedItems();
+				try
+				{
+					foreach (var (container, index) in SyncRealizedIndices())
+					{
+						try
+						{
+							EmitRealizedItem(region, listView.Visual.Handle, container, index, region.TotalItemCount, itemRole, listView);
+						}
+						catch (Exception ex)
+						{
+							LogRefreshFailure(ex);
+						}
+					}
+				}
+				catch (Exception ex)
+				{
+					LogRefreshFailure(ex);
+				}
 			}
 
-			void OnItemsChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
+			void OnCollectionChangeApplied(object? sender, EventArgs e)
 			{
-				RefreshRealizedItems();
 				if (!refreshAfterLayout)
 				{
 					refreshAfterLayout = true;
 					listView.LayoutUpdated += OnLayoutUpdated;
 				}
+
+				try
+				{
+					SyncRealizedIndices();
+				}
+				catch (Exception ex)
+				{
+					LogRefreshFailure(ex);
+				}
 			}
 
 			listView.ContainerContentChanging += OnContainerContentChanging;
-			listView.Items.VectorChanged += OnItemsChanged;
+			listView.CollectionChangeApplied += OnCollectionChangeApplied;
 			region.Detach = () =>
 			{
 				listView.ContainerContentChanging -= OnContainerContentChanging;
-				listView.Items.VectorChanged -= OnItemsChanged;
+				listView.CollectionChangeApplied -= OnCollectionChangeApplied;
 				listView.LayoutUpdated -= OnLayoutUpdated;
 			};
 
@@ -929,9 +967,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			NativeMethods.UpdateExpandCollapseState(itemElement.Visual.Handle, expanded);
 		}
 
-		if (role == "treeitem" && peer?.GetLevel() is > 0 and var level)
+		if (role == "treeitem" && peer is not null)
 		{
-			NativeMethods.UpdateVirtualizedAriaLevel(itemElement.Visual.Handle, level);
+			// The list behind a tree is flat: only the peer knows the item's place among its siblings.
+			NativeMethods.UpdateVirtualizedTreeItem(itemElement.Visual.Handle, peer.GetLevel(), peer.GetPositionInSet(), peer.GetSizeOfSet(), isLeaf: state.Expanded is null);
 		}
 	}
 
@@ -945,7 +984,13 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		bool? expanded = null;
 		try
 		{
-			if (listView is not null)
+			if (listView is TreeViewList { IsMultiselect: true } treeViewList)
+			{
+				// A multi-select tree keeps its selection on the nodes; its list has none.
+				selectable = true;
+				selected = treeViewList.NodeFromContainer(itemElement)?.SelectionState == TreeNodeSelectionState.Selected;
+			}
+			else if (listView is not null)
 			{
 				// Read selection from the list's model by index, as SelectorItemAutomationPeer.IsSelected does:
 				// a recycled container can still carry its previous item's IsSelected at this point.
@@ -968,7 +1013,13 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 			if (peer?.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider expandCollapseProvider)
 			{
-				expanded = expandCollapseProvider.ExpandCollapseState is ExpandCollapseState.Expanded or ExpandCollapseState.PartiallyExpanded;
+				// An item without children is neither expanded nor collapsed: aria-expanded="false" would announce it as a collapsed parent.
+				expanded = expandCollapseProvider.ExpandCollapseState switch
+				{
+					ExpandCollapseState.Expanded or ExpandCollapseState.PartiallyExpanded => true,
+					ExpandCollapseState.Collapsed => false,
+					_ => null,
+				};
 			}
 		}
 		catch (Exception ex)
@@ -4374,8 +4425,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		[JSImport("globalThis.Uno.UI.Runtime.Accessibility.updateAriaLive")]
 		internal static partial void UpdateAriaLive(IntPtr handle, string ariaLive);
 
-		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateVirtualizedAriaLevel")]
-		internal static partial void UpdateVirtualizedAriaLevel(IntPtr handle, int level);
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateVirtualizedTreeItem")]
+		internal static partial void UpdateVirtualizedTreeItem(IntPtr handle, int level, int positionInSet, int sizeOfSet, bool isLeaf);
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateVirtualizedAriaLive")]
 		internal static partial void UpdateVirtualizedAriaLive(IntPtr handle, string ariaLive);

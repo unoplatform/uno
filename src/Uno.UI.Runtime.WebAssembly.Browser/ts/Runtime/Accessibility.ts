@@ -520,8 +520,8 @@ namespace Uno.UI.Runtime {
 			activeElement.tabIndex = 0;
 
 			// Determine the group scope. Only radio buttons (sharing the
-			// same 'name') and tab-role children of a tablist are grouped.
-			const parent = activeElement.parentElement;
+			// same 'name') and tabs of a tablist are grouped.
+			let parent = activeElement.parentElement;
 			if (!parent) {
 				return;
 			}
@@ -534,8 +534,9 @@ namespace Uno.UI.Runtime {
 				// Radio group: only affect radios with the same name
 				groupSelector = `input[type="radio"][name="${activeElement.name}"]`;
 			} else if (activeElement.getAttribute('role') === 'tab' &&
-				parent.getAttribute('role') === 'tablist') {
-				// Tablist group: only affect tab-role children
+				activeElement.closest('[role="tablist"]')) {
+				// Tablist group: only affect its tabs. The tabs of a TabView sit in the list inside the tablist.
+				parent = activeElement.closest<HTMLElement>('[role="tablist"]');
 				groupSelector = '[role="tab"]';
 			} else if (activeElement.getAttribute('role') === 'option' &&
 				parent.getAttribute('role') === 'listbox') {
