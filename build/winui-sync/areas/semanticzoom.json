@@ -1,0 +1,39 @@
+{
+  "id": "semanticzoom",
+  "title": "SemanticZoom",
+  "baseline": "1b5b1a0ccc05ce5c8b5931dc303666975b57f498",
+  "upstream": {
+    "sources": [
+      "dxaml/xcp/core/core/elements/SemanticZoom.cpp",
+      "dxaml/xcp/core/inc/SemanticZoom.h",
+      "dxaml/xcp/dxaml/lib/SemanticZoom_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/SemanticZoom_Partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/SemanticZoom.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/SemanticZoom.g.h",
+      "dxaml/xcp/dxaml/lib/SemanticZoomLocation_Partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/SemanticZoomLocation.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/SemanticZoomLocation.g.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/SemanticZoomViewChangedEventArgs.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/SemanticZoomViewChangedEventArgs.g.h",
+      "dxaml/xcp/dxaml/lib/SemanticZoomAutomationPeer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/SemanticZoomAutomationPeer_Partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/SemanticZoomAutomationPeer.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/SemanticZoomAutomationPeer.g.h",
+      "dxaml/xcp/core/controls/generated/CSemanticZoomAutomationPeer.g.h",
+      "dxaml/xcp/dxaml/lib/ListViewBase_Partial_SemanticZoomInformation.cpp"
+    ]
+  },
+  "uno": {
+    "sources": [
+      "src/Uno.UI/UI/Xaml/Controls/SemanticZoom",
+      "src/Uno.UI/UI/Xaml/Controls/ListViewBase/ListViewBase.SemanticZoomInformation.mux.cs",
+      "src/Uno.UI/UI/Xaml/Automation/Peers/SemanticZoomAutomationPeer.cs",
+      "src/Uno.UI/UI/Xaml/Automation/Peers/SemanticZoomAutomationPeer.partial.mux.cs",
+      "src/Uno.UI/UI/Xaml/Automation/Peers/SemanticZoomAutomationPeer.Properties.cs"
+    ],
+    "tests": [
+      "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_SemanticZoom.cs",
+      "src/SamplesApp/SamplesApp.Samples/Microsoft/UI/Xaml/Controls/SemanticZoomTests"
+    ]
+  }
+}

@@ -2,53 +2,21 @@
 #pragma warning disable 108, 114 // new keyword hiding
 namespace Microsoft.UI.Xaml.Controls;
 
-#if __SKIA__
+#if false
 [global::Uno.NotImplemented]
 #endif
 public partial interface ISemanticZoomInformation
 {
-#if __SKIA__
-	bool IsActiveView
-	{
-		get;
-		set;
-	}
-#endif
-#if __SKIA__
-	bool IsZoomedInView
-	{
-		get;
-		set;
-	}
-#endif
-#if __SKIA__
-	global::Microsoft.UI.Xaml.Controls.SemanticZoom SemanticZoomOwner
-	{
-		get;
-		set;
-	}
-#endif
-#if __SKIA__
-	void InitializeViewChange();
-#endif
-#if __SKIA__
-	void CompleteViewChange();
-#endif
-#if __SKIA__
-	void MakeVisible(global::Microsoft.UI.Xaml.Controls.SemanticZoomLocation item);
-#endif
-#if __SKIA__
-	void StartViewChangeFrom(global::Microsoft.UI.Xaml.Controls.SemanticZoomLocation source, global::Microsoft.UI.Xaml.Controls.SemanticZoomLocation destination);
-#endif
-#if __SKIA__
-	void StartViewChangeTo(global::Microsoft.UI.Xaml.Controls.SemanticZoomLocation source, global::Microsoft.UI.Xaml.Controls.SemanticZoomLocation destination);
-#endif
-#if __SKIA__
-	void CompleteViewChangeFrom(global::Microsoft.UI.Xaml.Controls.SemanticZoomLocation source, global::Microsoft.UI.Xaml.Controls.SemanticZoomLocation destination);
-#endif
-#if __SKIA__
-	void CompleteViewChangeTo(global::Microsoft.UI.Xaml.Controls.SemanticZoomLocation source, global::Microsoft.UI.Xaml.Controls.SemanticZoomLocation destination);
-#endif
+	// Skipping already declared property IsActiveView
+	// Skipping already declared property IsZoomedInView
+	// Skipping already declared property SemanticZoomOwner
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ISemanticZoomInformation.InitializeViewChange()
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ISemanticZoomInformation.CompleteViewChange()
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ISemanticZoomInformation.MakeVisible(Microsoft.UI.Xaml.Controls.SemanticZoomLocation)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ISemanticZoomInformation.StartViewChangeFrom(Microsoft.UI.Xaml.Controls.SemanticZoomLocation, Microsoft.UI.Xaml.Controls.SemanticZoomLocation)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ISemanticZoomInformation.StartViewChangeTo(Microsoft.UI.Xaml.Controls.SemanticZoomLocation, Microsoft.UI.Xaml.Controls.SemanticZoomLocation)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ISemanticZoomInformation.CompleteViewChangeFrom(Microsoft.UI.Xaml.Controls.SemanticZoomLocation, Microsoft.UI.Xaml.Controls.SemanticZoomLocation)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ISemanticZoomInformation.CompleteViewChangeTo(Microsoft.UI.Xaml.Controls.SemanticZoomLocation, Microsoft.UI.Xaml.Controls.SemanticZoomLocation)
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.ISemanticZoomInformation.IsActiveView.get
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.ISemanticZoomInformation.IsActiveView.set
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.ISemanticZoomInformation.IsZoomedInView.get

@@ -27,9 +27,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Auto-detect: only fail on master or PRs targeting master.
-# All other branches (release, feature, dev) use warning-only mode since they
-# may reference packages not yet published to NuGet.org.
+# Auto-detect: only fail on master, PRs targeting master, and PRs stacked on a dev/* branch,
+# which merge into master with their stack. All other builds (release, feature, dev) use
+# warning-only mode since they may reference packages not yet published to NuGet.org.
 #
 # Build.SourceBranch always carries the refs/heads/ prefix, but ADO supplies
 # System.PullRequest.TargetBranch WITHOUT it for GitHub pull requests. Normalize both
@@ -39,10 +39,10 @@ if (-not $WarningOnly) {
     $branch = ($env:BUILD_SOURCEBRANCH -replace '^refs/heads/', '')
     $targetBranch = ($env:SYSTEM_PULLREQUEST_TARGETBRANCH -replace '^refs/heads/', '')
     $isMaster = $branch -eq 'master'
-    $isPRToMaster = $targetBranch -eq 'master'
+    $isPRToMaster = $targetBranch -eq 'master' -or $targetBranch -like 'dev/*'
 
     if (-not $isMaster -and -not $isPRToMaster) {
-        Write-Host "Not master and not a PR to master (source: $branch, target: $targetBranch) - running in warning-only mode." -ForegroundColor Yellow
+        Write-Host "Not master and not a PR to master or a dev branch (source: $branch, target: $targetBranch) - running in warning-only mode." -ForegroundColor Yellow
         $WarningOnly = $true
     }
 }

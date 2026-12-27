@@ -94,6 +94,7 @@ public class Given_GenericResources
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/12839")]
 	// Same hosts as Given_WebView2: these have no native web view to attach.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Islands | RuntimeTestPlatforms.FrameBuffer | RuntimeTestPlatforms.Wayland)]
+	[NativeAotCondition(RuntimeTestPlatforms.X11, "WebKitGtkSharp creates GLib wrappers such as WebKit.Settings through constructors NativeAOT trims, a follow-up to https://github.com/unoplatform/uno/issues/27230")]
 	public async Task When_WebView2_Default_Template_Hosts_Native_View()
 	{
 		// CoreWebView2.GetNativeWebViewFromTemplate only attaches a native view when the first

@@ -1,5 +1,4 @@
 ﻿using System;
-using Uno.Foundation.Logging;
 using Windows.System;
 
 namespace Uno.UI.Helpers;
@@ -9,7 +8,7 @@ internal static class DeviceTargetHelper
 	private static readonly Lazy<bool> _usesAppleKeyboardLayout = new(() =>
 		OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() ||
 		(OperatingSystem.IsBrowser() &&
-			Uno.Foundation.WebAssemblyImports.EvalBool("/Mac|iPhone|iPad|iPod/.test(navigator?.platform ?? '')")));
+			IsApplePlatform(Uno.Foundation.WebAssemblyImports.GetNavigatorPlatform())));
 
 	private static readonly Lazy<BrowserHostPlatform> _browserHost = new(GetBrowserHostPlatform);
 
@@ -61,25 +60,18 @@ internal static class DeviceTargetHelper
 			return BrowserHostPlatform.Other;
 		}
 
-		try
-		{
-			return GetBrowserHostPlatform(
-				Uno.Foundation.WebAssemblyImports.EvalString("navigator?.userAgent ?? ''"),
-				Uno.Foundation.WebAssemblyImports.EvalString("navigator?.platform ?? ''"),
-				Uno.Foundation.WebAssemblyImports.EvalBool("(navigator?.maxTouchPoints ?? 0) > 0"));
-		}
-		catch (Exception e)
-		{
-			// Probing navigator can fail (e.g. a Content-Security-Policy without 'unsafe-eval'). Falling back
-			// to desktop conventions is preferable to faulting every caller.
-			if (typeof(DeviceTargetHelper).Log().IsEnabled(LogLevel.Debug))
-			{
-				typeof(DeviceTargetHelper).Log().Debug($"Unable to detect the browser host platform: {e}");
-			}
-
-			return BrowserHostPlatform.Other;
-		}
+		// Property reads that can't fail: a missing navigator or property reads as empty.
+		return GetBrowserHostPlatform(
+			Uno.Foundation.WebAssemblyImports.GetNavigatorUserAgent(),
+			Uno.Foundation.WebAssemblyImports.GetNavigatorPlatform(),
+			Uno.Foundation.WebAssemblyImports.GetNavigatorMaxTouchPoints() > 0);
 	}
+
+	private static bool IsApplePlatform(string platform) =>
+		platform.Contains("Mac", StringComparison.Ordinal)
+		|| platform.Contains("iPhone", StringComparison.Ordinal)
+		|| platform.Contains("iPad", StringComparison.Ordinal)
+		|| platform.Contains("iPod", StringComparison.Ordinal);
 
 	/// <remarks>
 	/// iPadOS 13+ browsers request the desktop site by default and report a Mac user agent and platform,

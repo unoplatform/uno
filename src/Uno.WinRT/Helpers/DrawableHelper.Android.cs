@@ -29,6 +29,8 @@ namespace Uno.Helpers
 			}
 		}
 
+		internal static bool IsInitialized => _resolver is not null || _drawablesLookup is not null;
+
 		/// <summary>
 		/// Returns the Id of the bundled image.
 		/// </summary>

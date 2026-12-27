@@ -1,0 +1,73 @@
+# Suggests labels for new issues. Rules read the issue form; one model call, with no tools, fills the
+# categories the form can't answer (area, difficulty, regression). The model never writes to GitHub:
+# build/triage/triage.py keeps only existing, allowed labels that fill a missing category, and only adds.
+# triage/untriaged stays: a maintainer still confirms. See build/triage/README.md.
+#
+# Issue text is untrusted. It is fetched by the script and sent to the model as data. It is never
+# interpolated into a shell command or a prompt in this file.
+
+name: Issue Triage
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: 'One issue number to triage'
+        required: false
+        type: number
+      backlog:
+        description: 'Or the newest N open issues labelled triage/untriaged'
+        required: false
+        type: number
+      apply:
+        description: 'Add the labels (otherwise only write the run summary)'
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: issue-triage-${{ github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    if: github.repository == 'unoplatform/uno'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Test the tooling
+        run: python3 -m unittest discover -s build/triage -p 'test_*.py'
+
+      - name: Ensure label exists
+        run: gh label create triage/auto-labeled --force --description "Labels were added by the triage bot; a maintainer has not confirmed them" --color C5DEF5
+
+      - name: Triage
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_ISSUE_TRIAGE || secrets.ANTHROPIC_TRIAGE_KEY }}
+          EVENT_ISSUE: ${{ github.event.issue.number }}
+          INPUT_ISSUE: ${{ inputs.issue }}
+          INPUT_BACKLOG: ${{ inputs.backlog }}
+          INPUT_APPLY: ${{ github.event_name == 'issues' || inputs.apply }}
+        run: |
+          args=()
+          if [ -n "$EVENT_ISSUE" ]; then args+=(--issue "$EVENT_ISSUE"); fi
+          if [ -n "$INPUT_ISSUE" ]; then args+=(--issue "$INPUT_ISSUE"); fi
+          if [ -n "$INPUT_BACKLOG" ]; then args+=(--backlog "$INPUT_BACKLOG"); fi
+          if [ "$INPUT_APPLY" = "true" ]; then args+=(--apply); fi
+          python3 build/triage/triage.py "${args[@]}"

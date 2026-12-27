@@ -56,6 +56,8 @@
 			measurement does not throw "Value cannot be null. (Parameter 'handle')".
 		-->
 		<PackageReference Include="Uno.icu-win" GeneratePathProperty="true" />
+		<!-- HarfBuzzSharp only brings the Windows and macOS natives transitively -->
+		<PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -103,6 +105,9 @@
 	</ItemGroup>
 	<ItemGroup>
 		<Page Include="..\SamplesApp\SamplesApp.Samples\Microsoft\UI\Xaml\Resources\Test_Dictionary_Linked.xaml" Link="App/Linked/Test_Dictionary_Linked.xaml" />
+		<Page Include="Themes\Generic.xaml" />
+		<Page Include="Themes\Controls\GenericXamlMergedControl.xaml" />
+		<Page Include="Themes\Controls\GenericXamlUriStyles.xaml" />
 	</ItemGroup>
 	<ItemGroup>
 		<Compile Include="..\Uno.UI.RemoteControl.VS\AbsolutePathComparer.cs">
