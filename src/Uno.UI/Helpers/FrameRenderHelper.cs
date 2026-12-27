@@ -43,7 +43,9 @@ internal static class FrameRenderHelper
 	/// recording session provided by the backend) and computes the native-element clip path (a backend-neutral
 	/// <see cref="IGeometry"/>). Backend-agnostic; the caller obtains the frame via <see cref="ICommandRecorder.Finish"/>.
 	/// </summary>
-	internal static (IGeometry nativeClipPath, List<Visual> nativeVisualsInZOrder) RecordFrame(ICommandRecorder session, float width, float height, ContainerVisual rootVisual, bool invertPath, DamageRegion? damage = null)
+	/// <param name="nativeElementRegions">When not null, receives each native element's own visible area (never inverted);
+	/// see <see cref="Visual.GetNativeViewPathAndZOrder"/>.</param>
+	internal static (IGeometry nativeClipPath, List<Visual> nativeVisualsInZOrder) RecordFrame(ICommandRecorder session, float width, float height, ContainerVisual rootVisual, bool invertPath, DamageRegion? damage = null, List<(Visual Visual, IGeometry Region)>? nativeElementRegions = null)
 	{
 		session.Clear(global::Microsoft.UI.Colors.Transparent);
 
@@ -51,19 +53,19 @@ internal static class FrameRenderHelper
 
 		return !ContentPresenter.HasNativeElements() ?
 			(!invertPath ? EmptyClipPath : GetOrUpdateInvertedClippingPath(width, height), _emptyList) :
-			CalculateClippingPath(width, height, rootVisual, invertPath);
+			CalculateClippingPath(width, height, rootVisual, invertPath, nativeElementRegions);
 	}
 
 	/// <summary>
 	/// Does a rendering cycle and returns a geometry that represents the visible area of the native views.
 	/// </summary>
-	private static (IGeometry nativeClipPath, List<Visual> nativeVisualsInZOrder) CalculateClippingPath(float width, float height, ContainerVisual rootVisual, bool invertPath)
+	private static (IGeometry nativeClipPath, List<Visual> nativeVisualsInZOrder) CalculateClippingPath(float width, float height, ContainerVisual rootVisual, bool invertPath, List<(Visual Visual, IGeometry Region)>? nativeElementRegions)
 	{
 		var parentClip = GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, width, height));
 		var seedClip = GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, 0, 0));
 
 		var nativeVisualsInZOrder = new List<Visual>();
-		var accumulated = rootVisual.GetNativeViewPathAndZOrder(parentClip, seedClip, nativeVisualsInZOrder);
+		var accumulated = rootVisual.GetNativeViewPathAndZOrder(parentClip, seedClip, nativeVisualsInZOrder, nativeElementRegions);
 
 		if (!invertPath)
 		{

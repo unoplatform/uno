@@ -28,9 +28,13 @@ public class Given_CompositionVisualSurface
 		{
 			Width = 200,
 			Height = 200,
-			Stretch = Stretch.UniformToFill,
-			Source = new BitmapImage(new Uri("https://uno-assets.platform.uno/logos/uno.png"))
+			Stretch = Stretch.UniformToFill
 		};
+
+		var opened = false;
+		expected.ImageOpened += (s, e) => opened = true;
+		expected.Source = new BitmapImage(new Uri("ms-appx:///Uno.UI.RuntimeTests/Assets/Transitive-ingredient01.png"));
+
 		var sut = new ContentControl
 		{
 			Width = 200,
@@ -48,11 +52,11 @@ public class Given_CompositionVisualSurface
 
 		ElementCompositionPreview.SetElementChildVisual(sut, spriteVisual);
 
-		var result = await Render(expected, sut);
+		var result = await Render(expected, sut, () => opened);
 		await ImageAssert.AreEqualAsync(result.actual, result.expected);
 	}
 
-	private async Task<(RawBitmap expected, RawBitmap actual)> Render(FrameworkElement expected, FrameworkElement sut)
+	private async Task<(RawBitmap expected, RawBitmap actual)> Render(FrameworkElement expected, FrameworkElement sut, Func<bool> isReady)
 	{
 		await UITestHelper.Load(new Grid
 		{
@@ -67,6 +71,8 @@ public class Given_CompositionVisualSurface
 				sut.Apply(e => Grid.SetColumn(e, 1))
 			}
 		});
+		await TestServices.WindowHelper.WaitFor(isReady);
+		await TestServices.WindowHelper.WaitForIdle();
 
 		return (await UITestHelper.ScreenShot(expected), await UITestHelper.ScreenShot(sut));
 	}

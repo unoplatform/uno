@@ -10,9 +10,9 @@ namespace Windows.Globalization.NumberFormatting
 {
 	public partial class DecimalFormatter : INumberFormatterOptions, INumberFormatter, INumberFormatter2, INumberParser, ISignificantDigitsOption, INumberRounderOption, ISignedZeroOption
 	{
-		// Default language/region used by the parameterless constructor; matches NumeralSystemTranslator's
-		// own default (en-US) so default-constructed formatting output is unchanged by locale awareness.
-		private const string DefaultGeographicRegion = "US";
+		// Region of the parameterless constructor's number format; matches NumeralSystemTranslator's own default
+		// language (en-US) so default-constructed formatting output is unchanged by locale awareness.
+		private const string DefaultNumberFormatRegion = "US";
 
 		// WinRT DecimalFormatter reports "ZZ" even with an explicit region and after formatting/parsing.
 		// The public resolved-region contract is distinct from our internal culture lookup.
@@ -21,14 +21,14 @@ namespace Windows.Globalization.NumberFormatting
 		private readonly FormatterHelper _formatterHelper;
 		private readonly NumeralSystemTranslator _translator;
 		private readonly string _numberFormatGeographicRegion;
+		private string? _geographicRegion;
 
 		public DecimalFormatter()
 		{
 			_translator = new NumeralSystemTranslator();
 			_formatterHelper = new FormatterHelper();
-			GeographicRegion = DefaultGeographicRegion;
 			ResolvedGeographicRegion = UnresolvedGeographicRegion;
-			_numberFormatGeographicRegion = DefaultGeographicRegion;
+			_numberFormatGeographicRegion = DefaultNumberFormatRegion;
 		}
 
 		/// <summary>
@@ -49,7 +49,7 @@ namespace Windows.Globalization.NumberFormatting
 
 			GeographicRegionHelper.ValidateGeographicRegion(geographicRegion);
 
-			GeographicRegion = geographicRegion;
+			_geographicRegion = geographicRegion;
 			ResolvedGeographicRegion = UnresolvedGeographicRegion;
 			_numberFormatGeographicRegion = GeographicRegionHelper.ResolveGeographicRegion(geographicRegion);
 
@@ -65,9 +65,10 @@ namespace Windows.Globalization.NumberFormatting
 		public int FractionDigits { get => _formatterHelper.FractionDigits; set => _formatterHelper.FractionDigits = value; }
 
 		/// <summary>
-		/// Gets the region used to determine number-format conventions, as originally provided to the constructor.
+		/// Gets the region given to the constructor, or the current region for the parameterless constructor.
 		/// </summary>
-		public string GeographicRegion { get; }
+		// The default region is resolved on first access: RegionInfo.CurrentRegion is not free and is only needed by this getter.
+		public string GeographicRegion => _geographicRegion ??= RegionInfo.CurrentRegion.TwoLetterISORegionName;
 
 		public int IntegerDigits { get => _formatterHelper.IntegerDigits; set => _formatterHelper.IntegerDigits = value; }
 

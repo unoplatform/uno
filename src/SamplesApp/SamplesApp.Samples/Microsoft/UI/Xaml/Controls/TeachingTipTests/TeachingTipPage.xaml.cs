@@ -1,4 +1,8 @@
-﻿using System;
+﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference controls\dev\TeachingTip\TestUI\TeachingTipPage.xaml.cs
+
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -492,6 +496,7 @@ namespace UITests.Microsoft_UI_Xaml_Controls.TeachingTipTests
 			{
 				testWindowBounds = new Popup();
 				testWindowBounds.IsHitTestVisible = false;
+				testWindowBounds.XamlRoot = this.XamlRoot;
 			}
 			Grid windowBounds = new Grid();
 			windowBounds.Width = windowRect.Width;
@@ -520,6 +525,7 @@ namespace UITests.Microsoft_UI_Xaml_Controls.TeachingTipTests
 			{
 				testScreenBounds = new Popup();
 				testScreenBounds.IsHitTestVisible = false;
+				testScreenBounds.XamlRoot = this.XamlRoot;
 			}
 			Grid windowBounds = new Grid();
 			windowBounds.Width = screenRect.Width;
@@ -1012,6 +1018,12 @@ namespace UITests.Microsoft_UI_Xaml_Controls.TeachingTipTests
 			{
 				RequestedTheme = ElementTheme.Default;
 			}
+		}
+
+		public void OnSwitchTargetButtonClicked(object sender, RoutedEventArgs args)
+		{
+			var newTarget = getTeachingTip().Target == targetButton ? targetButton2 : targetButton;
+			getTeachingTip().Target = newTarget;
 		}
 
 		public Button ActionButton

@@ -19,16 +19,18 @@ using Windows.Win32;
 using DirectN;
 
 using Uno.Foundation.Logging;
-using Uno.UI.Dispatching;
 using Uno.UI.Xaml.Controls;
 
 namespace Uno.UI.Runtime.Win32;
 
-internal sealed partial class Win32NativeAotWebView : Win32NativeWebViewBase, ISupportsVirtualHostMapping, ISupportsWebResourceRequested
+internal sealed partial class Win32NativeAotWebView : Win32NativeWebViewBase, ISupportsVirtualHostMapping, ISupportsWebResourceRequested, ISupportsAsyncInitialization
 {
 	private readonly CoreWebView2 _coreWebView;
-	private readonly WebView2.ICoreWebView2_22 _nativeWebView;
-	private readonly WebView2.ICoreWebView2Controller _controller;
+	private readonly TaskCompletionSource _initialization = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+	// Set when the browser is created, before Initialization completes. CoreWebView2 doesn't use this instance until then.
+	private WebView2.ICoreWebView2_22 _nativeWebView = null!;
+	private WebView2.ICoreWebView2Controller _controller = null!;
 
 	private Dictionary<ulong, string> _navigationIdToUriMap = new();
 	private string _documentTitle = string.Empty;
@@ -42,68 +44,91 @@ internal sealed partial class Win32NativeAotWebView : Win32NativeWebViewBase, IS
 
 		ForwardBackgroundToPresenter();
 
-		var tcs = new TaskCompletionSource<(WebView2.ICoreWebView2Controller controller, WebView2.ICoreWebView2_22 webView)>();
-		NativeDispatcher.Main.EnqueueAsync(async () =>
+		// Creating the browser takes from a fraction of a second to tens of seconds. It must not block the UI thread,
+		// as this constructor runs while the template is applied, inside a layout pass.
+		try
 		{
+			StartCreatingBrowser();
+		}
+		catch (Exception e)
+		{
+			_initialization.TrySetException(e);
+		}
+	}
+
+	public Task Initialization => _initialization.Task;
+
+	private void StartCreatingBrowser()
+	{
+		var userDataFolder = Path.Combine(ApplicationData.Current.LocalFolder.Path, "WebView2");
+
+		// These options must be applied at environment creation time; CoreWebView2EnvironmentOptions cannot be
+		// changed once the environment exists. They are surfaced through FeatureConfiguration.WebView2 because Uno
+		// owns this CreateAsync call (the app never sees the CoreWebView2Environment), so it's the only injection point.
+		var options = new WebView2.CoreWebView2EnvironmentOptions();
+		options.put_AllowSingleSignOnUsingOSPrimaryAccount(
+			FeatureConfiguration.WebView2.AllowSingleSignOnUsingOSPrimaryAccount ? BOOL.TRUE : BOOL.FALSE
+		).ThrowOnError();
+		var additionalBrowserArguments = FeatureConfiguration.WebView2.AdditionalBrowserArguments;
+		if (!string.IsNullOrEmpty(additionalBrowserArguments))
+		{
+			unsafe
+			{
+				fixed (char* p_args = additionalBrowserArguments)
+				{
+					options.put_AdditionalBrowserArguments(new PWSTR(p_args)).ThrowOnError();
+				}
+			}
+		}
+
+		CreateCoreWebView2Environment(userDataFolder, options, new WebView2.Utilities.CoreWebView2CreateCoreWebView2EnvironmentCompletedHandler((errorCode, environment) =>
+		{
+			if (errorCode.IsError)
+			{
+				_initialization.TrySetException(errorCode.GetException() ?? new InvalidOperationException("Failed to create CoreWebView2 environment."));
+				return;
+			}
+
 			try
 			{
-				var userDataFolder = Path.Combine(ApplicationData.Current.LocalFolder.Path, "WebView2");
-
-				// These options must be applied at environment creation time; CoreWebView2EnvironmentOptions cannot be
-				// changed once the environment exists. They are surfaced through FeatureConfiguration.WebView2 because Uno
-				// owns this CreateAsync call (the app never sees the CoreWebView2Environment), so it's the only injection point.
-				var options = new WebView2.CoreWebView2EnvironmentOptions();
-				options.put_AllowSingleSignOnUsingOSPrimaryAccount(
-					FeatureConfiguration.WebView2.AllowSingleSignOnUsingOSPrimaryAccount ? BOOL.TRUE : BOOL.FALSE
-				).ThrowOnError();
-				var additionalBrowserArguments = FeatureConfiguration.WebView2.AdditionalBrowserArguments;
-				if (!string.IsNullOrEmpty(additionalBrowserArguments))
-				{
-					unsafe
-					{
-						fixed (char* p_args = additionalBrowserArguments)
-						{
-							options.put_AdditionalBrowserArguments(new PWSTR(p_args)).ThrowOnError();
-						}
-					}
-				}
-
-				CreateCoreWebView2Environment(userDataFolder, options, new WebView2.Utilities.CoreWebView2CreateCoreWebView2EnvironmentCompletedHandler((errorCode, environment) =>
-				{
-					if (errorCode.IsError)
-					{
-						tcs.TrySetException(errorCode.GetException() ?? new InvalidOperationException("Failed to create CoreWebView2 environment."));
-						return;
-					}
-
-					environment.CreateCoreWebView2Controller(new DirectN.HWND((IntPtr)Hwnd.Value), new WebView2.Utilities.CoreWebView2CreateCoreWebView2ControllerCompletedHandler((controllerError, controller) =>
-					{
-						if (controllerError.IsError)
-						{
-							tcs.TrySetException(controllerError.GetException() ?? new InvalidOperationException("Failed to create CoreWebView2 controller."));
-							return;
-						}
-
-						controller.get_CoreWebView2(out var coreWebView).ThrowOnError();
-						tcs.TrySetResult((controller, (WebView2.ICoreWebView2_22)coreWebView));
-					})).ThrowOnError();
-				}));
+				environment.CreateCoreWebView2Controller(new DirectN.HWND((IntPtr)Hwnd.Value), new WebView2.Utilities.CoreWebView2CreateCoreWebView2ControllerCompletedHandler(OnControllerCreated)).ThrowOnError();
 			}
 			catch (Exception e)
 			{
-				tcs.TrySetException(e);
+				_initialization.TrySetException(e);
 			}
-		});
+		}));
+	}
 
-		while (!tcs.Task.IsCompleted)
+	private void OnControllerCreated(HRESULT controllerError, WebView2.ICoreWebView2Controller controller)
+	{
+		if (controllerError.IsError)
 		{
-			Win32EventLoop.RunOnce();
+			_initialization.TrySetException(controllerError.GetException() ?? new InvalidOperationException("Failed to create CoreWebView2 controller."));
+			return;
 		}
 
-		(_controller, _nativeWebView) = tcs.Task.Result;
+		try
+		{
+			controller.get_CoreWebView2(out var coreWebView).ThrowOnError();
+			_controller = controller;
+			_nativeWebView = (WebView2.ICoreWebView2_22)coreWebView;
 
+			SetUpBrowser();
+			_initialization.TrySetResult();
+		}
+		catch (Exception e)
+		{
+			_initialization.TrySetException(e);
+		}
+	}
+
+	private void SetUpBrowser()
+	{
 		_controller.put_IsVisible(BOOL.FALSE).ThrowOnError();
-		_controller.put_Bounds(new DirectN.RECT { left = 0, top = 0, right = 500, bottom = 500 }).ThrowOnError();
+
+		// The window may already have its final size, and the WM_SIZE that reported it came before the controller.
+		OnWindowSizeChanged();
 
 		_nativeWebView.get_Settings(out var settings).ThrowOnError();
 		settings.put_IsScriptEnabled(BOOL.TRUE).ThrowOnError();

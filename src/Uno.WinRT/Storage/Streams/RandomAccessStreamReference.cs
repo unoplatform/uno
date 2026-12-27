@@ -5,7 +5,6 @@ using System.IO;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.ApplicationModel;
 using Windows.Foundation;
 using Uno;
 using Uno.Extensions;
@@ -22,19 +21,11 @@ namespace Windows.Storage.Streams
 			=> new RandomAccessStreamReference(async ct
 				=>
 			{
-				if (uri.IsAppData())
+				if (uri.IsAppData() || uri.IsMsAppx())
 				{
-					var storageFile = StorageFile.GetFileFromPath(AppDataUriEvaluator.ToPath(uri));
+					// Package assets aren't files under InstalledPath on Android and WebAssembly.
+					var storageFile = await StorageFile.GetFileFromApplicationUriAsync(uri);
 					return await storageFile.OpenReadAsync();
-				}
-
-				if (uri.IsMsAppx())
-				{
-					var convertedPath =
-						Path.Combine(Package.Current.InstalledPath,
-							uri.PathAndQuery.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)
-						);
-					return await StorageFile.GetFileFromPath(convertedPath).OpenReadAsync();
 				}
 
 				var downloader = await StreamedUriDataLoader.Create(ct, uri);

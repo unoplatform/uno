@@ -24,6 +24,10 @@ namespace Uno.Globalization.NumberFormatting
 		private const NumberStyles IntegerStyles = NumberStyles.AllowLeadingSign | NumberStyles.AllowThousands;
 		private const NumberStyles DecimalStyles = IntegerStyles | NumberStyles.AllowDecimalPoint;
 
+		private int _integerDigits = 1;
+		private int _fractionDigits = 2;
+		private int _significantDigits;
+
 		public FormatterHelper()
 		{
 		}
@@ -42,15 +46,30 @@ namespace Uno.Globalization.NumberFormatting
 
 		public bool IsDecimalPointAlwaysDisplayed { get; set; }
 
-		public int IntegerDigits { get; set; } = 1;
+		public int IntegerDigits
+		{
+			get => _integerDigits;
+			set => _integerDigits = ValidateDigits(value, nameof(IntegerDigits));
+		}
 
 		public bool IsGrouped { get; set; }
 
-		public int FractionDigits { get; set; } = 2;
+		public int FractionDigits
+		{
+			get => _fractionDigits;
+			set => _fractionDigits = ValidateDigits(value, nameof(FractionDigits));
+		}
 
 		public bool IsZeroSigned { get; set; }
 
-		public int SignificantDigits { get; set; }
+		public int SignificantDigits
+		{
+			get => _significantDigits;
+			set => _significantDigits = ValidateDigits(value, nameof(SignificantDigits));
+		}
+
+		private static int ValidateDigits(int value, string paramName)
+			=> value >= 0 ? value : throw new ArgumentException("The digit count cannot be negative.", paramName);
 
 		private string NegativeInfinitySymbol => NumberFormat.NegativeSign + PositiveInfinitySymbol;
 

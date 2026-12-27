@@ -741,6 +741,69 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await UITestHelper.WaitFor(() => flipView.SelectedIndex == 1, timeoutMS: 10000);
 		}
 #endif
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Item_Replaced_Then_SelectedIndex_Kept(bool useItemsSource)
+		{
+			var source = new ObservableCollection<string> { "a", "b", "c" };
+			var flipView = new FlipView();
+			if (useItemsSource)
+			{
+				flipView.ItemsSource = source;
+			}
+			else
+			{
+				foreach (var item in source)
+				{
+					flipView.Items.Add(item);
+				}
+			}
+
+			void Replace(int index, string item)
+			{
+				if (useItemsSource)
+				{
+					source[index] = item;
+				}
+				else
+				{
+					flipView.Items[index] = item;
+				}
+			}
+
+			try
+			{
+				WindowHelper.WindowContent = flipView;
+				await WindowHelper.WaitForLoaded(flipView);
+
+				flipView.SelectedIndex = 1;
+				await WindowHelper.WaitForIdle();
+
+				var selectionChanges = new List<string>();
+				flipView.SelectionChanged += (_, e) => selectionChanges.Add($"-[{string.Join(",", e.RemovedItems)}]+[{string.Join(",", e.AddedItems)}]");
+
+				Replace(2, "y");
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(1, flipView.SelectedIndex);
+				Assert.AreEqual("b", flipView.SelectedItem);
+				Assert.AreEqual("", string.Join(" ", selectionChanges));
+
+				Replace(1, "x");
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(1, flipView.SelectedIndex);
+				Assert.AreEqual("x", flipView.SelectedItem);
+				Assert.AreEqual("-[b]+[] -[]+[x]", string.Join(" ", selectionChanges));
+				await WindowHelper.WaitFor(() => flipView.ContainerFromIndex(1) is FlipViewItem { Content: "x" }, timeoutMS: 5000, message: "Expected the selected container to show the new item.");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
 	}
 
 #if __SKIA__

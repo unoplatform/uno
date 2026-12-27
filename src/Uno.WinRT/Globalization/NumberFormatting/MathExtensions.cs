@@ -9,16 +9,6 @@ namespace Uno.Globalization.NumberFormatting;
 
 internal static class MathExtensions
 {
-	public static int GetLength(this int input)
-	{
-		if (input == 0)
-		{
-			return 1;
-		}
-
-		return (int)Math.Floor(Math.Log10(Math.Abs(input))) + 1;
-	}
-
 	public static double MultiplyByPow10(this double value, int pow10)
 	{
 		if (double.IsInfinity(value))

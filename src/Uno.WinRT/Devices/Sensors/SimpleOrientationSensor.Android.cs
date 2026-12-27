@@ -14,6 +14,7 @@ using Android.Database;
 using Android.OS;
 using System.Threading.Tasks;
 using System.Threading;
+using Uno.Devices.Sensors.Helpers;
 
 namespace Windows.Devices.Sensors
 {
@@ -333,33 +334,15 @@ namespace Windows.Devices.Sensors
 
 			public void OnSensorChanged(SensorEvent? e)
 			{
-				if (e?.Sensor?.Type != _gravitySensorType)
+				if (e is null || e.Sensor?.Type != _gravitySensorType || SensorHelpers.CopyValues(e) is not { Length: >= 3 } values)
 				{
 					return;
 				}
 
-				double gravityX, gravityY, gravityZ;
-
-				// Each Values read wraps the float[] in a JavaArray peer whose indexer doesn't keep it alive past reading
-				// Handle, so a collection can release the reference during GetFloatArrayRegion (SIGSEGV). Read it once and
-				// release it explicitly after the last element.
-				var values = e.Values;
-				try
-				{
-					if (values is null || values.Count < 3)
-					{
-						return;
-					}
-
-					// All units are negatives compared to iOS : https://developer.android.com/reference/android/hardware/SensorEvent#values
-					gravityX = -(double)values[0];
-					gravityY = -(double)values[1];
-					gravityZ = -(double)values[2];
-				}
-				finally
-				{
-					(values as IDisposable)?.Dispose();
-				}
+				// All units are negatives compared to iOS : https://developer.android.com/reference/android/hardware/SensorEvent#values
+				var gravityX = -(double)values[0];
+				var gravityY = -(double)values[1];
+				var gravityZ = -(double)values[2];
 
 				var simpleOrientation = ToSimpleOrientation(gravityX, gravityY, gravityZ, _threshold, _simpleOrientationSensor._currentOrientation);
 				_simpleOrientationSensor.SetCurrentOrientation(simpleOrientation);
