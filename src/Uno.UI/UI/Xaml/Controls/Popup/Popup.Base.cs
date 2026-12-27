@@ -41,9 +41,16 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 		{
 			PropagateFocusProperties();
 		}
+		else if (args.Property == DesiredPlacementProperty || args.Property == PlacementTargetProperty)
+		{
+			PopupPanel?.ResetCalculatedPlacement();
+		}
 
 		base.OnPropertyChanged2(args);
 	}
+
+	// LayoutUpdated is raised for every subscriber after each layout pass, like WinUI's which tracks the PlacementTarget's.
+	private void OnLayoutUpdatedWhileOpen(object sender, object args) => PopupPanel?.InvalidateArrangeIfAnchorMoved();
 
 	private protected override void OnUnloaded()
 	{
@@ -92,6 +99,14 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 				_openPopupRegistration = xamlRoot.VisualTree.PopupRoot.RegisterOpenPopup(this);
 			}
 
+			// The child is laid out in the PopupRoot from this popup's (or its placement target's) position, so it must be
+			// re-arranged when an ancestor scrolls or moves them, which doesn't invalidate the PopupPanel.
+			// Flyouts are placed once, when they open: they don't follow their PlacementTarget.
+			if (AssociatedFlyout is null)
+			{
+				LayoutUpdated += OnLayoutUpdatedWhileOpen;
+			}
+
 			if (IsLightDismissEnabled || AssociatedFlyout is { })
 			{
 				if (IsLightDismissEnabled)
@@ -121,6 +136,8 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 		else
 		{
 			_openPopupRegistration?.Dispose();
+			LayoutUpdated -= OnLayoutUpdatedWhileOpen;
+			PopupPanel?.ResetCalculatedPlacement();
 
 			BackButtonIntegration.UnregisterListener(this);
 

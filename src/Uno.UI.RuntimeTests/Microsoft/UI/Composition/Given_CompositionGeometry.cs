@@ -2,6 +2,7 @@
 using System.Numerics;
 using System.Threading.Tasks;
 using Microsoft.UI.Composition;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
@@ -51,6 +52,62 @@ public class Given_CompositionGeometry
 		finally
 		{
 			rectangle.StopAnimation("Offset");
+		}
+	}
+
+	// Shimmer (Windows Community Toolkit Labs) sizes its rounded shape from the host visual: "host.Size".
+	[TestMethod]
+	public async Task When_RoundedRectangle_Size_Animated_Then_Shape_Is_Drawn()
+	{
+		var host = new Border { Width = 100, Height = 60, Background = new SolidColorBrush(Microsoft.UI.Colors.LightGray) };
+		var root = new Grid { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Children = { host } };
+		await UITestHelper.Load(root);
+
+		var hostVisual = ElementCompositionPreview.GetElementVisual(host);
+		var compositor = hostVisual.Compositor;
+		var geometry = compositor.CreateRoundedRectangleGeometry();
+		geometry.CornerRadius = new Vector2(4);
+		var shape = compositor.CreateSpriteShape(geometry);
+		shape.FillBrush = compositor.CreateColorBrush(Microsoft.UI.Colors.Red);
+		var shapeVisual = compositor.CreateShapeVisual();
+		shapeVisual.Size = new Vector2(100, 60);
+		shapeVisual.Shapes.Add(shape);
+		ElementCompositionPreview.SetElementChildVisual(host, shapeVisual);
+
+		var size = compositor.CreateExpressionAnimation("host.Size");
+		size.SetReferenceParameter("host", hostVisual);
+		geometry.StartAnimation("Size", size);
+		await UITestHelper.WaitForIdle();
+
+		var screenshot = await UITestHelper.ScreenShot(root);
+		ImageAssert.HasColorAt(screenshot, 50, 30, Microsoft.UI.Colors.Red, tolerance: 10);
+		ImageAssert.HasColorAt(screenshot, 92, 30, Microsoft.UI.Colors.Red, tolerance: 10);
+	}
+
+	[TestMethod]
+	// WinUI evaluates expressions in the compositor process, so the animated Offset isn't readable back.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_RoundedRectangle_Properties_Referenced_By_Expression()
+	{
+		var compositor = await GetCompositorAsync();
+		var rounded = compositor.CreateRoundedRectangleGeometry();
+		rounded.Size = new Vector2(40, 20);
+		rounded.CornerRadius = new Vector2(4, 4);
+
+		var animation = compositor.CreateExpressionAnimation("my.Size / Vector2(2, 2) + my.CornerRadius");
+		animation.SetReferenceParameter("my", rounded);
+		rounded.StartAnimation("Offset", animation);
+
+		try
+		{
+			Assert.AreEqual(new Vector2(24, 14), rounded.Offset);
+
+			rounded.Size = new Vector2(80, 40);
+			Assert.AreEqual(new Vector2(44, 24), rounded.Offset);
+		}
+		finally
+		{
+			rounded.StopAnimation("Offset");
 		}
 	}
 

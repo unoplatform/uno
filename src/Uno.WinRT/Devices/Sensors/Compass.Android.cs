@@ -153,12 +153,12 @@ public partial class Compass
 
 			if (e.Sensor?.Name == _accelerometer && !_lastAccelerometerSet)
 			{
-				e.Values?.CopyTo(_lastAccelerometer, 0);
+				SensorHelpers.CopyValues(e)?.CopyTo(_lastAccelerometer, 0);
 				_lastAccelerometerSet = true;
 			}
 			else if (e.Sensor?.Name == _magnetometer && !_lastMagnetometerSet)
 			{
-				e.Values?.CopyTo(_lastMagnetometer, 0);
+				SensorHelpers.CopyValues(e)?.CopyTo(_lastMagnetometer, 0);
 				_lastMagnetometerSet = true;
 			}
 

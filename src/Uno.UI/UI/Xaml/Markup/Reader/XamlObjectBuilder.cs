@@ -1295,6 +1295,10 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 									{
 										binding.Converter = staticResource as IValueConverter;
 									}
+									else
+									{
+										ResourceResolver.ThrowIfUnresolvedResourceIsFatal(staticResourceName);
+									}
 								}
 
 								_postActions.Enqueue(ResolveResource);

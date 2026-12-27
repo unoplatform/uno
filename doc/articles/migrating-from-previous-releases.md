@@ -48,6 +48,13 @@ See [Inspecting the runtime visual tree](xref:Uno.Contributing.InspectVisualTree
 - **Text set from code is kept whole.** Before, a `Text` or `Password` value longer than `MaxLength`, set from code or through a binding, was rejected and the box kept its previous text; with a two-way binding, the next edit could then write that previous text into the new source. Now the value is kept whole, and a `PasswordBox` masks all of it. The user still can't type or paste past `MaxLength`, and can now delete from text that is over it. Code that relied on `MaxLength` to reject the values it sets should check their length itself.
 - **UI Automation refuses an over-long value.** Setting a value longer than `MaxLength` through the Value pattern now fails with an error and leaves the text unchanged, as on WinUI; a value that fits is applied like text set from code.
 
+### Uno Themes 9.1 and Uno Toolkit 11.1
+
+The `Uno.Sdk` moves Uno Themes to 9.1 and Uno Toolkit to 11.1 with this release. Both have a few changes that may need action:
+
+- [Uno Themes 9.1](xref:Uno.Themes.Migration#upgrading-to-uno-themes-v91): some C# Markup resource helpers changed their `ThemeResourceKey<T>` type.
+- [Uno Toolkit 11.1](xref:Toolkit.Migration#upgrading-to-uno-toolkit-111): the obsolete `SystemThemeHelper` members and the Material v2 `MaterialNavigationBarHeight` resource are removed, and the default styles of `Chip`, `ChipGroup`, `TabBar` and `NavigationBar` are redesigned.
+
 ## Uno Platform 7.0
 
 Uno Platform 7.0 is the Skia-unification major release: Skia is the rendering engine on every
