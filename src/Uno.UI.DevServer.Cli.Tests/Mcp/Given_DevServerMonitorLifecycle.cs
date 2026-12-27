@@ -404,6 +404,38 @@ public class Given_DevServerMonitorLifecycle
 	}
 
 	[TestMethod]
+	[Description("A devserver of another solution already on the requested port, signed in with another token, is reported; nothing is started.")]
+	public async Task WhenDevServerOnRequestedPortHasAnotherSignIn_ReportsTokenIssueAndStartsNothing()
+	{
+		var directory = CreateTempDirectory();
+		var otherSolution = Path.Combine(directory, "Other.sln");
+		var solution = Path.Combine(directory, "App.sln");
+		File.WriteAllText(otherSolution, string.Empty);
+		File.WriteAllText(solution, string.Empty);
+		var registry = new Uno.UI.RemoteControl.Host.AmbientRegistry(NullLogger.Instance);
+		Uno.UI.RemoteControl.Host.PlatformToken.SetForTests("uno_pat_ZYXWVUTSRQPONMLKJIHGFEDCBA9876543210zyxwvu");
+		registry.Register(otherSolution, ppid: Environment.ProcessId, httpPort: 51797, ideChannelId: null);
+		try
+		{
+			Uno.UI.RemoteControl.Host.PlatformToken.SetForTests("uno_pat_0123456789abcdefghijklmnopqrstuvwxyzABCD");
+			var log = new ConcurrentQueue<string>();
+			var monitor = new DevServerMonitor(new ServiceCollection().BuildServiceProvider(), new MessageCollector(log));
+
+			var (success, _) = await monitor.StartProcess(TokenAwareHostPath, 51797, directory, solution, CancellationToken.None);
+
+			success.Should().BeFalse();
+			monitor.TokenIssue!.Code.Should().Be(IssueCode.HostSignInMismatch);
+			log.Should().NotContain(m => m.StartsWith(StartingServerLog, StringComparison.Ordinal));
+		}
+		finally
+		{
+			registry.Unregister();
+			Uno.UI.RemoteControl.Host.PlatformToken.SetForTests(null);
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
 	[Description("With a token, add-ins discovery couldn't resolve leave the licensing add-in unchecked: the monitor reports it and starts nothing.")]
 	public async Task WhenAddInsAreUnknownWithAToken_ReportsTokenIssueAndStartsNothing()
 	{
