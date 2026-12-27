@@ -76,6 +76,38 @@ internal static class HostTokenSupport
 	public static IEnumerable<string>? SplitAddIns(string? addIns)
 		=> addIns?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+	/// <summary>
+	/// The add-in list a host started with <paramref name="resolved"/> and then <paramref name="passthrough"/> loads: the
+	/// last <c>--addins</c> wins, as the host's configuration reads it.
+	/// </summary>
+	public static string? EffectiveAddIns(string? resolved, IReadOnlyList<string> passthrough)
+	{
+		var effective = resolved;
+		for (var i = 0; i < passthrough.Count; i++)
+		{
+			// The prefixes the command-line configuration provider strips: "--", "/", or none for key=value.
+			var argument = passthrough[i];
+			var name = argument.StartsWith("--", StringComparison.Ordinal) ? argument[2..] : argument.StartsWith('/') ? argument[1..] : argument;
+			var separator = name.IndexOf('=');
+			var key = separator < 0 ? name : name[..separator];
+			if (!key.Equals("addins", StringComparison.OrdinalIgnoreCase) || (separator < 0 && name.Length == argument.Length))
+			{
+				continue;
+			}
+
+			if (separator >= 0)
+			{
+				effective = name[(separator + 1)..];
+			}
+			else if (i + 1 < passthrough.Count)
+			{
+				effective = passthrough[++i];
+			}
+		}
+
+		return effective;
+	}
+
 	public static ValidationIssue TooOldIssue(string message) => new()
 	{
 		Code = IssueCode.HostTooOldForTokens,
