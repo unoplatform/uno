@@ -436,6 +436,14 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 						// Update remoteEndpoint in case effectivePort changed via AmbientRegistry fallback
 						remoteEndpoint = $"http://localhost:{effectivePort}/mcp";
 
+						// Ours exited (it could not bind the port), so whatever answered the probe is not our devserver.
+						if (_serverProcess is { HasExited: true })
+						{
+							_logger.LogWarning("The devserver exited while another process answered on port {Port}; not using it.", effectivePort);
+							ServerFailed?.Invoke();
+							break;
+						}
+
 						// A host signed in otherwise that took the port while ours started may have answered the probe.
 						if (SignedInOtherwiseOnPort(new AmbientRegistry(_logger), effectivePort, _serverProcess?.Id ?? _adoptedServerPid) is { } onPort)
 						{
