@@ -77,7 +77,9 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 				WasKeyDown = repeat || !down,
 			},
 
-			unicodeKey: GetUnicodeKey(key));
+			// A browser clears Ctrl and Alt when AltGr types a character. With both still set, the key is a shortcut and
+			// its character is only the one the key types on its own.
+			unicodeKey: ctrl && alt && key is { Length: 1 } ? null : GetUnicodeKey(key));
 
 		var isTabDown = down && string.Equals(key, "Tab", StringComparison.Ordinal);
 		if (isTabDown)
