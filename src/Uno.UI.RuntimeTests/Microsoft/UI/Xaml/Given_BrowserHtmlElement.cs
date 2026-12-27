@@ -252,7 +252,7 @@ public class Given_BrowserHtmlElement
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24304")]
 	[DataRow("WheelEvent.DOM_DELTA_LINE", "globalThis.Uno.UI.Runtime.BrowserPointerInputSource.wheelLineSize", DisplayName = "Line")]
-	[DataRow("WheelEvent.DOM_DELTA_PAGE", "document.documentElement.clientHeight", DisplayName = "Page")]
+	[DataRow("WheelEvent.DOM_DELTA_PAGE", "scroller.clientHeight", DisplayName = "Page")]
 	public async Task When_Negotiated_Wheel_Is_Not_In_Pixels_Then_Delta_Is_Converted(string deltaMode, string expectedPixels)
 	{
 		var owner = new ContentControl() { Width = 200, Height = 200 };

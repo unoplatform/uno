@@ -488,13 +488,14 @@ namespace Uno.UI.Runtime {
 				// A wheel burst is not a touch gesture, but it still supersedes a fling that is still running.
 				this.cancelNativeScrollInertia();
 
-				const delta = BrowserPointerInputSource.getWheelDeltaInPixels(evt);
+				const scrollTarget = this.findScrollableElement(evt.target, root);
+				const delta = BrowserPointerInputSource.getWheelDeltaInPixels(evt, scrollTarget ?? root);
 
 				const gesture: NativeScrollGesture = {
 					pointerId: 0,
 					root,
 					unoElementId: host.unoElementId,
-					scrollTarget: this.findScrollableElement(evt.target, root),
+					scrollTarget,
 					startX: evt.clientX,
 					startY: evt.clientY,
 					lastX: evt.clientX,
@@ -690,15 +691,15 @@ namespace Uno.UI.Runtime {
 			}
 		}
 
-		// WinUI works only with pixels, so line and page deltas are converted.
-		private static getWheelDeltaInPixels(evt: WheelEvent): { x: number, y: number } {
+		// WinUI works only with pixels, so line and page deltas are converted. A page is the size of the element that scrolls.
+		private static getWheelDeltaInPixels(evt: WheelEvent, page: Element = document.documentElement): { x: number, y: number } {
 			switch (evt.deltaMode) {
 				case WheelEvent.DOM_DELTA_LINE: { // Actually this is supported only by FF
 					const lineSize = BrowserPointerInputSource.wheelLineSize;
 					return { x: evt.deltaX * lineSize, y: evt.deltaY * lineSize };
 				}
 				case WheelEvent.DOM_DELTA_PAGE:
-					return { x: evt.deltaX * document.documentElement.clientWidth, y: evt.deltaY * document.documentElement.clientHeight };
+					return { x: evt.deltaX * page.clientWidth, y: evt.deltaY * page.clientHeight };
 				default:
 					return { x: evt.deltaX, y: evt.deltaY };
 			}
