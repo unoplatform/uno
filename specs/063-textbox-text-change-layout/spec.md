@@ -55,17 +55,24 @@ Scenario: Code needs the new size at once
   When code sets Text and then reads a size, such as ActualHeight
   Then the size is the one from the last layout pass
   And it is up to date if the code calls UpdateLayout first
+  And it is up to date in a TextChanged handler
 
 Scenario: The TextBox is collapsed or was removed
   Given a TextBox that a layout pass doesn't reach
   When code sets Text and calls Select
-  Then the caret is not scrolled
-  And the application goes idle
+  Then the application goes idle
+  And the caret is scrolled into view once the TextBox is shown
 
-Scenario: A row whose text is bound is recycled while the user composes text in it
+Scenario: A row is recycled while the user composes text in it
   Given a composition in a TextBox of an ItemsRepeater row
-  When the row is removed, which changes its text
-  Then the composition ends without an exception
+  When the row is removed, which moves the focus
+  Then the composed text is committed without an exception
+
+Scenario: Code sets Text while the user composes text
+  Given a composition in a TextBox
+  When code sets Text, as the removal of a row with a bound Text does
+  Then the composition ends
+  And the TextBox shows the text set by code only
 
 Scenario: The caret column after a text change
   Given a TextBox with centered lines
@@ -84,8 +91,8 @@ Scenario: The user types
 ```
 
 The absence of the logged error is a manual check, with the `TextBox_In_ItemsRepeater` sample. The tests assert what the
-exception used to skip. The next frame of an obscured password is checked through the parsed text that it draws, not
-through pixels. The typing scenario is covered by the existing `Given_TextBox` tests.
+exception used to skip. For an obscured password, they assert that the recorded drawing is dropped and that the next one uses
+the masked text. The typing scenario is covered by the existing `Given_TextBox` tests.
 
 ## 3. How it works
 
@@ -98,8 +105,13 @@ it. The pass runs in `TextBoxCore.LayoutAfterUserEdit`, called once `Text` is as
 from within them. `ProcessTextInput`, Cut and the delete button call it. An edit can therefore remove its own row: the
 collection change is over when the layout runs.
 
-An edit can also start inside a `Text` change: on Win32, a change by code ends the composition, which commits its text. That
-edit skips the pass.
+An edit can itself start where a pass can't run, and then skips it:
+
+- When a repeater removes the focused row, the loss of focus ends the composition, which commits its text on Win32.
+- A handler can edit the text during a `Text` change.
+
+A `Text` change by code also ends the composition. What the platform commits while the session restarts is ignored: it belongs
+to the text that was just replaced. A commit that a platform sends later is a new input, and is inserted.
 
 ### Text geometry between the change and the layout
 
@@ -111,7 +123,10 @@ the mark.
 
 Such a read parses the whole text one more time, which doubles the cost of an edit. `TextBox` itself therefore doesn't read
 it on a change: the column that Up and Down keep is only marked stale, and measured after the layout, or on the next read.
-On platforms that place an input method window while the `TextBox` has the focus, that window's position is a read too.
+
+The position of the input method window and of the Win32 caret comes from the same geometry. Win32, macOS, X11 and iOS skip
+it while the layout is pending (`IsTextLayoutPending`), because it is sent again after the layout. Wayland and Android send
+it together with the text, so they still parse twice.
 
 A `PasswordBox` also invalidates the drawing, so a frame rendered before the layout can't replay the revealed text.
 
@@ -123,14 +138,17 @@ column, scrolls to the caret, then calls `NotifyCaretLaidOut`, with which Win32 
 ### Scrolling to the caret
 
 `TextBoxCore.UpdateScrolling` needs the extent of the `ScrollViewer`, which only a layout pass updates. If the display
-block still waits for its measure, the scroll is queued on the dispatcher. The queued callback attempts one layout pass.
-If the block still isn't measured, it is collapsed or detached, and the callback gives up. It never queues itself again.
+block still waits for its layout, the scroll is queued on the dispatcher. The queued callback attempts one layout pass.
+If the block still isn't arranged, it is collapsed or detached. The callback never queues itself again: the scroll waits for the
+first `LayoutUpdated` that finds the block arranged, which is when the `TextBox` is shown. Its measure isn't enough: a pass
+measures the content of a collapsed parent, but doesn't arrange it.
 
 ## 4. Invariants
 
 - A `Text` change callback never calls `UIElement.UpdateLayout`, directly or through `Select`.
 - `ParsedText` of a `TextBox`'s display block always describes its current text, once it has been arranged.
-- A queued scroll attempts at most one layout pass.
+- A queued scroll attempts at most one layout pass, and is not lost if that pass doesn't reach the `TextBox`.
+- `TextChanged` is raised after the layout: `UpdateButtonStates` queues the scroll before `TextChanged` is queued.
 
 ## 5. Rejected alternatives
 
@@ -145,4 +163,4 @@ If the block still isn't measured, it is collapsed or detached, and the callback
 - **Drop the synchronous pass for typing too.** Nothing in the issue needs it, and input method windows and caret
   scrolling read the layout within the same input event.
 
-`RichEditBox` shares `TextBoxView` but renders its document itself, and its text can't be bound. It keeps its synchronous pass.
+`RichEditBox` shares `TextBoxView` but renders its document itself. Its text changes didn't go through this pass.
