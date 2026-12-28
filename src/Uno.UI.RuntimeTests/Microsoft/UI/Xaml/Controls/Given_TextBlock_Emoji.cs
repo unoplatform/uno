@@ -6,6 +6,13 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.RuntimeTests.Helpers;
+#if __SKIA__
+using Microsoft.UI.Text;
+using Uno.Disposables;
+using Uno.UI;
+using Uno.UI.Xaml.Media;
+using Windows.UI.Text;
+#endif
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
@@ -70,6 +77,29 @@ public class Given_TextBlock_Emoji
 	[DataRow("\u261D\U0001F3FD", DisplayName = "Skin tone on a text-presentation base")]
 	public Task When_Emoji_Sequence_Unlike_WinUI_Then_It_Draws_As_One_Glyph(string text)
 		=> When_Emoji_Sequence_Then_It_Draws_As_One_Glyph(text);
+
+#if __SKIA__
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27878")]
+	public async Task When_Symbols_Font_Is_A_Color_Font_Then_It_Draws_The_Emoji_It_Covers()
+	{
+		// A color font whose © glyph is not as wide as an emoji.
+		const string uri = Windows_UI_Xaml_Media.Given_SkiaColrOutlineSource.ColrFontUri;
+		Assert.IsTrue(await FontFamilyHelper.PreloadAsync(new FontFamily(uri), FontWeights.Normal, FontStretch.Normal, FontStyle.Normal), "The color test font failed to load.");
+
+		var previous = FeatureConfiguration.Font.SymbolsFont;
+		using var restoreSymbolsFont = Disposable.Create(() => FeatureConfiguration.Font.SymbolsFont = previous);
+		FeatureConfiguration.Font.SymbolsFont = uri;
+
+		var expected = CreateTextBlock("\u00A9");
+		expected.FontFamily = new FontFamily(uri);
+		var actual = CreateTextBlock("\u00A9\uFE0F");
+		using var resetContent = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(new StackPanel { Children = { expected, actual } });
+
+		Assert.AreEqual(expected.ActualWidth, actual.ActualWidth, 0.5, "The symbols font should draw the emoji.");
+	}
+#endif
 
 	private static async Task<bool> HasColorPixels(string text)
 	{

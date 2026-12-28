@@ -78,6 +78,14 @@ internal readonly partial struct UnicodeText
 			return elementFont;
 		}
 
+		// As for other text, the symbols font comes before the installed fonts, if it can draw the emoji in color.
+		var symbolsFont = GetSymbolsFont(fontSize, fontWeight, fontStretch, fontStyle, fontListener, out var symbolsPending);
+		fontPending |= symbolsPending;
+		if (symbolsFont is { FontHandle.HasColorGlyphs: true } && CoversCluster(symbolsFont, cluster))
+		{
+			return symbolsFont;
+		}
+
 		foreach (var probe in _colorEmojiProbes)
 		{
 			var font = GetProviderFallbackFont(probe, fontSize, fontWeight, fontStretch, fontStyle, fontListener, out var pending);
