@@ -11,6 +11,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public partial class Given_TextBox
 {
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25291")]
 	public async Task When_Rtl_TextBox_Latin_Keeps_Period_At_End()
 	{
 		var sut = new TextBox

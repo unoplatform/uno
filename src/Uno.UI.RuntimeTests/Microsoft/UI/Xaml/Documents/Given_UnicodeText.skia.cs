@@ -77,6 +77,7 @@ public class Given_UnicodeText
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26805")]
 	[PlatformSensitive]
 	[DataRow(0x2066)] // LEFT-TO-RIGHT ISOLATE
 	[DataRow(0x2067)] // RIGHT-TO-LEFT ISOLATE
@@ -140,6 +141,7 @@ public class Given_UnicodeText
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26805")]
 	[DataRow(0x00AD)]
 	[DataRow(0x034F)]
 	[DataRow(0x061C)]
