@@ -113,12 +113,12 @@ Such a read parses the whole text one more time, which doubles the cost of an ed
 it on a change: the column that Up and Down keep is only marked stale, and measured after the layout, or on the next read.
 On platforms that place an input method window while the `TextBox` has the focus, that window's position is a read too.
 
+A `PasswordBox` also invalidates the drawing, so a frame rendered before the layout can't replay the revealed text.
+
 ### After the layout
 
 `TextBoxCore.OnDisplayTextLaidOut` runs after the pass of a user edit, and from the queued scroll. It measures the caret
 column, scrolls to the caret, then calls `NotifyCaretLaidOut`, with which Win32 moves its system caret.
-
-A `PasswordBox` also invalidates the drawing, so a frame rendered before the layout can't replay the revealed text.
 
 ### Scrolling to the caret
 
