@@ -250,12 +250,24 @@ namespace Microsoft.UI.Xaml.Media
 					return host;
 				}
 
-				throw new COMException("The parameter is incorrect.", unchecked((int)0x8000FFFF));
+				throw UnexpectedParentException();
 			}
 
 			if (reference is not UIElement)
 			{
-				throw new COMException("The parameter is incorrect.", unchecked((int)0x8000FFFF));
+				if (reference is null)
+				{
+					throw UnexpectedParentException();
+				}
+
+				// WinUI checks the live tree before the type: a non-live DependencyObject returns null,
+				// and only a live object that isn't a UIElement reaches the throw below.
+				if (!reference.IsActive)
+				{
+					return null;
+				}
+
+				throw UnexpectedParentException();
 			}
 
 			var realParent = GetParentCore(reference);
@@ -269,6 +281,9 @@ namespace Microsoft.UI.Xaml.Media
 
 			return realParent;
 		}
+
+		private static COMException UnexpectedParentException()
+			=> (COMException)Marshal.GetExceptionForHR(unchecked((int)0x8000FFFF));
 
 		/// <summary>
 		/// The lenient parent lookup used internally (logical parent, visual parent fallback, popup panel skip),

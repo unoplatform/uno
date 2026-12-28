@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -14,6 +15,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media;
 public class Given_VisualTreeHelper_TextElements
 {
 	private const string Throws = "THROWS";
+	private const int UnexpectedHResult = unchecked((int)0x8000FFFF);
 
 	private static string Probe(DependencyObject element)
 	{
@@ -21,13 +23,14 @@ public class Given_VisualTreeHelper_TextElements
 		{
 			return VisualTreeHelper.GetParent(element)?.GetType().Name ?? "null";
 		}
-		catch (Exception)
+		catch (COMException ex) when (ex.HResult == UnexpectedHResult)
 		{
 			return Throws;
 		}
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27070")]
 	public async Task When_GetParent_On_TextElements()
 	{
 		// RichTextBlock > Paragraph > { Run, Bold > Run, Hyperlink > Run }
@@ -105,5 +108,13 @@ public class Given_VisualTreeHelper_TextElements
 		}
 
 		Assert.AreEqual(0, mismatches, Environment.NewLine + string.Join(Environment.NewLine, report));
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27070")]
+	public void When_GetParent_On_NonLive_NonTextObject()
+	{
+		// WinUI checks the live-tree bit before the type, so a non-live object returns null.
+		Assert.IsNull(VisualTreeHelper.GetParent(new SolidColorBrush()));
 	}
 }
