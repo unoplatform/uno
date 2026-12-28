@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.UI;
 using static Private.Infrastructure.TestServices;
@@ -89,6 +90,48 @@ public class Given_TextBlock_Bidi
 		}
 		finally
 		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Run_FlowDirection_Is_Animated_To_Control_Direction_Marks_It()
+	{
+		// An animated FlowDirection is no local value, but WinUI marks the run's direction for it all the same.
+		var run = R("Hello world", Colors.Blue);
+		var period = R("..", Colors.Red);
+		var sut = CreateTextBlock(FlowDirection.RightToLeft, run, period);
+		sut.Width = 300;
+		var animation = new ObjectAnimationUsingKeyFrames();
+		animation.KeyFrames.Add(new DiscreteObjectKeyFrame { KeyTime = KeyTime.FromTimeSpan(TimeSpan.Zero), Value = FlowDirection.RightToLeft });
+		Storyboard.SetTarget(animation, run);
+		Storyboard.SetTargetProperty(animation, nameof(Run.FlowDirection));
+		var storyboard = new Storyboard();
+		storyboard.Children.Add(animation);
+
+		try
+		{
+			var (host, bitmap) = await Show(sut);
+			var (text, dots) = (InkX(bitmap, Colors.Blue), InkX(bitmap, Colors.Red));
+			Assert.IsTrue(dots.Min > text.Max, $"Precondition: the period ({dots}) is drawn right of \"Hello world\" ({text}).");
+
+			var filling = false;
+			storyboard.Completed += (_, _) => filling = true;
+			storyboard.Begin();
+			await WindowHelper.WaitFor(() => filling);
+			Assert.AreEqual(DependencyProperty.UnsetValue, run.ReadLocalValue(Run.FlowDirectionProperty));
+
+			// The run's value doesn't change, so another change has to lay the text out again.
+			period.Text = ".";
+			await WindowHelper.WaitForIdle();
+			bitmap = await Capture(host);
+			(text, dots) = (InkX(bitmap, Colors.Blue), InkX(bitmap, Colors.Red));
+
+			Assert.IsTrue(dots.Max < text.Min, $"The period ({dots}) should be drawn left of \"Hello world\" ({text}).");
+		}
+		finally
+		{
+			storyboard.Stop();
 			WindowHelper.WindowContent = null;
 		}
 	}
