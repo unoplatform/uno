@@ -244,6 +244,7 @@ public class Given_Hyperlink
 
 	[TestMethod]
 	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24720")]
 	public async Task When_Host_Collapsed_Focus_Moves_Off_Hyperlink()
 	{
 		var (link, rtb) = CreateLink();
@@ -264,6 +265,7 @@ public class Given_Hyperlink
 
 	[TestMethod]
 	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24720")]
 	public async Task When_Host_Disabled_Focus_Moves_Off_Hyperlink()
 	{
 		var (link, rtb) = CreateLink();
@@ -282,6 +284,7 @@ public class Given_Hyperlink
 
 	[TestMethod]
 	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24720")]
 	public async Task When_Host_FocusEngaged_With_Focused_Hyperlink()
 	{
 		var (link, rtb) = CreateLink();
