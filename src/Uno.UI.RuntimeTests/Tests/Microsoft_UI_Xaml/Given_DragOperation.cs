@@ -76,6 +76,18 @@ public class Given_DragOperation
 		Assert.AreEqual(2, target.Overs);
 	}
 
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27720")]
+	public async Task When_First_Move_Has_FrameId_Zero_Then_It_Is_Processed()
+	{
+		var (operation, target, _, _) = Create();
+
+		// 0 is a valid FrameId (e.g. right after a wrap around), it must not be taken for an already processed one.
+		operation.Moved(new Source(0, new Point(10, 10)));
+		await WaitFor(() => target.Overs == 1);
+	}
+
 	private static (DragOperation operation, Target target, Host host, System.Collections.Generic.List<DataPackageOperation> completions) Create()
 	{
 		var xamlRoot = TestServices.WindowHelper.XamlRoot;
