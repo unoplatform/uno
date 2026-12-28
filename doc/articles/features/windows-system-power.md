@@ -47,7 +47,7 @@ For Android, there is one permission you must configure before using this API in
 
 #### Android
 
-`RemainingChargePercentChanged` event is not updated continuously as there is no API that provides such events. It is triggered by system `Low` and `Ok` battery state broadcasts only. The `RemainingChargePercent` property always returns the up-to-date value. For continuous monitoring you can set up periodic polling.
+`RemainingChargePercentChanged` and `BatteryStatusChanged` are updated via Android `ACTION_BATTERY_CHANGED` broadcasts registered at runtime while subscribed. The `RemainingChargePercent` property always returns the up-to-date value.
 
 #### WebAssembly
 
