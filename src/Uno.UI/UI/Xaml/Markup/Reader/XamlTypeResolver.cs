@@ -196,12 +196,10 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 		public DependencyProperty? FindDependencyProperty(Type? propertyOwner, string? propertyName)
 		{
 			var propertyDependencyPropertyQuery = GetAllProperties(propertyOwner)
-								.Where(p => p.Name == propertyName + "Property")
-								.FirstOrDefault();
+				.FirstOrDefault(p => p.Name == propertyName + "Property" && p.PropertyType == typeof(DependencyProperty));
 
 			var fieldDependencyPropertyQuery = GetAllFields(propertyOwner)
-				.Where(p => p.Name == propertyName + "Property")
-				.FirstOrDefault();
+				.FirstOrDefault(p => p.Name == propertyName + "Property" && p.FieldType == typeof(DependencyProperty));
 
 			return (
 				propertyDependencyPropertyQuery?.GetValue(null)
@@ -218,7 +216,7 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 			while (currentType != null && currentType != typeof(object))
 			{
 				foreach (var property in currentType.GetProperties(
-					BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+					BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
 				{
 					yield return property;
 				}
@@ -237,7 +235,7 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 			while (currentType != null && currentType != typeof(object))
 			{
 				foreach (var field in currentType.GetFields(
-					BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+					BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
 				{
 					yield return field;
 				}

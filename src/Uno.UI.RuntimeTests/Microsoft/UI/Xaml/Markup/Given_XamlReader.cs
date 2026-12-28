@@ -72,6 +72,23 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup
 		}
 
 		[TestMethod]
+		[DataRow(nameof(InstancePropertyShadowControl))]
+		[DataRow(nameof(InstanceFieldShadowControl))]
+		public void When_DependencyProperty_Name_Is_Shadowed(string controlType)
+		{
+			var control = (ContentControl)XamlReader.Load($$"""
+				<local:{{controlType}} xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					xmlns:local="using:Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup"
+					Content="{Binding Content}" ContentTemplate="{Binding ContentTemplate}" />
+				""");
+			var source = new ContentControl { Content = "value", ContentTemplate = new DataTemplate() };
+			control.DataContext = source;
+
+			Assert.AreEqual(source.Content, control.Content);
+			Assert.AreSame(source.ContentTemplate, control.ContentTemplate);
+		}
+
+		[TestMethod]
 		[DataRow("Child.Grid.Column")]
 		[DataRow("Child.(Grid.Column)")]
 		public async Task When_VisualState_Setter_Targets_Attached_Property(string target)
@@ -1303,6 +1320,21 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup
 	public class ReturnStringAsd : MarkupExtension
 	{
 		protected override object ProvideValue() => "Asd";
+	}
+
+	public class InstancePropertyShadowControl : ContentControl
+	{
+		private new object ContentProperty => this;
+		private new static string ContentTemplateProperty => "";
+	}
+
+	public class InstanceFieldShadowControl : ContentControl
+	{
+		private new readonly object ContentProperty = new();
+		private new static readonly string ContentTemplateProperty = "";
+
+		public object ShadowContent => ContentProperty;
+		public static string ShadowTemplate => ContentTemplateProperty;
 	}
 
 	public static class DebugMarkupAttachable
