@@ -175,7 +175,8 @@ internal sealed class X11ImeTextBoxExtension : IImeTextBoxExtension
 			return;
 		}
 
-		if (!host.TryGetCandidateWindowRect(out var candidateRect)
+		if (host.IsTextLayoutPending()
+			|| !host.TryGetCandidateWindowRect(out var candidateRect)
 			|| host.XamlRoot is not { } xamlRoot)
 		{
 			return;

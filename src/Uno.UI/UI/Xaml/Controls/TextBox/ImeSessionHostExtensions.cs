@@ -7,6 +7,13 @@ namespace Microsoft.UI.Xaml.Controls;
 
 internal static class ImeSessionHostExtensions
 {
+	/// <summary>
+	/// Whether the text still waits for its layout. The session is updated again after it, so a position pushed to the platform
+	/// before that is not final, and reading it would parse the whole text once more.
+	/// </summary>
+	internal static bool IsTextLayoutPending(this IImeSessionHost host)
+		=> host.TextBoxView?.DisplayBlock.IsTextLayoutPending == true;
+
 	internal static bool TryGetCandidateWindowRect(this IImeSessionHost host, out Rect rect)
 	{
 		if (host.TextBoxView?.DisplayBlock is not { ParsedText: { } parsedText } displayBlock

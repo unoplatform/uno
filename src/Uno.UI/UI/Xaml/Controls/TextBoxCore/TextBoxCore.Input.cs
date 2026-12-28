@@ -122,10 +122,6 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	TextReadingOrder ITextBoxViewHost.TextReadingOrder => TextReadingOrder.UseFlowDirection;
 
-	// Text can change where a layout pass can't run, such as while an ItemsRepeater processes a collection change.
-	// See specs/063-textbox-text-change-layout/spec.md
-	void ITextBoxViewHost.OnDisplayTextChanged() { }
-
 	ContentControl ITextBoxViewHost.ContentElement => _contentElement;
 
 	// An edit the platform's input field already applied, with the caret it left there. Like a key the TextBox handles,
@@ -594,6 +590,12 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	private void OnImeLayoutUpdated(object sender, object args)
 	{
+		// The platform skips a push made while the text waits for its layout, so it must not be recorded as done.
+		if (IsDisplayTextLayoutPending)
+		{
+			return;
+		}
+
 		// LayoutUpdated fires after every layout pass in the window, so only push when something the IME sees has moved.
 		var layoutState = new ImeLayoutState(
 			UIElement.GetTransform(Owner, null),

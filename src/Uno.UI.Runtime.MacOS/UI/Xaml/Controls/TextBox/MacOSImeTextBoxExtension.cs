@@ -74,6 +74,11 @@ internal sealed class MacOSImeTextBoxExtension : IImeTextBoxExtension
 			{
 				_lastCaretRect = Rect.Empty;
 			}
+			if (host.IsTextLayoutPending())
+			{
+				return;
+			}
+
 			var caretRect = GetCaretRect();
 			if (caretRect != Rect.Empty && !caretRect.Equals(_lastCaretRect))
 			{

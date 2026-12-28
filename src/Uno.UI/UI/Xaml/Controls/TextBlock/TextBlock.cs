@@ -374,6 +374,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 #if __SKIA__
 			_isParsedTextStale = OwningTextBox is not null && CustomTextLayout is null;
+			_isTextArrangePending = _isParsedTextStale;
 			if (OwningTextBox is null)
 #endif
 			{
@@ -1581,6 +1582,13 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private double? _lastArrangeWidthWithoutPadding;
 
+		private bool _isTextArrangePending;
+
+		/// <summary>
+		/// Whether the text of a TextBox still waits for its layout. In a collapsed parent it can be measured, but it isn't arranged.
+		/// </summary>
+		internal bool IsTextLayoutPending => _isTextArrangePending || IsMeasureDirty;
+
 		private void RefreshStaleParsedText()
 		{
 			_isParsedTextStale = false;
@@ -1931,6 +1939,7 @@ namespace Microsoft.UI.Xaml.Controls
 			var padding = Padding;
 			var availableSizeWithoutPadding = finalSize.Subtract(padding);
 			_lastArrangeWidthWithoutPadding = availableSizeWithoutPadding.Width;
+			_isTextArrangePending = false;
 
 			// There's no reason to re-parse the text if the available size hasn't changed since the last measure/arrange.
 			// Note that MeasureOverride doesn't have these checks. If something in the text block has changed that would

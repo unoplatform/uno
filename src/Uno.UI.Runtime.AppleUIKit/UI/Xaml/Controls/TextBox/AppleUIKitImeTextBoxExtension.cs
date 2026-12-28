@@ -79,6 +79,11 @@ internal sealed class AppleUIKitImeTextBoxExtension : IHostScopedImeTextBoxExten
 			{
 				_lastCaretRect = Rect.Empty;
 			}
+			if (host.IsTextLayoutPending())
+			{
+				return;
+			}
+
 			var caretRect = GetCaretRect();
 			if (caretRect != Rect.Empty && !caretRect.Equals(_lastCaretRect))
 			{

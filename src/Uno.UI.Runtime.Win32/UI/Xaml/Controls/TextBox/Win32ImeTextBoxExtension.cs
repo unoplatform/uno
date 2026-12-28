@@ -286,6 +286,7 @@ internal sealed class Win32ImeTextBoxExtension : IImeTextBoxExtension
 	private unsafe void UpdateCandidateWindowPosition(IImeSessionHost host)
 	{
 		if (_hwnd.IsNull ||
+			host.IsTextLayoutPending() ||
 			!host.TryGetCandidateWindowRect(out var candidateRect) ||
 			host.XamlRoot is not { } xamlRoot)
 		{

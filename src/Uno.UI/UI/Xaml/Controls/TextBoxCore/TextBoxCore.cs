@@ -183,8 +183,9 @@ internal sealed partial class TextBoxCore
 #if __SKIA__
 	private bool _pendingUpdateScrolling;
 	private bool _pendingScrollToSelectionEnd;
-	private bool _isHandlingTextChange;
+	private bool _isLayoutAfterUserEditDeferred;
 	private bool _isCaretXOffsetStale;
+	private bool _isScrollWaitingForLayout;
 #endif
 	/// <summary>
 	/// This is a workaround for the template pooling issue where we change IsChecked when the template is recycled.
@@ -511,20 +512,16 @@ internal sealed partial class TextBoxCore
 
 	internal void OnTextChangedCore(string? oldValue, string? newValue)
 	{
-#if __SKIA__
-		var wasHandlingTextChange = _isHandlingTextChange;
-		_isHandlingTextChange = true;
+		var wasDeferred = _isLayoutAfterUserEditDeferred;
+		_isLayoutAfterUserEditDeferred = true;
 		try
 		{
 			ProcessTextChange(oldValue, newValue);
 		}
 		finally
 		{
-			_isHandlingTextChange = wasHandlingTextChange;
+			_isLayoutAfterUserEditDeferred = wasDeferred;
 		}
-#else
-		ProcessTextChange(oldValue, newValue);
-#endif
 	}
 
 	private void ProcessTextChange(string? oldValue, string? newValue)
@@ -956,18 +953,18 @@ internal sealed partial class TextBoxCore
 	}
 
 #if __SKIA__
-	private bool IsDisplayTextLayoutPending => TextBoxView?.DisplayBlock.IsMeasureDirty == true;
+	private bool IsDisplayTextLayoutPending => TextBoxView?.DisplayBlock.IsTextLayoutPending == true;
 
 	/// <summary>
 	/// An edit by the user moves the caret and scrolls to it in the same input event, which needs the layout of the new text.
 	/// </summary>
 	/// <remarks>
-	/// An edit can run inside a change of <see cref="Text"/>: on Win32, that change ends the composition, which commits it.
-	/// The layout is then left to the outer edit or to the next pass.
+	/// An edit can run where a layout pass can't: a loss of focus while the tree changes commits the composition on Win32, and a
+	/// handler can edit during a change of <see cref="Text"/>. The layout is then left to the outer edit or to the next pass.
 	/// </remarks>
 	private void LayoutAfterUserEdit()
 	{
-		if (!_isHandlingTextChange && Owner.IsLoaded && IsDisplayTextLayoutPending)
+		if (!_isLayoutAfterUserEditDeferred && Owner.IsLoaded && IsDisplayTextLayoutPending)
 		{
 			Owner.UpdateLayout();
 			OnDisplayTextLaidOut(putSelectionEndInVisibleViewport: true);
@@ -976,11 +973,15 @@ internal sealed partial class TextBoxCore
 
 	private void OnDisplayTextLaidOut(bool putSelectionEndInVisibleViewport)
 	{
-		// A collapsed or detached TextBox is still not measured. Scrolling would queue another layout, forever.
+		// A collapsed or detached TextBox is still not laid out. Scrolling would queue another layout, forever, so it waits for
+		// the pass that comes when the TextBox is shown.
 		if (IsDisplayTextLayoutPending)
 		{
+			WaitForLayoutToScroll(putSelectionEndInVisibleViewport);
 			return;
 		}
+
+		StopWaitingForLayoutToScroll();
 
 		var wasCaretStale = _isCaretXOffsetStale;
 		if (wasCaretStale)
@@ -993,6 +994,34 @@ internal sealed partial class TextBoxCore
 		if (wasCaretStale && FocusState != FocusState.Unfocused)
 		{
 			_textBoxNotificationsSingleton?.NotifyCaretLaidOut(this);
+		}
+	}
+
+	private void WaitForLayoutToScroll(bool putSelectionEndInVisibleViewport)
+	{
+		_pendingScrollToSelectionEnd = putSelectionEndInVisibleViewport;
+
+		if (!_isScrollWaitingForLayout)
+		{
+			_isScrollWaitingForLayout = true;
+			Owner.LayoutUpdated += OnLayoutUpdatedWhileScrollWaits;
+		}
+	}
+
+	private void StopWaitingForLayoutToScroll()
+	{
+		if (_isScrollWaitingForLayout)
+		{
+			_isScrollWaitingForLayout = false;
+			Owner.LayoutUpdated -= OnLayoutUpdatedWhileScrollWaits;
+		}
+	}
+
+	private void OnLayoutUpdatedWhileScrollWaits(object? sender, object? args)
+	{
+		if (!IsDisplayTextLayoutPending)
+		{
+			OnDisplayTextLaidOut(_pendingScrollToSelectionEnd);
 		}
 	}
 

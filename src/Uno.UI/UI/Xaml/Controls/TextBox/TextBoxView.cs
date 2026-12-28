@@ -236,8 +236,9 @@ namespace Microsoft.UI.Xaml.Controls
 				DisplayBlock.Visual.Compositor.InvalidateRender(DisplayBlock.Visual);
 			}
 
+			// Text can change where a layout pass can't run, such as while an ItemsRepeater processes a collection change.
+			// See specs/063-textbox-text-change-layout/spec.md
 			Host?.ContentElement?.InvalidateMeasure();
-			Host?.OnDisplayTextChanged();
 		}
 
 		internal char GetPasswordChar()

@@ -9,6 +9,7 @@ namespace Microsoft.UI.Xaml.Controls;
 internal sealed partial class TextBoxCore : IImeSessionHost
 {
 	private bool _isComposing;
+	private bool _isDiscardingComposition;
 	private bool _platformTextApplyInProgress;
 	// True when the current composition session has the platform applying text directly
 	// (e.g., Android's InputConnection). In this mode, key events arrive independently
@@ -169,7 +170,17 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 			return;
 		}
 
-		ImeSessionCoordinator.EndSession(this);
+		var wasDeferred = _isLayoutAfterUserEditDeferred;
+		_isLayoutAfterUserEditDeferred = true;
+		try
+		{
+			ImeSessionCoordinator.EndSession(this);
+		}
+		finally
+		{
+			_isLayoutAfterUserEditDeferred = wasDeferred;
+		}
+
 		_imeGeometryTrackingRequested = false;
 		DetachImeGeometryTracking();
 
@@ -296,7 +307,7 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 
 	void IImeSessionHost.OnImeCompositionCompleted(string committedText, bool textAlreadyApplied)
 	{
-		if (IsReadOnly)
+		if (IsReadOnly || _isDiscardingComposition)
 		{
 			return;
 		}
@@ -467,7 +478,16 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 
 		// End and restart the session so that further IME input still works
 		// while the active host reference stays in sync.
-		ImeSessionCoordinator.RestartSession(this);
+		_isDiscardingComposition = true;
+		try
+		{
+			ImeSessionCoordinator.RestartSession(this);
+		}
+		finally
+		{
+			_isDiscardingComposition = false;
+		}
+
 		_host.RaiseTextCompositionEnded(new TextCompositionEndedEventArgs(startIndex, length));
 		InvalidateTextBoxRender();
 	}

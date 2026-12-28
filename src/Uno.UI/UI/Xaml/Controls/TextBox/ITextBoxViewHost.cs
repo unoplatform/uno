@@ -67,8 +67,5 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		/// <param name="applied">Whether the host applied the text: it can refuse it, as MaxLength does.</param>
 		string ProcessTextInput(string newText, int selectionStart, int selectionLength, out bool applied);
-
-		/// <summary>Called when the view shows a new text, whose layout is not up to date yet.</summary>
-		void OnDisplayTextChanged();
 	}
 }

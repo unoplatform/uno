@@ -69,7 +69,7 @@ internal sealed class Win32TextBoxNotificationsProviderSingleton : ITextBoxNotif
 
 	private void UpdateCaretPosition(TextBoxCore core)
 	{
-		if (_activeManager is null)
+		if (_activeManager is null || core.IsTextLayoutPending())
 		{
 			return;
 		}
