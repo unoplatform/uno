@@ -60,6 +60,7 @@ public class Given_TextBlock_Emoji
 	{
 		var face = CreateTextBlock("\U0001F600");
 		var sequence = CreateTextBlock(text);
+		using var resetContent = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(new StackPanel { Children = { face, sequence } });
 
 		Assert.AreEqual(face.ActualWidth, sequence.ActualWidth, face.ActualWidth * 0.2, "The sequence should be as wide as a single emoji.");
@@ -108,6 +109,7 @@ public class Given_TextBlock_Emoji
 			Background = new SolidColorBrush(Colors.White),
 			Child = CreateTextBlock(text),
 		};
+		using var resetContent = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(host);
 		var screenshot = await UITestHelper.ScreenShot(host);
 
