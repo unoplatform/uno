@@ -233,9 +233,7 @@ namespace Microsoft.UI.Xaml.Documents
 		/// direction even when it is the control's (ParagraphTextSource::GetDirectionalControl).
 		/// </summary>
 		internal bool HasExplicitFlowDirection
-			=> !OwnerSetsFlowDirection
-			&& ((DependencyObject)this).GetCurrentHighestValuePrecedence(FlowDirectionProperty)
-				is not (DependencyPropertyValuePrecedences.DefaultValue or DependencyPropertyValuePrecedences.Inheritance);
+			=> !OwnerSetsFlowDirection && !IsPropertyDefaultByIndex(KnownPropertyIndex.Run_FlowDirection);
 
 		private static (int CodePoint, int Length) GetCodePoint(ReadOnlySpan<char> text, int i)
 		{
