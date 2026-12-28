@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Combinatorial.MSTest;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -85,6 +86,82 @@ public class Given_TextBlock_Bidi
 			var period = InkX(bitmap, Colors.Red);
 
 			Assert.IsTrue(period.Max < text.Min, $"The period ({period}) should be drawn left of \"Hello world\" ({text}).");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	public enum SplitCrLf
+	{
+		MarkedRunEndsWithCr,
+		MarkedRunStartsWithLf,
+		MarkedRunsOnBothSides,
+		MarkedRunIsTheCr,
+		MarkedRunIsTheLf,
+		LineBreakAfterMarkedRun,
+		EmptyMarkedRunBetween,
+		MarkedRunInHyperlinkStartsWithLf,
+		MarkedAndDifferingRuns,
+		DifferingRunEndsWithCr,
+		DifferingRunStartsWithLf,
+	}
+
+	[TestMethod]
+	[CombinatorialData]
+	public async Task When_Runs_Split_CrLf(SplitCrLf split, FlowDirection controlDirection)
+	{
+		// A mark or an embedding character of a run must not come between a CR and an LF that two inlines split: ICU would
+		// end two paragraphs there, and measuring the line that holds both threw.
+		var differing = controlDirection is FlowDirection.LeftToRight ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+		Run Blue(string end, FlowDirection? direction = null) => R("\u00E9......" + end, Colors.Blue, direction);
+		Run Red(string start, FlowDirection? direction = null) => R(start + "x......", Colors.Red, direction);
+		Hyperlink Link(Run run)
+		{
+			var link = new Hyperlink();
+			link.Inlines.Add(run);
+			return link;
+		}
+
+		Inline[] inlines = split switch
+		{
+			SplitCrLf.MarkedRunEndsWithCr => [Blue("\r", controlDirection), Red("\n")],
+			SplitCrLf.MarkedRunStartsWithLf => [Blue("\r"), Red("\n", controlDirection)],
+			SplitCrLf.MarkedRunsOnBothSides => [Blue("\r", controlDirection), Red("\n", controlDirection)],
+			SplitCrLf.MarkedRunIsTheCr => [Blue(""), R("\r", Colors.Green, controlDirection), Red("\n")],
+			SplitCrLf.MarkedRunIsTheLf => [Blue("\r"), R("\n", Colors.Green, controlDirection), Red("")],
+			SplitCrLf.LineBreakAfterMarkedRun => [Blue("\r", controlDirection), new LineBreak(), Red("")],
+			SplitCrLf.EmptyMarkedRunBetween => [Blue("\r"), R("", Colors.Green, controlDirection), Red("\n")],
+			SplitCrLf.MarkedRunInHyperlinkStartsWithLf => [Blue("\r"), Link(Red("\n", controlDirection))],
+			SplitCrLf.MarkedAndDifferingRuns => [Blue("\r", controlDirection), Red("\n", differing)],
+			SplitCrLf.DifferingRunEndsWithCr => [Blue("\r", differing), Red("\n")],
+			SplitCrLf.DifferingRunStartsWithLf => [Blue("\r"), Red("\n", differing)],
+			_ => throw new ArgumentOutOfRangeException(nameof(split)),
+		};
+		var sut = CreateTextBlock(controlDirection, inlines);
+		sut.Width = 300;
+
+		try
+		{
+			sut.Measure(new Windows.Foundation.Size(300, 400));
+			var (_, bitmap) = await Show(sut, height: 160);
+			var first = InkY(bitmap, Colors.Blue);
+			var second = InkY(bitmap, Colors.Red);
+
+			Assert.IsTrue(first.Bottom >= 0 && second.Top > first.Bottom, $"The second text ({second}) should be drawn below the first ({first}).");
+
+			// The first run's own mark or embedding still applies to it: the dots move to its left where it makes the
+			// text right-to-left.
+			var ink = Letters(bitmap, Colors.Blue);
+			var dotsOnTheRight = split switch
+			{
+				SplitCrLf.MarkedRunEndsWithCr or SplitCrLf.MarkedRunsOnBothSides or SplitCrLf.LineBreakAfterMarkedRun or SplitCrLf.MarkedAndDifferingRuns
+					=> controlDirection is FlowDirection.LeftToRight,
+				SplitCrLf.DifferingRunEndsWithCr => differing is FlowDirection.LeftToRight,
+				_ => true,
+			};
+			Assert.AreEqual(dotsOnTheRight, DotsOnTheRight(ink), $"Whether the dots are right of the first letter: ink {ink.Ink}, letters {ink.Letters}.");
 		}
 		finally
 		{
