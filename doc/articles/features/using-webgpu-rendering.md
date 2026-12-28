@@ -119,6 +119,8 @@ The selected backend is logged as:
 Graphics backend '<backend>' won negotiation on context kind '<kind>'.
 ```
 
+To read the selected backend from the app instead, see [Detecting the Active Backend](xref:Uno.Skia.Vulkan#detecting-the-active-backend).
+
 ## See also
 
 - [Skia Renderer](xref:uno.features.renderer.skia)
