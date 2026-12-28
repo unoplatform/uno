@@ -104,12 +104,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		public void When_AutomationPeer_With_AutomationPeer_Reference_GetLocalizedControlType()
 		{
 			var grid = new Grid();
-			AutomationProperties.SetName(grid, "Tools");
-			AutomationProperties.SetLocalizedControlType(grid, "Tools");
-			AutomationPeer peer = FrameworkElementAutomationPeer.CreatePeerForElement(grid);
+			AutomationPeer peer = new CustomLocalizedControlTypePeer(grid);
 
-			Assert.IsNotNull(peer);
-			Assert.AreEqual("Tools", peer.GetLocalizedControlType());
+			Assert.AreEqual("CustomCore", peer.GetLocalizedControlType());
+
+			AutomationProperties.SetLocalizedControlType(grid, "Tools");
+			Assert.AreEqual("Tools", peer.GetLocalizedControlType(), "AutomationProperties.LocalizedControlType should take precedence over the peer's Core value.");
 		}
 
 		[TestMethod]
@@ -925,6 +925,16 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			{
 				WindowHelper.WindowContent = null;
 			}
+		}
+
+		private sealed class CustomLocalizedControlTypePeer : FrameworkElementAutomationPeer
+		{
+			public CustomLocalizedControlTypePeer(FrameworkElement owner)
+				: base(owner)
+			{
+			}
+
+			protected override string GetLocalizedControlTypeCore() => "CustomCore";
 		}
 
 		private class TestAutomationPeer : AutomationPeer
