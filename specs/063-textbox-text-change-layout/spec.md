@@ -132,6 +132,9 @@ The position of the input method window and of the Win32 caret comes from the sa
 it while the layout is pending (`IsTextLayoutPending`), because it is sent again after the layout. Wayland and Android send
 it together with the text, so they still parse twice.
 
+Drawing is such a read too, so a frame painted before the layout shows the current text. That is why the refresh doesn't
+invalidate the drawing itself: it can run while the block paints. The measure that is pending does it.
+
 A `PasswordBox` also invalidates the drawing, so a frame rendered before the layout can't replay the revealed text.
 
 ### After the layout

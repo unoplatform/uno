@@ -54,6 +54,18 @@ uid: Uno.Controls.TextBox
 
 \[\*: Workaround]
 
+## Reading the size after setting `Text`
+
+On Uno Platform, setting `Text` from code or through a binding doesn't run a layout pass. Sizes such as `ActualHeight` are up to date after the next layout pass, for example in a `TextChanged` handler. On WinUI, they are already up to date when the setter returns.
+
+To read the new size at once, call `UpdateLayout()` first:
+
+```csharp
+textBox.Text = newText;
+textBox.UpdateLayout();
+var height = textBox.ActualHeight;
+```
+
 ## Controlling the Keyboard on iOS
 
 If a view needs to keep the keyboard opened when tapping on it, use the `Uno.UI.Controls.Window.SetNeedsKeyboard` attached property.
