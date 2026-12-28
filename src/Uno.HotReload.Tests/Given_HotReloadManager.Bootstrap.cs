@@ -157,29 +157,9 @@ public sealed class Given_HotReloadManager_Bootstrap
 			ct,
 			forceEmit);
 
-	// Windows: an exclusive handle (sharing violation). Elsewhere locks are advisory, so remove read access.
-	private static IDisposable BlockReading(string path)
-	{
-		if (OperatingSystem.IsWindows())
-		{
-			return new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-		}
-
-		var mode = File.GetUnixFileMode(path);
-		File.SetUnixFileMode(path, UnixFileMode.None);
-		return new RestoreMode(path, mode);
-	}
-
-	private sealed class RestoreMode(string path, UnixFileMode mode) : IDisposable
-	{
-		public void Dispose()
-		{
-			if (!OperatingSystem.IsWindows())
-			{
-				File.SetUnixFileMode(path, mode);
-			}
-		}
-	}
+	// An exclusive handle: a sharing violation on Windows, flock(LOCK_EX) against .NET's LOCK_SH | LOCK_NB elsewhere.
+	private static FileStream BlockReading(string path)
+		=> new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
 	private static string[] Words(string text)
 		=> text.Split([' ', ',', '.', ':', '(', ')'], StringSplitOptions.RemoveEmptyEntries);
