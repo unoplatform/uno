@@ -22,6 +22,7 @@
 			<Color x:Key="SystemColorControlAccentColor">#FF0078D7</Color>
 			<SolidColorBrush x:Key="SystemColorControlAccentBrush" Color="{ThemeResource SystemAccentColor}" />
 			<Color x:Key="SystemColorGrayTextColor">#FF6D6D6D</Color>
+			<Color x:Key="SystemColorDisabledTextColor">#FF6D6D6D</Color>
 			<Color x:Key="SystemColorHighlightColor">#FF3399FF</Color>
 			<Color x:Key="SystemColorHighlightTextColor">#FFFFFFFF</Color>
 			<Color x:Key="SystemColorHotlightColor">#FF0066CC</Color>
@@ -75,6 +76,7 @@
 			<Color x:Key="SystemColorControlAccentColor">#FF0078D7</Color>
 			<SolidColorBrush x:Key="SystemColorControlAccentBrush" Color="{ThemeResource SystemAccentColor}" />
 			<Color x:Key="SystemColorGrayTextColor">#FF3FF23F</Color>
+			<Color x:Key="SystemColorDisabledTextColor">#FF3FF23F</Color>
 			<Color x:Key="SystemColorHighlightColor">#FF1AEBFF</Color>
 			<Color x:Key="SystemColorHighlightTextColor">#FF000000</Color>
 			<Color x:Key="SystemColorHotlightColor">#FFFFFF00</Color>
