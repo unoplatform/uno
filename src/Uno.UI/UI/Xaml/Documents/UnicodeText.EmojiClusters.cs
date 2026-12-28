@@ -10,7 +10,7 @@ namespace Microsoft.UI.Xaml.Documents;
 internal readonly partial struct UnicodeText
 {
 	// Any color emoji font has one of these. Some monochrome fonts also have the first one.
-	private static readonly int[] _colorEmojiProbes = [0x1F600, 0x1F9D1];
+	private static ReadOnlySpan<int> ColorEmojiProbes => [0x1F600, 0x1F9D1];
 
 	// The cheap test made for every code point: emoji sequences go on with a selector, a joiner, an enclosing keycap, a
 	// skin tone, a regional indicator or a tag.
@@ -95,13 +95,13 @@ internal readonly partial struct UnicodeText
 			return probedFont;
 		}
 
-		foreach (var probe in _colorEmojiProbes)
+		foreach (var probe in ColorEmojiProbes)
 		{
 			var font = GetProviderFallbackFont(probe, fontSize, fontWeight, fontStretch, fontStyle, fontListener, out var pending);
 			fontPending |= pending;
 			if (font is { FontHandle.HasColorGlyphs: true })
 			{
-				if (probe == _colorEmojiProbes[0])
+				if (probe == ColorEmojiProbes[0])
 				{
 					probedFont = font;
 				}
