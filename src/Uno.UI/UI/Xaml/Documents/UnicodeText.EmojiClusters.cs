@@ -14,14 +14,14 @@ internal readonly partial struct UnicodeText
 
 	// The cheap test made for every code point: emoji sequences go on with a selector, a joiner, a skin tone, a
 	// regional indicator or a tag.
-	private static bool MayStartEmojiCluster(ReadOnlySpan<char> text, int nextIndex)
+	internal static bool MayStartEmojiCluster(ReadOnlySpan<char> text, int nextIndex)
 		=> nextIndex < text.Length && text[nextIndex] is '\uFE0F' or '\u200D' or '\uD83C' or '\uDB40';
 
 	/// <summary>
 	/// Whether a grapheme cluster is to be drawn as one emoji (UTS #51): an emoji presentation or keycap sequence, a
 	/// skin tone, a ZWJ sequence, a flag or a tag sequence.
 	/// </summary>
-	private static bool IsEmojiPresentationCluster(ReadOnlySpan<char> cluster)
+	internal static bool IsEmojiPresentationCluster(ReadOnlySpan<char> cluster)
 	{
 		Rune.DecodeFromUtf16(cluster, out var first, out var firstLength);
 
@@ -79,9 +79,10 @@ internal readonly partial struct UnicodeText
 		{
 			var font = GetProviderFallbackFont(probe, fontSize, fontWeight, fontStretch, fontStyle, fontListener, out var pending);
 			fontPending |= pending;
-			if (font is { FontHandle.HasColorGlyphs: true } && CoversCluster(font, cluster))
+			if (font is { FontHandle.HasColorGlyphs: true })
 			{
-				return font;
+				// The color emoji font is found: the next probe is only for when this one is monochrome.
+				return CoversCluster(font, cluster) ? font : null;
 			}
 		}
 
