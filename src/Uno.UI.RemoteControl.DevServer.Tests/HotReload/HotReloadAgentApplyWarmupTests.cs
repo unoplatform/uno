@@ -106,7 +106,7 @@ public class HotReloadAgentApplyWarmupTests
 
 			events.Should().Contain(e => e.StartsWith(WarmupLogPrefix + " before applying", StringComparison.Ordinal) && e.Contains("failed: ", StringComparison.Ordinal) && e.Contains("Exception:", StringComparison.Ordinal),
 				"a warm-up failure is logged with its exception type");
-			events.Should().Contain(e => e.StartsWith("log:", StringComparison.Ordinal) && !e.StartsWith(WarmupLogPrefix, StringComparison.Ordinal),
+			events.Should().Contain(e => e.StartsWith("log:", StringComparison.Ordinal) && !e.StartsWith(WarmupLogPrefix, StringComparison.Ordinal) && !e.Contains("load failure for the test", StringComparison.Ordinal),
 				"ApplyUpdate is still attempted after a failed warm-up");
 		}
 		finally
