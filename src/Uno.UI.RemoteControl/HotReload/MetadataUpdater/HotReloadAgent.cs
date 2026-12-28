@@ -265,7 +265,7 @@ internal sealed class HotReloadAgent : IDisposable
 
 	private void ApplyUpdate(Assembly assembly, UpdateDelta item)
 	{
-		// Workaround for a Mono hot reload defect (#27699), see specs/062-hotreload-apply-alc-resolve-warmup
+		// Workaround for https://github.com/dotnet/runtime/issues/139953 (#27699), see specs/062-hotreload-apply-alc-resolve-warmup
 		TryWarmUpLoadContext(assembly, _log);
 
 		// Apply the deltas directly - this won't work when the debugger is attached

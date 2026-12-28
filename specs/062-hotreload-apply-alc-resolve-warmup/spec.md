@@ -38,7 +38,9 @@ to generation N-1. The enclosing-type lookup then reads generation N-1's NestedC
 table, misses the new row, and creates the class without its enclosing type.
 
 The correct fix belongs in the runtime: `expose_published` must not lower the generation
-of a thread that is applying an update. No upstream issue is filed yet.
+of a thread that is applying an update. Upstream issue:
+[dotnet/runtime#139953](https://github.com/dotnet/runtime/issues/139953), with a minimal
+repro. Remove the warm-up once a runtime with that fix is the minimum supported.
 
 ## Fix (defensive hardening)
 
