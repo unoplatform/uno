@@ -5,12 +5,12 @@ uid: Uno.Controls.GLCanvasElement
 # GLCanvasElement
 
 > [!IMPORTANT]
-> This functionality is available on WinAppSDK, Skia Desktop (`netX.0-desktop`) targets that are running on platforms with support for hardware acceleration, Skia Android, Skia iOS, and Skia WebAssembly. On Windows and Linux, OpenGL 3.0+ is used directly; on macOS, Metal is used through the [ANGLE](https://en.wikipedia.org/wiki/ANGLE_(software)) library; on Android and iOS, OpenGL ES 3.0 is used (through EGL and EAGL respectively); on WebAssembly, an offscreen WebGL 2.0 context (with a WebGL 1.0 fallback) is used.
+> This functionality is available on WinAppSDK, Skia Desktop (`netX.0-desktop`) targets that are running on platforms with support for hardware acceleration, Skia Android, Skia iOS, Skia tvOS, and Skia WebAssembly. On Windows and Linux, OpenGL 3.0+ is used directly; on macOS, Metal is used through the [ANGLE](https://en.wikipedia.org/wiki/ANGLE_(software)) library; on Android, iOS, and tvOS, OpenGL ES 3.0 is used (through EGL on Android and EAGL on iOS and tvOS); on WebAssembly, an offscreen WebGL 2.0 context (with a WebGL 1.0 fallback) is used.
 
 `GLCanvasElement` is a control for drawing 3D graphics with OpenGL. It can be enabled by adding the [`GLCanvas` UnoFeature](xref:Uno.Features.Uno.Sdk). The OpenGL APIs provided are provided by [Silk.NET](https://dotnet.github.io/Silk.NET/).
 
 > [!NOTE]
-> The `GLCanvas` UnoFeature only adds the `Uno.WinUI.Graphics3DGL` package on Skia Desktop and WinAppSDK. To use `GLCanvasElement` on Android, iOS, or WebAssembly, reference the package explicitly in your project file, using `$(UnoVersion)` to match the version of `Uno.WinUI`:
+> The `GLCanvas` UnoFeature only adds the `Uno.WinUI.Graphics3DGL` package on Skia Desktop and WinAppSDK (see [issue #27136](https://github.com/unoplatform/uno/issues/27136)). Until that is fixed, to use `GLCanvasElement` on Android, iOS, tvOS, or WebAssembly, reference the package explicitly in your project file, using `$(UnoVersion)` to match the version of `Uno.WinUI`:
 >
 > ```xml
 > <ItemGroup>
@@ -48,7 +48,7 @@ The `RenderOverride` is the main render-loop function. When adding your drawing 
 
 ### macOS Specifics
 
-On MacOS, since OpenGL support is not natively present, we use [ANGLE](https://en.wikipedia.org/wiki/ANGLE_(software)) to provide OpenGL ES support. This means that we're actually using OpenGL ES 3.00, not OpenGL. Due to the similarity between desktop OpenGL and OpenGL ES, (almost) all the OpenGL ES functions are present in the `Silk.NET.OpenGL.GL` API surface and therefore we can use the same class to represent both the OpenGL and OpenGL ES APIs. To run the same `GLCanvasElement` subclasses on all supported platforms, make sure to use a subset of functions that are present in both APIs (which is almost all of OpenGL ES).
+On MacOS, since OpenGL support is not natively present, we use [ANGLE](https://en.wikipedia.org/wiki/ANGLE_(software)) to provide OpenGL ES support. This means that we're actually using OpenGL ES 3.00, not OpenGL. Due to the similarity between desktop OpenGL and OpenGL ES, (almost) all the OpenGL ES functions are present in the `Silk.NET.OpenGL.GL` API surface and therefore we can use the same class to represent both the OpenGL and OpenGL ES APIs. To run the same `GLCanvasElement` subclasses on all supported platforms, make sure to use a subset of functions that are present in both APIs (which is almost all of OpenGL ES). The same applies to Android, iOS, and tvOS, which also use OpenGL ES.
 
 ## Invalidating the canvas
 
@@ -65,6 +65,8 @@ To learn more about using [Silk.NET](https://www.nuget.org/packages/Silk.NET.Ope
 ## Full example
 
 To see this in action, here's a complete sample that uses `GLCanvasElement` to draw a triangle. Note how you have to be careful with surrounding all the OpenGL-related logic in platform-specific guards. This is the case for both the [XAML](platform-specific-xaml) and the [code-behind](platform-specific-csharp). For complete C# projects, visit our [GLCanvasElement Samples in the Uno.Samples repository](https://aka.platform.uno/glcanvaselement-sample).
+
+This sample is for Desktop and Windows only: the `#if DESKTOP || WINDOWS` guard leaves out the `SimpleTriangleGlCanvasElement` class on other targets, so the XAML doesn't compile there.
 
 > [!NOTE]
 > These samples target Uno Platform 5.5.32, which predates Uno Platform 7.0. See [Migrating to Uno Platform 6.0](xref:Uno.Development.MigratingToUno6) and [Migrating to Uno Platform 7.0](xref:Uno.Development.MigratingToUno7) to update them.
