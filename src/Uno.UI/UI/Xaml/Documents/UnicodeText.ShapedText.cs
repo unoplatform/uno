@@ -272,13 +272,18 @@ internal readonly partial struct UnicodeText
 					FontDetails newFontDetails;
 					var codepoint = ReadCodepoint(inlineText, i, out codepointLength);
 
+					// An emoji such as a keycap or a flag is made of several code points, which must all get the same font.
+					// The font is picked once, at the first code point, and the following ones reuse it.
 					var insideEmojiCluster = false;
 					if (i < emojiClusterEnd)
 					{
+						// Still in the cluster found earlier. It may not be an emoji, and then has no font of its own.
 						insideEmojiCluster = emojiClusterFont is not null;
 					}
 					else
 					{
+						// Past that cluster: see whether another one starts here. The next code unit is checked first, to
+						// skip the costlier grapheme cluster lookup for ordinary text.
 						emojiClusterFont = null;
 						if (MayStartEmojiCluster(inlineText, i + codepointLength))
 						{
@@ -286,6 +291,7 @@ internal readonly partial struct UnicodeText
 							emojiClusterEnd = i + cluster.Length;
 							if (IsEmojiPresentationCluster(cluster))
 							{
+								// Null when no single font can draw it: each code point then gets its own, as other text does.
 								emojiClusterFont = GetEmojiClusterFont(cluster, state.FontInfo, (float)state.FontSize, state.FontWeight, state.FontStretch, state.FontStyle, fontListener, ref fontPending);
 							}
 						}
