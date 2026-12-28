@@ -653,32 +653,44 @@ internal readonly partial struct UnicodeText
 						var opening = run.direction is FlowDirection.RightToLeft ? RLE : LRE;
 						var mark = run.direction is FlowDirection.RightToLeft ? RLM : LRM;
 						var open = false;
-						if (run.directionMark)
-						{
-							bidiText[length++] = mark;
-						}
+						// WinUI's marks go at the run's ends. Between a CR and its LF, a mark would make ICU end two paragraphs
+						// where the text has one line break, so the pair keeps together and the mark goes on its outer side.
+						var leadingMark = run.directionMark ? (SplitsCrLf(text, runStart) ? runStart + 1 : runStart) : -1;
+						var trailingMark = run.directionMark ? (SplitsCrLf(text, run.end) ? run.end - 1 : run.end) : -1;
 						for (var i = runStart; i < run.end; i++)
 						{
 							var c = text[i];
+							if (i == leadingMark)
+							{
+								bidiText[length++] = mark;
+							}
+							if (i == trailingMark)
+							{
+								bidiText[length++] = mark;
+							}
 							// A paragraph separator ends every embedding (UAX #9 X8), so the run's embedding is opened again
 							// after each one, never between the two halves of a CRLF.
-							if (differs && !open && !(c == '\n' && i > 0 && text[i - 1] == '\r'))
+							if (differs && !open && !SplitsCrLf(text, i))
 							{
 								bidiText[length++] = opening;
 								open = true;
 							}
 							textToBidi[i] = length;
 							bidiText[length++] = c;
-							if (open && IsParagraphSeparator(c) && !(c == '\r' && i + 1 < text.Length && text[i + 1] == '\n'))
+							if (open && IsParagraphSeparator(c) && !SplitsCrLf(text, i + 1))
 							{
 								open = false;
 							}
 						}
-						if (open && !(text[run.end - 1] == '\r' && run.end < text.Length && text[run.end] == '\n'))
+						if (open && !SplitsCrLf(text, run.end))
 						{
 							bidiText[length++] = PDF;
 						}
-						if (run.directionMark)
+						if (leadingMark == run.end)
+						{
+							bidiText[length++] = mark;
+						}
+						if (trailingMark == run.end)
 						{
 							bidiText[length++] = mark;
 						}
@@ -707,6 +719,9 @@ internal readonly partial struct UnicodeText
 
 			// The characters of bidi class B.
 			static bool IsParagraphSeparator(char c) => c is '\n' or '\r' or (>= '\u001C' and <= '\u001E') or '\u0085' or '\u2029';
+
+			// Whether a character written at this index would come between a CR and its LF, which runs may split.
+			static bool SplitsCrLf(string text, int index) => index > 0 && index < text.Length && text[index - 1] == '\r' && text[index] == '\n';
 		}
 
 		public void Dispose()
