@@ -52,6 +52,7 @@ public class Given_TextBlock_Bidi
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25291")]
 	public async Task When_Rtl_TextBlock_Latin_Keeps_Period_At_End()
 	{
 		var sut = CreateTextBlock(FlowDirection.RightToLeft, R("Hello world", Colors.Blue), R(".", Colors.Red));
@@ -213,6 +214,7 @@ public class Given_TextBlock_Bidi
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26722")]
 	[DataRow("RLO")]
 	[DataRow("RLO with a differing run")]
 	[DataRow("RLE with a trailing neutral")]
@@ -269,6 +271,7 @@ public class Given_TextBlock_Bidi
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26722")]
 	[DataRow("RLE")]
 	[DataRow("RLO")]
 	[DataRow("LRI")]

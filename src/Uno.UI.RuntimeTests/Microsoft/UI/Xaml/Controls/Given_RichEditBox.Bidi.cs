@@ -27,6 +27,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25291")]
 	[DataRow(false)]
 	[DataRow(true)]
 	[PlatformSensitive]
