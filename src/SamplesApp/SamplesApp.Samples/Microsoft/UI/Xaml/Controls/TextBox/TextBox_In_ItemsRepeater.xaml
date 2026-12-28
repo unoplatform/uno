@@ -1,0 +1,34 @@
+<Page x:Class="UITests.Windows_UI_Xaml_Controls.TextBox.TextBox_In_ItemsRepeater"
+	  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	  xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	  mc:Ignorable="d"
+	  Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+	<StackPanel Padding="16" Spacing="8">
+		<TextBlock Text="1. Press 'Replace with empty rows'. 2. Every row must show its placeholder, and the console must stay free of errors."
+				   TextWrapping="Wrap" />
+		<StackPanel Orientation="Horizontal" Spacing="8">
+			<Button x:Name="EmptyRowsButton"
+					Click="OnReplaceWithEmptyRows"
+					Content="Replace with empty rows" />
+			<Button x:Name="FilledRowsButton"
+					Click="OnReplaceWithFilledRows"
+					Content="Replace with filled rows" />
+		</StackPanel>
+		<TextBlock x:Name="TextChangedStatus" />
+		<ItemsRepeater x:Name="Rows">
+			<ItemsRepeater.ItemTemplate>
+				<DataTemplate>
+					<TextBox Width="300"
+							 Margin="0,4"
+							 HorizontalAlignment="Left"
+							 PlaceholderText="Placeholder: this row is empty"
+							 Text="{Binding}"
+							 TextChanged="OnRowTextChanged" />
+				</DataTemplate>
+			</ItemsRepeater.ItemTemplate>
+		</ItemsRepeater>
+	</StackPanel>
+</Page>
