@@ -110,6 +110,12 @@ public interface IFont
 
 	/// <summary>The font's family name (used to group fallback runs); empty if unknown.</summary>
 	string FamilyName { get; }
+
+	/// <summary>
+	/// Whether this font draws glyphs in their own colors, as a color emoji font does. Text layout draws emoji with such
+	/// a font; a backend that doesn't implement it reports false, and its emoji get a font per code point.
+	/// </summary>
+	bool HasColorGlyphs => false;
 }
 
 /// <summary>

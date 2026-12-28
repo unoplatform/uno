@@ -3181,6 +3181,14 @@ internal readonly partial struct UnicodeText : IParsedText
 			}
 		}
 
+		var fallbackFont = GetProviderFallbackFont(codepoint, fontSize, fontWeight, fontStretch, fontStyle, fontListener, out var providerPending);
+		fontPending |= providerPending;
+		return fallbackFont;
+	}
+
+	private static FontDetails? GetProviderFallbackFont(int codepoint, float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener, out bool fontPending)
+	{
+		fontPending = false;
 		// The provider resolves installed fonts synchronously and defers only when a fallback must be fetched (browser
 		// Noto). A synchronously-resolved font is returned immediately; a deferred one registers a listener that
 		// re-invalidates the text once it arrives.
