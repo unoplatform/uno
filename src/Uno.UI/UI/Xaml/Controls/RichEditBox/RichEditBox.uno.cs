@@ -87,6 +87,7 @@ namespace Microsoft.UI.Xaml.Controls
 			if (_contentElement != null)
 			{
 				var displayBlock = _textBoxView.DisplayBlock;
+				displayBlock.SuppressHyperlinkCursor = true;
 				if (_contentElement.Content != displayBlock)
 				{
 					_contentElement.Content = displayBlock;
