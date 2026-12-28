@@ -351,6 +351,7 @@ namespace Microsoft.UI.Xaml
 			HasWidthConstrainedAncestor = hadWidthConstrainedAncestor;
 		}
 
+		// Uno specific: feeds HasWidthConstrainedAncestor, WinUI has no equivalent.
 		private protected virtual bool HasFiniteMaxWidth() => false;
 
 		internal virtual void MeasureCore(Size availableSize)
