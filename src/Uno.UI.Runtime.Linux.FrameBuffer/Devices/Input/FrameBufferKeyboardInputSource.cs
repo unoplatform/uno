@@ -397,7 +397,7 @@ internal class FrameBufferKeyboardInputSource : IUnoKeyboardInputSource
 			KEY_FIND => VirtualKey.None,  /* AC Search */
 			KEY_CUT => VirtualKey.None,   /* AC Cut */
 			KEY_HELP => VirtualKey.None,  /* AL Integrated Help Center */
-			KEY_MENU => VirtualKey.None,  /* Menu (show menu) */
+			KEY_MENU => VirtualKey.Application,  /* Menu (show menu) */
 			KEY_CALC => VirtualKey.None,  /* AL Calculator */
 			KEY_SETUP => VirtualKey.None,
 			KEY_SLEEP => VirtualKey.Sleep, /* SC System Sleep */

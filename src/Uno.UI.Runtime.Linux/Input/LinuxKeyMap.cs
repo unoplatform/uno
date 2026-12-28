@@ -124,7 +124,7 @@ internal static class LinuxKeyMap
 		{ Keysym.z, VirtualKey.Z },
 		{ Keysym.Super_L, VirtualKey.LeftWindows },
 		{ Keysym.Super_R, VirtualKey.RightWindows },
-		{ Keysym.Menu, VirtualKey.Menu },
+		{ Keysym.Menu, VirtualKey.Application },
 		{ Keysym.KP_0, VirtualKey.NumberPad0 },
 		{ Keysym.KP_1, VirtualKey.NumberPad1 },
 		{ Keysym.KP_2, VirtualKey.NumberPad2 },
