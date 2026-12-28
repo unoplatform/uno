@@ -1588,8 +1588,7 @@ namespace Microsoft.UI.Xaml.Controls
 			// Without a first layout there is no size to parse for. The measure that is pending takes care of the repaint.
 			if (_lastArrangeWidthWithoutPadding is { } arrangedWidth)
 			{
-				// Wrapped lines are measured for the viewport, whatever the old text was arranged at.
-				var width = TextWrapping == TextWrapping.NoWrap ? arrangedWidth : _textLayoutWidth;
+				var width = GetWidthOfNextLayout(arrangedWidth);
 				_parsedText = ParseText(new Size(width, double.PositiveInfinity), out var size);
 
 				if (size.Width > width)
@@ -1601,6 +1600,20 @@ namespace Microsoft.UI.Xaml.Controls
 						: ParseText(widened, out _);
 				}
 			}
+		}
+
+		// Lines that don't wrap are measured with an infinite width, then arranged at the viewport or wider. The last arranged
+		// width can be the one of a longer text that is gone.
+		private double GetWidthOfNextLayout(double arrangedWidth)
+		{
+			if (double.IsFinite(_textLayoutWidth))
+			{
+				return _textLayoutWidth;
+			}
+
+			return OwningTextBox?.ContentElement is ScrollViewer { ViewportWidth: > 0 } scrollViewer
+				? Math.Max(0, scrollViewer.ViewportWidth - Padding.Left - Padding.Right)
+				: arrangedWidth;
 		}
 
 		// A block resized with its container (a card's title) is laid out again at each width, usually into the same lines.

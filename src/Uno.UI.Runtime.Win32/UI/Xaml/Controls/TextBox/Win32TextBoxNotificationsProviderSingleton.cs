@@ -62,6 +62,11 @@ internal sealed class Win32TextBoxNotificationsProviderSingleton : ITextBoxNotif
 		UpdateCaretPosition(core);
 	}
 
+	public void NotifyCaretLaidOut(TextBoxCore core)
+	{
+		UpdateCaretPosition(core);
+	}
+
 	private void UpdateCaretPosition(TextBoxCore core)
 	{
 		if (_activeManager is null)

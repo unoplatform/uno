@@ -2,11 +2,13 @@ using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using MUXControlsTestApp.Utilities;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
+using Windows.System;
 using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
@@ -179,6 +181,50 @@ public partial class Given_TextBox
 		}
 	}
 
+	// Win32 commits the composition when its session ends, so the change of Text by the repeater runs an edit by the user.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27692")]
+	public async Task When_ItemsRepeater_Item_Removed_While_Composing_Then_Composition_Is_Committed()
+	{
+		var fake = new FakeImeTextBoxExtension { TextCommittedOnEnd = "ni" };
+		using var ime = TextBox.SetImeExtensionForTesting(fake);
+		var source = new ObservableCollection<string> { "first", "second" };
+		var repeater = CreateRepeaterOfTextBoxes(source);
+
+		try
+		{
+			await UITestHelper.Load(repeater);
+			var SUT = (TextBox)repeater.TryGetElement(0);
+			SUT.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+
+			fake.SimulateCompositionStart();
+			fake.SimulateCompositionUpdate("ni");
+			await WindowHelper.WaitForIdle();
+			fake.EndImeSessionCalled = false;
+
+			var clearingCompleted = false;
+			repeater.ElementClearing += (_, args) =>
+			{
+				if (args.Element == SUT)
+				{
+					SUT.Text = "cleared";
+					clearingCompleted = true;
+				}
+			};
+
+			RemoveItemsOneByOne(source);
+
+			Assert.IsTrue(fake.EndImeSessionCalled, "The test needs the change of Text to end the composition.");
+			Assert.IsTrue(clearingCompleted);
+			Assert.IsTrue(fake.EndImeSessionCompleted, "The commit must not run a layout pass inside the change of Text.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
 	// A collapsed TextBox stays measure-dirty after a layout pass, so a scroll that waits for its layout must give up.
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27692")]
@@ -200,8 +246,7 @@ public partial class Given_TextBox
 			SUT.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => lowPriorityRan = true);
 			await UITestHelper.WaitFor(() => lowPriorityRan, timeoutMS: 5000);
 
-			parent.Visibility = Visibility.Visible;
-			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(0, ((ScrollViewer)SUT.Core.ContentElement).HorizontalOffset);
 			Assert.AreEqual(LongText.Length, SUT.SelectionStart);
 		}
 		finally
@@ -212,7 +257,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27692")]
-	public async Task When_Revealed_Password_Obscured_Then_Drawn_Text_Is_Masked()
+	public async Task When_Revealed_Password_Obscured_Then_Parsed_Text_Is_Masked()
 	{
 		var SUT = new PasswordBox { Width = 200, Password = "iiii", PasswordRevealMode = PasswordRevealMode.Visible };
 
@@ -226,7 +271,7 @@ public partial class Given_TextBox
 			var obscured = displayBlock.ParsedText.GetRectForIndex(4).Left;
 
 			Assert.AreEqual(new string(SUT.PasswordChar[0], 4), displayBlock.Text);
-			Assert.AreNotEqual(revealed, obscured, "The parsed text is what gets drawn: it must be the masked one at once.");
+			Assert.AreNotEqual(revealed, obscured, "The next frame draws the parsed text: it must be the masked one at once.");
 		}
 		finally
 		{
@@ -235,31 +280,78 @@ public partial class Given_TextBox
 	}
 
 	[TestMethod]
-	[DataRow(TextAlignment.Left, TextWrapping.NoWrap)]
-	[DataRow(TextAlignment.Left, TextWrapping.Wrap)]
-	[DataRow(TextAlignment.Center, TextWrapping.NoWrap)]
-	[DataRow(TextAlignment.Center, TextWrapping.Wrap)]
+	[DataRow(TextAlignment.Left, TextWrapping.NoWrap, "", LongText)]
+	[DataRow(TextAlignment.Left, TextWrapping.Wrap, "", LongText)]
+	[DataRow(TextAlignment.Center, TextWrapping.NoWrap, "", LongText)]
+	[DataRow(TextAlignment.Center, TextWrapping.Wrap, "", LongText)]
+	[DataRow(TextAlignment.Center, TextWrapping.NoWrap, LongText, "short")]
+	[DataRow(TextAlignment.Right, TextWrapping.NoWrap, LongText, "short")]
+	[DataRow(TextAlignment.Right, TextWrapping.Wrap, LongText, "short")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27692")]
-	public async Task When_Text_Set_Then_Text_Geometry_Is_Current(TextAlignment alignment, TextWrapping wrapping)
+	public async Task When_Text_Set_Then_Text_Geometry_Is_Current(TextAlignment alignment, TextWrapping wrapping, string oldText, string newText)
 	{
-		var SUT = new TextBox { Width = 100, TextAlignment = alignment, TextWrapping = wrapping };
+		var SUT = new TextBox { Width = 100, TextAlignment = alignment, TextWrapping = wrapping, Text = oldText };
 
 		try
 		{
 			await UITestHelper.Load(SUT);
 
 			var displayBlock = SUT.Core.TextBoxView.DisplayBlock;
-			var before = displayBlock.ParsedText.GetRectForIndex(LongText.Length);
-			SUT.Text = LongText;
-			var immediate = displayBlock.ParsedText.GetRectForIndex(LongText.Length);
+			var before = displayBlock.ParsedText.GetRectForIndex(newText.Length);
+			SUT.Text = newText;
+			var immediate = displayBlock.ParsedText.GetRectForIndex(newText.Length);
 
 			await WindowHelper.WaitForIdle();
-			var settled = displayBlock.ParsedText.GetRectForIndex(LongText.Length);
+			var settled = displayBlock.ParsedText.GetRectForIndex(newText.Length);
 
 			Assert.AreNotEqual(before, immediate);
 			// Layout rounding moves a centered line by a fraction of a pixel.
 			Assert.AreEqual(settled.Left, immediate.Left, 1);
 			Assert.AreEqual(settled.Top, immediate.Top, 1);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// The width of the TextBox follows its text, so the position of a centered caret is only known after the layout.
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27692")]
+	public async Task When_Text_Changed_Then_Down_Keeps_The_Laid_Out_Column(bool userEdit)
+	{
+		var SUT = new TextBox
+		{
+			AcceptsReturn = true,
+			TextAlignment = TextAlignment.Center,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			Text = LongText + LongText
+		};
+
+		try
+		{
+			await UITestHelper.Load(SUT);
+			SUT.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+
+			const string line = "0123456789";
+			if (userEdit)
+			{
+				SUT.Core.SetPendingSelection(5, 0);
+				SUT.Core.ProcessTextInput($"{line}\r{line}");
+			}
+			else
+			{
+				SUT.Text = $"{line}\r{line}";
+				SUT.Select(5, 0);
+				await WindowHelper.WaitForIdle();
+			}
+
+			SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.Down, VirtualKeyModifiers.None));
+
+			Assert.AreEqual(line.Length + 1 + 5, SUT.SelectionStart);
 		}
 		finally
 		{

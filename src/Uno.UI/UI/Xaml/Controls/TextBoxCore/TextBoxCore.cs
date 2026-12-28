@@ -183,6 +183,8 @@ internal sealed partial class TextBoxCore
 #if __SKIA__
 	private bool _pendingUpdateScrolling;
 	private bool _pendingScrollToSelectionEnd;
+	private bool _isHandlingTextChange;
+	private bool _isCaretXOffsetStale;
 #endif
 	/// <summary>
 	/// This is a workaround for the template pooling issue where we change IsChecked when the template is recycled.
@@ -508,6 +510,24 @@ internal sealed partial class TextBoxCore
 	}
 
 	internal void OnTextChangedCore(string? oldValue, string? newValue)
+	{
+#if __SKIA__
+		var wasHandlingTextChange = _isHandlingTextChange;
+		_isHandlingTextChange = true;
+		try
+		{
+			ProcessTextChange(oldValue, newValue);
+		}
+		finally
+		{
+			_isHandlingTextChange = wasHandlingTextChange;
+		}
+#else
+		ProcessTextChange(oldValue, newValue);
+#endif
+	}
+
+	private void ProcessTextChange(string? oldValue, string? newValue)
 	{
 		_hasTextChangedThisFocusSession = true;
 
@@ -941,16 +961,38 @@ internal sealed partial class TextBoxCore
 	/// <summary>
 	/// An edit by the user moves the caret and scrolls to it in the same input event, which needs the layout of the new text.
 	/// </summary>
+	/// <remarks>
+	/// An edit can run inside a change of <see cref="Text"/>: on Win32, that change ends the composition, which commits it.
+	/// The layout is then left to the outer edit or to the next pass.
+	/// </remarks>
 	private void LayoutAfterUserEdit()
 	{
-		if (Owner.IsLoaded && IsDisplayTextLayoutPending)
+		if (!_isHandlingTextChange && Owner.IsLoaded && IsDisplayTextLayoutPending)
 		{
 			Owner.UpdateLayout();
+			OnDisplayTextLaidOut(putSelectionEndInVisibleViewport: true);
+		}
+	}
 
-			if (!IsDisplayTextLayoutPending)
-			{
-				UpdateScrolling();
-			}
+	private void OnDisplayTextLaidOut(bool putSelectionEndInVisibleViewport)
+	{
+		// A collapsed or detached TextBox is still not measured. Scrolling would queue another layout, forever.
+		if (IsDisplayTextLayoutPending)
+		{
+			return;
+		}
+
+		var wasCaretStale = _isCaretXOffsetStale;
+		if (wasCaretStale)
+		{
+			UpdateCaretXOffset();
+		}
+
+		UpdateScrolling(putSelectionEndInVisibleViewport);
+
+		if (wasCaretStale && FocusState != FocusState.Unfocused)
+		{
+			_textBoxNotificationsSingleton?.NotifyCaretLaidOut(this);
 		}
 	}
 
@@ -973,11 +1015,7 @@ internal sealed partial class TextBoxCore
 					Owner.UpdateLayout();
 				}
 
-				// A collapsed or detached TextBox is still not measured. Scrolling would queue this callback again, forever.
-				if (!IsDisplayTextLayoutPending)
-				{
-					UpdateScrolling(_pendingScrollToSelectionEnd);
-				}
+				OnDisplayTextLaidOut(_pendingScrollToSelectionEnd);
 			});
 		}
 	}
@@ -1025,7 +1063,6 @@ internal sealed partial class TextBoxCore
 			Text = newText;
 			_isCoercingInput = false;
 			applied = !_wasInputCancelled;
-			LayoutAfterUserEdit();
 
 #if __SKIA__
 			if (_pendingSelection is { } selection && Text == oldText)
@@ -1055,6 +1092,8 @@ internal sealed partial class TextBoxCore
 		{
 			OnPlatformSyncRefused();
 		}
+
+		LayoutAfterUserEdit();
 
 		return Text; //This may have been modified by BeforeTextChanging, TextChanging, DP callback, etc
 	}
