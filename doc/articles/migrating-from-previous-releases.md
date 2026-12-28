@@ -48,6 +48,12 @@ See [Inspecting the runtime visual tree](xref:Uno.Contributing.InspectVisualTree
 - **Text set from code is kept whole.** Before, a `Text` or `Password` value longer than `MaxLength`, set from code or through a binding, was rejected and the box kept its previous text; with a two-way binding, the next edit could then write that previous text into the new source. Now the value is kept whole, and a `PasswordBox` masks all of it. The user still can't type or paste past `MaxLength`, and can now delete from text that is over it. Code that relied on `MaxLength` to reject the values it sets should check their length itself.
 - **UI Automation refuses an over-long value.** Setting a value longer than `MaxLength` through the Value pattern now fails with an error and leaves the text unchanged, as on WinUI; a value that fits is applied like text set from code.
 
+### Setting `TextBox.Text` no longer runs a layout pass
+
+Setting `Text` on a `TextBox`, or `Password` on a `PasswordBox`, from code or through a binding no longer updates the layout immediately, as on WinUI. Sizes such as `ActualHeight` and `ScrollableHeight` are up to date after the next layout pass. Code that reads them right after it sets the text should call `UpdateLayout()` first.
+
+This change is tracked by [issue #27692](https://github.com/unoplatform/uno/issues/27692).
+
 ### Uno Themes 9.1 and Uno Toolkit 11.1
 
 The `Uno.Sdk` moves Uno Themes to 9.1 and Uno Toolkit to 11.1 with this release. Both have a few changes that may need action:

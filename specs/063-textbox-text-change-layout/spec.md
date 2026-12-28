@@ -1,6 +1,6 @@
 # TextBox: a Text change doesn't force a layout pass
 
-**Status**: Draft
+**Status**: Implemented
 **Audience**: Internal engineering (Uno Platform maintainers)
 **Issue**: [#27692](https://github.com/unoplatform/uno/issues/27692)
 
@@ -62,6 +62,16 @@ Scenario: The TextBox is collapsed or was removed
   Then the caret is not scrolled
   And the application goes idle
 
+Scenario: A row whose text is bound is recycled while the user composes text in it
+  Given a composition in a TextBox of an ItemsRepeater row
+  When the row is removed, which changes its text
+  Then the composition ends without an exception
+
+Scenario: The caret column after a text change
+  Given a TextBox with centered lines
+  When its text changes and the user presses Down
+  Then the caret moves to the same column of the next line
+
 Scenario: A revealed password is obscured
   Given a PasswordBox that shows its password
   When the password is obscured
@@ -74,7 +84,8 @@ Scenario: The user types
 ```
 
 The absence of the logged error is a manual check, with the `TextBox_In_ItemsRepeater` sample. The tests assert what the
-exception used to skip. The typing scenario is covered by the existing `Given_TextBox` tests.
+exception used to skip. The next frame of an obscured password is checked through the parsed text that it draws, not
+through pixels. The typing scenario is covered by the existing `Given_TextBox` tests.
 
 ## 3. How it works
 
@@ -87,14 +98,25 @@ it. The pass runs in `TextBoxCore.LayoutAfterUserEdit`, called once `Text` is as
 from within them. `ProcessTextInput`, Cut and the delete button call it. An edit can therefore remove its own row: the
 collection change is over when the layout runs.
 
+An edit can also start inside a `Text` change: on Win32, a change by code ends the composition, which commits its text. That
+edit skips the pass.
+
 ### Text geometry between the change and the layout
 
 `TextBlock.ParsedText` is the layout of the text that carets, selections and hit tests read. When the text of a
 `TextBox`'s display block changes, the block marks it stale. The next read parses the new text the way the next
-layout will: at the measured width, then wider if the text needs it, and with no height limit. It doesn't measure or arrange any element, so it is safe at any point. A measure pass clears the mark.
+layout will: at the finite width it was measured with, or else at the width of the viewport, then wider if the text needs
+it, and with no height limit. It doesn't measure or arrange any element, so it is safe at any point. A measure pass clears
+the mark.
 
-A change by code therefore parses the text twice when the caret position is read before the layout, which `TextBox` does
-on every change. It replaces a layout pass of the whole tree.
+Such a read parses the whole text one more time, which doubles the cost of an edit. `TextBox` itself therefore doesn't read
+it on a change: the column that Up and Down keep is only marked stale, and measured after the layout, or on the next read.
+On platforms that place an input method window while the `TextBox` has the focus, that window's position is a read too.
+
+### After the layout
+
+`TextBoxCore.OnDisplayTextLaidOut` runs after the pass of a user edit, and from the queued scroll. It measures the caret
+column, scrolls to the caret, then calls `NotifyCaretLaidOut`, with which Win32 moves its system caret.
 
 A `PasswordBox` also invalidates the drawing, so a frame rendered before the layout can't replay the revealed text.
 
@@ -107,7 +129,7 @@ If the block still isn't measured, it is collapsed or detached, and the callback
 ## 4. Invariants
 
 - A `Text` change callback never calls `UIElement.UpdateLayout`, directly or through `Select`.
-- `ParsedText` of a `TextBox`'s display block always describes its current text.
+- `ParsedText` of a `TextBox`'s display block always describes its current text, once it has been arranged.
 - A queued scroll attempts at most one layout pass.
 
 ## 5. Rejected alternatives
