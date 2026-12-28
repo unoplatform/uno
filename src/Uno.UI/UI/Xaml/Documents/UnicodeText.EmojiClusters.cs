@@ -12,10 +12,10 @@ internal readonly partial struct UnicodeText
 	// Any color emoji font has one of these. Some monochrome fonts also have the first one.
 	private static readonly int[] _colorEmojiProbes = [0x1F600, 0x1F9D1];
 
-	// The cheap test made for every code point: emoji sequences go on with a selector, a joiner, a skin tone, a
-	// regional indicator or a tag.
+	// The cheap test made for every code point: emoji sequences go on with a selector, a joiner, an enclosing keycap, a
+	// skin tone, a regional indicator or a tag.
 	internal static bool MayStartEmojiCluster(ReadOnlySpan<char> text, int nextIndex)
-		=> nextIndex < text.Length && text[nextIndex] is '\uFE0F' or '\u200D' or '\uD83C' or '\uDB40';
+		=> nextIndex < text.Length && text[nextIndex] is '\uFE0F' or '\u200D' or '\u20E3' or '\uD83C' or '\uDB40';
 
 	/// <summary>
 	/// Whether a grapheme cluster is to be drawn as one emoji (UTS #51): an emoji presentation or keycap sequence, a
@@ -49,11 +49,14 @@ internal readonly partial struct UnicodeText
 
 		return first.Value switch
 		{
-			'#' or '*' or (>= '0' and <= '9') => hasEmojiSelector && hasKeycap,
+			// U+FE0F is left out of unqualified keycaps.
+			'#' or '*' or (>= '0' and <= '9') => hasKeycap,
 			// Joiners, selectors, the keycap, skin tones and tags are never the base of an emoji.
 			0x200D or 0x20E3 or (>= 0xFE00 and <= 0xFE0F) or (>= 0x1F3FB and <= 0x1F3FF) or (>= 0xE0000 and <= 0xE007F) => false,
-			// Apart from the keycap bases, emoji are ©, ® and code points from ‼ up.
-			0xA9 or 0xAE or >= 0x203C => hasEmojiSelector || hasSkinTone || (hasSequence && first.Value is >= 0x1F000 and <= 0x1FAFF),
+			// Apart from the keycap bases, emoji are ©, ® and code points from ‼ up. Chinese characters are too, and can be
+			// followed by a joiner, so a joined sequence starts only with a symbol or a supplementary emoji.
+			0xA9 or 0xAE or >= 0x203C => hasEmojiSelector || hasSkinTone
+				|| (hasSequence && first.Value is (>= 0x2600 and <= 0x27BF) or (>= 0x1F000 and <= 0x1FAFF)),
 			_ => false,
 		};
 	}

@@ -48,6 +48,7 @@ public class Given_TextBlock_Emoji
 	[DataRow("\U0001F3F3\uFE0F\u200D\U0001F308", DisplayName = "Rainbow flag")]
 	[DataRow("\U0001F3F4\u200D\u2620\uFE0F", DisplayName = "Pirate flag")]
 	[DataRow("\U0001F468\u200D\U0001F469\u200D\U0001F467", DisplayName = "Family")]
+	[DataRow("\u2764\u200D\U0001F525", DisplayName = "Heart on fire, unqualified")]
 	public async Task When_Emoji_Sequence_Then_It_Draws_As_One_Glyph(string text)
 	{
 		var face = CreateTextBlock("\U0001F600");
@@ -64,6 +65,8 @@ public class Given_TextBlock_Emoji
 	[DataRow("\u00A9\uFE0F", DisplayName = "Copyright")]
 	[DataRow("#\uFE0F\u20E3", DisplayName = "Keycap number sign")]
 	[DataRow("1\uFE0F\u20E3", DisplayName = "Keycap digit")]
+	[DataRow("#\u20E3", DisplayName = "Keycap number sign, unqualified")]
+	[DataRow("1\u20E3", DisplayName = "Keycap digit, unqualified")]
 	[DataRow("\u261D\U0001F3FD", DisplayName = "Skin tone on a text-presentation base")]
 	public Task When_Emoji_Sequence_Unlike_WinUI_Then_It_Draws_As_One_Glyph(string text)
 		=> When_Emoji_Sequence_Then_It_Draws_As_One_Glyph(text);
