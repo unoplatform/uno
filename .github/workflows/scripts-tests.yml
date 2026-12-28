@@ -35,7 +35,7 @@ jobs:
       - name: Run node tests
         run: node --test ".github/scripts/**/*.test.js"
       - name: Install TypeScript for WASM renderer tests
-        run: npm install --prefix "$RUNNER_TEMP/ts-tests" typescript@5
+        run: npm install --prefix "$RUNNER_TEMP/ts-tests" typescript@4.3.5
       - name: Run WASM software renderer tests
         env:
           TYPESCRIPT_JS: ${{ runner.temp }}/ts-tests/node_modules/typescript/lib/typescript.js
