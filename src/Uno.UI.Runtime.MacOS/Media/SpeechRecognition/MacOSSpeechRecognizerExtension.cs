@@ -67,7 +67,7 @@ internal sealed class MacOSSpeechRecognizerExtension : ISpeechRecognizerExtensio
 	{
 		DestroyHandle();
 
-		var languageTag = language?.LanguageTag ?? CultureInfo.CurrentCulture.Name;
+		var languageTag = language?.LanguageTag ?? CultureInfo.CurrentUICulture.Name;
 		_handle = NativeUno.uno_speech_recognizer_create(languageTag);
 		if (_handle == 0)
 		{
