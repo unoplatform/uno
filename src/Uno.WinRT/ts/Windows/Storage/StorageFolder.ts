@@ -31,6 +31,8 @@ namespace Windows.Storage {
 
 			// Ensure to sync pseudo file system on unload (and periodically for safety)
 			if (!this._isInitialized) {
+				SharedIdbfs.install();
+
 				// Request an initial sync to populate the file system
 				StorageFolder.synchronizeFileSystem(true, () => StorageFolder.onStorageInitialized());
 
