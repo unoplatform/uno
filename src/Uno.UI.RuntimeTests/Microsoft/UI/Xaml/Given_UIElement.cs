@@ -2461,7 +2461,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		public async Task When_Touch_Drag_Starts_With_Lower_FrameId_Than_Previous_Drag()
 		{
 			var holding = 0;
-			var dragStarting = 0;
+			var dragStartFrameIds = new System.Collections.Generic.List<uint>();
 			var dropCompleted = 0;
 			var target = new Border
 			{
@@ -2471,7 +2471,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				CanDrag = true,
 			};
 			target.Holding += (_, e) => holding += e.HoldingState == HoldingState.Started ? 1 : 0;
-			target.DragStarting += (_, _) => dragStarting++;
+			// DragStarting is raised synchronously while the pointer event which starts the drag is being dispatched.
+			target.DragStarting += (_, _) => dragStartFrameIds.Add(PointerRoutedEventArgs.LastPointerEvent.FrameId);
 			target.DropCompleted += (_, _) => dropCompleted++;
 
 			using var _ = UITestHelper.ResetWindowContent();
@@ -2492,6 +2493,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			await Drag(1, pressFrameStep: jumpForward, frameStep: 0);
 			await Drag(2, pressFrameStep: stepBackward, frameStep: stepBackward);
 
+			Assert.IsTrue(
+				dragStartFrameIds[1] < dragStartFrameIds[0],
+				$"This test is only relevant if the second drag starts with a lower FrameId (got {dragStartFrameIds[0]} then {dragStartFrameIds[1]})");
+
 			async Task Drag(int expectedCount, ulong pressFrameStep, ulong frameStep)
 			{
 				Inject(new[] { Finger.GetPress(1, origin) }, pressFrameStep);
@@ -2503,7 +2508,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 					// which only starts a touch drag once the finger has rested past its hold delay.
 					Inject(Finger.GetMove(1, origin, moved, steps: 1, stepOffsetInMilliseconds: 1000), frameStep);
 					Inject(Finger.GetMove(1, moved, end, steps: 10, stepOffsetInMilliseconds: 10), frameStep);
-					await TestServices.WindowHelper.WaitFor(() => dragStarting == expectedCount, timeoutMS: 5000, message: "The drag should start");
+					await TestServices.WindowHelper.WaitFor(() => dragStartFrameIds.Count == expectedCount, timeoutMS: 5000, message: "The drag should start");
 					await TestServices.WindowHelper.WaitForIdle();
 				}
 				finally
