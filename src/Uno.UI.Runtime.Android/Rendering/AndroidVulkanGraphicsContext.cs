@@ -31,6 +31,7 @@ internal sealed class AndroidVulkanGraphicsContext : ISwapChain, IVulkanDeviceCo
 	}
 
 	public GraphicsContextKind Kind => GraphicsContextKind.Vulkan;
+	public GraphicsDescription Description => new(Kind, Adapter: _vk.GetDeviceInfo().DeviceName);
 
 	// The Vulkan render image keeps the previous frame's pixels, so the compositor can repaint only the damaged
 	// region — unless the image was recreated since the last present. SurfaceChanged does that on rotation, and it
