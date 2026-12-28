@@ -53,7 +53,7 @@ Note that you can view the content of the **IndexedDB** in the Application tab o
 
 ### Several tabs
 
-Each browser tab loads the persisted folders once, when the app starts, and then works with its own copy in memory. Every 10 seconds, and when the page is closed, it saves the files that it created, changed, or deleted itself:
+Each browser tab loads the persisted folders once, when the app starts, and then works with its own copy in memory. Every 10 seconds, it saves the files that it created, changed, or deleted itself. It also does so when the page is closed, but a browser may not let that finish:
 
 - Changes that different tabs make to different files are all kept.
 - When two tabs change the same file, the last save wins.
