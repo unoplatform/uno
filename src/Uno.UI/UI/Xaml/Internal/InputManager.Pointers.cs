@@ -133,9 +133,10 @@ partial class InputManager
 			}
 #endif
 
-			if (!args.Handled && args.GetCurrentPoint(null).Properties.PointerUpdateKind is PointerUpdateKind.LeftButtonPressed)
+			// A handled press is not outside the content, even if its release is left unhandled (e.g. a hold on a Button).
+			if (args.GetCurrentPoint(null).Properties.PointerUpdateKind is PointerUpdateKind.LeftButtonPressed)
 			{
-				_canUnFocusOnNextLeftPointerRelease = true;
+				_canUnFocusOnNextLeftPointerRelease = !args.Handled;
 			}
 		}
 

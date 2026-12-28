@@ -8,8 +8,10 @@ using System.Threading.Tasks;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Private.Infrastructure;
 using Uno.UI.DevTools.Input;
 using Uno.UI.RuntimeTests.Helpers;
@@ -390,15 +392,20 @@ public class Given_GestureFollowing
 	}
 
 	[TestMethod]
-	public async Task When_Hold_Button_In_ListViewItem_Then_Click_Raised_Once_Without_ItemClick()
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Hold_Button_In_Item_Then_Click_Raised_Once_Without_ItemClick_And_Button_Keeps_Focus(bool isListBox)
 	{
 		var clicks = 0;
 		var itemClicks = 0;
-		var list = new ListView { IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.Single };
+		Selector list = isListBox ? new ListBox() : new ListView { IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.Single };
 		var button = new Button { Content = "Hold me", Width = 150, Height = 60 };
 		button.Click += (_, _) => clicks++;
 		list.Items.Add(button);
-		list.ItemClick += (_, _) => itemClicks++;
+		if (list is ListView listView)
+		{
+			listView.ItemClick += (_, _) => itemClicks++;
+		}
 
 		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(list);
@@ -409,6 +416,103 @@ public class Given_GestureFollowing
 
 		Assert.AreEqual(1, clicks);
 		Assert.AreEqual(0, itemClicks);
+		Assert.AreSame(button, FocusManager.GetFocusedElement(list.XamlRoot!));
+	}
+
+	[TestMethod]
+	public async Task When_Hold_Focused_Button_After_Tap_Outside_Then_Keeps_Focus()
+	{
+		var clicks = 0;
+		var button = new Button { Content = "Hold me", Width = 150, Height = 60 };
+		button.Click += (_, _) => clicks++;
+		var empty = new Border { Width = 150, Height = 60, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+		var scrollViewer = new ScrollViewer { Content = new StackPanel { Children = { button, empty } } };
+
+		using var cleanup = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(scrollViewer);
+
+		button.Focus(FocusState.Programmatic);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		// The ScrollViewer handles this release and leaves the focus alone, the pointer manager still sees an unhandled press outside.
+		using var finger = Injector.GetFinger();
+		finger.Press(empty.GetAbsoluteCenter());
+		finger.Release();
+		await TestServices.WindowHelper.WaitForIdle();
+		Assert.AreSame(button, FocusManager.GetFocusedElement(scrollViewer.XamlRoot!));
+
+		await finger.Hold(button.GetAbsoluteCenter());
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(1, clicks);
+		Assert.AreSame(button, FocusManager.GetFocusedElement(scrollViewer.XamlRoot!));
+	}
+
+	[TestMethod]
+	public async Task When_Hold_Button_Content_And_Ancestor_Listens_Then_Content_Gets_RightTapped_First()
+	{
+		var events = new List<string>();
+		var content = new Border { Width = 100, Height = 40, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+		var button = new Button { Content = content, Width = 150, Height = 60 };
+		var host = new Border { Child = button };
+		content.RightTapped += (_, e) =>
+		{
+			events.Add("Content");
+			e.Handled = true;
+		};
+		host.RightTapped += (_, _) => events.Add("Host");
+		button.Click += (_, _) => events.Add("Click");
+
+		using var cleanup = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(host);
+
+		using var finger = Injector.GetFinger();
+		await finger.Hold(content.GetAbsoluteCenter());
+		await TestServices.WindowHelper.WaitForIdle();
+
+		CollectionAssert.AreEqual(new[] { "Content" }, events, string.Join(", ", events));
+	}
+
+	[TestMethod]
+	[DataRow(PointerDeviceType.Touch)]
+	[DataRow(PointerDeviceType.Pen)]
+	public async Task When_Hold_ListViewItem_Then_It_Is_Focused_Only_With_Pen(PointerDeviceType device)
+	{
+		var button = new Button { Content = "Focused", Width = 150, Height = 60 };
+		var list = new ListView { ItemsSource = new[] { "0", "1", "2" } };
+
+		using var cleanup = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(new StackPanel { Children = { button, list } });
+
+		button.Focus(FocusState.Programmatic);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var item = (ListViewItem)list.ContainerFromIndex(1);
+		var pointer = Injector.GetPointer(device);
+		using var scope = pointer as IDisposable;
+		await pointer.Hold(item.GetAbsoluteCenter());
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreSame(device == PointerDeviceType.Pen ? (object)item : button, FocusManager.GetFocusedElement(list.XamlRoot!));
+	}
+
+	[TestMethod]
+	public async Task When_Hold_Outside_The_Focused_Control_Then_It_Loses_Focus()
+	{
+		var button = new Button { Content = "Focused", Width = 150, Height = 60 };
+		var empty = new Border { Width = 150, Height = 60, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+
+		using var cleanup = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(new StackPanel { Children = { button, empty } });
+
+		button.Focus(FocusState.Programmatic);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		using var finger = Injector.GetFinger();
+		await finger.Hold(empty.GetAbsoluteCenter());
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreNotSame(button, FocusManager.GetFocusedElement(button.XamlRoot!));
 	}
 }
 #endif
