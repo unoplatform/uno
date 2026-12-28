@@ -68,20 +68,16 @@ public partial class PowerManager
 	private static void StartIosBatteryState()
 	{
 		if (_isSimulator) return;
-		if (_batteryStatusChanged == null &&
-			_powerSupplyStatusChanged == null)
-		{
-			TryAddNotificationSubscription(
+		TryAddNotificationSubscription(
 			UIDevice.BatteryStateDidChangeNotification,
 			ref _batteryStateChangeSubscription,
 			BatteryStateChangeHandler);
-		}
 	}
 
 	private static void EndIosBatteryState()
 	{
-		if (_batteryStatusChanged == null &&
-			_powerSupplyStatusChanged == null)
+		if (!_batteryStatusChanged.IsActive &&
+			!_powerSupplyStatusChanged.IsActive)
 		{
 			TryRemoveNotificationSubscription(ref _batteryStateChangeSubscription);
 		}

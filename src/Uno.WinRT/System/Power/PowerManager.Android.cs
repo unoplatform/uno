@@ -127,8 +127,8 @@ public partial class PowerManager
 	private static void TryUnregisterAndroidPowerConnectionBroadcastReceiver()
 	{
 		// Two different events use this broadcast receiver.
-		if (_powerSupplyStatusChanged != null ||
-			_batteryStatusChanged != null)
+		if (_powerSupplyStatusChanged.IsActive ||
+			_batteryStatusChanged.IsActive)
 		{
 			return;
 		}
