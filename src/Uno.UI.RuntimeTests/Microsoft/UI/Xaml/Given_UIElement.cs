@@ -2242,14 +2242,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			};
 
 			DragUIOverride overOverride = null;
-			var leaves = new System.Collections.Generic.List<(DragUIOverride uiOverride, string caption)>();
+			var leaves = new System.Collections.Generic.List<(object originalSource, DragUIOverride uiOverride)>();
 			target.DragOver += (_, e) =>
 			{
 				e.AcceptedOperation = DataPackageOperation.Copy;
-				e.DragUIOverride.Caption = "Drop here";
 				overOverride = e.DragUIOverride;
 			};
-			target.DragLeave += (_, e) => leaves.Add((e.DragUIOverride, e.DragUIOverride.Caption));
+			target.DragLeave += (_, e) => leaves.Add((e.OriginalSource, e.DragUIOverride));
 
 			await UITestHelper.Load(sp);
 
@@ -2271,8 +2270,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			await TestServices.WindowHelper.WaitForIdle();
 
 			Assert.HasCount(1, leaves);
+			Assert.AreSame(target, leaves[0].originalSource);
 			Assert.AreSame(overOverride, leaves[0].uiOverride);
-			Assert.AreEqual("Drop here", leaves[0].caption);
 
 			mouse.Release();
 			await TestServices.WindowHelper.WaitForIdle();
