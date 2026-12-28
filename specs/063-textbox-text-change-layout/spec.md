@@ -21,8 +21,12 @@ The exception left the `Text` callback halfway. `Text` was already `""`, but the
 the delete button and `TextChanged` were never updated. A recycled row bound to an empty string then showed no
 placeholder, because its `Text` didn't change again. The binding engine logged the exception as an error.
 
-WinUI doesn't run a layout pass when `Text` changes. It invalidates the text view and answers geometry requests from the
-text engine.
+WinUI also runs a layout pass here. When the size of the text changes, its text engine asks for a resize, and
+`CTextBoxView::InvalidateView` calls `UpdateLayout`. The caller, `CTextBoxBase::TxNotify`, doesn't return a failure of that call,
+so it can't interrupt the `Text` change. Uno's pass let it through.
+
+This spec removes the pass instead of ignoring its failure (see section 5). **It is a difference from WinUI:** there, a size
+read right after `Text` is set is already up to date.
 
 ## 2. Requirements
 
@@ -154,6 +158,8 @@ measures the content of a collapsed parent, but doesn't arrange it.
 
 - **Tolerate the nested layout in `ItemsRepeater`.** The check is ported from WinUI and is right: its layout state is
   inconsistent during the change.
+- **Keep the pass and ignore its failure, as WinUI does.** Sizes would stay up to date right after `Text` is set. But the pass
+  would still stop halfway in the middle of a collection change, and would hide errors from the app's own layout code.
 - **Skip the layout pass only while an `ItemsRepeater` processes a change.** This hides one symptom. Any other code that
   sets `Text` while it mutates the tree would still get a nested pass.
 - **Delay the layout pass until `Select`.** `NumberBox` and `AutoSuggestBox` call `Select` right after they set `Text`, so

@@ -10,7 +10,7 @@ To upgrade to the latest version of Uno Platform, [follow our guide](xref:Uno.De
 
 ### Setting `TextBox.Text` no longer runs a layout pass
 
-Setting `Text` on a `TextBox`, or `Password` on a `PasswordBox`, from code or through a binding no longer updates the layout immediately, as on WinUI. Sizes such as `ActualHeight` and `ScrollableHeight` are up to date after the next layout pass. Code that reads them right after it sets the text should call `UpdateLayout()` first. While the user types, `SelectionChanged` handlers also see the previous sizes; `TextChanged` handlers see the new ones.
+Setting `Text` on a `TextBox`, or `Password` on a `PasswordBox`, from code or through a binding no longer updates the layout immediately. Sizes such as `ActualHeight` and `ScrollableHeight` are up to date after the next layout pass. Code that reads them right after it sets the text should call `UpdateLayout()` first. This differs from WinUI, where they are already up to date. While the user types, `SelectionChanged` handlers also see the previous sizes; `TextChanged` handlers see the new ones.
 
 This change is tracked by [issue #27692](https://github.com/unoplatform/uno/issues/27692).
 

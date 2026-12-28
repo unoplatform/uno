@@ -17,6 +17,7 @@ public partial class Given_TextBox
 {
 	private const string LongText = "A text that is much longer than the width of the control that shows it";
 
+#if HAS_UNO // WinUI runs a layout pass here. See specs/063-textbox-text-change-layout/spec.md
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27692")]
 	public async Task When_Text_Set_Then_Layout_Is_Not_Forced()
@@ -45,6 +46,7 @@ public partial class Given_TextBox
 			WindowHelper.WindowContent = null;
 		}
 	}
+#endif
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27692")]
@@ -542,6 +544,7 @@ public partial class Given_TextBox
 				"""),
 		};
 
+#if HAS_UNO
 	private sealed partial class MeasureCountingPanel : Panel
 	{
 		public int MeasureCount { get; private set; }
@@ -552,4 +555,5 @@ public partial class Given_TextBox
 			return new Size(10, 10);
 		}
 	}
+#endif
 }
