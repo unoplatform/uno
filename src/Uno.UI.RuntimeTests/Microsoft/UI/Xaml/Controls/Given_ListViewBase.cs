@@ -211,6 +211,60 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21463")]
+		// WinUI has the same issue: https://github.com/microsoft/microsoft-ui-xaml/issues/9860
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_HorizontallyScrollable_FixedWidth_DescendantChanges()
+		{
+			var list = CreateHorizontallyScrollableList();
+			var text = new TextBlock { Text = "A" };
+			var border = new Border { Width = 40, Child = text };
+			list.Items.Add(border);
+
+			await UITestHelper.Load(list);
+
+			// Only the descendant is invalidated, the fixed-width element is not measured itself.
+			text.Text = "A much longer text than the border";
+			list.UpdateLayout();
+
+			Assert.AreEqual(40d, border.ActualWidth);
+			Assert.IsTrue(text.DesiredSize.Width <= 40, $"TextBlock DesiredSize.Width {text.DesiredSize.Width} exceeds the Border width");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21463")]
+		public async Task When_HorizontallyScrollable_Nested_WiderThanViewport()
+		{
+			var inner = CreateHorizontallyScrollableList();
+			var row = new Border { Width = 600, Height = 40 };
+			var rowContent = new Border { Width = 500, Height = 20 };
+			row.Child = rowContent;
+			inner.Items.Add(row);
+
+			var list = CreateHorizontallyScrollableList();
+			var outerItem = new Border { Width = 300, Child = inner };
+			list.Items.Add(outerItem);
+
+			await UITestHelper.Load(list);
+
+			var scroll = inner.FindFirstDescendant<ScrollViewer>();
+			Assert.IsTrue(scroll.ExtentWidth >= 600, $"Extent width: {scroll.ExtentWidth}");
+
+			// Measure the inner row again as part of the outer item's measure pass.
+			row.Width = 700;
+			outerItem.InvalidateMeasure();
+			inner.InvalidateMeasure();
+			list.UpdateLayout();
+			Assert.AreEqual(700d, row.ActualWidth);
+			Assert.IsTrue(scroll.ExtentWidth >= 700, $"Extent width after the outer item is measured again: {scroll.ExtentWidth}");
+
+			// Measure only a descendant of the inner row.
+			rowContent.Width = 650;
+			list.UpdateLayout();
+			Assert.AreEqual(650d, rowContent.ActualWidth);
+		}
+
+		[TestMethod]
 		[RunsOnUIThread]
 		public void ValidSelectionChange()
 		{

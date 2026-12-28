@@ -27,6 +27,9 @@ namespace Microsoft.UI.Xaml
 		// In WinUI, this is in LayoutManager. For Uno, we make it static in FE for now.
 		private protected static bool IsInNonClippingTree { get; set; }
 
+		// Uno specific: set while measuring the content of an element with a finite width inside a non-clipping tree.
+		private protected static bool HasWidthConstrainedAncestor { get; set; }
+
 		public void InvalidateMeasure()
 		{
 			if (ShouldInterceptInvalidate || IsMeasureDirty || IsLayoutFlagSet(LayoutFlag.MeasuringSelf))
@@ -244,6 +247,13 @@ namespace Microsoft.UI.Xaml
 			// remember this for down-stream
 			IsInNonClippingTree = IsNonClippingSubtree || wasInNonClippingTree;
 
+			var hadWidthConstrainedAncestor = HasWidthConstrainedAncestor;
+			if (IsNonClippingSubtree)
+			{
+				// A nested non-clipping subtree is not bounded by the width of an outer item.
+				HasWidthConstrainedAncestor = false;
+			}
+
 			while (--remainingTries > 0)
 			{
 				if (isDirty)
@@ -267,6 +277,7 @@ namespace Microsoft.UI.Xaml
 						if (this.Visibility == Visibility.Collapsed)
 						{
 							m_desiredSize = default;
+							HasWidthConstrainedAncestor = hadWidthConstrainedAncestor;
 							return;
 						}
 
@@ -306,6 +317,8 @@ namespace Microsoft.UI.Xaml
 				// it will bypass the current element's MeasureOverride()
 				// since it shouldn't produce a different result and it's
 				// just a waste of precious CPU time to call it.
+				var hadWidthConstraint = HasWidthConstrainedAncestor;
+				HasWidthConstrainedAncestor = hadWidthConstraint || (IsInNonClippingTree && HasFiniteMaxWidth());
 				foreach (var child in GetChildren())
 				{
 					if (child is { IsMeasureDirtyOrMeasureDirtyPath: true })
@@ -324,6 +337,8 @@ namespace Microsoft.UI.Xaml
 					}
 				}
 
+				HasWidthConstrainedAncestor = hadWidthConstraint;
+
 				if (isDirty)
 				{
 					continue;
@@ -333,7 +348,10 @@ namespace Microsoft.UI.Xaml
 			}
 
 			IsInNonClippingTree = wasInNonClippingTree;
+			HasWidthConstrainedAncestor = hadWidthConstrainedAncestor;
 		}
+
+		private protected virtual bool HasFiniteMaxWidth() => false;
 
 		internal virtual void MeasureCore(Size availableSize)
 		{

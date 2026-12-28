@@ -249,8 +249,7 @@ namespace Microsoft.UI.Xaml
 
 		}
 
-		// Uno specific: set while measuring the content of an element with a finite width inside a non-clipping tree.
-		private static bool _hasWidthConstrainedAncestor;
+		private protected override bool HasFiniteMaxWidth() => double.IsFinite(this.GetMinMax().max.Width);
 
 		private void InnerMeasureCore(Size availableSize)
 		{
@@ -325,16 +324,16 @@ namespace Microsoft.UI.Xaml
 
 			// A fixed-width item can exceed the viewport, but its content must fit the item's width.
 			Size desiredSize;
-			if (IsInNonClippingTree && double.IsFinite(maxWidth) && !_hasWidthConstrainedAncestor)
+			if (IsInNonClippingTree && double.IsFinite(maxWidth) && !HasWidthConstrainedAncestor)
 			{
-				_hasWidthConstrainedAncestor = true;
+				HasWidthConstrainedAncestor = true;
 				try
 				{
 					desiredSize = MeasureOverride(frameworkAvailableSize);
 				}
 				finally
 				{
-					_hasWidthConstrainedAncestor = false;
+					HasWidthConstrainedAncestor = false;
 				}
 			}
 			else
@@ -431,7 +430,7 @@ namespace Microsoft.UI.Xaml
 						clippedDesiredHeight = availableSize.Height;
 					}
 				}
-				else if (_hasWidthConstrainedAncestor && clippedDesiredWidth > availableSize.Width)
+				else if (HasWidthConstrainedAncestor && clippedDesiredWidth > availableSize.Width)
 				{
 					// Uno specific: only the width is bounded, the height keeps the non-clipping behavior.
 					clippedDesiredWidth = availableSize.Width;
