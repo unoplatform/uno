@@ -181,10 +181,10 @@ public partial class Given_TextBox
 		}
 	}
 
-	// Win32 commits the composition when its session ends, so the change of Text by the repeater runs an edit by the user.
+	// Win32 commits the composition when its session ends, but the text set by code replaces it.
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27692")]
-	public async Task When_ItemsRepeater_Item_Removed_While_Composing_Then_Composition_Is_Committed()
+	public async Task When_ItemsRepeater_Item_Removed_While_Composing_Then_Composition_Is_Discarded()
 	{
 		var fake = new FakeImeTextBoxExtension { TextCommittedOnEnd = "ni" };
 		using var ime = TextBox.SetImeExtensionForTesting(fake);
@@ -201,23 +201,24 @@ public partial class Given_TextBox
 			fake.SimulateCompositionStart();
 			fake.SimulateCompositionUpdate("ni");
 			await WindowHelper.WaitForIdle();
-			fake.EndImeSessionCalled = false;
+			Assert.IsFalse(fake.EndImeSessionCalled);
 
-			var clearingCompleted = false;
+			string textAfterClearing = null;
 			repeater.ElementClearing += (_, args) =>
 			{
 				if (args.Element == SUT)
 				{
 					SUT.Text = "cleared";
-					clearingCompleted = true;
+					textAfterClearing = SUT.Text;
 				}
 			};
 
 			RemoveItemsOneByOne(source);
 
 			Assert.IsTrue(fake.EndImeSessionCalled, "The test needs the change of Text to end the composition.");
-			Assert.IsTrue(clearingCompleted);
-			Assert.IsTrue(fake.EndImeSessionCompleted, "The commit must not run a layout pass inside the change of Text.");
+			Assert.IsTrue(fake.EndImeSessionCompleted);
+			Assert.AreEqual("cleared", textAfterClearing);
+			Assert.IsFalse(SUT.IsComposing);
 		}
 		finally
 		{
@@ -225,10 +226,69 @@ public partial class Given_TextBox
 		}
 	}
 
-	// A collapsed TextBox stays measure-dirty after a layout pass, so a scroll that waits for its layout must give up.
+	// The text isn't bound: the repeater moves the focus to another row, which ends the composition.
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27692")]
-	public async Task When_Text_Set_And_Selected_While_Collapsed_Then_Idle_Is_Reached()
+	public async Task When_ItemsRepeater_Item_Loses_Focus_While_Composing_Then_Composition_Is_Committed()
+	{
+		var fake = new FakeImeTextBoxExtension { TextCommittedOnEnd = "ni" };
+		using var ime = TextBox.SetImeExtensionForTesting(fake);
+		var source = new ObservableCollection<string> { "first", "second", "third" };
+		var repeater = CreateRepeaterOfTextBoxes(source, text: "");
+
+		try
+		{
+			await UITestHelper.Load(repeater);
+			var SUT = (TextBox)repeater.TryGetElement(0);
+			SUT.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+
+			fake.SimulateCompositionStart();
+			fake.SimulateCompositionUpdate("n");
+			await WindowHelper.WaitForIdle();
+			Assert.IsFalse(fake.EndImeSessionCalled);
+
+			source.RemoveAt(2);
+			source.RemoveAt(0);
+
+			Assert.IsTrue(fake.EndImeSessionCalled, "The test needs the removal to move the focus.");
+			Assert.IsTrue(fake.EndImeSessionCompleted, "The commit must not run a layout pass during the removal.");
+			Assert.AreEqual("ni", SUT.Text);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27692")]
+	public async Task When_Text_Set_Then_Size_Is_Current_In_TextChanged()
+	{
+		var SUT = new TextBox { Width = 100, TextWrapping = TextWrapping.Wrap };
+
+		try
+		{
+			await UITestHelper.Load(SUT);
+			var heightBefore = SUT.ActualHeight;
+			var heightInTextChanged = 0d;
+			SUT.TextChanged += (_, _) => heightInTextChanged = SUT.ActualHeight;
+
+			SUT.Text = LongText;
+			await UITestHelper.WaitFor(() => heightInTextChanged > 0, timeoutMS: 5000);
+
+			Assert.IsTrue(heightInTextChanged > heightBefore, $"Before: {heightBefore}, in TextChanged: {heightInTextChanged}.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// A layout pass doesn't reach a collapsed TextBox, so a scroll must not keep the dispatcher busy meanwhile.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27692")]
+	public async Task When_Text_Set_And_Selected_While_Collapsed_Then_Scrolls_Once_Visible()
 	{
 		var SUT = new TextBox { Width = 100 };
 		var parent = new Border { Child = SUT };
@@ -241,13 +301,89 @@ public partial class Given_TextBox
 			await WindowHelper.WaitForIdle();
 			SUT.Text = LongText;
 			SUT.Select(LongText.Length, 0);
+			await WindowHelper.WaitForIdle();
 
 			var lowPriorityRan = false;
 			SUT.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => lowPriorityRan = true);
 			await UITestHelper.WaitFor(() => lowPriorityRan, timeoutMS: 5000);
 
-			Assert.AreEqual(0, ((ScrollViewer)SUT.Core.ContentElement).HorizontalOffset);
-			Assert.AreEqual(LongText.Length, SUT.SelectionStart);
+			var scrollViewer = (ScrollViewer)SUT.Core.ContentElement;
+			Assert.AreEqual(0, scrollViewer.HorizontalOffset);
+
+			parent.Visibility = Visibility.Visible;
+			await UITestHelper.WaitFor(
+				() => scrollViewer.ScrollableWidth > 0 && scrollViewer.ScrollableWidth - scrollViewer.HorizontalOffset < 1,
+				timeoutMS: 5000);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27692")]
+	public async Task When_Text_Set_While_Hidden_Then_Shown_From_Its_Start(bool detach)
+	{
+		var SUT = new TextBox { Width = 100, Text = LongText };
+		var parent = new Border { Child = SUT };
+
+		try
+		{
+			await UITestHelper.Load(parent);
+			var scrollViewer = (ScrollViewer)SUT.Core.ContentElement;
+			SUT.Select(LongText.Length, 0);
+			await UITestHelper.WaitFor(() => scrollViewer.HorizontalOffset > 0, timeoutMS: 5000);
+
+			if (detach)
+			{
+				parent.Child = null;
+			}
+			else
+			{
+				parent.Visibility = Visibility.Collapsed;
+			}
+
+			await WindowHelper.WaitForIdle();
+			SUT.Text = LongText + LongText;
+			await WindowHelper.WaitForIdle();
+
+			parent.Child = SUT;
+			parent.Visibility = Visibility.Visible;
+			await UITestHelper.WaitFor(() => scrollViewer.HorizontalOffset == 0, timeoutMS: 5000);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[DataRow(true, 1)]
+	[DataRow(false, 0)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27692")]
+	public async Task When_User_Edits_Then_Platform_Is_Told_Where_The_Caret_Is(bool focused, int expected)
+	{
+		var notifications = new CountingTextBoxNotifications();
+		using var _ = TextBox.SetNotificationsProviderForTesting(notifications);
+		var SUT = new TextBox { Width = 100 };
+
+		try
+		{
+			await UITestHelper.Load(SUT);
+			if (focused)
+			{
+				SUT.Focus(FocusState.Programmatic);
+			}
+
+			await WindowHelper.WaitForIdle();
+			var before = notifications.CaretLaidOutCount;
+
+			SUT.Core.ProcessTextInput(LongText);
+
+			Assert.AreEqual(expected, notifications.CaretLaidOutCount - before);
 		}
 		finally
 		{
@@ -265,9 +401,11 @@ public partial class Given_TextBox
 		{
 			await UITestHelper.Load(SUT);
 			var displayBlock = SUT.Core.TextBoxView.DisplayBlock;
+			await UITestHelper.WaitFor(() => displayBlock.Visual.RecordedContentForTesting is not null, timeoutMS: 5000);
 			var revealed = displayBlock.ParsedText.GetRectForIndex(4).Left;
 
 			SUT.PasswordRevealMode = PasswordRevealMode.Hidden;
+			Assert.IsNull(displayBlock.Visual.RecordedContentForTesting, "The next frame must not replay the revealed text.");
 			var obscured = displayBlock.ParsedText.GetRectForIndex(4).Left;
 
 			Assert.AreEqual(new string(SUT.PasswordChar[0], 4), displayBlock.Text);
@@ -393,13 +531,13 @@ public partial class Given_TextBox
 		}
 	}
 
-	private static ItemsRepeater CreateRepeaterOfTextBoxes(ObservableCollection<string> source)
+	private static ItemsRepeater CreateRepeaterOfTextBoxes(ObservableCollection<string> source, string text = "{Binding}")
 		=> new()
 		{
 			ItemsSource = source,
-			ItemTemplate = (DataTemplate)XamlReader.Load("""
+			ItemTemplate = (DataTemplate)XamlReader.Load($$"""
 				<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-					<TextBox Width="100" Text="{Binding}" PlaceholderText="Empty" />
+					<TextBox Width="100" Text="{{text}}" PlaceholderText="Empty" />
 				</DataTemplate>
 				"""),
 		};

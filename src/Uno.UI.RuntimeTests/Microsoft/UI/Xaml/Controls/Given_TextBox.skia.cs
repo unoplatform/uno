@@ -12202,6 +12202,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			public void NotifyValueChanged(TextBoxCore core) { }
 
 			public void NotifySelectionChanged(TextBoxCore core) { }
+
+			public int CaretLaidOutCount { get; private set; }
+
+			public void NotifyCaretLaidOut(TextBoxCore core) => CaretLaidOutCount++;
 		}
 
 		// Counts the focus() calls on the browser's shared hidden <input>, which the browser host focuses to start a text entry.
@@ -12369,6 +12373,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			public void EndImeSession()
 			{
 				EndImeSessionCalled = true;
+				EndImeSessionCompleted = false;
 				if (IsComposing)
 				{
 					IsComposing = false;
