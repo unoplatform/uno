@@ -266,6 +266,7 @@ internal readonly partial struct UnicodeText
 				// The grapheme cluster looked at for emoji: where it ends, and the one font it takes if it has one.
 				var emojiClusterEnd = 0;
 				FontDetails? emojiClusterFont = null;
+				FontDetails? probedEmojiFont = null;
 				var followsEmojiCluster = false;
 				for (int i = 0, codepointLength; i < inlineText.Length; i += codepointLength)
 				{
@@ -292,7 +293,7 @@ internal readonly partial struct UnicodeText
 							if (IsEmojiPresentationCluster(cluster))
 							{
 								// Null when no single font can draw it: each code point then gets its own, as other text does.
-								emojiClusterFont = GetEmojiClusterFont(cluster, state.FontInfo, (float)state.FontSize, state.FontWeight, state.FontStretch, state.FontStyle, fontListener, ref fontPending);
+								emojiClusterFont = GetEmojiClusterFont(cluster, state.FontInfo, (float)state.FontSize, state.FontWeight, state.FontStretch, state.FontStyle, fontListener, ref probedEmojiFont, ref fontPending);
 							}
 						}
 					}

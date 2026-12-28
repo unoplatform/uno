@@ -61,6 +61,9 @@ internal readonly partial struct UnicodeText
 		};
 	}
 
+	/// <param name="probedFont">
+	/// The color font the first probe found for an earlier cluster of the same inline, which spares looking it up again.
+	/// </param>
 	/// <returns>The font to draw the whole cluster with, or null to pick a font for each code point.</returns>
 	private static FontDetails? GetEmojiClusterFont(
 		ReadOnlySpan<char> cluster,
@@ -70,6 +73,7 @@ internal readonly partial struct UnicodeText
 		FontStretch fontStretch,
 		FontStyle fontStyle,
 		IFontCacheUpdateListener fontListener,
+		ref FontDetails? probedFont,
 		ref bool fontPending)
 	{
 		// The element font keeps what it can draw, but U+FE0F asks for color.
@@ -86,14 +90,26 @@ internal readonly partial struct UnicodeText
 			return symbolsFont;
 		}
 
+		if (probedFont is not null && CoversCluster(probedFont, cluster))
+		{
+			return probedFont;
+		}
+
 		foreach (var probe in _colorEmojiProbes)
 		{
 			var font = GetProviderFallbackFont(probe, fontSize, fontWeight, fontStretch, fontStyle, fontListener, out var pending);
 			fontPending |= pending;
 			if (font is { FontHandle.HasColorGlyphs: true })
 			{
-				// The color emoji font is found: the next probe is only for when this one is monochrome.
-				return CoversCluster(font, cluster) ? font : null;
+				if (probe == _colorEmojiProbes[0])
+				{
+					probedFont = font;
+				}
+
+				if (CoversCluster(font, cluster))
+				{
+					return font;
+				}
 			}
 		}
 
