@@ -200,13 +200,19 @@ namespace Windows.Storage {
 		}
 
 		/** The bytes of a file, without copying them. Empty if there's no such file. */
-		private static getContents(path: string): Uint8Array {
+		private static getContents(path: string): Uint8Array | Int8Array {
 			try {
-				const node = FS.lookupPath(path, {}).node;
-				return node.contents instanceof Uint8Array ? node.contents.subarray(0, node.usedBytes) : new Uint8Array(0);
+				const { contents, usedBytes } = FS.lookupPath(path, {}).node;
+
+				// It's an Int8Array when .NET or native code wrote the file.
+				if (contents instanceof Uint8Array || contents instanceof Int8Array) {
+					return contents.subarray(0, usedBytes);
+				}
 			} catch {
-				return new Uint8Array(0);
+				// There's no such file.
 			}
+
+			return new Uint8Array(0);
 		}
 	}
 }
