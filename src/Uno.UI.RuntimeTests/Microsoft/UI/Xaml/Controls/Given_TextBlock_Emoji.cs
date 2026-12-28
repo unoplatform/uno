@@ -11,6 +11,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 // Linux and the browser have no color emoji font to count on.
 [TestClass]
+[PlatformSensitive]
 [RunsOnUIThread]
 [PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.FrameBuffer | RuntimeTestPlatforms.Wayland | RuntimeTestPlatforms.Wasm)]
 public class Given_TextBlock_Emoji
@@ -19,10 +20,17 @@ public class Given_TextBlock_Emoji
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27878")]
 	[DataRow("\u2639\uFE0F", DisplayName = "Frowning face")]
 	[DataRow("\u2702\uFE0F", DisplayName = "Scissors")]
-	[DataRow("\u203C\uFE0F", DisplayName = "Double exclamation mark")]
-	[DataRow("#\uFE0F\u20E3", DisplayName = "Keycap")]
 	public async Task When_Emoji_Presentation_Is_Requested_Then_It_Draws_In_Color(string text)
 		=> Assert.IsTrue(await HasColorPixels(text), "The emoji should draw with a color font.");
+
+	// Native WinUI draws these without color in its default font.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27878")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow("\u203C\uFE0F", DisplayName = "Double exclamation mark")]
+	[DataRow("#\uFE0F\u20E3", DisplayName = "Keycap")]
+	public Task When_Emoji_Presentation_Is_Requested_Unlike_WinUI_Then_It_Draws_In_Color(string text)
+		=> When_Emoji_Presentation_Is_Requested_Then_It_Draws_In_Color(text);
 
 	// Characters the default font has, so no font fallback is involved.
 	[TestMethod]
@@ -35,15 +43,11 @@ public class Given_TextBlock_Emoji
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27878")]
-	[DataRow("\u00A9\uFE0F", DisplayName = "Copyright")]
 	[DataRow("\u2699\uFE0F", DisplayName = "Gear")]
-	[DataRow("#\uFE0F\u20E3", DisplayName = "Keycap number sign")]
-	[DataRow("1\uFE0F\u20E3", DisplayName = "Keycap digit")]
 	[DataRow("\U0001F441\uFE0F\u200D\U0001F5E8\uFE0F", DisplayName = "Eye in speech bubble")]
 	[DataRow("\U0001F3F3\uFE0F\u200D\U0001F308", DisplayName = "Rainbow flag")]
 	[DataRow("\U0001F3F4\u200D\u2620\uFE0F", DisplayName = "Pirate flag")]
 	[DataRow("\U0001F468\u200D\U0001F469\u200D\U0001F467", DisplayName = "Family")]
-	[DataRow("\u261D\U0001F3FD", DisplayName = "Skin tone on a text-presentation base")]
 	public async Task When_Emoji_Sequence_Then_It_Draws_As_One_Glyph(string text)
 	{
 		var face = CreateTextBlock("\U0001F600");
@@ -52,6 +56,17 @@ public class Given_TextBlock_Emoji
 
 		Assert.AreEqual(face.ActualWidth, sequence.ActualWidth, face.ActualWidth * 0.2, "The sequence should be as wide as a single emoji.");
 	}
+
+	// Native WinUI doesn't draw these as one emoji in its default font.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27878")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow("\u00A9\uFE0F", DisplayName = "Copyright")]
+	[DataRow("#\uFE0F\u20E3", DisplayName = "Keycap number sign")]
+	[DataRow("1\uFE0F\u20E3", DisplayName = "Keycap digit")]
+	[DataRow("\u261D\U0001F3FD", DisplayName = "Skin tone on a text-presentation base")]
+	public Task When_Emoji_Sequence_Unlike_WinUI_Then_It_Draws_As_One_Glyph(string text)
+		=> When_Emoji_Sequence_Then_It_Draws_As_One_Glyph(text);
 
 	private static async Task<bool> HasColorPixels(string text)
 	{
