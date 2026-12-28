@@ -14,7 +14,7 @@ internal readonly partial struct UnicodeText
 
 	// The cheap test made for every code point: emoji sequences go on with a selector, a joiner, a skin tone, a
 	// regional indicator or a tag.
-	private static bool MayStartEmojiCluster(string text, int nextIndex)
+	private static bool MayStartEmojiCluster(ReadOnlySpan<char> text, int nextIndex)
 		=> nextIndex < text.Length && text[nextIndex] is '\uFE0F' or '\u200D' or '\uD83C' or '\uDB40';
 
 	/// <summary>
