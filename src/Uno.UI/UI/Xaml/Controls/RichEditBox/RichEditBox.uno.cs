@@ -408,7 +408,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		FlowDirection ITextBoxViewHost.FlowDirection => FlowDirection;
 
-		void ITextBoxViewHost.UpdateLayout() => UpdateLayout();
+		void ITextBoxViewHost.OnDisplayTextChanged() => UpdateLayout();
 
 		string ITextBoxViewHost.ProcessTextInput(string newText, int selectionStart, int selectionLength, out bool applied)
 		{

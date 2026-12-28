@@ -182,6 +182,7 @@ internal sealed partial class TextBoxCore
 
 #if __SKIA__
 	private bool _pendingUpdateScrolling;
+	private bool _pendingScrollToSelectionEnd;
 #endif
 	/// <summary>
 	/// This is a workaround for the template pooling issue where we change IsChecked when the template is recycled.
@@ -496,6 +497,7 @@ internal sealed partial class TextBoxCore
 		{
 #endif
 			Text = Text.Remove(SelectionStart, SelectionLength);
+			LayoutAfterUserEdit();
 		}
 #if __SKIA__
 		finally
@@ -934,8 +936,28 @@ internal sealed partial class TextBoxCore
 	}
 
 #if __SKIA__
-	private void DispatchUpdateScrolling()
+	private bool IsDisplayTextLayoutPending => TextBoxView?.DisplayBlock.IsMeasureDirty == true;
+
+	/// <summary>
+	/// An edit by the user moves the caret and scrolls to it in the same input event, which needs the layout of the new text.
+	/// </summary>
+	private void LayoutAfterUserEdit()
 	{
+		if (Owner.IsLoaded && IsDisplayTextLayoutPending)
+		{
+			Owner.UpdateLayout();
+
+			if (!IsDisplayTextLayoutPending)
+			{
+				UpdateScrolling();
+			}
+		}
+	}
+
+	private void DispatchUpdateScrolling(bool putSelectionEndInVisibleViewport = true)
+	{
+		_pendingScrollToSelectionEnd = putSelectionEndInVisibleViewport;
+
 		if (!_pendingUpdateScrolling)
 		{
 			_pendingUpdateScrolling = true;
@@ -946,7 +968,16 @@ internal sealed partial class TextBoxCore
 			{
 				_pendingUpdateScrolling = false;
 
-				UpdateScrolling();
+				if (Owner.IsLoaded && IsDisplayTextLayoutPending)
+				{
+					Owner.UpdateLayout();
+				}
+
+				// A collapsed or detached TextBox is still not measured. Scrolling would queue this callback again, forever.
+				if (!IsDisplayTextLayoutPending)
+				{
+					UpdateScrolling(_pendingScrollToSelectionEnd);
+				}
 			});
 		}
 	}
@@ -994,6 +1025,7 @@ internal sealed partial class TextBoxCore
 			Text = newText;
 			_isCoercingInput = false;
 			applied = !_wasInputCancelled;
+			LayoutAfterUserEdit();
 
 #if __SKIA__
 			if (_pendingSelection is { } selection && Text == oldText)
@@ -1117,6 +1149,7 @@ internal sealed partial class TextBoxCore
 			_isInputClearingText = true;
 
 			Text = string.Empty;
+			LayoutAfterUserEdit();
 			OnDeleteButtonClickPartial();
 		}
 		finally

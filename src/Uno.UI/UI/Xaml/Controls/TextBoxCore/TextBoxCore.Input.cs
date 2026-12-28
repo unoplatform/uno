@@ -122,7 +122,9 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	TextReadingOrder ITextBoxViewHost.TextReadingOrder => TextReadingOrder.UseFlowDirection;
 
-	void ITextBoxViewHost.UpdateLayout() => Owner.UpdateLayout();
+	// Text can change where a layout pass can't run, such as while an ItemsRepeater processes a collection change.
+	// See specs/062-textbox-text-change-layout/spec.md
+	void ITextBoxViewHost.OnDisplayTextChanged() { }
 
 	ContentControl ITextBoxViewHost.ContentElement => _contentElement;
 
@@ -1131,6 +1133,12 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	/// </remarks>>
 	private void UpdateScrolling(bool putSelectionEndInVisibleViewport)
 	{
+		if (IsDisplayTextLayoutPending)
+		{
+			DispatchUpdateScrolling(putSelectionEndInVisibleViewport);
+			return;
+		}
+
 		if (_contentElement is ScrollViewer sv)
 		{
 			var horizontalOffset = sv.HorizontalOffset;

@@ -230,8 +230,14 @@ namespace Microsoft.UI.Xaml.Controls
 				DisplayBlock.Text = text;
 			}
 
+			if (IsPasswordBox)
+			{
+				// A frame drawn before the next layout must not replay a text that was just masked.
+				DisplayBlock.Visual.Compositor.InvalidateRender(DisplayBlock.Visual);
+			}
+
 			Host?.ContentElement?.InvalidateMeasure();
-			Host?.UpdateLayout();
+			Host?.OnDisplayTextChanged();
 		}
 
 		internal char GetPasswordChar()
