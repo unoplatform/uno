@@ -411,6 +411,7 @@ namespace Microsoft.UI.Xaml
 		{
 			var that = (UIElement)sender.Owner;
 			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
+			var pressedSource = default(UIElement);
 
 #if UNO_HAS_MANAGED_POINTERS
 			if (that.XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers is { } pointers)
@@ -420,7 +421,8 @@ namespace Microsoft.UI.Xaml
 				// The release of a hold can be over an unrelated element (e.g. the overlay of a flyout the hold opened):
 				// like on WinUI, the gesture is raised from the element where the press landed, so the controls which wait for it find it.
 				pointers.NotifyRightTapRaised(pointer);
-				src = pointers.GetPressedGestureSource(pointer) ?? src;
+				pressedSource = pointers.GetPressedGestureSource(pointer);
+				src = pressedSource ?? src;
 			}
 #endif
 
@@ -432,7 +434,14 @@ namespace Microsoft.UI.Xaml
 				? VisualTree.GetContentRootForElement(src)
 				: null;
 
-			that.RaiseAfterPointerReleased(() => RaiseRightTapped(that, src, args, contextRequestRoot));
+			that.RaiseAfterPointerReleased(() =>
+			{
+				// The recognizer of an ancestor of the pressed element (e.g. under a pointer capture) must not skip the handlers below it.
+				var origin = pressedSource is not null && (pressedSource == that || that.IsAncestorOf(pressedSource))
+					? pressedSource
+					: that;
+				RaiseRightTapped(origin, src, args, contextRequestRoot);
+			});
 		};
 
 		/// <summary>
