@@ -39,11 +39,9 @@ namespace Microsoft.UI.Xaml.Controls
 			protected override string GetNameCore()
 			{
 				var returnValue = base.GetNameCore();
-				if (returnValue == null)
+				if (string.IsNullOrEmpty(returnValue) && Owner is CalendarViewBaseItem owner)
 				{
-					UIElement spOwner;
-					spOwner = Owner;
-					returnValue = (spOwner as CalendarViewItem).GetMainText();
+					returnValue = owner.GetMainText();
 				}
 
 				return returnValue;
