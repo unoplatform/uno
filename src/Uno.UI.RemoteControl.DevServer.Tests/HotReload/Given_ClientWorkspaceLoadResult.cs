@@ -37,7 +37,7 @@ public class Given_ClientWorkspaceLoadResult
 
 		await publishOnSecondConnection.Should().NotThrowAsync(
 			because: "each connection is answered with its own workspace-load result");
-		ResultOf(sut.WaitForWorkspaceLoaded(CancellationToken.None)).Should().Be(
+		(await CurrentResult(sut)).Should().Be(
 			secondLoaded, because: "the current connection's result is the one that matters");
 	}
 
@@ -55,7 +55,7 @@ public class Given_ClientWorkspaceLoadResult
 
 			await PublishWorkspaceLoadResult(sut, loaded);
 
-			ResultOf(sut.WaitForWorkspaceLoaded(CancellationToken.None)).Should().Be(loaded);
+			(await CurrentResult(sut)).Should().Be(loaded);
 		}
 	}
 
@@ -76,7 +76,8 @@ public class Given_ClientWorkspaceLoadResult
 
 		await PublishWorkspaceLoadResult(sut, workspaceInitialized: false);
 
-		ResultOf(secondResult).Should().BeFalse(because: "the wait ends with the new server's result");
+		secondResult.IsCompletedSuccessfully.Should().BeTrue(because: "the new server answered");
+		(await secondResult).Should().BeFalse(because: "the wait ends with the new server's result");
 	}
 
 	[TestMethod]
@@ -94,7 +95,8 @@ public class Given_ClientWorkspaceLoadResult
 		waiter.IsCompleted.Should().BeFalse(because: "no server answered yet");
 		await PublishWorkspaceLoadResult(sut, workspaceInitialized: true);
 
-		ResultOf(waiter).Should().BeTrue(because: "the waiter must not be left on an abandoned task");
+		waiter.IsCompletedSuccessfully.Should().BeTrue(because: "the waiter must not be left on an abandoned task");
+		(await waiter).Should().BeTrue();
 	}
 
 	[TestMethod]
@@ -113,7 +115,7 @@ public class Given_ClientWorkspaceLoadResult
 		var repeat = () => PublishWorkspaceLoadResult(sut, repeatLoaded);
 
 		await repeat.Should().NotThrowAsync(because: "a repeated result must not fail the frame");
-		ResultOf(sut.WaitForWorkspaceLoaded(CancellationToken.None)).Should().Be(
+		(await CurrentResult(sut)).Should().Be(
 			firstLoaded, because: "the first result on a connection wins");
 	}
 
@@ -140,7 +142,7 @@ public class Given_ClientWorkspaceLoadResult
 		await sut.Initialize();
 
 		waitingWhenConfigureServerSent.Should().BeTrue(because: "the previous result must be gone before the new server can answer");
-		ResultOf(sut.WaitForWorkspaceLoaded(CancellationToken.None)).Should().BeFalse(
+		(await CurrentResult(sut)).Should().BeFalse(
 			because: "the answer sent while configuring belongs to the new connection");
 	}
 
@@ -163,7 +165,7 @@ public class Given_ClientWorkspaceLoadResult
 		client.OnSend = _ => throw new InvalidOperationException("The connection was lost.");
 		await sut.Initialize();
 
-		ResultOf(sut.WaitForWorkspaceLoaded(CancellationToken.None)).Should().BeFalse(
+		(await CurrentResult(sut)).Should().BeFalse(
 			because: "no result can arrive on this connection");
 	}
 
@@ -177,7 +179,7 @@ public class Given_ClientWorkspaceLoadResult
 
 		await sut.Initialize();
 
-		ResultOf(sut.WaitForWorkspaceLoaded(CancellationToken.None)).Should().BeFalse();
+		(await CurrentResult(sut)).Should().BeFalse();
 	}
 
 	[TestMethod]
@@ -197,14 +199,13 @@ public class Given_ClientWorkspaceLoadResult
 			because: "cancelling one wait must not complete the result for other callers");
 	}
 
-	// Fails the test instead of hanging it when the task is not completed.
-	private static bool ResultOf(Task<bool> workspaceLoaded)
+	// Fails the test instead of hanging it when no result has arrived.
+	private static async Task<bool> CurrentResult(ClientHotReloadProcessor sut)
 	{
-		workspaceLoaded.IsCompletedSuccessfully.Should().BeTrue(because: "a server answered on this connection");
+		var workspaceLoaded = sut.WaitForWorkspaceLoaded(CancellationToken.None);
+		workspaceLoaded.IsCompletedSuccessfully.Should().BeTrue(because: "a result was recorded for this connection");
 
-#pragma warning disable VSTHRD002 // Asserted completed on the line above.
-		return workspaceLoaded.Result;
-#pragma warning restore VSTHRD002
+		return await workspaceLoaded;
 	}
 
 	private static Task PublishWorkspaceLoadResult(ClientHotReloadProcessor sut, bool workspaceInitialized)
