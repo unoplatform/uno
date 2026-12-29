@@ -454,10 +454,9 @@ namespace Microsoft.UI.Xaml.Controls
 			_pageNode?.InvalidateContent();
 
 			InvalidateInlineAndRequireRepaint();
-			// Master content/property changes invalidate the linked overflow chain so it re-measures
-			// its slice from the (re)computed master break. Mirrors CRichTextBlock::InvalidateContentMeasure
-			// driving CRichTextBlockOverflow::InvalidateAllOverflowContentMeasure down the chain.
-			InvalidateOverflowChainContentMeasure();
+			// The overflows' content too, not only their measure: a paragraph that starts in an overflow keeps the layout of
+			// its old text until its page's content is invalidated.
+			InvalidateOverflowChainContent(clearCachedLinks: true);
 		}
 		partial void OnForegroundChangedPartial() => InvalidateInlineAndRequireRepaint();
 
