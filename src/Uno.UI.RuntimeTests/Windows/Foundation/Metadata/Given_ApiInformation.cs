@@ -23,6 +23,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Foundation.Metadata
 		}
 
 		[TestMethod]
+		public void When_IsMethodPresent_OverloadedMethod()
+		{
+			// CreateFileAsync has several overloads; this used to throw
+			// AmbiguousMatchException instead of returning true.
+			Assert.IsTrue(ApiInformation.IsMethodPresent("Windows.Storage.StorageFolder", "CreateFileAsync"));
+			Assert.IsFalse(ApiInformation.IsMethodPresent("Windows.Storage.StorageFolder", "IDontExist"));
+		}
+
+		[TestMethod]
 		public void When_StoreContract()
 		{
 			var isPresent = ApiInformation.IsApiContractPresent("Windows.Services.Store.StoreContract", 1);
