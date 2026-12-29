@@ -238,11 +238,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 				SetAnimatorDuration();//Set the duration of the animator
 
-				if (_animator is CPUBoundAnimator<T> cpuBound)
-				{
-					cpuBound.EndsWithoutFrames = EndsWithoutFrames(_owner.RepeatBehavior);
-				}
-
 				_animator.DisposeWith(_subscriptions);
 
 				if (ReportEachFrame())

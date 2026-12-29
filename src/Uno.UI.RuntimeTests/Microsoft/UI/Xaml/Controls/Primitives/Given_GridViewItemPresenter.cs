@@ -62,6 +62,7 @@ public class Given_GridViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Implicit_GridViewItem_Selected_In_Multiple_Mode_Then_Chrome_Drawn()
 	{
 		var grid = new GridView

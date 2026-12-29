@@ -13,7 +13,6 @@ using Windows.ApplicationModel.Resources;
 using Windows.ApplicationModel.Resources.Core;
 using Windows.Storage.Streams;
 using static Microsoft.VisualStudio.TestTools.UnitTesting.ConditionMode;
-using static Microsoft.VisualStudio.TestTools.UnitTesting.RuntimeTestPlatforms;
 
 namespace Uno.UI.RuntimeTests.Tests;
 
@@ -46,7 +45,7 @@ partial class Given_Clipboard
 	[TestMethod]
 	[RunsOnUIThread]
 	// note: do not enable this for wasm, without adjust default clipboard permission
-	[PlatformCondition(Include, SkiaWin32 | SkiaIOS)]
+	[PlatformCondition(Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.IOS)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23962")]
 	public async Task When_GetSet_Clipboard_Text()
 	{
@@ -68,7 +67,7 @@ partial class Given_Clipboard
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(Include, SkiaWin32)]
+	[PlatformCondition(Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_GetSet_Clipboard_ByteArray()
 	{
 		var package = new DataPackage();
@@ -86,7 +85,7 @@ partial class Given_Clipboard
 #if __SKIA__
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(Include, SkiaWin32)]
+	[PlatformCondition(Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_GetSet_Clipboard_Bitmap_With_Png()
 	{
 		var package = new DataPackage();
@@ -107,7 +106,7 @@ partial class Given_Clipboard
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(Include, SkiaWin32)]
+	[PlatformCondition(Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_GetSet_Clipboard_Bitmap_With_Bmp()
 	{
 		var package = new DataPackage();
@@ -125,11 +124,36 @@ partial class Given_Clipboard
 		SkiaImageAssert.ArePixelsEqual(bytes, results);
 #endif
 	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(Include, RuntimeTestPlatforms.Win32)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25866")]
+	public async Task When_Clipboard_Bitmap_Reopened_After_Dispose_Then_Reads_All_Of_It()
+	{
+		var package = new DataPackage();
+		package.SetBitmap(await ToRAReferenceAsync(Convert.FromBase64String(TestBmpBase64)));
+		Clipboard.SetContent(package);
+
+		var reference = await Clipboard.GetContent().GetBitmapAsync();
+
+		// An app opens the pasted bitmap to read its size, disposes it, then opens it again to read the content.
+		ulong size;
+		using (var first = await reference.OpenReadAsync())
+		{
+			size = first.Size;
+		}
+
+		Assert.AreNotEqual(0ul, size);
+		using var second = await reference.OpenReadAsync();
+		Assert.AreEqual(0ul, second.Position);
+		Assert.AreEqual(size, (ulong)ToBytes(second).Length);
+	}
 #endif
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(Include, SkiaAndroid)]
+	[PlatformCondition(Include, RuntimeTestPlatforms.Android)]
 	public async Task When_SetContent_Then_ContentChanged_Raised_Once()
 	{
 		await DelayForClipboard();
@@ -158,7 +182,7 @@ partial class Given_Clipboard
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(Include, SkiaAndroid)]
+	[PlatformCondition(Include, RuntimeTestPlatforms.Android)]
 	public async Task When_Clear_Then_ContentChanged_Raised_Once()
 	{
 		await ClipboardHelper.SeedDummyData();
@@ -186,7 +210,7 @@ partial class Given_Clipboard
 		// On Android/iOS, SetContent dispatches the write asynchronously
 		// via CoreDispatcher.Main.RunAsync. On Wasm, clipboard access is also async.
 		var platform = RuntimeTestsPlatformHelper.CurrentPlatform;
-		if ((RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS).HasFlag(platform))
+		if ((RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS).HasFlag(platform))
 		{
 			await Task.Delay(1000);
 		}

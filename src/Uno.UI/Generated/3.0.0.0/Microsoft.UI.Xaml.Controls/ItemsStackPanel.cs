@@ -8,32 +8,12 @@ namespace Microsoft.UI.Xaml.Controls;
 public partial class ItemsStackPanel : global::Microsoft.UI.Xaml.Controls.Panel
 {
 	// Skipping already declared property AreStickyGroupHeadersEnabledProperty
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty CacheLengthProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(CacheLength), typeof(double),
-		typeof(global::Microsoft.UI.Xaml.Controls.ItemsStackPanel),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(global::Uno.UI.Helpers.Boxes.DoubleBoxes.Zero));
-#endif
+	// Skipping already declared property CacheLengthProperty
 	// Skipping already declared property GroupHeaderPlacementProperty
 	// Skipping already declared property GroupPaddingProperty
 	// Skipping already declared property OrientationProperty
 	// Skipping already declared property AreStickyGroupHeadersEnabled
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public double CacheLength
-	{
-		get
-		{
-			return (double)this.GetValue(CacheLengthProperty);
-		}
-		set
-		{
-			this.SetValue(CacheLengthProperty, global::Uno.UI.Helpers.Boxes.Boxer.Box(value));
-		}
-	}
-#endif
+	// Skipping already declared property CacheLength
 #if __SKIA__
 	[global::Uno.NotImplemented("__SKIA__")]
 	public int FirstCacheIndex

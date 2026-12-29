@@ -22,6 +22,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	public class Given_RichTextBlock_Highlighters
 	{
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Highlight_Paints_First_Word_Only()
 		{
 			var SUT = new RichTextBlock
@@ -58,6 +59,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Highlighter_Has_No_Brushes()
 		{
 			// Sized to its text, so both checked quarters lie over glyphs: the first inside the
@@ -98,6 +100,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Cleared_Highlighter_Is_Mutated_And_ReAdded()
 		{
 			var SUT = new RichTextBlock
@@ -164,6 +167,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		public async Task When_Multiple_Highlighters_All_Paint()
 		{
@@ -221,6 +225,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Highlight_Spans_Second_Paragraph_Across_Separator()
 		{
 			// Global text is "First\r\nSecond"; the second paragraph starts at global offset 7
@@ -262,6 +267,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		public async Task When_Highlight_Reaches_The_Overflow()
 		{

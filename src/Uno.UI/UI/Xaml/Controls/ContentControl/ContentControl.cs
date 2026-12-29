@@ -58,7 +58,7 @@ namespace Microsoft.UI.Xaml.Controls
 					// NOTE: There's a case we currently don't support: if the Content is a DependencyObject but *not* a FrameworkElement, then
 					// the DataContext won't get propagated and any bindings won't get updated.
 					FrameworkPropertyMetadataOptions.ValueDoesNotInheritDataContext | FrameworkPropertyMetadataOptions.AffectsMeasure,
-					propertyChangedCallback: (s, e) => ((ContentControl)s)?.OnContentChanged(e.OldValue, e.NewValue)
+					propertyChangedCallback: (s, e) => ((ContentControl)s)?.OnContentPropertyChanged(e.OldValue, e.NewValue)
 				)
 			);
 
@@ -105,6 +105,12 @@ namespace Microsoft.UI.Xaml.Controls
 				)
 			);
 		#endregion
+
+		private void OnContentPropertyChanged(object oldContent, object newContent)
+		{
+			InvalidateDefaultVisuals(oldContent, newContent);
+			OnContentChanged(oldContent, newContent);
+		}
 
 		protected virtual void OnContentChanged(object oldContent, object newContent)
 		{

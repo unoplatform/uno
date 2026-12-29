@@ -16,6 +16,9 @@ internal sealed class SKCanvasVisual(SKCanvasElement owner, Compositor composito
 {
 	internal override bool CanPaint() => true;
 
+	// Custom drawing occupies the canvas bounds independently of the background and border brushes.
+	internal override bool HitTest(Point point) => new Rect(0, 0, Size.X, Size.Y).Contains(point);
+
 	// The canvas paints over the whole visual, which the inherited background and ring don't describe.
 	private protected override bool TryBuildPaintedGeometry(out IGeometry? geometry)
 	{

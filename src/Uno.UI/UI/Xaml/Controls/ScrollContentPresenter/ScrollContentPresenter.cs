@@ -146,7 +146,11 @@ namespace Microsoft.UI.Xaml.Controls
 				if (allowVerticalOverflow)
 				{
 					childPreventsInfiniteAvailableHeight = !child.WantsScrollViewerToObscureAvailableSizeBasedOnScrollBarVisibility(Orientation.Vertical);
-					if (!sizesContentToTemplatedParent && !childPreventsInfiniteAvailableHeight)
+					// An infinite available height is given to the child unless:
+					// - this ScrollContentPresenter belongs to a SemanticZoom control.
+					// - the child FrameworkElement blocks an infinite available height - this is the case for a ModernCollectionBasePanel that is virtualizing horizontally.
+					// - this ScrollContentPresenter's SizesContentToTemplatedParent property is set to True.
+					if (!m_isSemanticZoomPresenter && !sizesContentToTemplatedParent && !childPreventsInfiniteAvailableHeight)
 					{
 						slotSize.Height = double.PositiveInfinity;
 					}
@@ -154,7 +158,11 @@ namespace Microsoft.UI.Xaml.Controls
 				if (allowHorizontalOverflow)
 				{
 					childPreventsInfiniteAvailableWidth = !child.WantsScrollViewerToObscureAvailableSizeBasedOnScrollBarVisibility(Orientation.Horizontal);
-					if (!sizesContentToTemplatedParent && !childPreventsInfiniteAvailableWidth)
+					// An infinite available width is given to the child unless:
+					// - this ScrollContentPresenter belongs to a SemanticZoom control.
+					// - the child FrameworkElement blocks an infinite available width - this is the case for a ModernCollectionBasePanel that is virtualizing vertically.
+					// - this ScrollContentPresenter's SizesContentToTemplatedParent property is set to True.
+					if (!m_isSemanticZoomPresenter && !sizesContentToTemplatedParent && !childPreventsInfiniteAvailableWidth)
 					{
 						slotSize.Width = double.PositiveInfinity;
 					}
@@ -238,7 +246,8 @@ namespace Microsoft.UI.Xaml.Controls
 				if (e.KeyModifiers == VirtualKeyModifiers.Control)
 				{
 #if UNO_HAS_MANAGED_SCROLL_PRESENTER
-					if (Scroller?.ZoomMode == ZoomMode.Enabled)
+					// MUX Reference ScrollViewer_Partial.cpp, OnPointerWheelChanged: Ctrl+wheel zoom input is left to a hosting SemanticZoom (m_ignoreSemanticZoomNavigationInput).
+					if (Scroller?.ZoomMode == ZoomMode.Enabled && !(Scroller?.m_ignoreSemanticZoomNavigationInput ?? false))
 					{
 						// Calculate zoom change (positive delta = zoom in, negative = zoom out)
 						// WinUI zooms toward viewport center for Ctrl+Wheel (not cursor position)

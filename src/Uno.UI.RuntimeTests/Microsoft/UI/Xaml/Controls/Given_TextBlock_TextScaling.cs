@@ -13,6 +13,7 @@ using Windows.UI.ViewManagement;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
+[PlatformSensitive]
 [RunsOnUIThread]
 public class Given_TextBlock_TextScaling
 {
@@ -56,7 +57,7 @@ public class Given_TextBlock_TextScaling
 	// The simulators run at the default content size category, which is no text scaling. tvOS's body
 	// text is 29pt rather than iOS's 17pt, so a fixed iOS baseline scaled all tvOS text by 1.7.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaUIKit)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UIKit)]
 	public void When_Default_Content_Size_TextScaleFactor_Is_One()
 		=> Assert.AreEqual(1.0, new UISettings().TextScaleFactor, 0.01);
 
@@ -229,7 +230,7 @@ public class Given_TextBlock_TextScaling
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 	[DynamicDependency("GetHostForRoot", "Uno.UI.Hosting.XamlRootMap", "Uno.UI")]
 	[DynamicDependency("get_Activity", "Uno.UI.Runtime.Android.AndroidSkiaXamlRootHost", "Uno.UI.Runtime.Android")]
 	[DynamicDependency("RaiseConfigurationChanges", "Uno.UI.Runtime.Android.ApplicationActivity", "Uno.UI.Runtime.Android")]
@@ -246,7 +247,7 @@ public class Given_TextBlock_TextScaling
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 	public async Task When_FontScaleRefresh_Has_No_DecorView()
 	{
 		var (activityType, scheduleFontScaleRefresh, raiseConfigurationChanges) = GetApplicationActivityInfo();

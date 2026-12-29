@@ -21,7 +21,7 @@ public class Given_NativeElementFocus
 {
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26274")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Android)]
 	public async Task When_Native_Element_Gets_Focus_Then_Host_Gets_Focus()
 	{
 		await using var native = FocusableNativeElement.Create();
@@ -39,7 +39,7 @@ public class Given_NativeElementFocus
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26274")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Android)]
 	public async Task When_Native_Element_Gets_Focus_And_Host_Redirects_Focus()
 	{
 		await using var native = FocusableNativeElement.Create();
@@ -67,7 +67,7 @@ public class Given_NativeElementFocus
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26274")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Android)]
 	public async Task When_Native_Element_Gets_Focus_And_Host_Disallows_Focus_On_Interaction()
 	{
 		await using var native = FocusableNativeElement.Create();
@@ -88,7 +88,7 @@ public class Given_NativeElementFocus
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26274")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Android)]
 	public async Task When_Native_Element_Gets_Focus_And_Host_Is_Already_Focused()
 	{
 		await using var native = FocusableNativeElement.Create();
@@ -111,7 +111,7 @@ public class Given_NativeElementFocus
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26274")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Android)]
 	public async Task When_Native_Element_In_Flyout_Gets_Focus()
 	{
 		await using var native = FocusableNativeElement.Create();
@@ -147,7 +147,7 @@ public class Given_NativeElementFocus
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26274")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Accessibility_Is_Enabled_While_Native_Element_Has_Focus()
 	{
 		await using var native = FocusableNativeElement.Create();
@@ -177,7 +177,7 @@ public class Given_NativeElementFocus
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26274")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Android)]
 	public async Task When_Native_Element_Gets_Focus_Then_TextBox_Can_Take_Focus_Back()
 	{
 		await using var native = FocusableNativeElement.Create();
@@ -204,7 +204,7 @@ public class Given_NativeElementFocus
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26274")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Android)]
 	public async Task When_Native_Element_Gets_Focus_And_Host_Is_Not_A_Tab_Stop()
 	{
 		await using var native = FocusableNativeElement.Create();
@@ -224,7 +224,7 @@ public class Given_NativeElementFocus
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26274")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Native_Element_Gets_And_Loses_Focus_Before_The_Event_Is_Processed()
 	{
 		await using var native = FocusableNativeElement.Create();
@@ -248,7 +248,7 @@ public class Given_NativeElementFocus
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26274")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Android)]
 	public async Task When_Focused_Native_Element_Is_Detached()
 	{
 		await using var native = FocusableNativeElement.Create();
@@ -271,7 +271,7 @@ public class Given_NativeElementFocus
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26274")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Focused_Native_Element_Loses_Focus_Outside_Xaml()
 	{
 		await using var native = FocusableNativeElement.Create();
@@ -294,7 +294,7 @@ public class Given_NativeElementFocus
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26274")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Input_In_Hosted_Iframe_Gets_Focus_Then_Host_Gets_Focus()
 	{
 		await using var native = new FocusableNativeElement.HtmlIframeInput();

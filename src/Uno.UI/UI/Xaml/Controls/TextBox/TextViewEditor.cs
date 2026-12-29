@@ -46,7 +46,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 				var start = Math.Min(selectionStart, selectionStart + selectionLength);
 				var end = Math.Max(selectionStart, selectionStart + selectionLength);
-				text = text[..start] + text[end..];
+				text = string.Concat(text.AsSpan(0, start), text.AsSpan(end));
 				selectionLength = 0;
 				selectionStart = start;
 			}
@@ -65,7 +65,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 				var oldText = text;
 				var index = ctrl ? TextBoxView.DisplayBlock.ParsedText.GetWordAt(selectionStart, false).start : selectionStart - 1;
-				text = text[..index] + text[selectionStart..];
+				text = string.Concat(text.AsSpan(0, index), text.AsSpan(selectionStart));
 				selectionStart = index;
 
 				if (ctrl)
@@ -363,7 +363,7 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				var start = Math.Min(selectionStart, selectionStart + selectionLength);
 				var end = Math.Max(selectionStart, selectionStart + selectionLength);
-				text = text[..start] + text[end..];
+				text = string.Concat(text.AsSpan(0, start), text.AsSpan(end));
 				_host.CommitDelete(oldText, text, selectionStart, selectionLength);
 				selectionLength = 0;
 				selectionStart = start;
@@ -386,7 +386,7 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					index = selectionStart + 1;
 				}
-				text = text[..selectionStart] + text[index..];
+				text = string.Concat(text.AsSpan(0, selectionStart), text.AsSpan(index));
 				// On WinUI, when ctrl-delete is Undone, the deleted text actually gets selected even though initially, nothing was selected
 				_host.CommitDelete(oldText, text, selectionStart, ctrl ? index - selectionStart : 0);
 			}

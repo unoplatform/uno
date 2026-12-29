@@ -155,11 +155,14 @@ Solution: Move your Uno solution/project(s) to a different location, one that is
 
 The DevServer package (Uno.WinUI.DevServer or Uno.UI.DevServer) is intended for development builds only and provides features such as Hot Reload and Remote Control debugging. These features should not be included in optimized/release builds.
 
+The `Uno.Sdk` reports a variation of this error when an optimized build finds the DevServer, Hot Design or App MCP package in the restored package graph while the project does not reference it. `Uno.Sdk` only adds these packages to non-optimized (Debug) restores, but NuGet restore is not per-configuration: `obj/project.assets.json` is shared by all configurations. A Debug restore (e.g. `dotnet restore`, or an IDE restoring for another configuration) followed by `dotnet build -c Release --no-restore` therefore leaves those packages in the build.
+
 To fix this issue:
 
+- If the project doesn't reference the package, restore again with the configuration being built: build without `--no-restore`, or run `dotnet restore -p:Configuration=Release` (passing the same properties as the build). If the error persists, a referenced project or package references it
 - If you're building for release, remove the `PackageReference` to `Uno.WinUI.DevServer` or `Uno.UI.DevServer` from your project file
 - If you need to keep the package reference, set `<Optimize>false</Optimize>` in your project configuration
-- Consider using conditional package references that only include DevServer in Debug configuration:
+- Consider using conditional package references that only include DevServer in Debug configuration (restore with the configuration you build, as above):
 
 ```xml
 <ItemGroup Condition="'$(Configuration)' == 'Debug'">
@@ -418,6 +421,18 @@ To fix this, if the project relies on the native embedding of Uno.Extensions, re
 The `UnoWebGpuNative` property selects the WebGPU library that an app using the `WebGpu` Uno Feature ships on native targets: `Dawn`, the default, or `WgpuNative`. The build reports this error when the property is set to any other value, rather than silently falling back to one of them.
 
 To fix this, set `UnoWebGpuNative` to `Dawn` or `WgpuNative`, or remove it to use Dawn. See [Choosing the WebGPU library](xref:uno.features.renderer.webgpu#choosing-the-webgpu-library).
+
+### UNOB0038: WebAssembly multithreading does not work on this target framework yet
+
+The `WasmMultithreading` Uno Feature enables [WebAssembly multithreading](xref:Uno.Features.WasmMultithreading) by setting `WasmEnableThreads` for the app. Multithreading is supported on `net10.0-browserwasm` only for now, and does not work on `net11.0-browserwasm`. The build reports this warning when an app lists the feature and builds for another `browserwasm` target framework: the Uno.Sdk still enables multithreading there, so the app builds, but it is not expected to run.
+
+To fix this, target `net10.0-browserwasm`. An app that also builds for `net11.0-browserwasm` can build that target single-threaded instead:
+
+```xml
+<PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-browserwasm'">
+  <WasmEnableThreads>false</WasmEnableThreads>
+</PropertyGroup>
+```
 
 ## Compiler Errors
 
