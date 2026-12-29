@@ -1,7 +1,6 @@
 using System;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
@@ -28,7 +27,7 @@ public class Given_ClientWorkspaceLoadResult
 	[DataRow(true, true, DisplayName = "loaded on both servers")]
 	public async Task When_ResultAfterReconnect_Then_AcceptedAndReported(bool firstLoaded, bool secondLoaded)
 	{
-		var sut = new ClientHotReloadProcessor(new StubRemoteControlClient());
+		using var sut = new ClientHotReloadProcessor(new StubRemoteControlClient());
 
 		await sut.Initialize();
 		await PublishWorkspaceLoadResult(sut, firstLoaded);
@@ -46,7 +45,7 @@ public class Given_ClientWorkspaceLoadResult
 	[Description("Every reconnect starts over, not only the first one.")]
 	public async Task When_ReconnectedTwice_Then_EachResultReported()
 	{
-		var sut = new ClientHotReloadProcessor(new StubRemoteControlClient());
+		using var sut = new ClientHotReloadProcessor(new StubRemoteControlClient());
 
 		foreach (var loaded in new[] { true, false, true })
 		{
@@ -66,7 +65,7 @@ public class Given_ClientWorkspaceLoadResult
 		+ "instead of returning the previous server's result.")]
 	public async Task When_ReconnectedAndNoResultYet_Then_Waits()
 	{
-		var sut = new ClientHotReloadProcessor(new StubRemoteControlClient());
+		using var sut = new ClientHotReloadProcessor(new StubRemoteControlClient());
 		await sut.Initialize();
 		await PublishWorkspaceLoadResult(sut, workspaceInitialized: true);
 
@@ -82,12 +81,12 @@ public class Given_ClientWorkspaceLoadResult
 
 	[TestMethod]
 	[Description(
-		"Guard (passes without the fix): a caller that started waiting before any result keeps waiting across a "
+		"A caller that started waiting before any result keeps waiting across a "
 		+ "reconnect and gets the first result that arrives. A connection lost before its workspace loaded must "
 		+ "not strand the caller.")]
 	public async Task When_WaitingAcrossReconnect_Then_GetsFirstResult()
 	{
-		var sut = new ClientHotReloadProcessor(new StubRemoteControlClient());
+		using var sut = new ClientHotReloadProcessor(new StubRemoteControlClient());
 		await sut.Initialize();
 		var waiter = sut.WaitForWorkspaceLoaded(CancellationToken.None);
 
@@ -107,7 +106,7 @@ public class Given_ClientWorkspaceLoadResult
 	[DataRow(false, true, DisplayName = "a different result the second time (failed first)")]
 	public async Task When_ResultRepeatedOnSameConnection_Then_FirstIsKept(bool firstLoaded, bool repeatLoaded)
 	{
-		var sut = new ClientHotReloadProcessor(new StubRemoteControlClient());
+		using var sut = new ClientHotReloadProcessor(new StubRemoteControlClient());
 		await sut.Initialize();
 		await PublishWorkspaceLoadResult(sut, firstLoaded);
 
@@ -120,27 +119,72 @@ public class Given_ClientWorkspaceLoadResult
 
 	[TestMethod]
 	[Description(
-		"When the client cannot configure the new server, that server will never answer: the result must be "
-		+ "reported as not loaded instead of leaving callers waiting.")]
-	public async Task When_ConfigureServerFailsAfterReconnect_Then_ReportedAsNotLoaded()
+		"The new wait must start before ConfigureServer is sent: a server that answers at once must complete the "
+		+ "new wait, not the previous connection's.")]
+	public async Task When_ServerAnswersWhileConfiguring_Then_NewWaitGetsIt()
 	{
 		var client = new StubRemoteControlClient();
-		var sut = new ClientHotReloadProcessor(client);
+		using var sut = new ClientHotReloadProcessor(client);
 		await sut.Initialize();
 		await PublishWorkspaceLoadResult(sut, workspaceInitialized: true);
 
-		client.AppType = CreateAppTypeWithUnsupportedHotReloadMode();
+		bool? waitingWhenConfigureServerSent = null;
+		client.OnSend = async message =>
+		{
+			if (message is ConfigureServer)
+			{
+				waitingWhenConfigureServerSent = !sut.WaitForWorkspaceLoaded(CancellationToken.None).IsCompleted;
+				await PublishWorkspaceLoadResult(sut, workspaceInitialized: false);
+			}
+		};
+		await sut.Initialize();
+
+		waitingWhenConfigureServerSent.Should().BeTrue(because: "the previous result must be gone before the new server can answer");
+		ResultOf(sut.WaitForWorkspaceLoaded(CancellationToken.None)).Should().BeFalse(
+			because: "the answer sent while configuring belongs to the new connection");
+	}
+
+	[TestMethod]
+	[Description(
+		"When the client cannot configure the server, that server will never answer: the result must be "
+		+ "reported as not loaded instead of leaving callers waiting.")]
+	[DataRow(false, DisplayName = "on the first connection")]
+	[DataRow(true, DisplayName = "after a reconnect that follows a loaded workspace")]
+	public async Task When_ConfigureServerFails_Then_ReportedAsNotLoaded(bool afterReconnect)
+	{
+		var client = new StubRemoteControlClient();
+		using var sut = new ClientHotReloadProcessor(client);
+		if (afterReconnect)
+		{
+			await sut.Initialize();
+			await PublishWorkspaceLoadResult(sut, workspaceInitialized: true);
+		}
+
+		client.OnSend = _ => throw new InvalidOperationException("The connection was lost.");
 		await sut.Initialize();
 
 		ResultOf(sut.WaitForWorkspaceLoaded(CancellationToken.None)).Should().BeFalse(
-			because: "the previous server's result no longer applies and the new one cannot arrive");
+			because: "no result can arrive on this connection");
+	}
+
+	[TestMethod]
+	[Description(
+		"An application without project configuration never configures the server: the result must be reported "
+		+ "as not loaded instead of leaving callers waiting.")]
+	public async Task When_NoProjectConfiguration_Then_ReportedAsNotLoaded()
+	{
+		using var sut = new ClientHotReloadProcessor(new StubRemoteControlClient { AppType = typeof(Given_ClientWorkspaceLoadResult) });
+
+		await sut.Initialize();
+
+		ResultOf(sut.WaitForWorkspaceLoaded(CancellationToken.None)).Should().BeFalse();
 	}
 
 	[TestMethod]
 	[Description("A caller can stop waiting through the cancellation token when no server answers.")]
 	public async Task When_WaitCancelled_Then_WaitEnds()
 	{
-		var sut = new ClientHotReloadProcessor(new StubRemoteControlClient());
+		using var sut = new ClientHotReloadProcessor(new StubRemoteControlClient());
 		await sut.Initialize();
 		using var cts = new CancellationTokenSource();
 		var waiter = sut.WaitForWorkspaceLoaded(cts.Token);
@@ -170,25 +214,27 @@ public class Given_ClientWorkspaceLoadResult
 		return sut.ProcessFrame(Frame.Create(1, result.Scope, HotReloadWorkspaceLoadResult.Name, result));
 	}
 
-	// An application whose project configuration makes ConfigureServer throw before anything is sent.
-	private static Type CreateAppTypeWithUnsupportedHotReloadMode()
+	private static readonly Lazy<Type> _configuredAppType = new(CreateConfiguredAppType);
+
+	// An application type whose assembly carries the project configuration, so Initialize() sends ConfigureServer.
+	private static Type CreateConfiguredAppType()
 	{
-		var unsupportedMode = "UnoHotReloadMode=" + Convert.ToBase64String(Encoding.UTF8.GetBytes("NotAHotReloadMode"));
 		var projectConfiguration = new CustomAttributeBuilder(
 			typeof(ProjectConfigurationAttribute).GetConstructor([typeof(string), typeof(string[])])!,
-			["App.csproj", new[] { unsupportedMode }]);
+			["App.csproj", Array.Empty<string>()]);
 
-		var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("ConfiguredApp"), AssemblyBuilderAccess.Run);
+		var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("ConfiguredApp"), AssemblyBuilderAccess.RunAndCollect);
 		assembly.SetCustomAttribute(projectConfiguration);
 
 		return assembly.DefineDynamicModule("ConfiguredApp").DefineType("App", TypeAttributes.Public).CreateType();
 	}
 
-	// By default AppType's assembly carries no ProjectConfigurationAttribute, so Initialize() sends nothing.
 	private sealed class StubRemoteControlClient : IRemoteControlClient
 	{
-		public Type AppType { get; set; } = typeof(Given_ClientWorkspaceLoadResult);
+		public Type AppType { get; set; } = _configuredAppType.Value;
 
-		public Task SendMessage(IMessage message) => Task.CompletedTask;
+		public Func<IMessage, Task> OnSend { get; set; } = _ => Task.CompletedTask;
+
+		public Task SendMessage(IMessage message) => OnSend(message);
 	}
 }
