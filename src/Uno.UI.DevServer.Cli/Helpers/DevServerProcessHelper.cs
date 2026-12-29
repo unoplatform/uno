@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
@@ -112,8 +113,59 @@ internal static class DevServerProcessHelper
 		return psi;
 	}
 
+	/// <summary>Quotes <paramref name="arg"/> so the started process reads it back as exactly one argument, empty included.</summary>
 	private static string QuoteArgument(string arg)
-		=> arg.Contains(' ') || arg.Contains('"') ? $"\"{arg.Replace("\"", "\\\"")}\"" : arg;
+	{
+		if (arg.Length > 0 && !arg.Any(c => char.IsWhiteSpace(c) || c == '"'))
+		{
+			return arg;
+		}
+
+		// Backslashes are literal except before a quote, where each one needs escaping too.
+		var quoted = new StringBuilder("\"");
+		var backslashes = 0;
+		foreach (var c in arg)
+		{
+			if (c == '\\')
+			{
+				backslashes++;
+				continue;
+			}
+
+			quoted.Append('\\', c == '"' ? (backslashes * 2) + 1 : backslashes).Append(c);
+			backslashes = 0;
+		}
+
+		return quoted.Append('\\', backslashes * 2).Append('"').ToString();
+	}
+
+	/// <summary>
+	/// Determines whether a server is orphaned: its parent process is no longer alive.
+	/// A server with <c>ppid=0</c> has no parent monitoring at all, which means it will
+	/// never self-terminate — we treat that as orphaned so it gets killed and respawned
+	/// with proper parent tracking, under this process's sign-in only (see <c>StartCommandHandler.EnsureSameSignInWhenUnparented</c>).
+	/// </summary>
+	internal static bool IsOrphanedServer(int parentProcessId)
+	{
+		if (parentProcessId <= 0)
+		{
+			// No parent tracking → always considered orphaned.
+			return true;
+		}
+
+		try
+		{
+			var parent = Process.GetProcessById(parentProcessId);
+			// Process exists and hasn't exited.
+			return parent.HasExited;
+		}
+		catch (ArgumentException)
+		{
+			// Process not found → parent is dead → orphaned.
+			return true;
+		}
+	}
+
 
 	private static void PropagateDotnetRootVariables(ProcessStartInfo startInfo)
 	{

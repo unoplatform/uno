@@ -241,6 +241,7 @@ internal class UnoToolsLocator(ILogger<UnoToolsLocator> logger, TargetsAddInReso
 						StartTime = s.StartTime,
 						IdeChannelId = s.IdeChannelId,
 						SolutionPath = s.SolutionPath,
+						CredentialFingerprint = s.CredentialFingerprint,
 						ProcessChain = ambient.GetProcessChain(s)
 							.Select(node => new ProcessChainEntry
 							{

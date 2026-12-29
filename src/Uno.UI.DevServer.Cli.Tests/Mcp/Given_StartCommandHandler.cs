@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using AwesomeAssertions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Uno.UI.DevServer.Cli.Helpers;
 
@@ -49,6 +50,32 @@ public class Given_StartCommandHandler
 		var args = handler.BuildDirectLaunchArgs("/path/to/host.dll", parsed, addins: "", workingDirectory: "/app");
 
 		args.Arguments.Should().Contain("--addins ; --metadata-updates");
+	}
+
+	[TestMethod]
+	[Description("An empty --addins passed through reaches the host as an empty list, so the host loads no add-in the token check skipped.")]
+	public void BuildDirectLaunchArgs_KeepsAnEmptyAddInListPassedThrough()
+	{
+		var handler = CreateHandler();
+		var parsed = StartCommandHandler.ParseStartArgs(["start", "--httpPort", "50000", "--addins", ""]);
+
+		var args = handler.BuildDirectLaunchArgs("/path/to/host.dll", parsed, addins: "resolved.dll", workingDirectory: "/app");
+
+		HostTokenSupport.EffectiveAddIns("resolved.dll", parsed.PassthroughArgs).Should().BeEmpty();
+		args.Arguments.Should().EndWith("--addins resolved.dll --addins \"\"");
+		new ConfigurationBuilder().AddCommandLine(["--addins", "resolved.dll", "--addins", ""]).Build()["addins"].Should().BeEmpty();
+	}
+
+	[TestMethod]
+	[Description("A passed-through argument holding whitespace, a quote or trailing backslashes reaches the host whole, so it cannot carry an --addins the token check did not see.")]
+	public void BuildDirectLaunchArgs_PassesEachArgumentThroughWhole()
+	{
+		var handler = CreateHandler();
+		var parsed = StartCommandHandler.ParseStartArgs(["start", "--httpPort", "50000", "--metadata", "x\t--addins=old.dll", "--label", "a b\\", "--title", "q\"r"]);
+
+		var args = handler.BuildDirectLaunchArgs("/path/to/host.dll", parsed, addins: null, workingDirectory: "/app");
+
+		args.Arguments.Should().EndWith("--metadata \"x\t--addins=old.dll\" --label \"a b\\\\\" --title \"q\\\"r\"");
 	}
 
 	[TestMethod]
@@ -185,12 +212,12 @@ public class Given_StartCommandHandler
 	}
 
 	[TestMethod]
-	[Description("A devserver its parent left behind is replaced whatever its sign-in.")]
+	[Description("A devserver whose parent exited is replaced whatever its sign-in.")]
 	public async Task RunAsync_OrphanedServerWithAnotherSignIn_IsReplaced()
 	{
 		var spawned = false;
 		var handler = CreateHandler(
-			existingServerBySolution: new FakeServerInfo(ProcessId: int.MaxValue, Port: 9000, SolutionPath: "/app/app.sln", ParentProcessId: 0, CredentialFingerprint: "0123456789abcdef0123456789abcdef"),
+			existingServerBySolution: new FakeServerInfo(ProcessId: int.MaxValue, Port: 9000, SolutionPath: "/app/app.sln", ParentProcessId: int.MaxValue, CredentialFingerprint: "0123456789abcdef0123456789abcdef"),
 			onSpawnProcess: _ =>
 			{
 				spawned = true;
@@ -205,6 +232,87 @@ public class Given_StartCommandHandler
 
 		exitCode.Should().Be(0);
 		spawned.Should().BeTrue();
+	}
+
+	[TestMethod]
+	[Description("A devserver started without a parent, such as by a plain start, is not replaced under another sign-in: exit code 8.")]
+	[DataRow(true)]
+	[DataRow(false)]
+	public async Task RunAsync_UnparentedServerWithAnotherSignIn_RefusesWithoutSpawning(bool foundBySolution)
+	{
+		var spawned = false;
+		var running = new FakeServerInfo(ProcessId: int.MaxValue, Port: 9000, SolutionPath: "/app/app.sln", ParentProcessId: 0, CredentialFingerprint: "0123456789abcdef0123456789abcdef");
+		var handler = CreateHandler(
+			existingServerBySolution: foundBySolution ? running : null,
+			existingServerByPort: foundBySolution ? null : running,
+			onSpawnProcess: _ =>
+			{
+				spawned = true;
+				return Task.FromResult(DirectSpawnResult.Ready);
+			});
+
+		var start = () => handler.RunAsync(
+			hostPath: "/path/to/host.dll",
+			originalArgs: ["start", "--httpPort", "9000", "--solution", "/app/app.sln"],
+			workingDirectory: "/app",
+			addins: null);
+
+		(await start.Should().ThrowAsync<CommandExitException>()).Which.ExitCode.Should().Be(8);
+		spawned.Should().BeFalse();
+	}
+
+	[TestMethod]
+	[Description("With a token and a host too old for tokens, a leftover devserver is left running: exit code 7 comes before anything is stopped.")]
+	public async Task RunAsync_WithTokenAndHostTooOld_LeavesALeftoverServerRunning()
+	{
+		using var leftover = StartSleeper();
+		var handler = CreateHandler(
+			existingServerBySolution: new FakeServerInfo(ProcessId: leftover.Id, Port: 9000, SolutionPath: "/app/app.sln", ParentProcessId: int.MaxValue));
+		Uno.UI.RemoteControl.Host.PlatformToken.SetForTests("uno_pat_0123456789abcdefghijklmnopqrstuvwxyzABCD");
+		try
+		{
+			var start = () => handler.RunAsync(
+				hostPath: Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}", "host.dll"),
+				originalArgs: ["start", "--solution", "/app/app.sln"],
+				workingDirectory: "/app",
+				addins: null);
+
+			(await start.Should().ThrowAsync<CommandExitException>()).Which.ExitCode.Should().Be(HostTokenSupport.TooOldExitCode);
+			leftover.HasExited.Should().BeFalse();
+		}
+		finally
+		{
+			Uno.UI.RemoteControl.Host.PlatformToken.SetForTests(null);
+			leftover.Kill();
+		}
+	}
+
+	[TestMethod]
+	[Description("A leftover devserver for the solution is still stopped when start reuses another one on the requested port.")]
+	public async Task RunAsync_ReusingTheServerOnThePort_StopsTheLeftover()
+	{
+		using var leftover = StartSleeper();
+		var handler = CreateHandler(
+			existingServerBySolution: new FakeServerInfo(ProcessId: leftover.Id, Port: 9001, SolutionPath: "/app/app.sln", ParentProcessId: int.MaxValue),
+			existingServerByPort: new FakeServerInfo(ProcessId: 200, Port: 9000, SolutionPath: "/other/other.sln", ParentProcessId: Environment.ProcessId));
+		try
+		{
+			var exitCode = await handler.RunAsync(
+				hostPath: "/path/to/host.dll",
+				originalArgs: ["start", "--httpPort", "9000", "--solution", "/app/app.sln"],
+				workingDirectory: "/app",
+				addins: null);
+
+			exitCode.Should().Be(0);
+			leftover.WaitForExit(10_000).Should().BeTrue();
+		}
+		finally
+		{
+			if (!leftover.HasExited)
+			{
+				leftover.Kill();
+			}
+		}
 	}
 
 	[TestMethod]
@@ -334,6 +442,24 @@ public class Given_StartCommandHandler
 
 		var joinedArgs = args.Arguments;
 		joinedArgs.Should().Contain("--command=list");
+	}
+
+	[TestMethod]
+	[Description("stop, list and cleanup never sign in, so the host they start doesn't get the token.")]
+	public void BuildControllerModeArgs_DoesNotHandOnTheToken()
+	{
+		var handler = CreateHandler();
+		Uno.UI.RemoteControl.Host.PlatformToken.SetForTests("uno_pat_0123456789abcdefghijklmnopqrstuvwxyzABCD");
+		try
+		{
+			var args = handler.BuildControllerModeArgs("/path/to/host.dll", ["stop"], workingDirectory: "/app", addins: null);
+
+			args.Environment.Should().NotContainKey(Uno.UI.RemoteControl.Host.PlatformToken.VariableName);
+		}
+		finally
+		{
+			Uno.UI.RemoteControl.Host.PlatformToken.SetForTests(null);
+		}
 	}
 
 	[TestMethod]
@@ -530,6 +656,13 @@ public class Given_StartCommandHandler
 	}
 
 	// --- Helpers ---
+
+	private static Process StartSleeper()
+		=> Process.Start(new ProcessStartInfo(OperatingSystem.IsWindows() ? "ping" : "sleep", OperatingSystem.IsWindows() ? "-n 60 127.0.0.1" : "60")
+		{
+			CreateNoWindow = true,
+			RedirectStandardOutput = true,
+		}) ?? throw new InvalidOperationException("The stand-in devserver did not start.");
 
 	private static StartCommandHandler CreateHandler(
 		FakeServerInfo? existingServerBySolution = null,
