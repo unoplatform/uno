@@ -231,7 +231,9 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 					}
 					else
 					{
-						if (oldPageBreak is not null)
+						// NOTE (Uno): WinUI checks only the page's old break. A new page has none, while this element can
+						// still hold the break of its previous page, or one that is no longer valid.
+						if (_pBreak is not null || !_isBreakValid)
 						{
 							SetBreak(null);
 						}
@@ -488,6 +490,10 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 
 		// TODO Uno (Stage 9 overflow): clearCachedLinks resets the cached hyperlink hit-test state
 		// (m_currentLink / m_pressedHyperlink) once overflow hyperlink hit-testing is wired.
+
+		// NOTE (Uno): WinUI leaves the break valid here. It holds the layout of the old text, so a next element that is
+		// measured before this one would format from it. It waits for the new break instead.
+		_isBreakValid = false;
 
 		InvalidateMeasure();
 	}
