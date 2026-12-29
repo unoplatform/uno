@@ -89,7 +89,7 @@ public partial class ClientHotReloadProcessor : IClientProcessor, IDisposable
 				break;
 
 			case HotReloadWorkspaceLoadResult.Name:
-				ProcessWorkspaceLoadResult(frame.GetContent<HotReloadWorkspaceLoadResult>());
+				await ProcessWorkspaceLoadResult(frame.GetContent<HotReloadWorkspaceLoadResult>());
 				break;
 
 			case HotReloadStatusMessage.Name:
@@ -157,7 +157,7 @@ public partial class ClientHotReloadProcessor : IClientProcessor, IDisposable
 				_status.ReportServerState(HotReloadState.Disabled);
 
 				// The server was not configured, so it will not send a result.
-				CompleteWorkspaceLoad(false);
+				await CompleteWorkspaceLoad(false);
 
 				if (this.Log().IsEnabled(LogLevel.Error))
 				{
@@ -170,7 +170,7 @@ public partial class ClientHotReloadProcessor : IClientProcessor, IDisposable
 			_status.ReportServerState(HotReloadState.Disabled);
 
 			// Nothing is sent to the server, so it will not send a result.
-			CompleteWorkspaceLoad(false);
+			await CompleteWorkspaceLoad(false);
 
 			if (this.Log().IsEnabled(LogLevel.Error))
 			{

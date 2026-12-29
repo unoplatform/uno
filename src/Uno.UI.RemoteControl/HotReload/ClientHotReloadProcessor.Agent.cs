@@ -29,7 +29,7 @@ namespace Uno.UI.RemoteControl.HotReload
 		private bool _runningInsideVSCodeExtension; // running with Uno VS Code extension allows Hot Reload to work while debugging
 		private TaskCompletionSource<bool> _workspaceLoadResult = new();
 
-		private void ProcessWorkspaceLoadResult(HotReloadWorkspaceLoadResult hotReloadWorkspaceLoadResult)
+		private Task ProcessWorkspaceLoadResult(HotReloadWorkspaceLoadResult hotReloadWorkspaceLoadResult)
 		{
 			// If we get a workspace loaded message, we can assume that we are running with the dev-server
 			// This mean that HR won't work with the debugger attached.
@@ -38,7 +38,7 @@ namespace Uno.UI.RemoteControl.HotReload
 				_status.ReportLocallyDisabledState("Cannot initialize with debugger attached");
 			}
 
-			CompleteWorkspaceLoad(hotReloadWorkspaceLoadResult.WorkspaceInitialized);
+			return CompleteWorkspaceLoad(hotReloadWorkspaceLoadResult.WorkspaceInitialized);
 		}
 
 		/// <summary>
@@ -64,7 +64,7 @@ namespace Uno.UI.RemoteControl.HotReload
 		/// <summary>
 		/// Records the workspace load result of the current connection. The first result wins.
 		/// </summary>
-		private void CompleteWorkspaceLoad(bool workspaceInitialized)
+		private async Task CompleteWorkspaceLoad(bool workspaceInitialized)
 		{
 			var current = Volatile.Read(ref _workspaceLoadResult);
 			if (current.TrySetResult(workspaceInitialized))
@@ -73,12 +73,17 @@ namespace Uno.UI.RemoteControl.HotReload
 				{
 					this.Log().Debug($"Workspace load result: {workspaceInitialized}.");
 				}
+
+				return;
 			}
-			else if (current.Task.Result != workspaceInitialized)
+
+			// Already completed: TrySetResult just failed.
+			var received = await current.Task;
+			if (received != workspaceInitialized)
 			{
 				if (this.Log().IsEnabled(LogLevel.Warning))
 				{
-					this.Log().Warn($"Ignored a workspace load result ({workspaceInitialized}) that contradicts the one already received on this connection ({current.Task.Result}).");
+					this.Log().Warn($"Ignored a workspace load result ({workspaceInitialized}) that contradicts the one already received on this connection ({received}).");
 				}
 			}
 			else if (this.Log().IsEnabled(LogLevel.Debug))
