@@ -30,13 +30,13 @@ namespace Windows.ApplicationModel.DataTransfer
 			var dataPackageView = dataPackage.GetView();
 			var items = new List<string>();
 
-			if (dataPackageView.Contains(StandardDataFormats.Text))
+			var text = dataPackageView.Contains(StandardDataFormats.Text) ? await dataPackageView.GetTextAsync() : null;
+			var uri = await GetSharedUriAsync(dataPackageView);
+			if (GetSharedText(text, uri) is { } sharedText)
 			{
-				var text = await dataPackageView.GetTextAsync();
-				items.Add(text);
+				items.Add(sharedText);
 			}
 
-			var uri = await GetSharedUriAsync(dataPackageView);
 			if (uri != null)
 			{
 				items.Add(uri.OriginalString);
