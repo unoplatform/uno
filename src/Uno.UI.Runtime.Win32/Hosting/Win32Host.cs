@@ -155,7 +155,11 @@ public class Win32Host : UnoPlatformHost, IApplicationHost
 	/// <summary>
 	/// Gets or sets the current Skia Render surface type.
 	/// </summary>
-	/// <remarks>If <c>null</c>, the host will try to determine the most compatible mode.</remarks>
+	/// <remarks>
+	/// This property has no effect. Use
+	/// <c>UseWin32(builder =&gt; builder.ForceRenderingBackend(...))</c> to select the renderer.
+	/// </remarks>
+	[Obsolete("RenderSurfaceType has no effect. Use UseWin32 with ForceRenderingBackend to select the renderer.")]
 	public RenderSurfaceType? RenderSurfaceType { get; set; }
 
 	protected override void Initialize()
