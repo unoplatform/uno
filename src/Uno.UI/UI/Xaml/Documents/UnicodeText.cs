@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.UI;
 using Windows.UI.Text;
@@ -2897,20 +2898,31 @@ internal readonly partial struct UnicodeText : IParsedText
 			}
 		}
 
-		// The provider resolves installed fonts synchronously and defers only when a fallback must be fetched (browser
-		// Noto). A synchronously-resolved font is returned immediately; a deferred one registers a listener that
-		// re-invalidates the text once it arrives.
-		var fallbackFontTask = FontDetailsCache.GetFontForCodepoint(codepoint, fontSize, fontWeight, fontStretch, fontStyle);
-		if (fallbackFontTask.IsCompleted)
+		var providerFallback = TryGetProviderFallbackFont(codepoint, fontSize, fontWeight, fontStretch, fontStyle, fontListener, out var providerPending);
+		fontPending |= providerPending;
+		return providerFallback;
+	}
+
+	// The provider resolves installed fonts synchronously and defers only when a fallback must be fetched (browser
+	// Noto). A synchronously-resolved font is returned immediately; a deferred one registers a listener that
+	// re-invalidates the text once it arrives.
+	private static FontDetails? TryGetProviderFallbackFont(int codepoint, float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener, out bool fontPending)
+		=> TryGetLoadedFont(FontDetailsCache.GetFontForCodepoint(codepoint, fontSize, fontWeight, fontStretch, fontStyle), codepoint, fontListener, out fontPending);
+
+	// The font when it has loaded; otherwise null, and the listener is invalidated once it arrives. listenerKey groups the
+	// listeners waiting for the same font.
+	private static FontDetails? TryGetLoadedFont(Task<FontDetails?> fallbackFontTask, int listenerKey, IFontCacheUpdateListener fontListener, out bool pending)
+	{
+		pending = !fallbackFontTask.IsCompleted;
+		if (!pending)
 		{
 			return fallbackFontTask.IsCompletedSuccessfully ? fallbackFontTask.Result : null;
 		}
 
-		fontPending = true;
-		if (!_codepointToListeners.TryGetValue(codepoint, out var codepointListeners))
+		if (!_codepointToListeners.TryGetValue(listenerKey, out var codepointListeners))
 		{
 			codepointListeners = new();
-			_codepointToListeners[codepoint] = codepointListeners;
+			_codepointToListeners[listenerKey] = codepointListeners;
 		}
 		if (codepointListeners.Add(fontListener))
 		{
