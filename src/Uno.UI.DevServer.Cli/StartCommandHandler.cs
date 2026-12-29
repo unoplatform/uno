@@ -194,10 +194,8 @@ internal sealed class StartCommandHandler
 			args.Add(addins.Length == 0 ? SafeModeAddInsValue : addins);
 		}
 
-		var startInfo = DevServerProcessHelper.CreateDotnetProcessStartInfo(
+		return DevServerProcessHelper.CreateDotnetProcessStartInfo(
 			hostPath, args, workingDirectory, redirectOutput: true, enableMajorRollForward: enableMajorRollForward);
-		PlatformToken.HandOn(startInfo);
-		return startInfo;
 	}
 
 	/// <summary>
@@ -224,18 +222,21 @@ internal sealed class StartCommandHandler
 			parsed = parsed with { Solution = resolvedSolutionPath };
 		}
 
+		var leftovers = new HashSet<int>();
+
 		// Check for existing server by solution
 		if (!string.IsNullOrWhiteSpace(parsed.Solution))
 		{
 			var existing = _lookup.FindBySolution(parsed.Solution);
 			if (existing is not null)
 			{
-				if (IsOrphanedServer(existing.Value.ParentProcessId))
+				if (DevServerProcessHelper.IsOrphanedServer(existing.Value.ParentProcessId))
 				{
 					_logger.LogInformation(
-						"Found existing DevServer (PID {Pid}, Port {Port}) but it is orphaned (ppid={Ppid}). Killing it to respawn.",
+						"Found existing DevServer (PID {Pid}, Port {Port}) but it is orphaned (ppid={Ppid}). Replacing it.",
 						existing.Value.ProcessId, existing.Value.Port, existing.Value.ParentProcessId);
-					TryKillProcess(existing.Value.ProcessId);
+					EnsureSameSignInWhenUnparented(existing.Value);
+					leftovers.Add(existing.Value.ProcessId);
 				}
 				else
 				{
@@ -269,16 +270,18 @@ internal sealed class StartCommandHandler
 			var existing = _lookup.FindByPort(parsed.HttpPort);
 			if (existing is not null)
 			{
-				if (IsOrphanedServer(existing.Value.ParentProcessId))
+				if (DevServerProcessHelper.IsOrphanedServer(existing.Value.ParentProcessId))
 				{
 					_logger.LogInformation(
-						"Found existing DevServer on port {Port} (PID {Pid}) but it is orphaned (ppid={Ppid}). Killing it to respawn.",
+						"Found existing DevServer on port {Port} (PID {Pid}) but it is orphaned (ppid={Ppid}). Replacing it.",
 						parsed.HttpPort, existing.Value.ProcessId, existing.Value.ParentProcessId);
-					TryKillProcess(existing.Value.ProcessId);
+					EnsureSameSignInWhenUnparented(existing.Value);
+					leftovers.Add(existing.Value.ProcessId);
 				}
 				else
 				{
 					EnsureSameSignIn(existing.Value);
+					StopLeftovers(leftovers);
 					if (!string.IsNullOrWhiteSpace(parsed.IdeChannel))
 					{
 						_logger.LogInformation(
@@ -302,8 +305,10 @@ internal sealed class StartCommandHandler
 			}
 		}
 
-		// Checked after the reuse paths: a devserver signed in otherwise is refused with its own exit code (8) first.
+		// After the reuse paths, so a devserver signed in otherwise is refused with its own exit code (8) first,
+		// and before a leftover devserver is stopped, so a refusal leaves it running.
 		HostTokenSupport.EnsureAllows(hostPath, HostTokenSupport.SplitAddIns(HostTokenSupport.EffectiveAddIns(addins, parsed.PassthroughArgs)), _logger);
+		StopLeftovers(leftovers);
 
 		// Ensure Uno.UI.RemoteControl.Host.exe has a Private+Domain inbound Allow rule
 		// on Windows.  CreateNoWindow=true on the host process suppresses the Windows
@@ -416,34 +421,7 @@ internal sealed class StartCommandHandler
 		return port;
 	}
 
-	/// <summary>
-	/// Determines whether a server is orphaned: its parent process is no longer alive.
-	/// A server with <c>ppid=0</c> has no parent monitoring at all, which means it will
-	/// never self-terminate — we treat that as orphaned so it gets killed and respawned
-	/// with proper parent tracking.
-	/// </summary>
-	private bool IsOrphanedServer(int parentProcessId)
-	{
-		if (parentProcessId <= 0)
-		{
-			// No parent tracking → always considered orphaned.
-			return true;
-		}
-
-		try
-		{
-			var parent = Process.GetProcessById(parentProcessId);
-			// Process exists and hasn't exited.
-			return parent.HasExited;
-		}
-		catch (ArgumentException)
-		{
-			// Process not found → parent is dead → orphaned.
-			return true;
-		}
-	}
-
-	/// <summary>A running devserver is reused only with this process's sign-in; one left behind is replaced instead.</summary>
+	/// <summary>A running devserver is reused only with this process's sign-in; one whose parent exited is replaced instead.</summary>
 	/// <exception cref="CommandExitException">The devserver runs with another sign-in.</exception>
 	private static void EnsureSameSignIn((int ProcessId, int Port, string? SolutionPath, int ParentProcessId, string? CredentialFingerprint) existing)
 	{
@@ -451,6 +429,24 @@ internal sealed class StartCommandHandler
 		{
 			throw new CommandExitException(
 				PlatformToken.SignInMismatchExitCode, PlatformToken.SignInMismatchMessage(existing.ProcessId, existing.Port));
+		}
+	}
+
+	/// <summary>A devserver started without a parent, such as by a plain <c>start</c>, is only replaced with this process's sign-in.</summary>
+	/// <exception cref="CommandExitException">The devserver runs with another sign-in.</exception>
+	private static void EnsureSameSignInWhenUnparented((int ProcessId, int Port, string? SolutionPath, int ParentProcessId, string? CredentialFingerprint) existing)
+	{
+		if (existing.ParentProcessId <= 0)
+		{
+			EnsureSameSignIn(existing);
+		}
+	}
+
+	private void StopLeftovers(IEnumerable<int> leftovers)
+	{
+		foreach (var leftover in leftovers)
+		{
+			TryKillProcess(leftover);
 		}
 	}
 
