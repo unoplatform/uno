@@ -159,14 +159,14 @@ internal sealed class TextControlFlyout
 				{
 					textBlock.ForceFocusLoss();
 				}
-				// TODO Uno: WinUI also handles RichTextBlock and RichTextBlockOverflow here
-				// via their SelectionManager.ForceFocusLoss(). These are [NotImplemented] on Skia.
-				// Original C++:
-				//   if (auto richTextBlock = do_pointer_cast<CRichTextBlock>(activeOwner))
-				//       selectionManager = richTextBlock->GetSelectionManager();
-				//   else if (auto richTextBlockOverflow = do_pointer_cast<CRichTextBlockOverflow>(activeOwner))
-				//       selectionManager = richTextBlockOverflow->GetMaster()->GetSelectionManager();
-				//   if (selectionManager) selectionManager->ForceFocusLoss();
+				else if (activeOwner is RichTextBlock richTextBlock)
+				{
+					richTextBlock.ForceFocusLoss();
+				}
+				else if (activeOwner is RichTextBlockOverflow { ContentSource: { } master })
+				{
+					master.ForceFocusLoss();
+				}
 			}
 		}
 
