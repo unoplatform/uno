@@ -123,7 +123,7 @@ internal readonly partial struct UnicodeText
 				return previous;
 			}
 
-			return Create(inlines, inlines.Length, flowDirection, fontListener, shapingCache, out fresh);
+			return Create(inlines, inlines.Length, flowDirection, fontListener, shapingCache, inlineContainers: null, resumeIndex: 0, out fresh);
 		}
 
 		/// <summary>Shapes text that won't be reused (the inlines may be streamed).</summary>
@@ -132,8 +132,10 @@ internal readonly partial struct UnicodeText
 			FlowDirection flowDirection,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
+			Func<InlineUIContainer, InlineObjectInfo?>? inlineContainers,
+			int resumeIndex,
 			out FreshShaping? fresh)
-			=> Create(inlines, reusableInlineCount: -1, flowDirection, fontListener, shapingCache, out fresh);
+			=> Create(inlines, reusableInlineCount: -1, flowDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
 
 		/// <summary>A copy of the clusters, for a layout to break into lines.</summary>
 		internal LinkedList<Cluster> CopyClusters()
@@ -187,12 +189,16 @@ internal readonly partial struct UnicodeText
 		}
 
 		/// <param name="reusableInlineCount">The number of inlines, to keep what was read from them; -1 not to.</param>
+		/// <param name="inlineContainers">Measures each InlineUIContainer, held as a placeholder; null to skip them.</param>
+		/// <param name="resumeIndex">An InlineUIContainer before it was laid out by a previous layout, and isn't measured.</param>
 		private static ShapedText Create(
 			IEnumerable<Inline> inlines,
 			int reusableInlineCount,
 			FlowDirection flowDirection,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
+			Func<InlineUIContainer, InlineObjectInfo?>? inlineContainers,
+			int resumeIndex,
 			out FreshShaping? fresh)
 		{
 			fresh = null;
@@ -228,6 +234,14 @@ internal readonly partial struct UnicodeText
 				var inlineText = state.Text;
 				if (string.IsNullOrEmpty(inlineText))
 				{
+					// An InlineUIContainer has no text, so it is checked here, off the path every run of text takes.
+					if (inlineContainers is not null && inline is InlineUIContainer container)
+					{
+						singleInlineText = ++nonEmptyInlines == 1 ? ObjectReplacementCharacter : null;
+						allAscii = false;
+						allRunsLtr &= flowDirection is FlowDirection.LeftToRight;
+						inlineObjects = AppendInlineContainer(container, inlineContainers, resumeIndex, flowDirection, stringBuilder, inlineObjects, scriptBreaks, fontBreaks, runBreaks);
+					}
 					continue;
 				}
 
@@ -357,7 +371,7 @@ internal readonly partial struct UnicodeText
 				}
 				else
 				{
-					paragraphBiDi = ParagraphBiDi.Create(text, runBreaks, flowDirection);
+					paragraphBiDi = ParagraphBiDi.Create(text, runBreaks, flowDirection, inlineContainers is null ? null : inlineObjects);
 					var bidi = paragraphBiDi.Handle;
 					var runCount = ICU.GetMethod<ICU.ubidi_countRuns>()(bidi, out var countRunsErrorCode);
 					ICU.CheckErrorCode<ICU.ubidi_countRuns>(countRunsErrorCode);
@@ -604,7 +618,7 @@ internal readonly partial struct UnicodeText
 	/// embedded the way WinUI hands it to its line layout: an LRE or RLE before it and a PDF after it, in a copy of the text
 	/// that only ICU reads. A run whose direction the app set to the control's own gets an LRM or RLM at each end instead,
 	/// as WinUI marks it. <see cref="TextToBidi"/> maps each index in the text (and its length) to its index in that copy;
-	/// it is null when no run is embedded or marked, and ICU reads the text as it is.
+	/// it is null when no run is embedded or marked, so the indices are the same.
 	/// </remarks>
 	private readonly struct ParagraphBiDi : IDisposable
 	{
@@ -621,10 +635,11 @@ internal readonly partial struct UnicodeText
 
 		internal IntPtr Handle { get; }
 
-		/// <summary>Rented from the pool, possibly longer than the text's length + 1; null when ICU reads the text itself.</summary>
+		/// <summary>Rented from the pool, possibly longer than the text's length + 1; null when ICU's text has the same indices.</summary>
 		internal int[]? TextToBidi { get; }
 
-		internal static ParagraphBiDi Create(string text, List<RunBreak> runBreaks, FlowDirection flowDirection)
+		/// <param name="inlineContainers">The placeholders of the InlineUIContainers, by index; null when there are none.</param>
+		internal static ParagraphBiDi Create(string text, List<RunBreak> runBreaks, FlowDirection flowDirection, Dictionary<int, InlineObjectInfo>? inlineContainers)
 		{
 			var paraLevel = flowDirection is FlowDirection.RightToLeft ? UBIDI_DEFAULT_RTL : UBIDI_DEFAULT_LTR;
 			var anyRunDiffersOrIsMarked = false;
@@ -647,8 +662,15 @@ internal readonly partial struct UnicodeText
 					bidiText = ArrayPool<char>.Shared.Rent(2 * text.Length + 2 * runBreaks.Count);
 					length = 0;
 					var runStart = 0;
+					var closePending = false;
 					foreach (var run in runBreaks)
 					{
+						// A container belongs to the text before it (see below), so an embedding closes after the containers.
+						if (closePending && inlineContainers?.ContainsKey(runStart) != true)
+						{
+							bidiText[length++] = PDF;
+							closePending = false;
+						}
 						var differs = run.direction != flowDirection;
 						var opening = run.direction is FlowDirection.RightToLeft ? RLE : LRE;
 						var mark = run.direction is FlowDirection.RightToLeft ? RLM : LRM;
@@ -682,10 +704,7 @@ internal readonly partial struct UnicodeText
 								open = false;
 							}
 						}
-						if (open && !SplitsCrLf(text, run.end))
-						{
-							bidiText[length++] = PDF;
-						}
+						closePending |= open && !SplitsCrLf(text, run.end);
 						if (leadingMark == run.end)
 						{
 							bidiText[length++] = mark;
@@ -696,7 +715,28 @@ internal readonly partial struct UnicodeText
 						}
 						runStart = run.end;
 					}
+					if (closePending)
+					{
+						bidiText[length++] = PDF;
+					}
 					textToBidi[text.Length] = length;
+				}
+				else if (inlineContainers is not null)
+				{
+					bidiText = ArrayPool<char>.Shared.Rent(text.Length);
+					text.CopyTo(bidiText);
+				}
+
+				if (inlineContainers is not null)
+				{
+					// WinUI gives DirectWrite U+0080, a boundary neutral, for an object (TextSegment::GetAnalysisTextAtPosition),
+					// and it takes the direction of the text before it. ICU gives a boundary neutral the direction of the text
+					// after it, so it reads a nonspacing mark instead, which follows the text before it.
+					const char NonspacingMark = '\u0300';
+					foreach (var index in inlineContainers.Keys)
+					{
+						bidiText![textToBidi is null ? index : textToBidi[index]] = NonspacingMark;
+					}
 				}
 
 				// ICU reads the text through the pointer setPara stores until the bidi is closed, so it stays pinned until then.
