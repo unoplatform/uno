@@ -30,7 +30,9 @@
 				return;
 			}
 
-			if (isTabWithEnableButton && evt.type === "keydown") {
+			// Inside hosted content Tab is the browser's, unless the app handles it.
+			const isTabInNativeElement = isTabWithEnableButton && evt.type === "keydown" && Uno.UI.NativeElementHosting.BrowserHtmlElement.isFocusInNativeElement();
+			if (isTabWithEnableButton && evt.type === "keydown" && !isTabInNativeElement) {
 				// The browser's own Tab never runs: when the app's tab order ends, the managed side calls leaveApp.
 				evt.preventDefault();
 				BrowserKeyboardInputSource.onTabStarted();
@@ -46,10 +48,14 @@
 					evt.metaKey,
 					evt.code,
 					evt.key,
-					evt.repeat);
+					evt.repeat,
+					isTabInNativeElement);
 
-				// preventDefault() is always called because we cannot wait for the C# result.
-				evt.preventDefault();
+				// preventDefault() is always called because we cannot wait for the C# result. A Tab inside hosted content is the
+				// exception: only the browser can move focus there, so the app is told about it but can't keep it.
+				if (!isTabInNativeElement) {
+					evt.preventDefault();
+				}
 			}
 			else {
 				let result = BrowserKeyboardInputSource._exports.OnNativeKeyboardEvent(
@@ -61,7 +67,8 @@
 					evt.metaKey,
 					evt.code,
 					evt.key,
-					evt.repeat);
+					evt.repeat,
+					isTabInNativeElement);
 
 				if (result == HtmlEventDispatchResult.PreventDefault) {
 					evt.preventDefault();

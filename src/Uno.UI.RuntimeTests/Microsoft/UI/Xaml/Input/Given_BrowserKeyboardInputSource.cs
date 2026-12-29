@@ -61,8 +61,8 @@ public class Given_BrowserKeyboardInputSource
 		var onNative = sourceType.GetMethod("OnNativeKeyboardEvent", BindingFlags.NonPublic | BindingFlags.Static);
 		Assert.IsNotNull(onNative, "OnNativeKeyboardEvent JSExport method not found.");
 
-		// Signature: (object inputSource, bool down, bool ctrl, bool shift, bool alt, bool meta, string code, string key, bool repeat)
-		onNative.Invoke(null, new object[] { instance, true, false, false, false, false, code, string.Empty, false });
+		// Signature: (object inputSource, bool down, bool ctrl, bool shift, bool alt, bool meta, string code, string key, bool repeat, bool inNativeElement)
+		onNative.Invoke(null, new object[] { instance, true, false, false, false, false, code, string.Empty, false, false });
 
 		Assert.IsNotNull(captured, "KeyDown event was not raised.");
 		Assert.AreEqual(expectedVirtualKey, (int)captured!.VirtualKey,
@@ -92,7 +92,7 @@ public class Given_BrowserKeyboardInputSource
 		keyDownEvent!.AddEventHandler(instance, handler);
 
 		var onNative = sourceType.GetMethod("OnNativeKeyboardEvent", BindingFlags.NonPublic | BindingFlags.Static);
-		onNative!.Invoke(null, new object[] { instance, true, false, false, false, false, string.Empty, key, false });
+		onNative!.Invoke(null, new object[] { instance, true, false, false, false, false, string.Empty, key, false, false });
 
 		Assert.IsNotNull(captured);
 		Assert.AreEqual(expectedVirtualKey, (int)captured!.VirtualKey,
@@ -115,7 +115,7 @@ public class Given_BrowserKeyboardInputSource
 
 		var onNative = sourceType.GetMethod("OnNativeKeyboardEvent", BindingFlags.NonPublic | BindingFlags.Static);
 		// Shift+Equal — code is shift-independent (still "Equal"), modifier should propagate.
-		onNative!.Invoke(null, new object[] { instance, true, false, true, false, false, "Equal", "+", false });
+		onNative!.Invoke(null, new object[] { instance, true, false, true, false, false, "Equal", "+", false, false });
 
 		Assert.IsNotNull(captured);
 		Assert.AreEqual(0xBB, (int)captured!.VirtualKey);

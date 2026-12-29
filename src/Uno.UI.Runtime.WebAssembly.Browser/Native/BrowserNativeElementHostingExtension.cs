@@ -12,6 +12,7 @@ using Uno.Foundation.Logging;
 using Uno.UI.Extensions;
 using Uno.UI.NativeElementHosting;
 
+using UIElement = Microsoft.UI.Xaml.UIElement;
 using ContentPresenter = Microsoft.UI.Xaml.Controls.ContentPresenter;
 
 namespace Uno.UI.Runtime;
@@ -21,6 +22,7 @@ internal partial class BrowserNativeElementHostingExtension : ContentPresenter.I
 	private static readonly Logger _log = typeof(BrowserNativeElementHostingExtension).Log();
 
 	private readonly ContentPresenter _presenter;
+	private int _zIndex;
 	private static (string path, string fillType)? _lastSvgClipPath;
 
 	// Keyed by BrowserHtmlElement.UnoElementId (the GCHandle), never by the ElementId string: that string is
@@ -197,6 +199,28 @@ internal partial class BrowserNativeElementHostingExtension : ContentPresenter.I
 		}
 	}
 
+	/// <summary>
+	/// Called when the browser's Tab moved past the last tab stop of a hosted element, or Shift+Tab past its first one.
+	/// </summary>
+	[JSExport]
+	internal static void OnNativeElementTabbedOut([JSMarshalAs<JSType.Number>] nint unoElementId, bool forward)
+	{
+		using var syncContextScope = Uno.UI.Dispatching.NativeDispatcher.Main.SynchronizationContext.Apply();
+
+		if (TryGetHost(unoElementId) is { _presenter: { IsNativeElementAttached: true } presenter })
+		{
+			BrowserKeyboardInputSource.LeaveNativeElement(presenter, forward);
+		}
+	}
+
+	[JSExport]
+	internal static Task OnNativeElementTabbedOutAsync([JSMarshalAs<JSType.Number>] nint unoElementId, bool forward)
+	{
+		OnNativeElementTabbedOut(unoElementId, forward);
+
+		return Task.CompletedTask;
+	}
+
 	public void ArrangeNativeElement(object content, Windows.Foundation.Rect arrangeRect)
 	{
 		Debug.Assert(content is BrowserHtmlElement);
@@ -214,6 +238,7 @@ internal partial class BrowserNativeElementHostingExtension : ContentPresenter.I
 	public void SetZIndex(object content, int zIndex)
 	{
 		Debug.Assert(content is BrowserHtmlElement);
+		_zIndex = zIndex;
 		NativeMethods.SetZIndex(((BrowserHtmlElement)content).ElementId, zIndex);
 	}
 
@@ -255,6 +280,9 @@ internal partial class BrowserNativeElementHostingExtension : ContentPresenter.I
 
 		[JSImport($"globalThis.Uno.UI.NativeElementHosting.{nameof(BrowserHtmlElement)}.detachNativeElement")]
 		internal static partial void DetachNativeElement(string content);
+
+		[JSImport($"globalThis.Uno.UI.NativeElementHosting.{nameof(BrowserHtmlElement)}.focusTabStop")]
+		internal static partial bool FocusTabStop(string content, bool last);
 
 		[JSImport($"globalThis.Uno.UI.NativeElementHosting.{nameof(BrowserHtmlElement)}.arrangeNativeElement")]
 		internal static partial void ArrangeNativeElement(string content, double x, double y, double width, double height);
