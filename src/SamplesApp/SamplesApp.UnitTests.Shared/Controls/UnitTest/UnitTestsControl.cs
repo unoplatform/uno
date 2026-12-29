@@ -345,7 +345,7 @@ namespace Uno.UI.Samples.Tests
 
 				stopButton.IsEnabled = _cts != null && !_cts.IsCancellationRequested || !isRunning;
 				RunningStateForUITest = runningState.Text = isRunning ? "Running" : "Finished";
-				runStatus.Text = message;
+				runStatus.Text = ToAsciiDisplay(message);
 				var windowTitle = $"{message} | {SampleChooserViewModel.DefaultAppTitle}";
 #if HAS_UNO_WINUI || WINAPPSDK
 				if (Private.Infrastructure.TestServices.WindowHelper.CurrentTestWindow is Microsoft.UI.Xaml.Window window)
@@ -355,7 +355,7 @@ namespace Uno.UI.Samples.Tests
 #else
 				_applicationView.Title = windowTitle;
 #endif
-				UpdateRunInfoBar(message, infoMessage, isRunning);
+				UpdateRunInfoBar(ToAsciiDisplay(message), infoMessage is null ? null : ToAsciiDisplay(infoMessage), isRunning);
 			}
 
 			await TestServices.WindowHelper.RootElementDispatcher.RunAsync(Setter);
