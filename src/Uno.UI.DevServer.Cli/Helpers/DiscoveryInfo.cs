@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace Uno.UI.DevServer.Cli.Helpers;
 
@@ -183,6 +184,10 @@ public sealed class ActiveServerInfo
 	public string? IdeChannelId { get; init; }
 	public string? SolutionPath { get; init; }
 	public IReadOnlyList<ProcessChainEntry> ProcessChain { get; init; } = [];
+
+	/// <summary>The sign-in the server runs with, compared with this process's; never shown.</summary>
+	[JsonIgnore]
+	public string? CredentialFingerprint { get; init; }
 
 	/// <summary>
 	/// True when this server's solution matches one of the working directory's

@@ -108,6 +108,31 @@ internal static class HostTokenSupport
 		return effective;
 	}
 
+	/// <summary>
+	/// Why <c>start</c> in this process would refuse: a workspace devserver under another sign-in
+	/// (<see cref="PlatformToken.SignInMismatchExitCode"/>), or, with none running or one start replaces, a host or licensing add-in too old for the
+	/// token (<see cref="TooOldExitCode"/>).
+	/// </summary>
+	public static ValidationIssue? StartIssue(ActiveServerInfo? workspaceServer, string? hostPath, IEnumerable<string>? addIns, ILogger? logger = null)
+	{
+		if (workspaceServer is not null)
+		{
+			var replaced = DevServerProcessHelper.IsOrphanedServer(workspaceServer.ParentProcessId);
+			var unparented = workspaceServer.ParentProcessId <= 0;
+			if (!PlatformToken.IsSameSignIn(workspaceServer.CredentialFingerprint) && (!replaced || unparented))
+			{
+				return SignInMismatchIssue(PlatformToken.SignInMismatchMessage(workspaceServer.ProcessId, workspaceServer.Port));
+			}
+
+			if (!replaced)
+			{
+				return null;
+			}
+		}
+
+		return hostPath is not null && Refusal(hostPath, addIns, logger) is { } refusal ? TooOldIssue(refusal) : null;
+	}
+
 	public static ValidationIssue TooOldIssue(string message) => new()
 	{
 		Code = IssueCode.HostTooOldForTokens,
