@@ -241,6 +241,7 @@ partial class RichEditBox
 	{
 		base.OnKeyUp(pArgs);
 		OnKeyUpCore(pArgs);
+		ApplyDirectionGestureKeyUp(pArgs);
 	}
 
 	//---------------------------------------------------------------------------
@@ -254,6 +255,7 @@ partial class RichEditBox
 	{
 		base.OnKeyDown(pArgs);
 		OnKeyDownCore(pArgs);
+		TrackDirectionGestureKeyDown(pArgs);
 	}
 
 	//---------------------------------------------------------------------------
