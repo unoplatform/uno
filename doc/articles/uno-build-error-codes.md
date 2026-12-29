@@ -389,15 +389,16 @@ To fix this, move anything still needed to `Platforms/Desktop/`, and delete the 
 
 `AnimatedVisualPlayer`, `LottieVisualSource` and `ThemableLottieVisualSource` are built into Uno Platform, so the Uno Platform targets need no package for them. On Windows (WinAppSDK), `LottieVisualSource` and `ThemableLottieVisualSource` come from the [CommunityToolkit.WinUI.Lottie](https://www.nuget.org/packages/CommunityToolkit.WinUI.Lottie) NuGet package instead, which the Uno.Sdk doesn't reference. The Uno.Sdk reports this warning on the Windows target for each XAML file that declares the `using:CommunityToolkit.WinUI.Lottie` namespace while no reference to that package resolves. Without it, the build only fails with the XAML compiler's `WMC0001: Unknown type 'LottieVisualSource'`.
 
-To fix this, reference the package for the Windows target framework:
+To fix this, reference the package for the Windows target framework, together with `Microsoft.Graphics.Win2D` 1.3.1 or later. The Lottie package depends on an older Win2D whose native DLL is not picked up by a `win-x64` build, so without the direct Win2D reference the app builds but Lottie animations do not load on Windows:
 
 ```xml
 <ItemGroup Condition="$(TargetFramework.Contains('windows10'))">
     <PackageReference Include="CommunityToolkit.WinUI.Lottie" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" />
 </ItemGroup>
 ```
 
-With [central package management](https://learn.microsoft.com/nuget/consume-packages/central-package-management), add its version to `Directory.Packages.props`, for example `<PackageVersion Include="CommunityToolkit.WinUI.Lottie" Version="8.2.250604" />`. Otherwise, set the `Version` on the `PackageReference`.
+With [central package management](https://learn.microsoft.com/nuget/consume-packages/central-package-management), add their versions to `Directory.Packages.props`, for example `<PackageVersion Include="CommunityToolkit.WinUI.Lottie" Version="8.2.250604" />` and a `Microsoft.Graphics.Win2D` version of 1.3.1 or later. Otherwise, set the `Version` on each `PackageReference`.
 
 ### UNOB0035: The Prism Uno Feature is no longer supported
 
