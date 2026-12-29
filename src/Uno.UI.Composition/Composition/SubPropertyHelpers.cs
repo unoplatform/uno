@@ -91,27 +91,27 @@ internal static class SubPropertyHelpers
 			return ValidateValue<Matrix3x2>(propertyValue);
 		}
 
-		if (subPropertyName.Equals("M11", StringComparison.OrdinalIgnoreCase))
+		if ((subPropertyName.Equals("M11", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_11", StringComparison.Ordinal)))
 		{
 			existingValue.M11 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M12", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M12", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_12", StringComparison.Ordinal)))
 		{
 			existingValue.M12 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M21", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M21", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_21", StringComparison.Ordinal)))
 		{
 			existingValue.M21 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M22", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M22", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_22", StringComparison.Ordinal)))
 		{
 			existingValue.M22 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M31", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M31", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_31", StringComparison.Ordinal)))
 		{
 			existingValue.M31 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M32", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M32", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_32", StringComparison.Ordinal)))
 		{
 			existingValue.M32 = ValidateValue<float>(propertyValue);
 		}
@@ -130,67 +130,67 @@ internal static class SubPropertyHelpers
 			return ValidateValue<Matrix4x4>(propertyValue);
 		}
 
-		if (subPropertyName.Equals("M11", StringComparison.OrdinalIgnoreCase))
+		if ((subPropertyName.Equals("M11", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_11", StringComparison.Ordinal)))
 		{
 			existingValue.M11 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M12", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M12", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_12", StringComparison.Ordinal)))
 		{
 			existingValue.M12 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M13", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M13", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_13", StringComparison.Ordinal)))
 		{
 			existingValue.M13 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M14", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M14", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_14", StringComparison.Ordinal)))
 		{
 			existingValue.M14 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M21", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M21", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_21", StringComparison.Ordinal)))
 		{
 			existingValue.M21 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M22", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M22", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_22", StringComparison.Ordinal)))
 		{
 			existingValue.M22 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M23", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M23", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_23", StringComparison.Ordinal)))
 		{
 			existingValue.M23 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M24", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M24", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_24", StringComparison.Ordinal)))
 		{
 			existingValue.M24 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M31", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M31", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_31", StringComparison.Ordinal)))
 		{
 			existingValue.M31 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M32", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M32", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_32", StringComparison.Ordinal)))
 		{
 			existingValue.M32 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M33", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M33", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_33", StringComparison.Ordinal)))
 		{
 			existingValue.M33 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M34", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M34", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_34", StringComparison.Ordinal)))
 		{
 			existingValue.M34 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M41", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M41", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_41", StringComparison.Ordinal)))
 		{
 			existingValue.M41 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M42", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M42", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_42", StringComparison.Ordinal)))
 		{
 			existingValue.M42 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M43", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M43", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_43", StringComparison.Ordinal)))
 		{
 			existingValue.M43 = ValidateValue<float>(propertyValue);
 		}
-		else if (subPropertyName.Equals("M44", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M44", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_44", StringComparison.Ordinal)))
 		{
 			existingValue.M44 = ValidateValue<float>(propertyValue);
 		}
@@ -373,27 +373,27 @@ internal static class SubPropertyHelpers
 			return existingValue;
 		}
 
-		if (subPropertyName.Equals("M11", StringComparison.OrdinalIgnoreCase))
+		if ((subPropertyName.Equals("M11", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_11", StringComparison.Ordinal)))
 		{
 			return existingValue.M11;
 		}
-		else if (subPropertyName.Equals("M12", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M12", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_12", StringComparison.Ordinal)))
 		{
 			return existingValue.M12;
 		}
-		else if (subPropertyName.Equals("M21", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M21", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_21", StringComparison.Ordinal)))
 		{
 			return existingValue.M21;
 		}
-		else if (subPropertyName.Equals("M22", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M22", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_22", StringComparison.Ordinal)))
 		{
 			return existingValue.M22;
 		}
-		else if (subPropertyName.Equals("M31", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M31", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_31", StringComparison.Ordinal)))
 		{
 			return existingValue.M31;
 		}
-		else if (subPropertyName.Equals("M32", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M32", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_32", StringComparison.Ordinal)))
 		{
 			return existingValue.M32;
 		}
@@ -410,67 +410,67 @@ internal static class SubPropertyHelpers
 			return existingValue;
 		}
 
-		if (subPropertyName.Equals("M11", StringComparison.OrdinalIgnoreCase))
+		if ((subPropertyName.Equals("M11", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_11", StringComparison.Ordinal)))
 		{
 			return existingValue.M11;
 		}
-		else if (subPropertyName.Equals("M12", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M12", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_12", StringComparison.Ordinal)))
 		{
 			return existingValue.M12;
 		}
-		else if (subPropertyName.Equals("M13", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M13", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_13", StringComparison.Ordinal)))
 		{
 			return existingValue.M13;
 		}
-		else if (subPropertyName.Equals("M14", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M14", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_14", StringComparison.Ordinal)))
 		{
 			return existingValue.M14;
 		}
-		else if (subPropertyName.Equals("M21", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M21", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_21", StringComparison.Ordinal)))
 		{
 			return existingValue.M21;
 		}
-		else if (subPropertyName.Equals("M22", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M22", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_22", StringComparison.Ordinal)))
 		{
 			return existingValue.M22;
 		}
-		else if (subPropertyName.Equals("M23", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M23", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_23", StringComparison.Ordinal)))
 		{
 			return existingValue.M23;
 		}
-		else if (subPropertyName.Equals("M24", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M24", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_24", StringComparison.Ordinal)))
 		{
 			return existingValue.M24;
 		}
-		else if (subPropertyName.Equals("M31", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M31", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_31", StringComparison.Ordinal)))
 		{
 			return existingValue.M31;
 		}
-		else if (subPropertyName.Equals("M32", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M32", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_32", StringComparison.Ordinal)))
 		{
 			return existingValue.M32;
 		}
-		else if (subPropertyName.Equals("M33", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M33", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_33", StringComparison.Ordinal)))
 		{
 			return existingValue.M33;
 		}
-		else if (subPropertyName.Equals("M34", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M34", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_34", StringComparison.Ordinal)))
 		{
 			return existingValue.M34;
 		}
-		else if (subPropertyName.Equals("M41", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M41", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_41", StringComparison.Ordinal)))
 		{
 			return existingValue.M41;
 		}
-		else if (subPropertyName.Equals("M42", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M42", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_42", StringComparison.Ordinal)))
 		{
 			return existingValue.M42;
 		}
-		else if (subPropertyName.Equals("M43", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M43", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_43", StringComparison.Ordinal)))
 		{
 			return existingValue.M43;
 		}
-		else if (subPropertyName.Equals("M44", StringComparison.OrdinalIgnoreCase))
+		else if ((subPropertyName.Equals("M44", StringComparison.OrdinalIgnoreCase) || subPropertyName.Equals("_44", StringComparison.Ordinal)))
 		{
 			return existingValue.M44;
 		}
