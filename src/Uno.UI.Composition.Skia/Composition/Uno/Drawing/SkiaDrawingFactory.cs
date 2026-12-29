@@ -360,8 +360,7 @@ internal sealed class SkiaDrawingFactory :
 		var reversedPositions = new float[colorPositions.Length];
 		for (var i = 0; i < colorPositions.Length; i++)
 		{
-			var p = colorPositions[i];
-			reversedPositions[i] = (p > 0 && p < 1) ? System.Math.Abs(1 - p) : p;
+			reversedPositions[i] = 1 - colorPositions[colorPositions.Length - 1 - i];
 		}
 
 		Matrix3x2.Invert(totalMatrix, out var inverse);
