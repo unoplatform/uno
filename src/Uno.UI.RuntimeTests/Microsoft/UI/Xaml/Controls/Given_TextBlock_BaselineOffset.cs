@@ -314,6 +314,85 @@ public class Given_TextBlock_BaselineOffset
 		Assert.AreEqual(red.Bottom, blue.Bottom, 1, message);
 	}
 
+	// A collapsed element isn't measured and keeps the baseline of its last layout, but it adds nothing to its line's
+	// height once the line is formatted again. The line grows back when the element is shown.
+	// WinUI's main branch counts that baseline too, without a Text block's top padding, so the rows that differ there are
+	// Uno-only. microsoft/microsoft-ui-xaml#13087 proposes this fix for WinUI.
+	[TestMethod]
+	[DataRow("Text", 14d, 20d, FlowDirection.LeftToRight, false, false)]
+	[DataRow("Empty", 14d, 20d, FlowDirection.LeftToRight, false, false)]
+	[DataRow("Rich", 40d, 0d, FlowDirection.LeftToRight, false, false)]
+	[DataRow("Text", 14d, 20d, FlowDirection.LeftToRight, true, false)]
+	[DataRow("Text", 40d, 0d, FlowDirection.LeftToRight, true, false)]
+#if HAS_UNO
+	[DataRow("Run", 14d, 20d, FlowDirection.LeftToRight, false, false)]
+	[DataRow("Text", 40d, 0d, FlowDirection.LeftToRight, false, false)]
+	[DataRow("Text", 40d, 0d, FlowDirection.RightToLeft, false, false)]
+	[DataRow("Rich", 14d, 20d, FlowDirection.LeftToRight, false, false)]
+	[DataRow("Text", 40d, 0d, FlowDirection.LeftToRight, false, true)]
+#endif
+	public async Task When_Hosted_Element_Is_Collapsed_Line_Has_No_Extra_Height(string hosted, double fontSize, double top, FlowDirection flowDirection, bool startCollapsed, bool inOverflow)
+	{
+		var content = flowDirection == FlowDirection.RightToLeft ? "Hebrew" : "Latin";
+		FrameworkElement CreateHosted()
+		{
+			var padding = new Thickness(0, top, 0, 0);
+			if (hosted == "Rich")
+			{
+				var rich = CreateRich(flowDirection, ParagraphOf(new Run { Text = TextFor(content) }), padding);
+				rich.FontSize = fontSize;
+				return rich;
+			}
+
+			var block = Create(hosted == "Empty" ? "Empty" : content, flowDirection, useRun: hosted == "Run", padding);
+			block.FontSize = fontSize;
+			return block;
+		}
+
+		var element = CreateHosted();
+		if (startCollapsed)
+		{
+			element.Visibility = Visibility.Collapsed;
+		}
+		var first = new Run { Text = TextFor(content) + " " };
+		var rich = CreateRich(flowDirection, ParagraphOf(first, new InlineUIContainer { Child = element }, new Run { Text = " " + TextFor(content) }));
+		FrameworkElement host = rich;
+		var root = new StackPanel { Children = { rich } };
+		if (inOverflow)
+		{
+			// The first paragraph fills the master, so the element's line is the overflow's first.
+			var overflow = new RichTextBlockOverflow { FlowDirection = flowDirection, UseLayoutRounding = false, HorizontalAlignment = HorizontalAlignment.Left };
+			rich.Blocks.Insert(0, ParagraphOf(new Run { Text = TextFor(content) }));
+			rich.MaxLines = 1;
+			rich.OverflowContentTarget = overflow;
+			root.Children.Add(overflow);
+			host = overflow;
+		}
+		var plain = CreateRich(flowDirection, ParagraphOf(new Run { Text = TextFor(content) }));
+		var visible = CreateRich(flowDirection, ParagraphOf(new Run { Text = TextFor(content) + " " }, new InlineUIContainer { Child = CreateHosted() }, new Run { Text = " " + TextFor(content) }));
+		root.Children.Add(plain);
+		root.Children.Add(visible);
+		await UITestHelper.Load(root);
+
+		// Collapsing alone doesn't format the line again, so the text next to the element changes too.
+		element.Visibility = Visibility.Collapsed;
+		await WindowHelper.WaitForIdle();
+		await UITestHelper.WaitForRender();
+		first.Text += first.Text;
+		await WindowHelper.WaitForIdle();
+		await UITestHelper.WaitForRender();
+		var collapsedHeight = host.ActualHeight;
+
+		element.Visibility = Visibility.Visible;
+		await WindowHelper.WaitForIdle();
+		await UITestHelper.WaitForRender();
+
+		var message = $"line height {collapsedHeight} collapsed, {host.ActualHeight} shown; without the element {plain.ActualHeight}, with it {visible.ActualHeight}";
+		Assert.IsGreaterThan(plain.ActualHeight + 5, visible.ActualHeight, message);
+		Assert.AreEqual(plain.ActualHeight, collapsedHeight, 0.05, message);
+		Assert.AreEqual(visible.ActualHeight, host.ActualHeight, 0.05, message);
+	}
+
 	// RichTextBlock keeps its own getter, a port of WinUI's: it counts the top padding.
 	[TestMethod]
 	[DataRow(FlowDirection.LeftToRight, "Latin")]
