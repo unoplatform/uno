@@ -24,7 +24,7 @@ namespace Uno.UI.RuntimeTests.Tests;
 // as a drag source sets it up.
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 public class Given_Win32ExternalDrag
 {
 	private const string Caption = "Drop to test";

@@ -51,7 +51,7 @@
                 Grid.Row="2"
                 Margin="12"
                 HorizontalAlignment="Stretch"
-                Text="https://ia800201.us.archive.org/12/items/BigBuckBunny_328/BigBuckBunny_512kb.mp4" />
+                Text="https://uno-assets.platform.uno/tests/videos/big-buck-bunny-512kb.mp4" />
 
             <Button
                 x:Name="UpdateButton"

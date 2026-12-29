@@ -169,6 +169,13 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 	{
 	}
 
+	/// <summary>
+	/// Called when a visual's transform changes by more than a translation (a scale, rotation or skew), which changes
+	/// the bounds of every element below it rather than only moving them. Defaults to <see cref="OnSizeOrOffsetChanged"/>.
+	/// </summary>
+	protected virtual void OnVisualTransformChanged(Microsoft.UI.Composition.Visual visual)
+		=> OnSizeOrOffsetChanged(visual);
+
 	// ──────────────────────────────────────────────────────────────
 	//  Abstract: Property updates (called from shared routing)
 	// ──────────────────────────────────────────────────────────────
@@ -389,7 +396,22 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 		}
 
 		OnSizeOrOffsetChanged(visual);
+		QueueAutomaticPropertyChanges(visual);
+	}
 
+	internal void RouteVisualTransformChanged(Microsoft.UI.Composition.Visual visual)
+	{
+		if (_isDisposed || !ShouldInvalidateOnScroll)
+		{
+			return;
+		}
+
+		OnVisualTransformChanged(visual);
+		QueueAutomaticPropertyChanges(visual);
+	}
+
+	private void QueueAutomaticPropertyChanges(Microsoft.UI.Composition.Visual visual)
+	{
 		// Raise automatic property changes (IsOffscreen, IsEnabled, Name, ItemStatus)
 		// so accessibility clients get notified when elements move on/off screen.
 		// Use CachedAutomationPeer to avoid creating peers eagerly on every layout pass,
@@ -753,6 +775,18 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 		if (!_isDisposed && IsAccessibilityEnabled && TryGetPeerOwner(peer, sourcePeer, out var textElement))
 		{
 			UpdateTextValueFromProvider(peer, textElement);
+		}
+	}
+
+	/// <summary>
+	/// Shows the native element of a text control the control's text again, as a text change does, after the control
+	/// refused an edit made in that element.
+	/// </summary>
+	protected void ResyncTextValue(UIElement element)
+	{
+		if (!_isDisposed && IsAccessibilityEnabled && element.GetOrCreateAutomationPeer() is { } peer)
+		{
+			UpdateTextValueFromProvider(peer, element);
 		}
 	}
 

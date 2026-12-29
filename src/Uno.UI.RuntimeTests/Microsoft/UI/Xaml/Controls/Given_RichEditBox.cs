@@ -92,6 +92,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Tom_Input_Raises_Changing_Before_Changed()
 		{
 			var SUT = new RichEditBox();
@@ -356,7 +358,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Automation_Text_Provider_Uses_Tom_Units_And_Active_Caret()
 		{
 			var SUT = new RichEditBox();
@@ -1707,6 +1709,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Typing_Inserts_At_Caret()
 		{
 			var SUT = new RichEditBox();
@@ -1726,6 +1730,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Backspace_Deletes_Before_Caret()
 		{
 			var SUT = new RichEditBox();
@@ -1746,6 +1752,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Delete_Removes_After_Caret()
 		{
 			var SUT = new RichEditBox();
@@ -1768,6 +1776,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Left_Right_Arrows_Move_Caret()
 		{
 			var SUT = new RichEditBox();
@@ -1793,6 +1803,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Shift_Left_Extends_Selection()
 		{
 			var SUT = new RichEditBox();
@@ -1812,6 +1824,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Home_And_End_Move_Caret()
 		{
 			var SUT = new RichEditBox();
@@ -1834,6 +1848,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_CtrlA_Selects_All()
 		{
 			var SUT = new RichEditBox();
@@ -1853,6 +1869,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Typing_Replaces_Selection()
 		{
 			var SUT = new RichEditBox();
@@ -1874,6 +1892,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Ctrl_Z_And_Y_Undo_Redo()
 		{
 			var SUT = new RichEditBox();
@@ -1898,6 +1918,88 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.UIKit)] // Apple keyboard layouts have no AltGr; WinAppSDK: #27020
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26845")]
+		// Characters from the Polish (Programmer) and Hungarian layouts.
+		[DataRow(VirtualKey.Z, 'ż')]
+		[DataRow(VirtualKey.Y, '>')]
+		[DataRow(VirtualKey.X, 'ź')]
+		[DataRow(VirtualKey.C, 'ć')]
+		[DataRow(VirtualKey.V, '@')]
+		[DataRow(VirtualKey.B, '{')]
+		[DataRow(VirtualKey.I, 'Í')]
+		[DataRow(VirtualKey.U, '€')]
+		public async Task When_AltGr_Character_Shares_Shortcut_Key_Then_It_Is_Typed(VirtualKey key, char character)
+		{
+			if (Uno.UI.Helpers.DeviceTargetHelper.UsesAppleKeyboardLayout)
+			{
+				// WASM in a browser on an Apple device reports as Wasm, so the attribute can't exclude it.
+				Assert.Inconclusive("Apple keyboard layouts have no AltGr.");
+			}
+
+			var SUT = new RichEditBox();
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				SUT.Focus(FocusState.Programmatic);
+				await WindowHelper.WaitForIdle();
+
+				await TypeAsync(SUT, "abc");
+				// AltGr is reported as Ctrl+Alt.
+				RaiseKey(SUT, key, VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu, character);
+				await WindowHelper.WaitForIdle();
+
+				GetTextWithoutFinalEop(SUT.Document, out var text);
+				Assert.AreEqual("abc" + character, text);
+				Assert.AreEqual(4, SUT.Document.Selection.StartPosition);
+				var format = SUT.Document.GetRange(3, 4).CharacterFormat;
+				Assert.AreEqual(FormatEffect.Off, format.Bold);
+				Assert.AreEqual(FormatEffect.Off, format.Italic);
+				Assert.AreEqual(UnderlineType.None, format.Underline);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.UIKit)] // Apple keyboard layouts have no AltGr; WinAppSDK: #27020
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26845")]
+		public async Task When_Ctrl_Alt_Z_Has_No_Character_Then_It_Does_Not_Undo()
+		{
+			if (Uno.UI.Helpers.DeviceTargetHelper.UsesAppleKeyboardLayout)
+			{
+				// WASM in a browser on an Apple device reports as Wasm, so the attribute can't exclude it.
+				Assert.Inconclusive("Apple keyboard layouts have no AltGr.");
+			}
+
+			var SUT = new RichEditBox();
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				SUT.Focus(FocusState.Programmatic);
+				await WindowHelper.WaitForIdle();
+
+				await TypeAsync(SUT, "abc");
+				RaiseKey(SUT, VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu);
+				await WindowHelper.WaitForIdle();
+
+				GetTextWithoutFinalEop(SUT.Document, out var text);
+				Assert.AreEqual("abc", text);
+				Assert.IsTrue(SUT.Document.CanUndo());
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Enter_Inserts_Paragraph_Break()
 		{
 			var SUT = new RichEditBox();
@@ -1918,6 +2020,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Discrete_CrLf_Input_Inserts_One_Paragraph_Break()
 		{
 			var SUT = new RichEditBox();
@@ -1948,6 +2052,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow("key", "a\r\rb")]
 		[DataRow("selection", "a\r\rb")]
 		[DataRow("text", "A\r\rb")]
@@ -1993,6 +2099,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
 		[DataRow(false)]
 		[DataRow(true)]
@@ -2047,6 +2155,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow(false)]
 		[DataRow(true)]
 		public async Task When_MaxLength_Transition_Invalidates_CrLf_Coalescing(bool transitionDuringTextChanging)
@@ -2092,6 +2202,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Focus_Transition_Invalidates_CrLf_Coalescing()
 		{
 			var SUT = new RichEditBox();
@@ -2133,6 +2245,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Repeated_Cr_Or_Lf_Input_Preserves_Two_Paragraph_Breaks()
 		{
 			var SUT = new RichEditBox();
@@ -2166,6 +2280,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ReadOnly_Ignores_Typing()
 		{
 			var SUT = new RichEditBox { IsReadOnly = true };

@@ -592,16 +592,17 @@ fn stopAt(i: i32) -> f32 { return g.stops[i / 4][i % 4]; }
   else { let f = fract(t * 0.5) * 2.0; if (f > 1.0) { t = 2.0 - f; } else { t = f; } }
   let n = i32(g.header.y);
   var col = g.colors[0];
+  // Every path falls through to the one return: compilers inline the clip code at each, and three copies of it made this
+  // the slowest shader to compile by far.
   // header.w >= 0: the gradient's colours are a row of the ramp texture, so the whole stop walk is one fetch.
   if (g.header.w >= 0.0) {
-    let rc = textureSampleLevel(ramps, rampSmp, vec2<f32>(t * (255.0 / 256.0) + (0.5 / 256.0), g.header.w), 0.0);
-    return vec4<f32>(rc.rgb, rc.a * covTex(i.uv) * clipCovMapped(gfc) * siteCov(i.p.xy));
+    col = textureSampleLevel(ramps, rampSmp, vec2<f32>(t * (255.0 / 256.0) + (0.5 / 256.0), g.header.w), 0.0);
   }
   // Fast path for <=4 stops (the overwhelmingly common case): each interval's colour is t * scale + bias from the
   // uniform's ramp, picked at constant indices (a loop variable into a uniform array spills on Intel-class GPUs).
   // Past the LAST stop is tested before before-the-first, because coincident stops satisfy both: two stops at
   // the same offset are a hard switch (the focused TextBox border puts both at 1.0 for an accent underline).
-  if (n <= 4) {
+  else if (n <= 4) {
     let s = g.stops[0];
     let sLast = select(select(select(s.x, s.y, n >= 2), s.z, n >= 3), s.w, n >= 4);
     let cLast = select(select(select(g.colors[0], g.colors[1], n >= 2), g.colors[2], n >= 3), g.colors[3], n >= 4);
@@ -614,9 +615,8 @@ fn stopAt(i: i32) -> f32 { return g.stops[i / 4][i % 4]; }
       let bi = select(select(g.ramp[1], g.ramp[3], i1), g.ramp[5], i2);
       col = t * sc + bi;
     }
-    return vec4<f32>(col.rgb, col.a * covTex(i.uv) * clipCovMapped(gfc) * siteCov(i.p.xy));
   }
-  if (t >= stopAt(n - 1)) { col = g.colors[n - 1]; }
+  else if (t >= stopAt(n - 1)) { col = g.colors[n - 1]; }
   else if (t <= stopAt(0)) { col = g.colors[0]; }
   else {
     for (var i = 0; i < n - 1; i = i + 1) {

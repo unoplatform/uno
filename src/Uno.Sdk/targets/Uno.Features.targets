@@ -27,6 +27,20 @@
 		<UnoFeatures Condition="!$(UnoFeatures.Contains(';skia;')) And !$(UnoFeatures.Contains(';webgpu;')) And !$(TargetFramework.Contains('windows10')) And '$(IsUnoHead)' == 'true'">$(UnoFeatures)skia;</UnoFeatures>
 	</PropertyGroup>
 
+	<!-- Set here, ahead of the .NET SDK targets, which pick the threaded runtime pack from WasmEnableThreads. -->
+	<PropertyGroup Condition="$(UnoFeatures.Contains(';wasmmultithreading;')) And '$(IsUnoHead)' == 'true' And $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'browserwasm'">
+		<WasmEnableThreads Condition="'$(WasmEnableThreads)' == ''">true</WasmEnableThreads>
+		<_UnoWasmMultithreadingUnsupported Condition="'$(WasmEnableThreads)' == 'true' And !$([MSBuild]::VersionEquals($([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)')), '10.0'))">true</_UnoWasmMultithreadingUnsupported>
+	</PropertyGroup>
+
+	<Target Name="_UnoWarnWasmMultithreadingUnsupported"
+			BeforeTargets="CoreCompile"
+			Condition="'$(DesignTimeBuild)' != 'true' and '$(_UnoWasmMultithreadingUnsupported)' == 'true'">
+		<Warning Code="UNOB0038"
+				 HelpLink="https://aka.platform.uno/UNOB0038"
+				 Text="WebAssembly multithreading (the WasmMultithreading Uno Feature) does not work on $(TargetFramework) yet: it is supported on net10.0-browserwasm only for now. Target net10.0-browserwasm, or set WasmEnableThreads to false for this target framework. (See https://aka.platform.uno/UNOB0038)" />
+	</Target>
+
 	<Target Name="_UnoWarnLibrarySkiaRendererIgnored"
 			BeforeTargets="CoreCompile"
 			Condition="'$(DesignTimeBuild)' != 'true' and '$(_UnoLibrarySkiaRendererIgnored)' == 'true'">

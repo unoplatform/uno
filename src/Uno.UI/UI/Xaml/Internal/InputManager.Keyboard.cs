@@ -11,6 +11,7 @@ using Windows.System;
 using DirectUI;
 using Microsoft.UI.Xaml.Internal;
 using Uno.UI.Core;
+using Uno.UI.Xaml.Controls;
 using Uno.UI.Xaml.Input;
 
 namespace Uno.UI.Xaml.Core;
@@ -33,9 +34,15 @@ partial class InputManager
 	/// Keyboard injection targets the active window, mirroring the foreground-window
 	/// behavior of the Windows implementation.
 	/// </summary>
+	/// <remarks>
+	/// A closed window keeps its last activation state, so it also has to be visible
+	/// to qualify, otherwise injected keys could land in a dead window.
+	/// </remarks>
 	bool IInputInjectorTarget.IsActive
-		=> ContentRoot.GetOwnerWindow()?.NativeWrapper?.ActivationState
-			is not (null or CoreWindowActivationState.Deactivated);
+		=> ContentRoot.GetOwnerWindow() is { Visible: true } window
+			&& window.NativeWrapper?.ActivationState is not (null or CoreWindowActivationState.Deactivated);
+
+	bool IInputInjectorTarget.IsVisible => ContentRoot.GetOwnerWindow() is { Visible: true };
 	#endregion
 
 	internal sealed class KeyboardManager
@@ -193,7 +200,8 @@ partial class InputManager
 
 		private void RaiseCharacterReceived(char character, CorePhysicalKeyStatus keyStatus)
 		{
-			var originalSource = GetKeyRoutedSource(FocusManager.GetFocusedElement(_inputManager.ContentRoot.XamlRoot));
+			// MUX Reference KeyboardInputProcessor.cpp ProcessCharacterReceived: unlike GetKeyRoutedSource, the WindowChrome is not unwrapped.
+			var originalSource = GetKeyRoutedSource(FocusManager.GetFocusedElement(_inputManager.ContentRoot.XamlRoot), unwrapWindowChrome: false);
 
 			var routedArgs = new CharacterReceivedRoutedEventArgs(originalSource, character, keyStatus)
 			{
@@ -203,12 +211,29 @@ partial class InputManager
 			originalSource.RaiseEvent(UIElement.CharacterReceivedEvent, routedArgs);
 		}
 
-		// A focused text element is not a UIElement; like WinUI's walk through non-public parents, its key
-		// events bubble from the control whose inline tree holds it.
-		private UIElement GetKeyRoutedSource(object focusedElement)
-			=> focusedElement as UIElement
+		// MUX Reference KeyboardInputProcessor.cpp GetKeyRoutedSource
+		private UIElement GetKeyRoutedSource(object focusedElement, bool unwrapWindowChrome = true)
+		{
+			var visualTree = _inputManager.ContentRoot.VisualTree;
+
+			// Set the source as the public visual root if the focus isn't set or focus is on the root ScrollViewer.
+			if (focusedElement is null || focusedElement == visualTree.RootScrollViewer)
+			{
+				var publicRoot = visualTree.PublicRootVisual;
+				if (unwrapWindowChrome && publicRoot is WindowChrome windowChrome)
+				{
+					publicRoot = windowChrome.Content as UIElement;
+				}
+
+				return publicRoot ?? visualTree.RootElement;
+			}
+
+			// A focused text element is not a UIElement; like WinUI's walk through non-public parents, its key
+			// events bubble from the control whose inline tree holds it.
+			return focusedElement as UIElement
 				?? (focusedElement as TextElement)?.GetContainingFrameworkElement()
-				?? _inputManager.ContentRoot.VisualTree.RootElement;
+				?? visualTree.RootElement;
+		}
 
 		/// <summary>
 		/// Entry point for <see cref="InputInjector.InjectKeyboardInput"/>, joining the pipeline at

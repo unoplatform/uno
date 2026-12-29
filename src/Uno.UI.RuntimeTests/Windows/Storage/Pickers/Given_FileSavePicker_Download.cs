@@ -12,7 +12,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Pickers;
 // The download picker, which WebAssembly falls back to without the File System Access API, returns its file without showing anything.
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 public class Given_FileSavePicker_Download
 {
 	[TestMethod]

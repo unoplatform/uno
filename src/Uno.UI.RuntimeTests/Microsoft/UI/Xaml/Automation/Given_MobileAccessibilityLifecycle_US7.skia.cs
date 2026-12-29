@@ -23,7 +23,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// Does not duplicate existing focus/modal assertions from that class.
 /// </summary>
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 public class Given_MobileAccessibilityLifecycle_US7_Android
 {
 	private static AccessibilityNativeNodeSnapshot[] GetAllSnapshots(XamlRoot root)
@@ -493,7 +493,7 @@ public class Given_MobileAccessibilityLifecycle_US7_Android
 /// and disposal-guard tests. Companion to Given_MobileAccessibilityLifecycle_IOS (US3).
 /// </summary>
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaIOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.IOS)]
 public class Given_MobileAccessibilityLifecycle_US7_IOS
 {
 	private static AccessibilityNativeNodeSnapshot[] GetAllSnapshots(XamlRoot root)

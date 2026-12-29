@@ -86,6 +86,7 @@ struct VO { @builtin(position) p: vec4<f32>, @location(0) uv: vec2<f32> };
 	Queue* IWebGpuDeviceContext.Queue => _device.Q;
 	TextureFormat IWebGpuDeviceContext.ColorFormat => _device.ColorFormat;
 	public GraphicsContextKind Kind => GraphicsContextKind.WebGpu;
+	public GraphicsDescription Description => _device.Description;
 	public bool IsReadyForFrame => WebGpuJsInterop.PresentedFramesInFlight() < MaxFramesInFlight;
 
 	// The scene renders into _presentTex, recreated only on resize, and Present() blits all of it to the canvas. Last

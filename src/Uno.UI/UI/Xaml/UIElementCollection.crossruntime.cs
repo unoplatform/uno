@@ -62,7 +62,11 @@ namespace Microsoft.UI.Xaml.Controls
 		private View RemoveAtCore(int index)
 		{
 			var item = _owner._children.ElementAtOrDefault(index);
-			_owner.RemoveChild(item);
+			if (item is not null)
+			{
+				_owner.RemoveChildAt(index, item);
+			}
+
 			return item;
 		}
 

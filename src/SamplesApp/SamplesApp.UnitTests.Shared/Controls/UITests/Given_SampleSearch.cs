@@ -14,7 +14,7 @@ namespace SamplesApp.Tests;
 
 [TestClass]
 // The SamplesApp runner and shell UI only matter on Uno heads.
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public class Given_SampleSearch
 {
 	private static SampleChooserContent Sample(string name, string category = "Misc", Type? type = null) => new()

@@ -95,7 +95,17 @@ partial class TextBox : ITextBoxHost
 		return !args.Cancel || args.SelectionStart + args.SelectionLength > Text.Length;
 	}
 
-	void ITextBoxHost.RaiseSelectionChanged() => OnSelectionChanged();
+	void ITextBoxHost.RaiseSelectionChanged()
+	{
+		OnSelectionChanged();
+
+		// WinUI CTextBox::OnSelectionChanged raises TextPatternOnTextSelectionChanged right after the routed event.
+		if (AutomationPeer.ListenerExistsHelper(AutomationEvents.TextPatternOnTextSelectionChanged)
+			&& GetOrCreateAutomationPeer() is { } peer)
+		{
+			peer.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextSelectionChanged);
+		}
+	}
 
 #if __SKIA__
 	bool ITextBoxHost.RaiseContextMenuOpening(double cursorLeft, double cursorTop)
