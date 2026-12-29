@@ -53,7 +53,7 @@ namespace Windows.System.Display {
 
 		private static releaseScreenLock() {
 			if (DisplayRequest.activeScreenLockPromise) {
-				DisplayRequest.activeScreenLockPromise.then(sentinel => sentinel.release());
+				DisplayRequest.activeScreenLockPromise.then(sentinel => sentinel.release(), () => { });
 				DisplayRequest.activeScreenLockPromise = null;
 			}
 		}
