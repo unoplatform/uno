@@ -583,11 +583,21 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[PlatformSensitive]
 		[RequiresScaling(1f)]
-		public async Task When_Width_Changes_Without_Rewrap_Centered_Text_Stays_Centered()
+		[DataRow(TextAlignment.Center, HorizontalAlignment.Stretch)]
+		[DataRow(TextAlignment.Right, HorizontalAlignment.Stretch)]
+		// The control is as wide as its text, so its width doesn't follow the host's.
+		[DataRow(TextAlignment.Center, HorizontalAlignment.Center)]
+		public async Task When_Width_Changes_Without_Rewrap_Text_Stays_Aligned(TextAlignment textAlignment, HorizontalAlignment horizontalAlignment)
 		{
+			// Where the ink should be: its middle for centered text, its right edge for right-aligned text.
+			double Position((int Left, int Top, int Right, int Bottom) ink)
+				=> textAlignment == TextAlignment.Right ? ink.Right + 1 : (ink.Left + ink.Right + 1) / 2.0;
+			double Expected(double width) => textAlignment == TextAlignment.Right ? width : width / 2;
+
 			var rtb = new RichTextBlock
 			{
-				TextAlignment = TextAlignment.Center,
+				TextAlignment = textAlignment,
+				HorizontalAlignment = horizontalAlignment,
 				FontSize = 20,
 				TextWrapping = TextWrapping.Wrap,
 				Foreground = new SolidColorBrush(Colors.Red),
@@ -612,7 +622,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				var before = GetInkBounds(await UITestHelper.ScreenShot(host), Colors.Red);
 				Assert.IsTrue(before.Right >= 0, "No ink before the width change");
-				Assert.AreEqual(150, (before.Left + before.Right + 1) / 2.0, 4, "Ink should be centered at the initial width");
+				Assert.AreEqual(Expected(300), Position(before), 4, "Ink should be aligned at the initial width");
 
 				// Still wide enough for the single line (the text is about 105 px at 20 px), so the line
 				// breaks do not change - only the width available for alignment does.
@@ -622,7 +632,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				var after = GetInkBounds(await UITestHelper.ScreenShot(host), Colors.Red);
 				Assert.IsTrue(after.Right >= 0, "No ink after the width change");
-				Assert.AreEqual(110, (after.Left + after.Right + 1) / 2.0, 4, "Ink should be centered at the narrowed width");
+				Assert.AreEqual(Expected(220), Position(after), 4, "Ink should be aligned at the narrowed width");
 			}
 			finally
 			{
