@@ -64,7 +64,7 @@ public partial class ClientHotReloadProcessor : IClientProcessor, IDisposable
 	public async Task Initialize()
 	{
 		// Must stay first, before ConfigureServer is sent: see specs/060-hotreload-architecture/spec.md, "Connection lifecycle".
-		BeginWorkspaceLoad();
+		StartWorkspaceLoadWait();
 
 		await ConfigureServer();
 	}
@@ -156,7 +156,7 @@ public partial class ClientHotReloadProcessor : IClientProcessor, IDisposable
 			{
 				_status.ReportServerState(HotReloadState.Disabled);
 
-				// This connection's server was not configured, so it will not send a result.
+				// The server was not configured, so it will not send a result.
 				CompleteWorkspaceLoad(false);
 
 				if (this.Log().IsEnabled(LogLevel.Error))
@@ -168,6 +168,9 @@ public partial class ClientHotReloadProcessor : IClientProcessor, IDisposable
 		else
 		{
 			_status.ReportServerState(HotReloadState.Disabled);
+
+			// Nothing is sent to the server, so it will not send a result.
+			CompleteWorkspaceLoad(false);
 
 			if (this.Log().IsEnabled(LogLevel.Error))
 			{
