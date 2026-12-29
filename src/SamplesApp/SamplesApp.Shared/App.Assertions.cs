@@ -25,12 +25,20 @@ partial class App
 	{
 		void AssertIsUsable(global::Windows.Storage.ApplicationDataContainer container)
 		{
-			const string issue1790 = nameof(issue1790);
+			// Instances share the settings files, so a fixed key races when
+			// several SamplesApp processes start at once. Use a key of our own.
+			var issue1790 = $"issue1790-{Guid.NewGuid()}";
 
-			container.Values.Remove(issue1790);
-			container.Values.Add(issue1790, "ApplicationData.Current.[LocalFolder|RoamingFolder] is usable in the constructor of App.xaml.cs on this platform.");
+			try
+			{
+				container.Values[issue1790] = "ApplicationData.Current.[LocalFolder|RoamingFolder] is usable in the constructor of App.xaml.cs on this platform.";
 
-			Assert.IsTrue(container.Values.ContainsKey(issue1790));
+				Assert.IsTrue(container.Values.ContainsKey(issue1790));
+			}
+			finally
+			{
+				container.Values.Remove(issue1790);
+			}
 		}
 
 		AssertIsUsable(global::Windows.Storage.ApplicationData.Current.LocalSettings);
