@@ -1,0 +1,16 @@
+{
+	"fonts": [
+		{
+			"font_style": "normal",
+			"font_weight": 400,
+			"font_stretch": "Normal",
+			"family_name": "ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf"
+		},
+		{
+			"font_style": "normal",
+			"font_weight": 700,
+			"font_stretch": "Normal",
+			"family_name": "ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/uno-preload-missing-bold.ttf"
+		}
+	]
+}
