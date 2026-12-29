@@ -573,7 +573,7 @@ partial class ListViewBaseItem
 
 			if (spListView is not null)
 			{
-				// TODO Uno: ListViewBase.FocusItem(FocusState.Programmatic, this) not ported.
+				spListView.FocusItem(FocusState.Programmatic, this);
 				pArgs.Handled = isHandled;
 			}
 		}

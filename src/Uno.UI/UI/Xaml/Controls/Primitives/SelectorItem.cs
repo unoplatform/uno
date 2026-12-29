@@ -78,8 +78,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private TimeSpan _pauseStateUpdateUntil;
 		private bool _canRaiseClickOnPointerRelease;
 		private (PointerIdentifier Pointer, ulong Timestamp) _clickPress;
-		// The pointer whose press reached the item unhandled, i.e. which no child took.
-		private PointerIdentifier? _pressOnItem;
+		// The pointers whose press reached the item unhandled, i.e. which no child took.
+		private HashSet<PointerIdentifier> _pressesOnItem;
 
 		protected SelectorItem()
 		{
@@ -472,7 +472,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// <inheritdoc />
 		protected override void OnPointerPressed(PointerRoutedEventArgs args)
 		{
-			_pressOnItem = args.Pointer.UniqueId;
+			(_pressesOnItem ??= new()).Add(args.Pointer.UniqueId);
 
 			if (ShouldHandlePressed
 				&& IsItemClickEnabled
@@ -507,16 +507,15 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			else
 			{
 				// Selector item focus should be triggered only when pointer is released.
-				// Like WinUI, an item doesn't take it from a child which was held, and a ListViewBaseItem doesn't take it on a touch hold
-				// (WinUI focuses it from its RightTapped for a pen, which is not ported).
+				// Like WinUI, an item doesn't take it from a child which was held, and a ListViewBaseItem doesn't take it
+				// on the release of a hold (with a pen, its RightTapped focuses it).
 				if (args.GestureFollowing != GestureModes.RightTapped
-					|| (_pressOnItem == args.Pointer.UniqueId
-						&& !(IsListViewBaseItem && (PointerDeviceType)args.Pointer.PointerDeviceType == PointerDeviceType.Touch)))
+					|| (!IsListViewBaseItem && _pressesOnItem?.Contains(args.Pointer.UniqueId) is true))
 				{
 					Focus(FocusState.Pointer);
 				}
 
-				ForgetPressOnItem(args);
+				_pressesOnItem?.Remove(args.Pointer.UniqueId);
 
 				var update = ManipulationUpdateKind.End;
 
@@ -568,20 +567,12 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// <inheritdoc />
 		private void CleanUpPointerState(PointerRoutedEventArgs args)
 		{
-			ForgetPressOnItem(args);
+			// Like WinUI's ListBoxItem and ComboBoxItem, the item is no longer pressed once the pointer left it.
+			_pressesOnItem?.Remove(args.Pointer.UniqueId);
 
 			// Not like a Button, if the pointer goes out of this item, we abort the ItemClick
 			_canRaiseClickOnPointerRelease = false;
 			UpdateCommonStatesWithoutNeedsLayout(true, (PointerDeviceType)args.Pointer.PointerDeviceType, ManipulationUpdateKind.End);
-		}
-
-		// A pen keeps its id from a press to the next one, which a child may take.
-		private void ForgetPressOnItem(PointerRoutedEventArgs args)
-		{
-			if (_pressOnItem == args.Pointer.UniqueId)
-			{
-				_pressOnItem = null;
-			}
 		}
 
 		protected override void OnGotFocus(RoutedEventArgs e)
