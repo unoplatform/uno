@@ -29,7 +29,8 @@ internal static class TextBandTestHelper
 	}
 
 	// The pixels of the visual in the window, rendered offscreen with the renderer of the tree that holds inTree.
-	internal static async Task<byte[]> Render(Visual inTree, Visual visual, Windows.Foundation.Rect window)
+	// With mirrored, under a flip of the window's width: the flip an ancestor gives the visual.
+	internal static async Task<byte[]> Render(Visual inTree, Visual visual, Windows.Foundation.Rect window, bool mirrored = false)
 	{
 		if (visual is PaintVisual)
 		{
@@ -40,6 +41,11 @@ internal static class TextBandTestHelper
 		using var texture = renderer.RenderOffscreen(width, height, session =>
 		{
 			session.Clear(Colors.Transparent);
+			if (mirrored)
+			{
+				session.Translate(width, 0);
+				session.Scale(-1, 1);
+			}
 			session.Translate(-(float)window.X, -(float)window.Y);
 			visual.RenderRootVisual(session, offsetOverride: Vector2.Zero);
 		});
