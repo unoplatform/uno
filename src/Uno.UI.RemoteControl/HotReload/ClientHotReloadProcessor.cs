@@ -62,7 +62,12 @@ public partial class ClientHotReloadProcessor : IClientProcessor, IDisposable
 	string IClientProcessor.Scope => WellKnownScopes.HotReload;
 
 	public async Task Initialize()
-		=> await ConfigureServer();
+	{
+		// Must stay first, before ConfigureServer is sent: see specs/060-hotreload-architecture/spec.md, "Connection lifecycle".
+		BeginWorkspaceLoad();
+
+		await ConfigureServer();
+	}
 
 	public async Task ProcessFrame(Messages.Frame frame)
 	{
@@ -150,6 +155,9 @@ public partial class ClientHotReloadProcessor : IClientProcessor, IDisposable
 			catch (Exception error)
 			{
 				_status.ReportServerState(HotReloadState.Disabled);
+
+				// This connection's server was not configured, so it will not send a result.
+				CompleteWorkspaceLoad(false);
 
 				if (this.Log().IsEnabled(LogLevel.Error))
 				{
