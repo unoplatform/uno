@@ -801,8 +801,10 @@ public partial class BreadcrumbBarItem : ContentControl
 				// Once an element has been clicked, close the flyout
 				if (ellipsisItem is { } ellipsisItemImpl)
 				{
+					// Uno specific: read before the flyout closes, as this row then lets go of an element (see BreadcrumbElementFactory).
+					var content = Content;
 					ellipsisItemImpl.CloseFlyout();
-					ellipsisItemImpl.RaiseItemClickedEvent(Content, m_index - 1);
+					ellipsisItemImpl.RaiseItemClickedEvent(content, m_index - 1);
 				}
 			}
 		}

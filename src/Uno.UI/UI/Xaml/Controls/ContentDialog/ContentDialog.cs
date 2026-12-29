@@ -306,6 +306,9 @@ namespace Microsoft.UI.Xaml.Controls
 					PrepareContent();
 				}
 
+				// Uno specific: shown in its popup rather than in place (WinUI transplants only its layout root), so a dialog
+				// declared in a page leaves its host first.
+				RemoveFromParentElement();
 				_popup.Child = this;
 
 				m_isShowing = true;

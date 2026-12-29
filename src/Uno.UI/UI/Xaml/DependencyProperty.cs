@@ -96,6 +96,14 @@ namespace Microsoft.UI.Xaml
 
 			_flags |= ownerType.Assembly.Equals(typeof(DependencyProperty).Assembly) ? Flags.IsUnoType : Flags.None;
 
+			// The element-typed properties WinUI flags RequiresMultipleAssociationCheck (Viewbox.Child forwards to a Border's).
+			if (name is "Child" or "Content"
+				&& (ownerType == typeof(Border) || ownerType == typeof(ContentControl) || ownerType == typeof(ContentPresenter)
+					|| ownerType == typeof(UserControl) || ownerType == typeof(Popup) || ownerType == typeof(InlineUIContainer)))
+			{
+				_flags |= Flags.RejectsElementWithParent;
+			}
+
 			if (ownerType == typeof(FrameworkElement))
 			{
 				if (name is
@@ -407,6 +415,9 @@ namespace Microsoft.UI.Xaml
 
 		internal bool IsPropMethodCall
 			=> (_flags & Flags.IsPropMethodCall) != 0;
+
+		internal bool RejectsElementWithParent
+			=> (_flags & Flags.RejectsElementWithParent) != 0;
 
 		/// <summary>
 		/// Determines if the owner type is declared by Uno.UI
@@ -778,6 +789,11 @@ namespace Microsoft.UI.Xaml
 			IsInherited = (1 << 6),
 
 			IsPropMethodCall = (1 << 7),
+
+			/// <summary>
+			/// Set when the property rejects an element that another element lists as a child (WinUI's RequiresMultipleAssociationCheck)
+			/// </summary>
+			RejectsElementWithParent = (1 << 8),
 		}
 	}
 }

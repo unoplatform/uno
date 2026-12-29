@@ -6,6 +6,7 @@
 
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Uno.UI.Extensions;
 
 namespace Microsoft.UI.Xaml.Controls;
 
@@ -56,6 +57,15 @@ internal partial class BreadcrumbElementFactory : ElementFactory
 			return args.Data;
 		}
 
+		// Uno specific: the ellipsis flyout lists the same items as the bar, so a row takes the element that is the content of a
+		// hidden item, and an item of the bar takes it back from the row of a closed flyout.
+		if (args.Data is UIElement dataElement and not BreadcrumbBarItem
+			&& dataElement.FindFirstParent<BreadcrumbBarItem>(includeCurrent: false) is { } holder
+			&& ReferenceEquals(holder.Content, dataElement))
+		{
+			dataElement.RemoveFromParentElement();
+		}
+
 		var newContent = GetNewContent(m_itemTemplateWrapper);
 
 		// Element is already a BreadcrumbBarItem, so we just return it.
@@ -93,6 +103,13 @@ internal partial class BreadcrumbElementFactory : ElementFactory
 				breadcrumbItemImpl.ResetVisualProperties();
 
 				isEllipsisDropDownItem = breadcrumbItemImpl.IsEllipsisDropDownItem();
+
+				// Uno specific: an item made here or by the item template drops the element item it shows, so the next item to show
+				// that element can take it (WinUI raises 0x800F1000 there). An item that is its own content is left alone.
+				if (breadcrumbItem.Content is UIElement content && !ReferenceEquals(content, breadcrumbItem))
+				{
+					breadcrumbItem.ClearValue(ContentControl.ContentProperty);
+				}
 			}
 
 			if (m_itemTemplateWrapper != null && isEllipsisDropDownItem)

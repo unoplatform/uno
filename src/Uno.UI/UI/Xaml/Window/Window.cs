@@ -223,6 +223,12 @@ public partial class Window
 		[MethodImpl(MethodImplOptions.NoInlining)] // No inlining to keep Assembly.GetCallingAssembly accurate
 		set
 		{
+			if (value is not null && !ReferenceEquals(value, Content))
+			{
+				// Not a dependency property: the check content properties make before anything changes.
+				UIElement.EnsureCanBeContent(value, owner: null);
+			}
+
 			var host = ContentHostOverride;
 			if (host is not null)
 			{

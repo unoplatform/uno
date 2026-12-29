@@ -62,7 +62,7 @@ public partial class ToolTipService
 			ToolTipService.SetToolTipReference(owner, toolTip);
 		}
 
-		toolTip.OwnerEventSubscriptions = SubscribeToEvents(container, toolTip);
+		toolTip.SetOwnerEventSubscriptions(owner, SubscribeToEvents(container, toolTip));
 	}
 
 	private static bool TryUpdateImplicitToolTip(
@@ -84,7 +84,7 @@ public partial class ToolTipService
 		var current = GetCurrent();
 		if (current is not { IsImplicitToolTip: true }
 			|| newValue is ToolTip
-			|| (newValue is FrameworkElement newElement && newElement.GetParent() is ToolTip))
+			|| (newValue is FrameworkElement newElement && GetHoldingToolTip(newElement) is not null))
 		{
 			// Nothing to reuse, or ConvertToToolTip would not create a new wrapper for this value.
 			return false;
@@ -126,8 +126,8 @@ public partial class ToolTipService
 			return;
 		}
 
-		toolTipReference.OwnerEventSubscriptions?.Dispose();
-		toolTipReference.OwnerEventSubscriptions = null;
+		toolTipReference.GetOwnerEventSubscriptions(owner)?.Dispose();
+		toolTipReference.SetOwnerEventSubscriptions(owner, null);
 		CloseToolTipImpl(toolTipReference);
 
 		owner.ClearValue(isKeyboardAcceleratorToolTip ? KeyboardAcceleratorToolTipObjectProperty : ToolTipReferenceProperty);
@@ -279,10 +279,11 @@ public partial class ToolTipService
 				owner.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnPointerPressed), true);
 			}
 			var token = owner.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, OnOwnerVisibilityChanged);
-			toolTip.OwnerVisibilitySubscription = Disposable.Create(() =>
+			toolTip.GetOwnerVisibilitySubscription(owner)?.Dispose();
+			toolTip.SetOwnerVisibilitySubscription(owner, Disposable.Create(() =>
 			{
 				owner.UnregisterPropertyChangedCallback(UIElement.VisibilityProperty, token);
-			});
+			}));
 		}
 	}
 
@@ -303,8 +304,8 @@ public partial class ToolTipService
 			{
 				owner.RemoveHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnPointerPressed));
 			}
-			toolTip.OwnerVisibilitySubscription?.Dispose();
-			toolTip.OwnerVisibilitySubscription = null;
+			toolTip.GetOwnerVisibilitySubscription(owner)?.Dispose();
+			toolTip.SetOwnerVisibilitySubscription(owner, null);
 		}
 	}
 

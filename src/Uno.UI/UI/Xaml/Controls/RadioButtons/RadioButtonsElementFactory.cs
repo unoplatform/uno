@@ -51,7 +51,9 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			// Element is not a RadioButton. We'll wrap it in a RadioButton now.
-			var newRadioButton = new RadioButton();
+			// Uno specific: the wrapper's content isn't logical, as for the containers an ItemsControl generates, so an element
+			// item moves to its new wrapper when the items are set again (WinUI raises 0x800F1000 there).
+			var newRadioButton = new RadioButton { IsGeneratedContainer = true };
 			newRadioButton.Content = args.Data;
 
 			// If a user provided item template exists, we pass the template down to the ContentPresenter of the RadioButton.

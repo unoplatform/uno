@@ -2,8 +2,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using Windows.Foundation;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -40,12 +38,224 @@ namespace Microsoft.UI.Xaml
 		// Lets VisualTreeHelper index _children directly while no x:Load placeholder is in it (nearly always).
 		internal int _elementStubChildrenCount;
 
-		// A child added again to the parent it already has is listed twice (WinUI throws); removals from that parent then
-		// keep finding the first entry. Rare, so kept outside the element: null unless it ever happened.
-		private static ConditionalWeakTable<UIElement, object> _parentsWithDuplicateChildren;
-		private static readonly object _duplicateChildrenMarker = new();
+		// The element that lists this one as a child: only AddChild parents an element's visual to another's, so a null
+		// visual parent answers with one read. A collected parent's visual lets go of this one (as WinUI's collection
+		// destructor clears its children's association).
+		internal UIElement GetParentElement()
+		{
+			if (_visual?.Parent is not { } parentVisual)
+			{
+				return null;
+			}
 
-		private bool MayHaveDuplicateChildren => _parentsWithDuplicateChildren?.TryGetValue(this, out _) == true;
+			if (parentVisual.Owner is { } owner)
+			{
+				if (owner.Target is UIElement parent)
+				{
+					return parent;
+				}
+
+				if (!owner.IsAlive)
+				{
+					parentVisual.Children.Remove(_visual);
+				}
+			}
+
+			return null;
+		}
+
+		internal void RemoveFromParentElement() => GetParentElement()?.RemoveChild(this);
+
+		// Collapsed, or in something collapsed: layout doesn't reach it.
+		internal static bool IsHidden(UIElement element)
+		{
+			for (var current = element; current is not null; current = current.GetParentElement())
+			{
+				if (current.Visibility == Visibility.Collapsed)
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		// Throws as WinUI's CDOCollection::PreAddToCollection does when another element lists the child, whether or not that
+		// element is in the live tree; WinUI's indexer reaches it too, as its SetAt inserts the new element before it removes the
+		// old one. (WinUI's OnAssociationFailure first frees an element that is only kept for an unload transition or a hide
+		// animation; Uno has neither and unparents a removed element at once.)
+		// WinUI reports this as a COMException with HRESULT 0x800F1000; Uno throws InvalidOperationException with it.
+		internal static void EnsureCanBeChild(UIElement child)
+		{
+			if (child?._visual?.Parent is null || child.GetParentElement() is null)
+			{
+				return;
+			}
+
+			throw new InvalidOperationException(AlreadyChildMessage) { HResult = unchecked((int)0x800F1000) };
+		}
+
+		// The same rule for a content property (CDependencyObject::VerifyCanAssociate), which WinUI reports as E_INVALIDARG.
+		internal static void EnsureCanBeContent(UIElement child, DependencyObject owner, DependencyProperty property = null)
+		{
+			if (child?._visual?.Parent is null || child.GetParentElement() is not { } parent || ReferenceEquals(parent, owner))
+			{
+				return;
+			}
+
+			// Uno specific: a hidden presenter holds the value without taking the element, as a WinUI presenter that is never measured
+			// does. So does a hidden ContentControl while the parent hasn't been measured with the element.
+			if ((owner is ContentPresenter || (owner is ContentControl && parent.IsMeasureDirty)) && IsHidden((UIElement)owner))
+			{
+				return;
+			}
+
+			// WinUI asks the old parent to let go first (PerformEmergencyInvalidation), which only a ContentPresenter does.
+			if (parent is ContentPresenter presenter && presenter.TryReleaseContent(child))
+			{
+				// ContentControl, Popup and Viewbox then take the element as their logical child (CFrameworkElement::AddLogicalChild),
+				// which fails while the ContentControl whose presenter let go still holds it (measured: the presenter stays empty).
+				if (GetLogicalChildOwner(owner, property) is { } newOwner
+					&& GetLogicalContentHolder(presenter, child) is { } holder
+					&& !ReferenceEquals(holder, newOwner))
+				{
+					throw new InvalidOperationException(AlreadyChildMessage)
+					{
+						HResult = unchecked((int)0x800F1000),
+						Data = { [AlreadyChildKey] = true },
+					};
+				}
+
+				return;
+			}
+
+			// Uno specific: what a control's dropped template still shows goes to its new holder, so a control templated again keeps
+			// its content. WinUI's result depends on whether the old template is freed by then (measured).
+			if (IsInDroppedTemplate(parent, owner))
+			{
+				child.RemoveFromParentElement();
+				return;
+			}
+
+			throw new ArgumentException(AlreadyChildMessage, "value") { Data = { [AlreadyChildKey] = true } };
+		}
+
+		// The old parent's topmost ancestor is a template root that Control.OnTemplateChanged took out (a subtree the app detached
+		// never is), and the new owner isn't in that dropped template.
+		private static bool IsInDroppedTemplate(UIElement parent, DependencyObject owner)
+		{
+			var root = parent;
+			while (GetTemplateParent(root) is { } next)
+			{
+				root = next;
+			}
+
+			return Control.IsDroppedTemplateRoot(root) && !(owner is UIElement ownerElement && IsUnder(ownerElement, root));
+
+			// A closed popup's child counts as under its Popup, which is part of the template.
+			static UIElement GetTemplateParent(UIElement element)
+				=> element.GetParentElement() ?? (element as Controls.Primitives.PopupPanel)?.Popup;
+
+			static bool IsUnder(UIElement element, UIElement root)
+			{
+				for (var current = element; current is not null; current = GetTemplateParent(current))
+				{
+					if (ReferenceEquals(current, root))
+					{
+						return true;
+					}
+				}
+
+				return false;
+			}
+		}
+
+		// The control that would take the element as its logical child; a set that comes from a template binding doesn't
+		// (AddLogicalChild lets a template-bound content property through). Uno's Viewbox keeps its Child in a Border, whose
+		// Child can't be template-bound (Viewbox.Child isn't a dependency property), so it never takes that exemption.
+		private static DependencyObject GetLogicalChildOwner(DependencyObject owner, DependencyProperty property)
+		{
+			var newOwner = owner switch
+			{
+				ContentControl contentControl when IsContentLogical(contentControl) => owner,
+				Controls.Primitives.Popup => owner,
+				Border border when border.GetParentElement() is Viewbox viewbox => viewbox,
+				_ => null,
+			};
+
+			return newOwner is not null && property is not null && owner.GetTemplatedParent() is not null
+				&& (owner.IsPropertyTemplateBound(property) || Data.BindingExpression.IsApplyingTemplateBinding(owner, property))
+				? null
+				: newOwner;
+		}
+
+		// WinUI's logical parent of an element a ContentPresenter shows: the ContentControl whose Content it is. A control whose
+		// Content is template-bound leaves that to its templated parent, if that one holds the element as its own Content.
+		internal static ContentControl GetLogicalContentHolder(ContentPresenter presenter, UIElement child)
+		{
+			var holder = presenter.GetTemplatedParent() as ContentControl;
+			while (holder is not null && ReferenceEquals(holder.Content, child) && IsContentLogical(holder))
+			{
+				if (!holder.IsPropertyTemplateBound(ContentControl.ContentProperty))
+				{
+					return IsInRecycledContainer(holder) ? null : holder;
+				}
+
+				holder = holder.GetTemplatedParent() as ContentControl;
+			}
+
+			return null;
+
+			// An item container its items control has recycled (out of its panel, waiting to be reused): the item template it
+			// shows no longer holds the item's element, so the container that shows the item now can take it (as on WinUI, measured).
+			static bool IsInRecycledContainer(UIElement element)
+			{
+				for (var current = element.GetParentElement(); current is not null; current = current.GetParentElement())
+				{
+					if (current.IsGeneratedContainer)
+					{
+						return !current.IsActiveInVisualTree && current.GetParentElement() is null;
+					}
+				}
+
+				return false;
+			}
+		}
+
+		// WinUI's ItemsControl makes the content of the containers it generates not logical (SetContentIsNotLogical).
+		private static bool IsContentLogical(ContentControl contentControl)
+			=> !contentControl.IsGeneratedContainer
+				&& (contentControl.IsOwnContainer || contentControl.GetValue(ItemsControl.ItemsControlForItemContainerProperty) is not WeakReference<ItemsControl>);
+
+		internal static bool IsAlreadyChildError(Exception error) => error is ArgumentException or InvalidOperationException && error.Data.Contains(AlreadyChildKey);
+
+		// For a control that hands content to a part of its template while the template is applied. An element that another
+		// element lists moves to the part when the control takes it (as WinUI's ScrollViewer and AppBarButton do, measured);
+		// otherwise it stays where it is and the error is logged, as a template binding applied with the template does.
+		internal static void SetTemplatePartValue(DependencyObject part, DependencyProperty property, object value, bool takesElement = false)
+		{
+			if (takesElement && value is UIElement element && element.GetParentElement() is { } parent && !ReferenceEquals(parent, part))
+			{
+				element.RemoveFromParentElement();
+			}
+
+			try
+			{
+				part.SetValue(property, value);
+			}
+			catch (Exception error) when (IsAlreadyChildError(error))
+			{
+				if (_log.IsEnabled(LogLevel.Error))
+				{
+					_log.Error($"Failed to set [{property.Name}] on [{part.GetType()}] while its template is applied ({error.Message})", error);
+				}
+			}
+		}
+
+		private const string AlreadyChildMessage = "Element is already the child of another element.";
+
+		// Marks the exception, so that bindings tell it from other errors.
+		private static readonly object AlreadyChildKey = new();
 
 		// Even if this a concept of FrameworkElement, the loaded state is handled by the UIElement in order to avoid
 		// to cast to FrameworkElement each time a child is added or removed.

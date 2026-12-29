@@ -46,6 +46,12 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			base.OnApplyTemplate();
 
+			// As WinUI's OnApplyTemplate (ClearTextBoxQueryButtonIcon): the old query button lets go of QueryIcon, an element.
+			if (_queryButton is not null)
+			{
+				_queryButton.Content = null;
+			}
+
 			_textBox = GetTemplateChild("TextBox") as TextBox;
 			_popup = GetTemplateChild("SuggestionsPopup") as Popup;
 			_layoutRoot = GetTemplateChild("LayoutRoot") as Grid;

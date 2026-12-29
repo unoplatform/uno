@@ -91,14 +91,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var wrapper = ToolTipService.GetToolTipReference(owner);
 			Assert.IsNotNull(wrapper);
 			Assert.AreEqual("first", wrapper.Content);
-			var subscriptions = wrapper.OwnerEventSubscriptions;
+			var subscriptions = wrapper.GetOwnerEventSubscriptions(owner);
 			Assert.IsNotNull(subscriptions);
 
 			ToolTipService.SetToolTip(owner, "second");
 
 			Assert.AreSame(wrapper, ToolTipService.GetToolTipReference(owner), "The implicit wrapper should be reused");
 			Assert.AreEqual("second", wrapper.Content);
-			Assert.AreSame(subscriptions, wrapper.OwnerEventSubscriptions, "The owner subscriptions should be kept");
+			Assert.AreSame(subscriptions, wrapper.GetOwnerEventSubscriptions(owner), "The owner subscriptions should be kept");
 
 			// A change of value closes an open tooltip, as replacing the wrapper did.
 			await WhileOpen(wrapper, () =>
@@ -124,8 +124,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			ToolTipService.SetToolTip(owner, explicitToolTip);
 
 			Assert.AreSame(explicitToolTip, ToolTipService.GetToolTipReference(owner));
-			Assert.IsNull(wrapper.OwnerEventSubscriptions, "The discarded wrapper should be unsubscribed");
-			Assert.IsNotNull(explicitToolTip.OwnerEventSubscriptions);
+			Assert.IsNull(wrapper.GetOwnerEventSubscriptions(owner), "The discarded wrapper should be unsubscribed");
+			Assert.IsNotNull(explicitToolTip.GetOwnerEventSubscriptions(owner));
 
 			// Going back to a string from an explicit ToolTip creates a new wrapper; the explicit one is not mutated.
 			ToolTipService.SetToolTip(owner, "text again");
@@ -133,7 +133,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreNotSame(explicitToolTip, newWrapper);
 			Assert.AreEqual("text again", newWrapper.Content);
 			Assert.AreEqual("explicit", explicitToolTip.Content);
-			Assert.IsNull(explicitToolTip.OwnerEventSubscriptions);
+			Assert.IsNull(explicitToolTip.GetOwnerEventSubscriptions(owner));
 		}
 
 		[TestMethod]
@@ -148,14 +148,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			ToolTipService.SetToolTip(owner, null);
 
 			Assert.IsNull(ToolTipService.GetToolTipReference(owner));
-			Assert.IsNull(wrapper.OwnerEventSubscriptions);
+			Assert.IsNull(wrapper.GetOwnerEventSubscriptions(owner));
 
 			// From null, a value gets a new wrapper.
 			ToolTipService.SetToolTip(owner, "back");
 			var newWrapper = ToolTipService.GetToolTipReference(owner);
 			Assert.IsNotNull(newWrapper);
 			Assert.AreEqual("back", newWrapper.Content);
-			Assert.IsNotNull(newWrapper.OwnerEventSubscriptions);
+			Assert.IsNotNull(newWrapper.GetOwnerEventSubscriptions(owner));
 		}
 
 		[TestMethod]
@@ -189,8 +189,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var shared = ToolTipService.GetToolTipReference(owner1);
 			Assert.IsNotNull(shared);
 
-			// Uno reports the content's parent as the template's ContentPresenter (or null before the first open), so set the
-			// ToolTip parent by hand to reach the branch where ConvertToToolTip returns the parent ToolTip (as WinUI does).
+			// Before the first open, Uno's content has no parent (WinUI's logical parent is the ToolTip), so set it by hand to
+			// reach the branch where ConvertToToolTip returns the parent ToolTip (as WinUI does).
 			element.SetParent(shared);
 			ToolTipService.SetToolTip(owner2, element);
 			Assert.AreSame(shared, ToolTipService.GetToolTipReference(owner2), "premise: the ToolTip is shared");
@@ -205,31 +205,111 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual("own", owner2ToolTip.Content);
 		}
 
+		// A ToolTip that several owners share keeps no owner alive once it has left the tree.
 		[TestMethod]
-		public async Task When_Templated_Element_ToolTip_Moves_To_Second_Owner_Then_Change_On_First_Does_Not_Affect_Second()
+		public async Task When_Shared_ToolTip_Owner_Leaves_Then_It_Can_Be_Collected()
+		{
+			var tip = new ToolTip { Content = "shared" };
+			var (first, second) = await LoadAndDropTwoOwners(tip);
+
+			Assert.IsTrue(await TestHelper.TryWaitUntilCollected(first), "The first owner is kept alive by the shared ToolTip");
+			GC.KeepAlive(tip);
+			GC.KeepAlive(second);
+		}
+
+		[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		private static async Task<(WeakReference, WeakReference)> LoadAndDropTwoOwners(ToolTip tip)
+		{
+			var (owner1, owner2) = await LoadTwoOwners();
+			ToolTipService.SetToolTip(owner1, tip);
+			ToolTipService.SetToolTip(owner2, tip);
+			Assert.AreSame(tip, ToolTipService.GetToolTipReference(owner2), "premise: the ToolTip is shared");
+			await TestServices.WindowHelper.WaitForIdle();
+
+			TestServices.WindowHelper.WindowContent = new Border();
+			await TestServices.WindowHelper.WaitForIdle();
+			return (new WeakReference(owner1), new WeakReference(owner2));
+		}
+
+		// Once its template shows the element, Uno's parent for it is the ToolTip's ContentPresenter. The ToolTip is still found
+		// and shared, as WinUI's ConvertToToolTip finds it through the logical parent, and each owner keeps its own subscriptions.
+		[TestMethod]
+		public async Task When_Templated_Element_ToolTip_Is_Shared_With_Second_Owner_Then_Change_On_First_Does_Not_Affect_Second()
+		{
+			var owner1 = new Button { Content = "1" };
+			var owner2 = new Button { Content = "2" };
+			await UITestHelper.Load(new StackPanel { Children = { owner1, owner2 } });
+
+			var element = new TextBlock { Text = "element" };
+			ToolTipService.SetToolTip(owner1, element);
+			var shared = ToolTipService.GetToolTipReference(owner1);
+
+			try
+			{
+				shared.IsOpen = true;
+				await UITestHelper.WaitForIdle();
+				shared.IsOpen = false;
+				await UITestHelper.WaitForIdle();
+
+				ToolTipService.SetToolTip(owner2, element);
+				Assert.AreSame(shared, ToolTipService.GetToolTipReference(owner2), "The second owner should share the ToolTip that holds the element");
+
+				ToolTipService.SetToolTip(owner1, "own");
+				var own = ToolTipService.GetToolTipReference(owner1);
+				Assert.AreEqual("own", own.Content);
+				Assert.AreSame(element, shared.Content, "Changing owner1 must not take the element away from owner2");
+				Assert.IsNull(shared.GetOwnerEventSubscriptions(owner1), "The shared ToolTip still holds owner1's subscriptions");
+				Assert.IsNotNull(shared.GetOwnerEventSubscriptions(owner2), "Changing owner1 unsubscribed owner2");
+				await AssertOpensOnKeyboardFocus(owner2, shared);
+
+				ToolTipService.SetToolTip(owner2, null);
+				Assert.IsNull(shared.GetOwnerEventSubscriptions(owner2));
+				await AssertOpensOnKeyboardFocus(owner1, own);
+			}
+			finally
+			{
+				VisualTreeHelper.CloseAllPopups(TestServices.WindowHelper.XamlRoot);
+			}
+		}
+
+		// The owner's ToolTip opens as the service opens it when the owner gets keyboard focus.
+		private static async Task AssertOpensOnKeyboardFocus(Control owner, ToolTip toolTip)
+		{
+			owner.Focus(FocusState.Keyboard);
+			await UITestHelper.WaitFor(() => toolTip.IsOpen, timeoutMS: FeatureConfiguration.ToolTip.ShowDelay + 2000, message: "The owner's ToolTip doesn't open");
+			toolTip.IsOpen = false;
+			await UITestHelper.WaitForIdle();
+		}
+
+		// An owner whose implicit ToolTip would be reused for a new value: an element that another owner's opened ToolTip holds
+		// isn't set into that wrapper (it would take it from the other ToolTip). The other ToolTip is shared instead, as on WinUI.
+		[TestMethod]
+		public async Task When_Element_Of_An_Opened_ToolTip_Is_Set_On_An_Owner_With_An_Implicit_ToolTip_Then_It_Is_Shared()
 		{
 			var (owner1, owner2) = await LoadTwoOwners();
 
 			var element = new TextBlock { Text = "element" };
-			ToolTipService.SetToolTip(owner1, element);
-			var wrapper1 = ToolTipService.GetToolTipReference(owner1);
+			ToolTipService.SetToolTip(owner2, element);
+			var shared = ToolTipService.GetToolTipReference(owner2);
 
 			try
 			{
-				// Opening applies the template, so the element is now parented by the ContentPresenter.
-				wrapper1.IsOpen = true;
+				shared.IsOpen = true;
 				await UITestHelper.WaitForIdle();
-				wrapper1.IsOpen = false;
+				shared.IsOpen = false;
 				await UITestHelper.WaitForIdle();
 
-				ToolTipService.SetToolTip(owner2, element);
-				var wrapper2 = ToolTipService.GetToolTipReference(owner2);
-				Assert.AreSame(element, wrapper2.Content, "premise: owner2 shows the element");
+				ToolTipService.SetToolTip(owner1, "first");
+				var implicitToolTip = ToolTipService.GetToolTipReference(owner1);
 
-				ToolTipService.SetToolTip(owner1, "own");
+				ToolTipService.SetToolTip(owner1, element);
 
-				Assert.AreSame(element, wrapper2.Content, "Changing owner1 must not take the element away from owner2");
-				Assert.AreEqual("own", ToolTipService.GetToolTipReference(owner1).Content);
+				Assert.AreSame(shared, ToolTipService.GetToolTipReference(owner1));
+				Assert.AreSame(element, shared.Content);
+				Assert.AreEqual("first", implicitToolTip.Content, "The implicit ToolTip should not have taken the element");
+				Assert.IsNull(implicitToolTip.GetOwnerEventSubscriptions(owner1));
+				Assert.IsNotNull(shared.GetOwnerEventSubscriptions(owner1));
+				Assert.IsNotNull(shared.GetOwnerEventSubscriptions(owner2));
 			}
 			finally
 			{
@@ -306,7 +386,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.AreSame(explicitToolTip, ToolTipService.GetToolTipReference(owner));
 			Assert.AreEqual("text", wrapper.Content, "The previous wrapper should not have taken the element");
-			Assert.IsNull(wrapper.OwnerEventSubscriptions);
+			Assert.IsNull(wrapper.GetOwnerEventSubscriptions(owner));
 
 			ToolTipService.SetToolTip(owner, "again");
 			var newWrapper = ToolTipService.GetToolTipReference(owner);
@@ -419,7 +499,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				ToolTipService.SetToolTip(owner, "b");
 
 				Assert.IsNull(ToolTipService.GetToolTipReference(owner), "With tooltips off, a value change leaves no tooltip, as before");
-				Assert.IsNull(wrapper.OwnerEventSubscriptions);
+				Assert.IsNull(wrapper.GetOwnerEventSubscriptions(owner));
 			}
 			finally
 			{
@@ -437,7 +517,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			ToolTipService.SetToolTip(owner, "a");
 			var wrapper = ToolTipService.GetToolTipReference(owner);
-			var subscriptions = wrapper.OwnerEventSubscriptions;
+			var subscriptions = wrapper.GetOwnerEventSubscriptions(owner);
 
 			host.Children.Remove(owner);
 			await UITestHelper.WaitForIdle();
@@ -446,7 +526,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await TestServices.WindowHelper.WaitForLoaded(owner);
 
 			Assert.AreSame(wrapper, ToolTipService.GetToolTipReference(owner));
-			Assert.AreSame(subscriptions, wrapper.OwnerEventSubscriptions);
+			Assert.AreSame(subscriptions, wrapper.GetOwnerEventSubscriptions(owner));
 			Assert.AreEqual("b", wrapper.Content);
 		}
 

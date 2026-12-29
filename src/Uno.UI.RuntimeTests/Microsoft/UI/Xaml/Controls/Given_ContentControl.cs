@@ -565,19 +565,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
-		public async Task When_No_Template_And_UIElement_Content_Has_Parent_Then_Content_Is_Moved()
+		public async Task When_No_Template_And_UIElement_Content_Has_Parent_Then_The_Content_Setter_Throws()
 		{
-			// WinUI's Content setter throws for an element that already has a parent; Uno moves it.
+			// As on WinUI, the Content setter throws for an element that already has a parent, and nothing moves.
 			var content = new Border();
 			var panel = new StackPanel { Children = { content } };
-			var sut = new BareContentControl { Content = content };
+			var sut = new BareContentControl();
 			var host = new Grid { Width = 400, Height = 80, Children = { panel, sut } };
 
 			await UITestHelper.Load(host);
 
-			Assert.AreSame(sut, VisualTreeHelper.GetParent(content));
-			Assert.AreEqual(0, panel.Children.Count);
+			var error = Assert.ThrowsExactly<ArgumentException>(() => sut.Content = content);
+			Assert.AreEqual(unchecked((int)0x80070057), error.HResult);
+			Assert.IsNull(sut.Content);
+			Assert.AreSame(panel, VisualTreeHelper.GetParent(content));
 		}
 
 		[TestMethod]
