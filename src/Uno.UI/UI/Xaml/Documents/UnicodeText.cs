@@ -400,6 +400,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	private readonly float _maxWidthExclusive;
 	private readonly double _minHeight;
 	private readonly double _maxHeightExclusive;
+	// Whether the layout keeps the line the height cuts (TextRules.KeepsCutLine): its arrange uses the measured height.
+	private readonly bool _keepsCutLine;
 	// The shaping this layout was made from, for the next layout of the same text to reuse; null when it can't be reused.
 	private readonly ShapedText? _shapedText;
 
@@ -869,8 +871,9 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		}
 
 		var textEndsInLineBreak = IsLineBreak(_text, _text.Length);
-		// Lines that do not fit the available height are dropped below, so the height only matters past one line.
+		// Lines past the available height are dropped below (see TextRules.KeepsCutLine), so the height only matters past one line.
 		_layoutUsesAvailableHeight = lines.Count + (textEndsInLineBreak ? 1 : 0) > 1;
+		var keepsCutLine = _keepsCutLine = TextRules.KeepsCutLine(textTrimming);
 		var (terminalNaturalHeight, terminalNaturalBaseline) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, defaultFontDetails, false, true);
 		var terminalEffectiveHeight = endingParagraphLayout is null
 			? terminalNaturalHeight
@@ -894,7 +897,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 					: 0;
 			var actualLineCount = lines.Count + (textEndsInLineBreak ? 1 : 0);
 			var isEarlyLastLine = (maxLines > 0 && maxLines < actualLineCount && lineIndex == maxLines - 1)
-				|| (lineIndex < actualLineCount - 1 && IsGreater(nextLineHeight + totalHeight, availableSize.Height, ref minHeight, ref maxHeightExclusive))
+				|| (lineIndex < actualLineCount - 1 && IsGreater(keepsCutLine ? totalHeight : totalHeight + nextLineHeight, availableSize.Height, ref minHeight, ref maxHeightExclusive))
 				|| lineIndex == forcedEllipsisLine;
 
 			var lineWidth = line.width;
@@ -1269,7 +1272,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	internal bool TryReuseForSize(Size availableSize, out UnicodeText layout)
 	{
 		if (IsInReuseRange((float)availableSize.Width, _minWidth, _maxWidthExclusive)
-			&& IsInReuseRange(availableSize.Height, _minHeight - ArrangeSizeTolerance, _maxHeightExclusive))
+			&& IsInReuseRange(availableSize.Height, _keepsCutLine ? _minHeight : _minHeight - ArrangeSizeTolerance, _maxHeightExclusive))
 		{
 			layout = new UnicodeText(this, availableSize);
 			return true;
@@ -1280,7 +1283,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	}
 
 	// Uno's FrameworkElement.ArrangeCore arranges up to this much below the desired size (its SIZE_EPSILON): the lines
-	// measure kept still count as fitting there. WinUI never lays a text out again at its arranged height.
+	// measure kept still count as fitting there. WinUI never lays a text out again at its arranged height. A layout that
+	// keeps its cut line needs no tolerance: it is arranged at the height it was measured at, and its range is exact.
 	private const double ArrangeSizeTolerance = FrameworkElement.SIZE_EPSILON;
 
 	/// <summary>
