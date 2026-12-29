@@ -144,9 +144,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void InvalidateBlockContent()
 		{
-			// Clear selection, since content has changed selection start/end may no longer be valid.
-			ClearSelectionOnContentChangedPartial();
-
 			// Delete the cached collection of focusable children on any content change.
 			// It gets repopulated on the next usage.
 			_focusableChildrenCollection = null;
@@ -162,6 +159,10 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			InvalidateRichTextBlock();
+
+			// Clear selection, since content has changed selection start/end may no longer be valid. After the invalidation, as in
+			// WinUI: before it, the view would format the new text against the old lines.
+			ClearSelectionOnContentChangedPartial();
 		}
 
 		partial void ClearSelectionOnContentChangedPartial();
