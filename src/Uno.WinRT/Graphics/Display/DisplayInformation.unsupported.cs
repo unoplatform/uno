@@ -50,22 +50,22 @@ namespace Windows.Graphics.Display
 #endif
 
 #if IS_UNIT_TESTS || __NETSTD_REFERENCE__
-		[NotImplemented("__SKIA__", "__NETSTD_REFERENCE__")]
+		[NotImplemented("__NETSTD_REFERENCE__")]
 		public DisplayOrientations CurrentOrientation => DisplayOrientations.None;
 
-		[NotImplemented("__SKIA__", "__NETSTD_REFERENCE__")]
+		[NotImplemented("__NETSTD_REFERENCE__")]
 		public uint ScreenHeightInRawPixels => 0;
 
-		[NotImplemented("__SKIA__", "__NETSTD_REFERENCE__")]
+		[NotImplemented("__NETSTD_REFERENCE__")]
 		public uint ScreenWidthInRawPixels => 0;
 
-		[NotImplemented("__SKIA__", "__NETSTD_REFERENCE__")]
+		[NotImplemented("__NETSTD_REFERENCE__")]
 		public double RawPixelsPerViewPixel => 0;
 
-		[NotImplemented("__SKIA__", "__NETSTD_REFERENCE__")]
+		[NotImplemented("__NETSTD_REFERENCE__")]
 		public float LogicalDpi => BaseDpi;
 
-		[NotImplemented("__SKIA__", "__NETSTD_REFERENCE__")]
+		[NotImplemented("__NETSTD_REFERENCE__")]
 		public ResolutionScale ResolutionScale => Display.ResolutionScale.Invalid;
 #endif
 	}

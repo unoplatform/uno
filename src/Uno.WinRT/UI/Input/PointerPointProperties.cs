@@ -174,14 +174,16 @@ namespace Microsoft.UI.Input
 		[NotImplemented] // This is not implemented, it can only be set using injected inputs
 		public Rect ContactRect { get; internal set; }
 
-		[NotImplemented] // This is not implemented, it can only be set using injected inputs
+		// Set by the Win32 and Wayland hosts
+		[NotImplemented("__ANDROID__", "__APPLE_UIKIT__", "__WASM__")]
 		public bool TouchConfidence
 		{
 			get => GetFlag(Mask.TouchConfidence);
 			internal set => SetFlag(Mask.TouchConfidence, value);
 		}
 
-		[NotImplemented] // This is not implemented, it can only be set using injected inputs
+		// Set by the Win32 and Wayland hosts
+		[NotImplemented("__ANDROID__", "__APPLE_UIKIT__", "__WASM__")]
 		public bool IsCanceled
 		{
 			get => GetFlag(Mask.Cancelled);
@@ -190,18 +192,18 @@ namespace Microsoft.UI.Input
 
 		public PointerUpdateKind PointerUpdateKind { get; internal set; }
 
-		// Supported only on MacOS
-		[NotImplemented("__ANDROID__", "__APPLE_UIKIT__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
+		// Set by the Win32 and macOS hosts
+		[NotImplemented("__ANDROID__", "__APPLE_UIKIT__", "__WASM__")]
 		public float XTilt { get; internal set; }
 
-		// Supported only on MacOS
-		[NotImplemented("__ANDROID__", "__APPLE_UIKIT__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
+		// Set by the Win32 and macOS hosts
+		[NotImplemented("__ANDROID__", "__APPLE_UIKIT__", "__WASM__")]
 		public float YTilt { get; internal set; }
 
 		[NotImplemented] // This is not implemented, it can only be set using injected inputs
 		public float Twist { get; internal set; }
 
-		[NotImplemented("__ANDROID__", "__APPLE_UIKIT__")]
+		[NotImplemented("__ANDROID__")]
 		public int MouseWheelDelta { get; internal set; }
 
 		/// <inheritdoc />
