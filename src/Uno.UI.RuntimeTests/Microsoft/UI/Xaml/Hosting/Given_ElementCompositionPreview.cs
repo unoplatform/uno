@@ -1,4 +1,3 @@
-#if __SKIA__ || WINAPPSDK
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
@@ -11,6 +10,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Hosting;
 public class Given_ElementCompositionPreview
 {
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27064")]
 	public async Task When_GetElementChildVisual_Without_ChildVisual()
 	{
 		var host = new Border { Width = 50, Height = 50 };
@@ -21,6 +21,7 @@ public class Given_ElementCompositionPreview
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27064")]
 	public async Task When_GetElementChildVisual_After_SetElementChildVisual()
 	{
 		var host = new Border { Width = 50, Height = 50 };
@@ -43,4 +44,3 @@ public class Given_ElementCompositionPreview
 		Assert.IsNull(ElementCompositionPreview.GetElementChildVisual(host));
 	}
 }
-#endif
