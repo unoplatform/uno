@@ -660,6 +660,48 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28176")]
+	[DataRow(AppWindowPresenterKind.Overlapped, false)]
+	[DataRow(AppWindowPresenterKind.Overlapped, true)]
+	[DataRow(AppWindowPresenterKind.Default, false)]
+	[DataRow(AppWindowPresenterKind.Default, true)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
+	public async Task When_Presenter_Is_Set_By_Kind(AppWindowPresenterKind kind, bool fullScreen)
+	{
+		var content = new Border();
+		var window = new Window { Content = content };
+		try
+		{
+			window.Activate();
+			await TestServices.WindowHelper.WaitForLoaded(content);
+
+			var appWindow = window.AppWindow;
+			var presenter = (OverlappedPresenter)appWindow.Presenter;
+			presenter.IsResizable = false;
+
+			if (fullScreen)
+			{
+				appWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+			}
+
+			appWindow.SetPresenter(kind);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.IsFalse(((OverlappedPresenter)appWindow.Presenter).IsResizable);
+			Assert.AreSame(presenter, appWindow.Presenter);
+
+			// The window's own presenter also comes back after a custom one.
+			appWindow.SetPresenter(OverlappedPresenter.CreateForDialog());
+			appWindow.SetPresenter(kind);
+			Assert.AreSame(presenter, appWindow.Presenter);
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
+	[TestMethod]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wayland)]
 	public async Task When_Closed_During_Initial_Activation_No_Activation_Follows_Closed()
 	{
