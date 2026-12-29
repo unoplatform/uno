@@ -1371,6 +1371,9 @@ namespace Microsoft.UI.Xaml
 		}
 
 #if __SKIA__
+		/// <summary>Layout rounding at a given scale, as <see cref="LayoutRound(double)"/> rounds at the element's.</summary>
+		internal static double LayoutRoundAtScale(double value, double scaleFactor) => LayoutRound(value, scaleFactor);
+
 		private static double LayoutRound(double value, double scaleFactor)
 		{
 			double returnValue = value;
