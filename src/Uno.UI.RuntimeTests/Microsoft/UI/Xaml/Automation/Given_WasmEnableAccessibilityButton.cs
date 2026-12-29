@@ -36,6 +36,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		private const string BeforeAppId = "uno-test-before-app";
 		private const string AfterAppId = "uno-test-after-app";
 
+		private readonly List<BrowserHtmlElement> _nativeElements = new();
+
 		[TestInitialize]
 		public void RaiseFocusEvents() => RaiseFocusEventsInUnfocusedPage();
 
@@ -46,6 +48,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			InvokeBrowserJs("(function(){document.activeElement?.blur(); return 'ok';})()");
 			TestServices.WindowHelper.WindowContent = null;
 			await UITestHelper.WaitForIdle();
+
+			// Only once nothing hosts them any more.
+			_nativeElements.ForEach(native => native.Dispose());
+			_nativeElements.Clear();
 			DisableAccessibility();
 		}
 
@@ -760,6 +766,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		public async Task When_Shortcut_On_Tab_Runs_At_The_End_Of_The_App_Then_Focus_Stays()
 		{
 			DisableAccessibility();
+			var other = new Button { Content = "Other" };
 			var last = new Button { Content = "Last" };
 			var invoked = 0;
 			var accelerator = new KeyboardAccelerator { Key = VirtualKey.Tab, Modifiers = VirtualKeyModifiers.Control };
@@ -768,8 +775,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 				invoked++;
 				e.Handled = true;
 			};
-			last.KeyboardAccelerators.Add(accelerator);
-			await UITestHelper.Load(new StackPanel { Children = { new Button { Content = "First" }, last } });
+
+			// On the focused control it would handle the key before Tab gets to the end of the app.
+			other.KeyboardAccelerators.Add(accelerator);
+			await UITestHelper.Load(new StackPanel { Children = { other, last } });
 			await FocusWithDomOnBodyAsync(last);
 
 			await PressTabAsync(shift: false, ctrl: true);
@@ -819,6 +828,402 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			{
 				InvokeBrowserJs("(function(){if (window.unoTestHost) { document.getElementById('uno-native-element-host')?.replaceWith(window.unoTestHost); delete window.unoTestHost; } return 'ok';})()");
 			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow("input")]
+		[DataRow("div")]
+		[DataRow("iframe")]
+		public async Task When_Control_Hosts_Native_Element_Then_Tab_Goes_Through_It_Both_Ways(string kind)
+		{
+			DisableAccessibility();
+			var native = await CreateNativeElementAsync(kind);
+			var first = new Button { Content = "First" };
+			var host = new ContentControl { Width = 200, Height = 50, Content = native };
+			var last = new Button { Content = "Last" };
+			await UITestHelper.Load(new StackPanel { Children = { first, host, last } });
+			await WaitForNativeElementAsync(native);
+			await FocusWithDomOnBodyAsync(first);
+
+			await PressTabAsync(shift: false);
+			Assert.AreSame(host, FocusedElement(), "Tab must reach the control that hosts the native element.");
+			await PressTabAsync(shift: false);
+			Assert.IsTrue(HasNativeFocus(native, "first"), "The next Tab must go into the native element, to its first tab stop.");
+			Assert.AreSame(host, FocusedElement(), "The control that hosts the native element keeps XAML focus.");
+			if (kind != "iframe")
+			{
+				Assert.IsFalse(await PressTabAsync(shift: false), "Tab inside the native element is the browser's.");
+			}
+
+			await TabOutOfNativeElementAsync(native, forward: true);
+			Assert.AreSame(last, FocusedElement(), "Tab past the native element must go on to the next control.");
+			Assert.AreEqual("BODY", GetActiveElementTagName(), "DOM focus must leave the native element.");
+
+			await PressTabAsync(shift: true);
+			Assert.IsTrue(HasNativeFocus(native, "last"), "Shift+Tab must go into the native element, to its last tab stop.");
+			await TabOutOfNativeElementAsync(native, forward: false);
+			Assert.AreSame(host, FocusedElement(), "Shift+Tab past the native element must reach the control that hosts it.");
+			Assert.AreEqual("BODY", GetActiveElementTagName(), "DOM focus must leave the native element.");
+			await PressTabAsync(shift: true);
+			Assert.AreSame(first, FocusedElement(), "Shift+Tab must go on to the previous control.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_Native_Element_Has_No_Focusable_Host_Then_Tab_Reaches_It_In_Its_Place()
+		{
+			DisableAccessibility();
+			var atStart = await CreateNativeElementAsync("input");
+			var middle2 = await CreateNativeElementAsync("div");
+			var middle1 = await CreateNativeElementAsync("input");
+			var atEnd = await CreateNativeElementAsync("input");
+			var first = new Button { Content = "First" };
+			var last = new Button { Content = "Last" };
+			await UITestHelper.Load(new StackPanel { Children = { HostLoose(atStart), first, HostLoose(middle1), HostLoose(middle2), last, HostLoose(atEnd) } });
+
+			await FocusEnableButtonStopAsync(ButtonId);
+			await PressTabAsync(shift: false);
+			Assert.IsTrue(HasNativeFocus(atStart, "first"), "With no control before it, it must be the app's first tab stop.");
+			await TabOutOfNativeElementAsync(atStart, forward: true);
+			Assert.AreSame(first, FocusedElement(), "Tab must go on to the control after it.");
+			await PressTabAsync(shift: false);
+			Assert.IsTrue(HasNativeFocus(middle1, "first"), "It must come right after the control before it.");
+			await TabOutOfNativeElementAsync(middle1, forward: true);
+			Assert.IsTrue(HasNativeFocus(middle2, "first"), "The next native element comes after it.");
+			await TabOutOfNativeElementAsync(middle2, forward: true);
+			Assert.AreSame(last, FocusedElement(), "Tab must go on to the control after them.");
+			await PressTabAsync(shift: false);
+			Assert.IsTrue(HasNativeFocus(atEnd, "first"), "With no control after it, it must be the app's last tab stop.");
+			await TabOutOfNativeElementAsync(atEnd, forward: true);
+			Assert.AreEqual(EndStopId, GetActiveElementId(), "Past it, Tab must reach the end button.");
+
+			await PressTabAsync(shift: true);
+			Assert.IsTrue(HasNativeFocus(atEnd, "last"), "Shift+Tab from the end button must reach the app's last tab stop.");
+			await TabOutOfNativeElementAsync(atEnd, forward: false);
+			Assert.AreSame(last, FocusedElement(), "Shift+Tab must go on to the control before it.");
+			await PressTabAsync(shift: true);
+			Assert.IsTrue(HasNativeFocus(middle2, "last"), "Shift+Tab must reach the native element before the control.");
+			await TabOutOfNativeElementAsync(middle2, forward: false);
+			Assert.IsTrue(HasNativeFocus(middle1, "last"), "Shift+Tab must go on to the previous native element.");
+			await TabOutOfNativeElementAsync(middle1, forward: false);
+			Assert.AreSame(first, FocusedElement(), "Shift+Tab must go on to the control before them.");
+			await PressTabAsync(shift: true);
+			Assert.IsTrue(HasNativeFocus(atStart, "last"), "Shift+Tab must reach the app's first tab stop.");
+			await TabOutOfNativeElementAsync(atStart, forward: false);
+			Assert.AreEqual(ButtonId, GetActiveElementId(), "Past it, Shift+Tab must reach the start button.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow("dialog")]
+		[DataRow("flyout")]
+		[DataRow("cycle")]
+		public async Task When_Native_Element_Has_No_Focusable_Host_Where_Tab_Cycles_Then_Tab_Goes_Through_It(string scope)
+		{
+			DisableAccessibility();
+			var atStart = await CreateNativeElementAsync("input");
+			var middle = await CreateNativeElementAsync("input");
+			var atEnd = await CreateNativeElementAsync("input");
+			var first = new Button { Content = "First" };
+			var last = new Button { Content = "Last" };
+			var content = new StackPanel { Children = { HostLoose(atStart), first, HostLoose(middle), last, HostLoose(atEnd) } };
+			await LoadInScopeAsync(scope, content, first, async () =>
+			{
+				await FocusWithDomOnBodyAsync(first);
+				await PressTabAsync(shift: false);
+				Assert.IsTrue(HasNativeFocus(middle, "first"), "Tab must reach the native element after the control.");
+				await TabOutOfNativeElementAsync(middle, forward: true);
+				Assert.AreSame(last, FocusedElement(), "Tab must go on to the next control.");
+				await PressTabAsync(shift: false);
+				Assert.IsTrue(HasNativeFocus(atEnd, "first"), "Tab must reach the last native element.");
+				await TabOutOfNativeElementAsync(atEnd, forward: true);
+				Assert.IsTrue(HasNativeFocus(atStart, "first"), "Tab must cycle to the first tab stop, a native element.");
+				await TabOutOfNativeElementAsync(atStart, forward: true);
+				Assert.AreSame(first, FocusedElement(), "Tab must go on to the first control.");
+
+				await PressTabAsync(shift: true);
+				Assert.IsTrue(HasNativeFocus(atStart, "last"), "Shift+Tab must reach the native element before the control.");
+				await TabOutOfNativeElementAsync(atStart, forward: false);
+				Assert.IsTrue(HasNativeFocus(atEnd, "last"), "Shift+Tab must cycle to the last tab stop, a native element.");
+				await TabOutOfNativeElementAsync(atEnd, forward: false);
+				Assert.AreSame(last, FocusedElement(), "Shift+Tab must go on to the last control.");
+			});
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_Native_Elements_Are_Around_Controls_Where_Tab_Cycles_Then_Tab_Stays_In_The_Cycle()
+		{
+			DisableAccessibility();
+			var before = await CreateNativeElementAsync("input");
+			var after = await CreateNativeElementAsync("input");
+			var first = new Button { Content = "First" };
+			var last = new Button { Content = "Last" };
+			var cycle = new StackPanel { TabFocusNavigation = KeyboardNavigationMode.Cycle, Children = { first, last } };
+			await UITestHelper.Load(new StackPanel { Children = { HostLoose(before), cycle, HostLoose(after) } });
+			await FocusWithDomOnBodyAsync(last);
+
+			await PressTabAsync(shift: false);
+			Assert.AreEqual("BODY", GetActiveElementTagName(), "Tab must not go to the native element after the cycle.");
+			Assert.AreSame(first, FocusedElement(), "Tab must cycle to the first control.");
+
+			await PressTabAsync(shift: true);
+			Assert.AreEqual("BODY", GetActiveElementTagName(), "Shift+Tab must not go to the native element before the cycle.");
+			Assert.AreSame(last, FocusedElement(), "Shift+Tab must cycle to the last control.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow("dialog", false)]
+		[DataRow("dialog", true)]
+		[DataRow("flyout", false)]
+		[DataRow("flyout", true)]
+		public async Task When_Native_Element_Is_The_Only_Tab_Stop_Of_A_Popup_Then_Tab_Stays_In_It(string scope, bool shift)
+		{
+			DisableAccessibility();
+			var native = await CreateNativeElementAsync("div");
+			var host = HostLoose(native);
+			await LoadInScopeAsync(scope, host, host, async () =>
+			{
+				InvokeBrowserJs("(function(){document.activeElement?.blur(); window.dispatchEvent(new PointerEvent('pointerdown')); return 'ok';})()");
+				await PressTabAsync(shift);
+				Assert.IsTrue(HasNativeFocus(native, shift ? "last" : "first"), "Tab must reach the native element right after the popup opened.");
+
+				await FocusEnableButtonStopAsync(shift ? EndStopId : ButtonId);
+				await PressTabAsync(shift);
+				Assert.IsTrue(HasNativeFocus(native, shift ? "last" : "first"), "Coming into the app must reach the native element.");
+				await TabOutOfNativeElementAsync(native, forward: !shift);
+				Assert.IsTrue(HasNativeFocus(native, shift ? "last" : "first"), "Past its last tab stop, Tab must start over in it.");
+			});
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_Host_Is_The_Only_Tab_Stop_Where_Tab_Cycles_Then_Shift_Tab_Goes_Back_Into_Its_Content()
+		{
+			DisableAccessibility();
+			var native = await CreateNativeElementAsync("div");
+			var host = new ContentControl { Width = 200, Height = 50, Content = native };
+			await UITestHelper.Load(new StackPanel
+			{
+				Children = { new Button { Content = "Outside" }, new StackPanel { TabFocusNavigation = KeyboardNavigationMode.Cycle, Children = { host } } },
+			});
+			await WaitForNativeElementAsync(native);
+			await FocusWithDomOnBodyAsync(host);
+
+			await PressTabAsync(shift: true);
+			Assert.IsTrue(HasNativeFocus(native, "last"), "Shift+Tab must cycle to the last tab stop in the hosted content.");
+			await TabOutOfNativeElementAsync(native, forward: false);
+			Assert.AreSame(host, FocusedElement(), "Shift+Tab must go on to the host.");
+			Assert.AreEqual("BODY", GetActiveElementTagName(), "DOM focus must leave the native element.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_App_Handles_Tab_On_The_Host_Then_Hosted_Content_Is_Not_Entered()
+		{
+			DisableAccessibility();
+			var native = await CreateNativeElementAsync("input");
+			var host = new ContentControl { Width = 200, Height = 50, Content = native };
+			var handled = 0;
+			host.KeyDown += (_, e) =>
+			{
+				if (e.Key == VirtualKey.Tab)
+				{
+					handled++;
+					e.Handled = true;
+				}
+			};
+			await UITestHelper.Load(new StackPanel { Children = { host, new Button { Content = "Last" } } });
+			await FocusWithDomOnBodyAsync(host);
+
+			await PressTabAsync(shift: false);
+
+			Assert.AreEqual(1, handled, "The app must see the Tab before focus moves.");
+			Assert.AreSame(host, FocusedElement(), "XAML focus must stay where the app kept it.");
+			Assert.AreEqual("BODY", GetActiveElementTagName(), "DOM focus must not go into the hosted content.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_Native_Element_Without_Focusable_Host_Is_Scrolled_Out_Then_Tab_Brings_It_Into_View()
+		{
+			DisableAccessibility();
+			var native = await CreateNativeElementAsync("input");
+			var first = new Button { Content = "First" };
+			var scrollViewer = new ScrollViewer { Height = 110, Content = new StackPanel { Children = { first, new Border { Height = 300 }, HostLoose(native), new Border { Height = 300 }, new Button { Content = "Last" } } } };
+			await UITestHelper.Load(scrollViewer);
+			await FocusWithDomOnBodyAsync(first);
+
+			await PressTabAsync(shift: false);
+
+			Assert.IsTrue(HasNativeFocus(native, "first"), "Tab must reach the native element.");
+			await UITestHelper.WaitFor(() => scrollViewer.VerticalOffset > 200, timeoutMS: 3000, message: "Focus must not go to an element that can't be seen.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_App_Cancels_Shift_Tab_On_The_Host_Then_Hosted_Content_Is_Not_Entered()
+		{
+			DisableAccessibility();
+			var native = await CreateNativeElementAsync("input");
+			var host = new ContentControl { Width = 200, Height = 50, Content = native };
+			var cancellations = 0;
+			host.LosingFocus += (_, e) => e.Cancel = e.NewFocusedElement is not null && ++cancellations > 0;
+			await UITestHelper.Load(new StackPanel { Children = { new Button { Content = "First" }, host } });
+			await WaitForNativeElementAsync(native);
+			await FocusWithDomOnBodyAsync(host);
+
+			await PressTabAsync(shift: true);
+
+			Assert.AreEqual(1, cancellations, "The app must have cancelled the focus change.");
+			Assert.AreSame(host, FocusedElement(), "XAML focus must stay where the app kept it.");
+			Assert.AreEqual("BODY", GetActiveElementTagName(), "The hosted content comes after the control: Shift+Tab must not go into it.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow(true, false)]
+		[DataRow(true, true)]
+		[DataRow(false, false)]
+		[DataRow(false, true)]
+		public async Task When_Dialog_Opens_With_Focus_In_Hosted_Content_Then_Tab_Goes_Into_The_Dialog(bool focusableHost, bool shift)
+		{
+			DisableAccessibility();
+			var native = await CreateNativeElementAsync("input");
+			var host = new ContentControl { Width = 200, Height = 50, Content = native, IsTabStop = focusableHost };
+			await UITestHelper.Load(new StackPanel { Children = { new Button { Content = "Before" }, host, new Button { Content = "After" } } });
+			await WaitForNativeElementAsync(native);
+			native.ExecuteJavascript("element.focus()");
+			await UITestHelper.WaitForIdle();
+
+			var dialog = new TestDialog();
+			await dialog.ShowAsync(async () =>
+			{
+				Assert.IsTrue(HasNativeFocus(native, "first"), "The dialog must open with DOM focus in the hosted content behind it.");
+
+				await TabOutOfNativeElementAsync(native, forward: !shift);
+
+				Assert.IsTrue(IsInside(FocusedElement(), dialog.Dialog), $"Tab must go on in the dialog, not on the page behind it. Focused: {FocusedElement()}.");
+				Assert.AreEqual("BODY", GetActiveElementTagName(), "DOM focus must leave the hosted content behind the dialog.");
+			}, loadPage: false);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task When_Tab_Pressed_Inside_Hosted_Content_Then_App_Sees_It(bool handle)
+		{
+			DisableAccessibility();
+			var native = await CreateNativeElementAsync("textarea");
+			var editor = new ContentControl { Width = 200, Height = 50, Content = native };
+			var tabs = 0;
+			editor.KeyDown += (_, e) =>
+			{
+				if (e.Key == VirtualKey.Tab)
+				{
+					tabs++;
+					e.Handled = handle;
+				}
+			};
+			await UITestHelper.Load(new StackPanel { Children = { editor, new Button { Content = "Last" } } });
+			await FocusWithDomOnBodyAsync(editor);
+			native.ExecuteJavascript("element.focus()");
+			await UITestHelper.WaitForIdle();
+
+			var cancelled = await PressTabAsync(shift: false);
+
+			Assert.AreEqual(1, tabs, "The control that hosts the content must see the Tab, such as an editor that indents with it.");
+			// With threads the app answers after the key event, too late to cancel the browser's Tab.
+			Assert.AreEqual(handle && !IsThreaded(), cancelled, "The browser's Tab must be cancelled only if the app handled the key.");
+			Assert.AreSame(editor, FocusedElement(), "XAML must not move focus for a Tab inside hosted content.");
+			Assert.IsTrue(HasNativeFocus(native, "first"), "Only the browser moves focus inside hosted content.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_Ctrl_Tab_Pressed_On_The_Host_Then_Hosted_Content_Is_Not_Entered()
+		{
+			DisableAccessibility();
+			var native = await CreateNativeElementAsync("input");
+			var host = new ContentControl { Width = 200, Height = 50, Content = native };
+			await UITestHelper.Load(new StackPanel { Children = { host, new Button { Content = "Last" } } });
+			await FocusWithDomOnBodyAsync(host);
+
+			await PressTabAsync(shift: false, ctrl: true);
+
+			Assert.IsFalse(HasNativeFocus(native, "first"), "Only Tab and Shift+Tab go into hosted content.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_Hosted_Content_Has_Positive_TabIndex_Then_Tab_Stops_Around_It_Follow()
+		{
+			DisableAccessibility();
+			var native = await CreateNativeElementAsync("div");
+			native.SetHtmlContent("<input data-stop='first' tabindex='2'><button data-stop='last'>1</button>");
+			var host = new ContentControl { Width = 200, Height = 50, Content = native };
+			await UITestHelper.Load(new StackPanel { Children = { host, new Button { Content = "Last" } } });
+			await FocusWithDomOnBodyAsync(host);
+			await PressTabAsync(shift: false);
+			Assert.IsTrue(HasNativeFocus(native, "first"), "Tab must go into the hosted content.");
+
+			// The browser visits positive values in order, page-wide: a tab stop with another value wouldn't be next.
+			const string guards = "return element.previousElementSibling.tabIndex + ',' + element.nextElementSibling.tabIndex;";
+			Assert.AreEqual("2,2", native.ExecuteJavascript(guards), "The tab stops around the content must have the focused element's tabindex.");
+			native.ExecuteJavascript("element.querySelector('[data-stop=last]').focus()");
+			Assert.AreEqual("0,0", native.ExecuteJavascript(guards), "They must follow the focus inside the content.");
+			native.ExecuteJavascript("element.querySelector('[data-stop=first]').focus(); document.activeElement.blur()");
+			Assert.AreEqual("0,0", native.ExecuteJavascript(guards), "Without the focus in the content, they must not come before the rest of the page.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_Hosted_Content_Has_No_Tab_Stop_Then_Tab_Goes_Past_It()
+		{
+			DisableAccessibility();
+			var native = await CreateNativeElementAsync("div");
+			native.SetHtmlContent("<span>text</span><input disabled><button hidden>hidden</button>");
+			var host = new ContentControl { Width = 200, Height = 50, Content = native };
+			var last = new Button { Content = "Last" };
+			await UITestHelper.Load(new StackPanel { Children = { host, last } });
+			await FocusWithDomOnBodyAsync(host);
+
+			await PressTabAsync(shift: false);
+			Assert.AreSame(last, FocusedElement(), "With nothing to focus in the native element, Tab must go on to the next control.");
+			await PressTabAsync(shift: true);
+			Assert.AreSame(host, FocusedElement(), "Shift+Tab must reach the control again.");
+			Assert.AreEqual("BODY", GetActiveElementTagName(), "Nothing in the native element may take DOM focus.");
 		}
 
 		[TestMethod]
@@ -1136,6 +1541,85 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			InvokeBrowserJs($"(function(){{document.getElementById('{id}').focus(); return 'ok';}})()");
 			await UITestHelper.WaitForIdle();
 			Assert.AreEqual(id, GetActiveElementId(), "DOM focus must be on the page content outside the app.");
+		}
+
+		private async Task<BrowserHtmlElement> CreateNativeElementAsync(string kind)
+		{
+			var native = BrowserHtmlElement.CreateHtmlElement(kind);
+			_nativeElements.Add(native);
+			switch (kind)
+			{
+				case "div":
+					native.SetHtmlContent("<button data-stop='first'>1</button><button disabled>2</button><button data-stop='last'>3</button>");
+					break;
+				case "iframe":
+					native.SetHtmlAttribute("srcdoc", "<button data-stop='first'>1</button><button data-stop='last'>2</button>");
+					break;
+			}
+
+			await UITestHelper.WaitForIdle();
+			return native;
+		}
+
+		private static ContentControl HostLoose(BrowserHtmlElement native) => new() { Width = 200, Height = 50, Content = native, IsTabStop = false };
+
+		/// <summary>Runs a test with the content where Tab cycles: in a dialog or a flyout, or in a panel on the page.</summary>
+		private static async Task LoadInScopeAsync(string scope, UIElement content, FrameworkElement loaded, Func<Task> test)
+		{
+			var opener = new Button { Content = "Opener" };
+			var page = new StackPanel { Children = { opener } };
+			if (scope == "cycle")
+			{
+				page.Children.Add(new StackPanel { TabFocusNavigation = KeyboardNavigationMode.Cycle, Children = { content } });
+			}
+
+			await UITestHelper.Load(page);
+			var dialog = scope == "dialog" ? new ContentDialog { Content = content, XamlRoot = opener.XamlRoot } : null;
+			var flyout = scope == "flyout" ? new Flyout { Content = content } : null;
+			var showOperation = dialog?.ShowAsync();
+			flyout?.ShowAt(opener);
+			try
+			{
+				await UITestHelper.WaitFor(() => loaded.IsLoaded, timeoutMS: 5000, message: "Timed out waiting for the content.");
+				await UITestHelper.WaitForIdle();
+
+				await test();
+			}
+			finally
+			{
+				flyout?.Hide();
+				dialog?.Hide();
+				if (showOperation is not null)
+				{
+					await showOperation;
+				}
+
+				await UITestHelper.WaitForIdle();
+			}
+		}
+
+		private static bool IsThreaded()
+			=> InvokeBrowserJs("(function(){return String(globalThis.Uno.UI.Runtime.WebAssemblyThreading.isThreadingEnabled());})()") == "true";
+
+		// An iframe's document loads asynchronously.
+		private static async Task WaitForNativeElementAsync(BrowserHtmlElement native)
+			=> await UITestHelper.WaitFor(() => native.ExecuteJavascript("return String(element.tagName !== 'IFRAME' || !!element.contentDocument?.querySelector('[data-stop=last]'))") == "true", timeoutMS: 5000, message: "The iframe's document must load.");
+
+		/// <summary>Whether DOM focus is on the native element's first (or last) tab stop; an input is its own only one.</summary>
+		private static bool HasNativeFocus(BrowserHtmlElement native, string stop)
+			=> native.ExecuteJavascript(
+				"const active = element.tagName === 'IFRAME' ? (document.activeElement === element ? element.contentDocument.activeElement : null) : document.activeElement;" +
+				$"return String(active === element || active?.getAttribute('data-stop') === '{stop}');") == "true";
+
+		/// <summary>The browser's own Tab past the native element's last tab stop, or Shift+Tab past its first one, reaches the element next to it.</summary>
+		private static async Task TabOutOfNativeElementAsync(BrowserHtmlElement native, bool forward)
+		{
+			native.ExecuteJavascript($"element.{(forward ? "nextElementSibling" : "previousElementSibling")}.focus()");
+			for (var i = 0; i < 3; i++)
+			{
+				await Task.Delay(100);
+				await UITestHelper.WaitForIdle();
+			}
 		}
 
 		private static async Task FocusEnableButtonInDomAsync()
