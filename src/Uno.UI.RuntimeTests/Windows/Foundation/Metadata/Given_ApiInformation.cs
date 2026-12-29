@@ -23,6 +23,16 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Foundation.Metadata
 		}
 
 		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public void When_Type_NotImplemented_Then_Member_Is_Not_Present()
+		{
+			// PasswordVault is marked [NotImplemented] as a type, its members are not.
+			Assert.IsFalse(ApiInformation.IsTypePresent("Windows.Security.Credentials.PasswordVault"));
+			Assert.IsFalse(ApiInformation.IsMethodPresent("Windows.Security.Credentials.PasswordVault", "Retrieve"));
+			Assert.IsFalse(ApiInformation.IsMethodPresent("Windows.Security.Credentials.PasswordVault", "Retrieve", 2));
+		}
+
+		[TestMethod]
 		public void When_StoreContract()
 		{
 			var isPresent = ApiInformation.IsApiContractPresent("Windows.Services.Store.StoreContract", 1);

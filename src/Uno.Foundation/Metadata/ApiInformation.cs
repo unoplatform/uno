@@ -77,7 +77,18 @@ public static partial class ApiInformation
 		}
 	}
 
-	private static bool IsImplementedByUno(MemberInfo? member) => (member?.GetCustomAttributes(typeof(Uno.NotImplementedAttribute), false)?.Length ?? -1) == 0;
+	private static bool HasNotImplementedAttribute(MemberInfo? member)
+		=> (member?.GetCustomAttributes(typeof(Uno.NotImplementedAttribute), false)?.Length ?? 0) > 0;
+
+	// A member of a type marked [NotImplemented] is not present either, even when
+	// the member itself carries no mark.
+	private static bool IsImplementedByUno(MemberInfo? member)
+		=> member is not null
+			&& !HasNotImplementedAttribute(member)
+			&& !HasNotImplementedAttribute(member.DeclaringType);
+
+	private static bool IsImplementedByUno(Type? type, MemberInfo? member)
+		=> IsImplementedByUno(type) && IsImplementedByUno(member);
 
 	public static bool IsTypePresent(
 		[DynamicallyAccessedMembers(PublicMembers)]
@@ -96,63 +107,69 @@ public static partial class ApiInformation
 
 	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "GetMethod may return null, normal flow of operation")]
 	internal static bool IsMethodPresent(Type type, string methodName)
-		=> IsImplementedByUno(type?.GetMethod(methodName));
+		=> IsImplementedByUno(type, type?.GetMethod(methodName));
 
 	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "GetField may return null, normal flow of operation")]
 	public static bool IsMethodPresent(
 			[DynamicallyAccessedMembers(PublicMembers)]
 			string typeName,
 			string methodName)
-		=> IsImplementedByUno(
-			GetValidType(typeName)
-			?.GetMethod(methodName));
+	{
+		var type = GetValidType(typeName);
+		return IsImplementedByUno(type, type?.GetMethod(methodName));
+	}
 
 	public static bool IsMethodPresent(
 			[DynamicallyAccessedMembers(PublicMembers)]
 			string typeName,
 			string methodName,
 			uint inputParameterCount)
-		=> IsImplementedByUno(
-			GetValidType(typeName)
-			?.GetMethods()
-			?.FirstOrDefault(m => m.Name == methodName && m.GetParameters().Length == inputParameterCount));
+	{
+		var type = GetValidType(typeName);
+		return IsImplementedByUno(
+			type,
+			type?.GetMethods()
+				?.FirstOrDefault(m => m.Name == methodName && m.GetParameters().Length == inputParameterCount));
+	}
 
 	internal static bool IsEventPresent(
 			[DynamicallyAccessedMembers(PublicMembers)]
 			Type type,
 			string methodName)
-		=> IsImplementedByUno(type?.GetEvent(methodName));
+		=> IsImplementedByUno(type, type?.GetEvent(methodName));
 
 	public static bool IsEventPresent(
 			[DynamicallyAccessedMembers(PublicMembers)]
 			string typeName,
 			string eventName)
-		=> IsImplementedByUno(
-			GetValidType(typeName)
-			?.GetEvent(eventName));
+	{
+		var type = GetValidType(typeName);
+		return IsImplementedByUno(type, type?.GetEvent(eventName));
+	}
 
 	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "GetField may return null, normal flow of operation")]
 	internal static bool IsPropertyPresent(Type type, string methodName)
-		=> IsImplementedByUno(type?.GetProperty(methodName));
+		=> IsImplementedByUno(type, type?.GetProperty(methodName));
 
 	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "GetProperty may return null, normal flow of operation")]
 	public static bool IsPropertyPresent(
 			[DynamicallyAccessedMembers(PublicMembers)]
 			string typeName,
 			string propertyName)
-		=> IsImplementedByUno(
-			GetValidType(typeName)
-			?.GetProperty(propertyName));
+	{
+		var type = GetValidType(typeName);
+		return IsImplementedByUno(type, type?.GetProperty(propertyName));
+	}
 
 	public static bool IsReadOnlyPropertyPresent(
 			[DynamicallyAccessedMembers(PublicMembers)]
 			string typeName,
 			string propertyName)
 	{
-		var property = GetValidType(typeName)
-			?.GetProperty(propertyName);
+		var type = GetValidType(typeName);
+		var property = type?.GetProperty(propertyName);
 
-		if (IsImplementedByUno(property))
+		if (IsImplementedByUno(type, property))
 		{
 			return property?.GetMethod != null && property.SetMethod == null;
 		}
@@ -165,10 +182,10 @@ public static partial class ApiInformation
 			string typeName,
 			string propertyName)
 	{
-		var property = GetValidType(typeName)
-			?.GetProperty(propertyName);
+		var type = GetValidType(typeName);
+		var property = type?.GetProperty(propertyName);
 
-		if (IsImplementedByUno(property))
+		if (IsImplementedByUno(type, property))
 		{
 			return property?.GetMethod != null && property.SetMethod != null;
 		}
@@ -181,7 +198,10 @@ public static partial class ApiInformation
 	public static bool IsEnumNamedValuePresent(
 		[DynamicallyAccessedMembers(PublicMembers)] string enumTypeName,
 		string valueName)
-		=> GetValidType(enumTypeName)?.GetField(valueName) != null;
+	{
+		var type = GetValidType(enumTypeName);
+		return IsImplementedByUno(type, type?.GetField(valueName));
+	}
 
 	/// <summary>
 	/// Determines if runtime use of not implemented members raises an exception, or logs an error message.
