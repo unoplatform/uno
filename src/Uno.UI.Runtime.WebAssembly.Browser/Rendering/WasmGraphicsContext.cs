@@ -127,9 +127,7 @@ internal sealed class WasmSoftwareGraphicsContext : ISwapChain
 		width = Math.Max(1, width);
 		height = Math.Max(1, height);
 
-		// Mono growing its heap detaches the clamped array, so the buffer is reallocated (uninitialised) without any
-		// size change: a same-size frame the damage clip would otherwise repaint only in part.
-		var invalidated = _target is null || width != _width || height != _height || _renderer.NeedsForceResize();
+		var invalidated = _target is null || width != _width || height != _height;
 		if (invalidated)
 		{
 			_target?.Dispose();

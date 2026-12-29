@@ -1,6 +1,6 @@
 # WebAssembly Software Renderer: Showing a Frame After the Heap Grows
 
-Status: **planned**.
+Status: **implemented**.
 Issue: [uno#27698](https://github.com/unoplatform/uno/issues/27698).
 
 ## Overview

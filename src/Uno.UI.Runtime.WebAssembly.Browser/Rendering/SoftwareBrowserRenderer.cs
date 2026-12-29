@@ -48,8 +48,6 @@ internal partial class SoftwareBrowserRenderer : IBrowserRenderer
 
 	public void Flush() => NativeMethods.BlitSoftware(_nativeInstance, _width, _height);
 
-	public bool NeedsForceResize() => !NativeMethods.IsPixelBufferValid(_nativeInstance);
-
 	private sealed class SoftwareRenderTarget(nint pixels, int rowBytes, int width, int height) : ISoftwareRenderTarget
 	{
 		public nint Pixels => pixels;
@@ -71,8 +69,5 @@ internal partial class SoftwareBrowserRenderer : IBrowserRenderer
 
 		[JSImport($"globalThis.Uno.UI.Runtime.{nameof(SoftwareBrowserRenderer)}.blitSoftware")]
 		internal static partial void BlitSoftware(JSObject nativeSwapChainPanel, int width, int height);
-
-		[JSImport($"globalThis.Uno.UI.Runtime.{nameof(SoftwareBrowserRenderer)}.isPixelBufferValid")]
-		internal static partial bool IsPixelBufferValid(JSObject nativeSwapChainPanel);
 	}
 }

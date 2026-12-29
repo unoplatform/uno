@@ -3,7 +3,6 @@ namespace Uno.UI.Runtime {
 		private readonly canvas: HTMLCanvasElement;
 		private readonly ctx2D: CanvasRenderingContext2D;
 		private pixelBuffer: number = -1;
-		private clampedArray: Uint8ClampedArray;
 
 		constructor(canvas: HTMLCanvasElement) {
 			this.canvas = canvas;
@@ -38,25 +37,20 @@ namespace Uno.UI.Runtime {
 		public static resizePixelBuffer(instance: SoftwareBrowserRenderer, width: number, height: number): number {
 			if (instance.pixelBuffer !== -1) {
 				Module._free(instance.pixelBuffer);
+				instance.pixelBuffer = -1;
 			}
-			instance.pixelBuffer = Module._malloc(width * height * 4);
-			instance.clampedArray = new Uint8ClampedArray(Module.HEAPU8.buffer, instance.pixelBuffer, width * height * 4);
-			return instance.pixelBuffer;
-		}
-
-		public static isPixelBufferValid(instance: SoftwareBrowserRenderer): boolean {
-			// The clampedArray might suddenly becomes zero-length because the runtime
-			// decided to resize the heap.
-			return instance.clampedArray?.length > 0;
+			const pixelBuffer = Module._malloc(width * height * 4);
+			if (!pixelBuffer) {
+				throw `Unable to allocate a ${width}x${height} pixel buffer`;
+			}
+			instance.pixelBuffer = pixelBuffer;
+			return pixelBuffer;
 		}
 
 		public static blitSoftware(instance: SoftwareBrowserRenderer, width: number, height: number) {
-			const imageData = new ImageData(
-				instance.clampedArray,
-				width,
-				height
-			);
-			instance.ctx2D.putImageData(imageData, 0, 0);
+			// Never keep this view: any allocation can grow the heap, which detaches every view over it.
+			const pixels = new Uint8ClampedArray(Module.HEAPU8.buffer, instance.pixelBuffer >>> 0, width * height * 4);
+			instance.ctx2D.putImageData(new ImageData(pixels, width, height), 0, 0);
 		}
 	}
 }

@@ -56,8 +56,6 @@ internal partial class WebGlBrowserRenderer : IBrowserRenderer
 
 	public void Flush() { }
 
-	public bool NeedsForceResize() => false;
-
 	internal sealed class WebGlRenderTarget(uint framebufferId, int sampleCount, int stencilBits, int width, int height) : IGLRenderTarget
 	{
 		public uint FramebufferId => framebufferId;
