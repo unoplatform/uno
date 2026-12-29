@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Uno.UI.DevServer.Cli;
 using Uno.UI.DevServer.Cli.Helpers;
+using Uno.UI.DevServer.Cli.Mcp;
 using Uno.UI.RemoteControl.Host;
 
 namespace Uno.UI.RemoteControl.DevServer.Tests.Helpers;
@@ -20,6 +21,25 @@ public class Given_HostTokenSupport
 	{
 		PlatformToken.SetForTests(null);
 		Directory.Delete(_dir, recursive: true);
+	}
+
+	[TestMethod]
+	[Description("health reports why start would refuse in this shell: a workspace devserver under another sign-in (exit code 8), or with none running or only one start replaces, a host too old for the token (7).")]
+	public void When_AskingWhyStartWouldRefuse_Then_StartsRulesApply()
+	{
+		var oldHost = Path.Join(_dir, "missing.dll");
+		var unsigned = new ActiveServerInfo { ProcessId = 100, Port = 9000 };
+		HostTokenSupport.StartIssue(unsigned, oldHost, []).Should().BeNull();
+		HostTokenSupport.StartIssue(null, oldHost, []).Should().BeNull();
+
+		PlatformToken.SetForTests(Token);
+		var sameSignIn = new ActiveServerInfo { ProcessId = 100, Port = 9000, ParentProcessId = Environment.ProcessId, CredentialFingerprint = PlatformToken.Fingerprint };
+		var leftover = new ActiveServerInfo { ProcessId = 100, Port = 9000, ParentProcessId = int.MaxValue };
+
+		HostTokenSupport.StartIssue(unsigned, oldHost, [])!.Code.Should().Be(IssueCode.HostSignInMismatch);
+		HostTokenSupport.StartIssue(sameSignIn, oldHost, []).Should().BeNull();
+		HostTokenSupport.StartIssue(leftover, oldHost, [])!.Code.Should().Be(IssueCode.HostTooOldForTokens);
+		HostTokenSupport.StartIssue(null, oldHost, [])!.Code.Should().Be(IssueCode.HostTooOldForTokens);
 	}
 
 	[TestMethod]
