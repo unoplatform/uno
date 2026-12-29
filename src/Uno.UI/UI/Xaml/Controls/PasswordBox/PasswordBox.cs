@@ -80,6 +80,9 @@ namespace Microsoft.UI.Xaml.Controls
 			base.OnApplyTemplate();
 
 			_core.ApplyTemplate();
+
+			// The template's text view is new: give it the reveal state now, so the box is first laid out with the text it shows.
+			CheckRevealModeForScope();
 		}
 
 		private void RegisterSetPasswordScope()

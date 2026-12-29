@@ -1838,6 +1838,7 @@ namespace Microsoft.UI.Text
 		public void SetText(global::Microsoft.UI.Text.TextSetOptions options, string value)
 		{
 			ThrowIfNotEditable(0, _textBuffer.Length);
+			_owner.LandNextScrollAtOnce();
 
 			if (options.HasFlag(global::Microsoft.UI.Text.TextSetOptions.FormatRtf)
 				&& (string.IsNullOrEmpty(value) || RichTextRtfCodec.HasRtfSignature(value)))
