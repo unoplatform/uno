@@ -100,9 +100,11 @@ public static partial class ApplicationLanguages
 		static void setCulture(string cultureId)
 		{
 			var culture = CreateCulture(cultureId);
-			CultureInfo.CurrentCulture = culture;
+
+			// Only the defaults: an explicit thread culture is async-local, so setting it
+			// inside an async launch method is undone for the caller, losing a culture
+			// the app picked there. Threads without an explicit culture follow the defaults.
 			CultureInfo.DefaultThreadCurrentCulture = culture;
-			CultureInfo.CurrentUICulture = culture;
 			CultureInfo.DefaultThreadCurrentUICulture = culture;
 		}
 	}

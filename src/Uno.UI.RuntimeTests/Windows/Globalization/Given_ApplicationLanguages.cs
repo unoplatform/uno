@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
 using Windows.Globalization;
 using Windows.Storage;
 
@@ -61,6 +63,62 @@ public class Given_ApplicationLanguages
 			ApplicationLanguages.PrimaryLanguageOverride = string.Empty;
 			CultureInfo.CurrentCulture = culture;
 			CultureInfo.CurrentUICulture = uiCulture;
+			CultureInfo.DefaultThreadCurrentCulture = threadCulture;
+			CultureInfo.DefaultThreadCurrentUICulture = threadUICulture;
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28178")]
+	public void When_ApplyCulture_In_Async_Method_Then_Culture_Stays()
+	{
+		var previousOverride = ApplicationLanguages.PrimaryLanguageOverride;
+		var threadCulture = CultureInfo.DefaultThreadCurrentCulture;
+		var threadUICulture = CultureInfo.DefaultThreadCurrentUICulture;
+		var language = CultureInfo.CurrentCulture.Name.StartsWith("fr", StringComparison.OrdinalIgnoreCase) ? "de-DE" : "fr-CA";
+		string? cultureAfterAsync = null;
+		string? uiCultureAfterAsync = null;
+		Exception? failure = null;
+
+		try
+		{
+			ApplicationLanguages.PrimaryLanguageOverride = language;
+
+			// A fresh thread has no explicit culture, like the UI thread at app start.
+			var thread = new Thread(() =>
+			{
+				try
+				{
+					async Task ApplyAsync()
+					{
+						ApplicationLanguages.ApplyCulture();
+						await Task.Yield();
+					}
+
+					ApplyAsync().GetAwaiter().GetResult();
+					cultureAfterAsync = CultureInfo.CurrentCulture.Name;
+					uiCultureAfterAsync = CultureInfo.CurrentUICulture.Name;
+				}
+				catch (Exception e)
+				{
+					failure = e;
+				}
+			});
+			using (ExecutionContext.SuppressFlow())
+			{
+				thread.Start();
+			}
+
+			thread.Join();
+
+			failure.Should().BeNull();
+			cultureAfterAsync.Should().Be(language);
+			uiCultureAfterAsync.Should().Be(language);
+		}
+		finally
+		{
+			ApplicationLanguages.PrimaryLanguageOverride = previousOverride;
 			CultureInfo.DefaultThreadCurrentCulture = threadCulture;
 			CultureInfo.DefaultThreadCurrentUICulture = threadUICulture;
 		}
