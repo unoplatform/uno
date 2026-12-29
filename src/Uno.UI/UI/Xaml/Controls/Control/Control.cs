@@ -390,6 +390,18 @@ namespace Microsoft.UI.Xaml.Controls
 				KeyUp += OnKeyUpHandler;
 			}
 
+#if __SKIA__
+			if (HasFlag(implementedEvents, RoutedEventFlag.PreviewKeyDown))
+			{
+				PreviewKeyDown += OnPreviewKeyDownHandler;
+			}
+
+			if (HasFlag(implementedEvents, RoutedEventFlag.PreviewKeyUp))
+			{
+				PreviewKeyUp += OnPreviewKeyUpHandler;
+			}
+#endif
+
 			if (HasFlag(implementedEvents, RoutedEventFlag.CharacterReceived))
 			{
 				CharacterReceived += OnCharacterReceivedHandler;

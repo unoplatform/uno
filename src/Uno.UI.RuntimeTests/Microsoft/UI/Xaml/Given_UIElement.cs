@@ -556,6 +556,34 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 
 		[TestMethod]
 		[RunsOnUIThread]
+		public async Task When_Key_Pressed_Then_OnPreviewKeyDown_And_Up_Are_Called()
+		{
+			Button button = new() { Content = "button" };
+			PreviewControl control = new() { Content = button };
+			await UITestHelper.Load(control);
+			button.Focus(FocusState.Keyboard);
+
+			InputInjector.TryCreate().InjectKeyboardInput(new InjectedInputKeyboardInfo[]
+			{
+				new() { VirtualKey = (ushort)VirtualKey.A },
+				new() { VirtualKey = (ushort)VirtualKey.A, KeyOptions = InjectedInputKeyOptions.KeyUp },
+			});
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("OnPreviewKeyDown, OnPreviewKeyUp", string.Join(", ", control.Calls));
+		}
+
+		private partial class PreviewControl : UserControl
+		{
+			public System.Collections.Generic.List<string> Calls { get; } = new();
+
+			protected override void OnPreviewKeyDown(KeyRoutedEventArgs e) => Calls.Add(nameof(OnPreviewKeyDown));
+
+			protected override void OnPreviewKeyUp(KeyRoutedEventArgs e) => Calls.Add(nameof(OnPreviewKeyUp));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		public async Task When_PreviewKeyDown_Handled()
 		{
 			StackPanel sp2, sp3;
