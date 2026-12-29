@@ -241,7 +241,12 @@ internal class SharedMediaPlayerExtension : IMediaPlayerExtension
 	// Deprecated.
 	public MediaPlayerState CurrentState => MediaPlayerState.Closed;
 
-	public TimeSpan NaturalDuration => VlcPlayer.Media?.Duration is { } d ? TimeSpan.FromMilliseconds(d) : TimeSpan.Zero;
+	// The recreated media after the end often does not know its duration yet, while the player does.
+	public TimeSpan NaturalDuration => VlcPlayer.Length is > 0 and var length
+		? TimeSpan.FromMilliseconds(length)
+		: VlcPlayer.Media?.Duration is > 0 and var duration
+			? TimeSpan.FromMilliseconds(duration)
+			: TimeSpan.Zero;
 
 	public bool IsProtected => false;
 
@@ -512,8 +517,9 @@ internal class SharedMediaPlayerExtension : IMediaPlayerExtension
 				// rewinding and replaying the video fails.
 				// cf. https://github.com/unoplatform/uno-private/issues/1230
 				VlcPlayer.Media.Dispose();
-				url = url.TrimStart("file:///").Replace('/', '\\');
-				VlcPlayer.Media = new LibVLCSharp.Shared.Media(_vlc, url);
+				// Give VLC the MRL as it is: turning it into a Windows path breaks http(s) URLs
+				// and file paths with escaped characters such as %20 for a space.
+				VlcPlayer.Media = new LibVLCSharp.Shared.Media(_vlc, url, FromType.FromLocation);
 				// This doesn't start the playback. It just force-loads the media. This is the behaviour only when --start-paused
 				RunAfterPendingStop(() => VlcPlayer.Play());
 			}

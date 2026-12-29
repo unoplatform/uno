@@ -94,6 +94,49 @@ public partial class Given_MediaPlayerElement
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28159")]
+	// Only the Win32 and X11 backends recreate the LibVLC media when playback ends.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
+	public async Task When_Video_Ended_Then_Play_Starts_Again()
+	{
+		CheckMediaPlayerExtensionAvailability();
+		var sut = new MediaPlayerElement()
+		{
+			AutoPlay = true,
+			Source = MediaSource.CreateFromUri(TestVideoUrl),
+			Width = 300,
+		};
+		WindowHelper.WindowContent = sut;
+		await WaitForMediaLoaded(sut);
+		await WindowHelper.WaitFor(
+			condition: () => sut.MediaPlayer?.PlaybackSession?.NaturalDuration > TimeSpan.FromSeconds(2),
+			timeoutMS: PlaybackTimeoutMS,
+			message: "Timeout waiting for the natural duration.");
+
+		sut.MediaPlayer.Play();
+		await WindowHelper.WaitFor(
+			condition: () => sut.MediaPlayer?.PlaybackSession?.PlaybackState == Windows.Media.Playback.MediaPlaybackState.Playing,
+			timeoutMS: PlaybackTimeoutMS,
+			message: "Timeout waiting for playback to start.");
+
+		var ended = false;
+		var failedAfterEnd = false;
+		sut.MediaPlayer.MediaEnded += (_, _) => ended = true;
+		sut.MediaPlayer.MediaFailed += (_, _) => failedAfterEnd = ended;
+		sut.MediaPlayer.PlaybackSession.Position = sut.MediaPlayer.PlaybackSession.NaturalDuration - TimeSpan.FromSeconds(1);
+		await WindowHelper.WaitFor(() => ended, timeoutMS: PlaybackTimeoutMS, message: "Timeout waiting for MediaEnded.");
+		await Task.Delay(500);
+
+		sut.MediaPlayer.Play();
+		await WindowHelper.WaitFor(
+			condition: () => sut.MediaPlayer.PlaybackSession.Position.TotalSeconds is > 0.5 and < 5,
+			timeoutMS: PlaybackTimeoutMS,
+			message: "Timeout waiting for playback to restart from the beginning.");
+		Assert.IsFalse(failedAfterEnd, "MediaFailed was raised after MediaEnded.");
+		Assert.IsTrue(sut.MediaPlayer.PlaybackSession.NaturalDuration > TimeSpan.Zero);
+	}
+
+	[TestMethod]
 	// WASM (HTML5) never leaves Opening so Paused is unreachable; macOS (AVPlayer) times out at load.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
 	public async Task When_Source_Set_While_ThreadPool_Busy_Media_Still_Opens()
