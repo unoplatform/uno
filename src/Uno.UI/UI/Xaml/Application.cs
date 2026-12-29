@@ -982,7 +982,7 @@ namespace Microsoft.UI.Xaml
 				var symbolsFontTask = FontFamilyHelper.PreloadAsync(new FontFamily(FeatureConfiguration.Font.SymbolsFont), FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
 
 				var textFontManifestSuccess = false;
-				if (Uri.TryCreate(FeatureConfiguration.Font.DefaultTextFontFamily, UriKind.RelativeOrAbsolute, out var uri))
+				if (FontFamilyHelper.TryGetFontFileUri(FeatureConfiguration.Font.DefaultTextFontFamily, out var uri))
 				{
 					try
 					{
