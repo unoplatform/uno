@@ -61,6 +61,16 @@ internal class Program
 			WriteCommand("app tools", "List the tools the DevServer offers and their verbs (--json for the parameter schemas)");
 			WriteCommand("app <verb|tool> [--param value]... [--json] [--out <file>] [--no-start]", "Verbs: start, close, restart, info, wait, hot-reload-status, screenshot, tree, find, assert, invoke, action, click, key, type, datacontext, memory, diag");
 			Console.WriteLine();
+			Console.WriteLine("Account commands (run by the Uno Platform settings app):");
+			WriteCommand("login [--headless]", "Sign in; --headless signs in through the browser without opening the app");
+			WriteCommand("login --with-token", "Sign this machine in with a personal access token read from standard input; exits 7 when the settings app is too old for tokens");
+			WriteCommand("logout", "Sign out and revoke the access token");
+			WriteCommand("status", "Report which user is signed in, and against what");
+			WriteCommand("token create [--name <name>] [--expires 7d|30d|90d|1y|yyyy-MM-dd|never]", "Create a personal access token and write it to standard output; exits 7 when the settings app is too old for tokens");
+			Console.WriteLine();
+			Console.WriteLine("Environment:");
+			WriteOption("UNO_PLATFORM_TOKEN", "A personal access token to sign in with instead of the machine's saved sign-in. With it, start and app exit 7 when the host or licensing add-in is too old for tokens. With or without it, they exit 8 when the DevServer runs with a different sign-in");
+			Console.WriteLine();
 			Console.WriteLine("MCP setup commands:");
 			WriteCommand("mcp serve", "Start the MCP STDIO proxy (alias: --mcp-app)");
 			WriteCommand("mcp status", "Report installation state of MCP servers across clients");
