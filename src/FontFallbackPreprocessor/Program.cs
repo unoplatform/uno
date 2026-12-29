@@ -35,17 +35,30 @@ static class AppHost
 		var outputOption = new Option<FileInfo?>("--output", () => null, "Write the generated C# file to the specified path; defaults to stdout.");
 		outputOption.AddAlias("-o");
 
+		var emojiOutputOption = new Option<FileInfo?>("--emoji-output", () => null, "Generate the browser's emoji fallback tables (FontFallback.Emoji.cs) to the specified path instead.");
+		var cjkOutputOption = new Option<FileInfo?>("--cjk-output", () => null, "Generate the CJK codepoint table (FontFallback.Cjk.cs) to the specified path instead.");
+		var ignorableOutputOption = new Option<FileInfo?>("--ignorable-output", () => null, "Generate the default-ignorable codepoint table (FontFallback.Ignorable.cs) to the specified path instead.");
+
 		var rootCommand = new RootCommand("Inspects notofonts GitHub fonts to determine supported Unicode ranges.")
 		{
 			summaryOption,
-			outputOption
+			outputOption,
+			emojiOutputOption,
+			cjkOutputOption,
+			ignorableOutputOption
 		};
 
-		rootCommand.SetHandler(async (summaryOnly, outputFile) =>
+		rootCommand.SetHandler(async (summaryOnly, outputFile, emojiOutputFile, cjkOutputFile, ignorableOutputFile) =>
 		{
-			var exitCode = await RunApplicationAsync(summaryOnly, outputFile);
+			var exitCode = emojiOutputFile is not null
+				? await RunGeneratorAsync(emojiOutputFile, EmojiTables.GenerateAsync)
+				: cjkOutputFile is not null
+					? await RunGeneratorAsync(cjkOutputFile, CjkTables.GenerateAsync)
+					: ignorableOutputFile is not null
+						? await RunGeneratorAsync(ignorableOutputFile, IgnorableTables.GenerateAsync)
+						: await RunApplicationAsync(summaryOnly, outputFile);
 			Environment.ExitCode = exitCode;
-		}, summaryOption, outputOption);
+		}, summaryOption, outputOption, emojiOutputOption, cjkOutputOption, ignorableOutputOption);
 
 		return await rootCommand.InvokeAsync(args);
 	}
@@ -148,6 +161,15 @@ static class AppHost
 				await fileWriter.FlushAsync();
 				await fileWriter.DisposeAsync();
 			}
+		}
+	}
+
+	private static async Task<int> RunGeneratorAsync(FileInfo outputFile, Func<TextWriter, Task<int>> generate)
+	{
+		var writer = CreateOutputWriter(outputFile, out var fileWriter);
+		await using (fileWriter)
+		{
+			return await generate(writer);
 		}
 	}
 
@@ -525,6 +547,7 @@ static class FontWhitelist
 		"Noto Sans",
 		"Noto Music",
 		"Noto Sans Symbols",
+		"Noto Sans Symbols 2",
 		"Noto Sans Adlam",
 		"Noto Sans Anatolian Hieroglyphs",
 		"Noto Sans Arabic",
