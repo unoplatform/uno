@@ -2,6 +2,7 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using AwesomeAssertions.Execution;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Private.Infrastructure;
@@ -184,6 +185,25 @@ namespace Uno.UI.Tests.Windows_UI_Xaml.FrameworkElementTests
 			Assert.IsTrue(SUT.IsEnabled);
 		}
 #endif
+
+
+		[TestMethod]
+		public async Task When_Shown_Again_At_The_Same_Size_Then_No_SizeChanged()
+		{
+			var sut = new Border { Width = 100, Height = 50 };
+			await UITestHelper.Load(sut);
+			var raised = 0;
+			sut.SizeChanged += (_, _) => raised++;
+
+			sut.Visibility = Visibility.Collapsed;
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(100, sut.ActualWidth, "ActualWidth while collapsed");
+			Assert.AreEqual(50, sut.ActualHeight, "ActualHeight while collapsed");
+
+			sut.Visibility = Visibility.Visible;
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(0, raised, "SizeChanged");
+		}
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]

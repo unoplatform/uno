@@ -1142,7 +1142,7 @@ namespace Microsoft.UI.Xaml
 		/// </summary>
 		public Size RenderSize
 		{
-			get => Visibility == Visibility.Collapsed ? new Size() : m_size;
+			get => m_size;
 			internal set
 			{
 				global::System.Diagnostics.Debug.Assert(value.Width >= 0, $"Invalid width ({value.Width})");
@@ -1852,7 +1852,6 @@ namespace Microsoft.UI.Xaml
 			if (newValue == Visibility.Collapsed)
 			{
 				m_desiredSize = new Size(0, 0);
-				m_size = new Size(0, 0);
 			}
 
 			if (this.GetParent() is UIElement parent)
