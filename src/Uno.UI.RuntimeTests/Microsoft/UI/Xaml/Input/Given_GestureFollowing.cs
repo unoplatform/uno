@@ -497,6 +497,97 @@ public class Given_GestureFollowing
 	}
 
 	[TestMethod]
+	public async Task When_Hold_ListViewItem_With_Pen_Leaving_And_Reentering_It_Then_Focused()
+	{
+		var button = new Button { Content = "Focused", Width = 150, Height = 60 };
+		var list = new ListView { ItemsSource = new[] { "0", "1", "2" } };
+
+		using var cleanup = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(new StackPanel { Children = { button, list } });
+
+		button.Focus(FocusState.Programmatic);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var item = (ListViewItem)list.ContainerFromIndex(1);
+		var bounds = item.GetAbsoluteBounds();
+		var nearEdge = new Point(bounds.X + bounds.Width / 2, bounds.Bottom - 2);
+		using var pen = Injector.GetPen();
+		pen.Press(nearEdge);
+		pen.MoveTo(new Point(nearEdge.X, bounds.Bottom + 3), steps: 0, stepOffsetInMilliseconds: 1000);
+		pen.MoveTo(nearEdge, steps: 0, stepOffsetInMilliseconds: 0);
+		pen.Release();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreSame(item, FocusManager.GetFocusedElement(list.XamlRoot!));
+	}
+
+	[TestMethod]
+	public async Task When_Two_Fingers_Hold_ListBoxItem_Then_Focused_On_First_Release()
+	{
+		var button = new Button { Content = "Focused", Width = 150, Height = 60 };
+		var list = new ListBox { ItemsSource = new[] { "0", "1", "2" } };
+
+		using var cleanup = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(new StackPanel { Children = { button, list } });
+
+		button.Focus(FocusState.Programmatic);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var item = (ListBoxItem)list.ContainerFromIndex(1);
+		var center = item.GetAbsoluteCenter();
+		var injector = Injector;
+		using var finger1 = injector.GetFinger(id: 1);
+		using var finger2 = injector.GetFinger(id: 2);
+		finger1.Press(center);
+		finger2.Press(new Point(center.X + 5, center.Y));
+		finger1.MoveTo(center, steps: 0, stepOffsetInMilliseconds: 1000);
+		finger1.Release();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreSame(item, FocusManager.GetFocusedElement(list.XamlRoot!));
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Flyout_Opened_From_Item_Content_RightTapped_Then_Stays_Open(bool isPenHold)
+	{
+		var flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "Item" } } };
+		var content = new Border { Width = 100, Height = 40, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+		content.RightTapped += (_, _) => flyout.ShowAt(content);
+		var list = new ListView();
+		list.Items.Add(content);
+
+		using var cleanup = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(list);
+
+		try
+		{
+			var injector = Injector;
+			if (isPenHold)
+			{
+				using var pen = injector.GetPen();
+				await pen.Hold(content.GetAbsoluteCenter());
+			}
+			else
+			{
+				using var mouse = injector.GetMouse();
+				mouse.PressRight(content.GetAbsoluteCenter());
+				mouse.ReleaseRight();
+			}
+
+			await TestServices.WindowHelper.WaitForIdle();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(flyout.IsOpen);
+		}
+		finally
+		{
+			flyout.Hide();
+		}
+	}
+
+	[TestMethod]
 	public async Task When_Hold_Outside_The_Focused_Control_Then_It_Loses_Focus()
 	{
 		var button = new Button { Content = "Focused", Width = 150, Height = 60 };
