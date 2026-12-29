@@ -28,7 +28,11 @@ internal class UnoFocusInputHandler
 
 		bool isShiftDown = e.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Shift);
 
-		if (e.OriginalKey == VirtualKey.Tab)
+		// WinUI skips Tab focus navigation when Ctrl or Alt is pressed, so
+		// Ctrl+Tab can reach a KeyboardAccelerator instead of moving focus.
+		if (e.OriginalKey == VirtualKey.Tab
+			&& !e.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Control)
+			&& !e.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Menu))
 		{
 			e.Handled = TryHandleTabFocus(isShiftDown);
 		}
