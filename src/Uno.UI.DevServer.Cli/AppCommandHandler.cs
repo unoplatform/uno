@@ -99,6 +99,9 @@ internal sealed class AppCommandHandler
 		  3  hot-reload-status --file: a rude edit, only `app restart` applies it.
 		  4  hot-reload-status --file: the edit is still on its way (queued, compiling, or not applied by the app yet):
 		     call again with --waitForMs.
+		  7  UNO_PLATFORM_TOKEN is set and the DevServer host or licensing add-in is too old for tokens.
+		  8  The DevServer runs with a different sign-in (another token, or a token where this shell has none):
+		     stop it with uno-devserver stop, or use the same sign-in.
 
 		Examples:
 		  uno-devserver app start --projectPath src/MyApp/MyApp.csproj --targetFramework net10.0-desktop
