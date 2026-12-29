@@ -46,7 +46,14 @@ internal static class GlobalJsonLocator
 	{
 		try
 		{
-			var content = await File.ReadAllTextAsync(globalJsonPath);
+			// Watcher and monitor reads race with user saves, renames and branch switches, which must not fail.
+			string content;
+			await using (var stream = new FileStream(globalJsonPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, useAsync: true))
+			using (var reader = new StreamReader(stream))
+			{
+				content = await reader.ReadToEndAsync();
+			}
+
 			using var document = JsonDocument.Parse(
 				content,
 				new JsonDocumentOptions

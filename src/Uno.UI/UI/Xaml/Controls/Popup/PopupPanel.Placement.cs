@@ -75,6 +75,11 @@ partial class PopupPanel
 
 	internal virtual FlyoutBase? Flyout => null;
 
+	// Like WinUI's Popup, a popup keeps the side it was first placed on while it follows its PlacementTarget.
+	private FlyoutBase.MajorPlacementMode? _calculatedPlacement;
+
+	internal void ResetCalculatedPlacement() => _calculatedPlacement = null;
+
 	private Size PlacementArrangeOverride(Popup popup, Size finalSize)
 	{
 		foreach (var child in Children)
@@ -131,6 +136,14 @@ partial class PopupPanel
 			? p
 			: new[] { preferredPlacement };
 
+		// Flyouts compute their placement themselves, both here and in WinUI.
+		var keepsPlacement = Flyout is null;
+		if (keepsPlacement && _calculatedPlacement is { } calculated)
+		{
+			// Each list starts with its own placement.
+			placementsToTry = PlacementsToTry.TryGetValue(calculated, out var c) ? c.Slice(0, 1) : new[] { calculated };
+		}
+
 		if (this.Log().IsEnabled(LogLevel.Debug))
 		{
 			this.Log().LogDebug($"Calculating actual placement for preferredPlacement={preferredPlacement} with justification={FlyoutBase.GetJustificationFromPlacementMode(popup.DesiredPlacement, FullPlacementRequested)} from PopupPlacement={popup.DesiredPlacement}, for childDesiredSize={childDesiredSize}, maxSize={maxSize}, minSize={minSize} in visibleBounds={visibleBounds}");
@@ -150,10 +163,12 @@ partial class PopupPanel
 
 		var finalRect = default(Rect);
 		var placementFits = false;
+		var actualPlacement = preferredPlacement;
 
 		for (var i = 0; i < placementsToTry.Length; i++)
 		{
 			var placement = placementsToTry.Span[i];
+			actualPlacement = placement;
 
 			Point finalPosition;
 
@@ -273,6 +288,11 @@ partial class PopupPanel
 				placementFits = true;
 				break; // this placement is acceptable
 			}
+		}
+
+		if (keepsPlacement && _calculatedPlacement is null && childDesiredSize.Width > 0 && childDesiredSize.Height > 0)
+		{
+			_calculatedPlacement = actualPlacement;
 		}
 
 		// Like WinUI's CalculatePlacementPrivate, a flyout that fits nowhere is resized next to its target, from the preferred placement.

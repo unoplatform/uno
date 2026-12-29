@@ -21,7 +21,7 @@ namespace Microsoft.UI.Xaml
 	public partial class ResourceDictionary : DependencyObject, IDependencyObjectParse, IDictionary<object, object>
 	{
 		private readonly SpecializedResourceDictionary _values;
-		private readonly ObservableCollection<ResourceDictionary> _mergedDictionaries = new();
+		private readonly MergedDictionaryCollection _mergedDictionaries;
 		private ResourceDictionary _themeDictionaries;
 		private ResourceDictionary _parent;
 		private ManagedWeakReference _sourceDictionary;
@@ -49,6 +49,7 @@ namespace Microsoft.UI.Xaml
 		internal ResourceDictionary(int initialCapacity)
 		{
 			_values = new SpecializedResourceDictionary(initialCapacity);
+			_mergedDictionaries = new MergedDictionaryCollection(this);
 			_mergedDictionaries.CollectionChanged += (s, e) =>
 			{
 				if (e.OldItems != null)
@@ -284,6 +285,8 @@ namespace Microsoft.UI.Xaml
 
 		internal bool ContainsKeyLocal(object key) => _values.ContainsKey(new ResourceKey(key));
 
+		internal bool ContainsKeyLocal(in ResourceKey key) => _values.ContainsKey(key);
+
 		public bool ContainsKey(object key, bool shouldCheckSystem)
 		{
 			return ContainsKey(new ResourceKey(key), shouldCheckSystem);
@@ -516,6 +519,7 @@ namespace Microsoft.UI.Xaml
 				if (value is ResourceDictionary newDictionary)
 				{
 					newDictionary._parent = this;
+					MarkIfThemeDictionary(newDictionary);
 					ResourceDictionaryValueChange?.Invoke(this, EventArgs.Empty);
 				}
 				else if (value is DependencyObject provider)
@@ -529,6 +533,31 @@ namespace Microsoft.UI.Xaml
 		}
 
 		/// <summary>
+		/// Pushes the scope a lazy resource is built in, marked when it is one of Uno.UI's implicit styles.
+		/// </summary>
+		/// <remarks>
+		/// WinUI builds its implicit framework styles apart from the framework's other resources (SplitGenericXaml), so only
+		/// their lookups reach the Application.Resources override (CResourceDictionary::GetKeyFromGlobalThemeResourceNoRef).
+		/// </remarks>
+		private bool TryPushMaterializationScope(in ResourceKey key, LazyInitializer lazyInitializer)
+		{
+			// A dictionary inside a framework style's template isn't a system one: its resources keep the style's mark.
+			var isFrameworkImplicitStyle = IsSystemDictionary
+				? key.TypeKey is not null
+				: lazyInitializer.CurrentScope.IsFrameworkImplicitStyle;
+			var hasEmptyCurrentScope = lazyInitializer.CurrentScope.Sources.IsEmpty;
+			var scope = hasEmptyCurrentScope ? ResourceResolver.CurrentScope : lazyInitializer.CurrentScope;
+
+			if (!hasEmptyCurrentScope || scope.IsFrameworkImplicitStyle != isFrameworkImplicitStyle)
+			{
+				ResourceResolver.PushNewScope(scope with { IsFrameworkImplicitStyle = isFrameworkImplicitStyle });
+				return true;
+			}
+
+			return false;
+		}
+
+		/// <summary>
 		/// If retrieved element is a <see cref="LazyInitializer"/> stub, materialize the actual object and replace the stub.
 		/// </summary>
 		private void TryMaterializeLazy(in ResourceKey key, ref object value)
@@ -536,7 +565,7 @@ namespace Microsoft.UI.Xaml
 			if (value is LazyInitializer lazyInitializer)
 			{
 				object newValue = null;
-				bool hasEmptyCurrentScope = lazyInitializer.CurrentScope.Sources.IsEmpty;
+				var pushedScope = false;
 
 				// A lazy resource living in a theme sub-dictionary (e.g. the Light ApplicationPageBackgroundThemeBrush
 				// whose Color is a {StaticResource SolidBackgroundFillColorBase}) bakes its nested {StaticResource}/
@@ -570,10 +599,7 @@ namespace Microsoft.UI.Xaml
 						Themes.Active = themeKey;
 					}
 
-					if (!hasEmptyCurrentScope)
-					{
-						ResourceResolver.PushNewScope(lazyInitializer.CurrentScope);
-					}
+					pushedScope = TryPushMaterializationScope(key, lazyInitializer);
 
 					// Lazy initialized resources must also resolve using the current dictionary
 					// In previous versions of Uno (4 and earlier), this used to not be needed because all ResourceDictionary
@@ -589,8 +615,9 @@ namespace Microsoft.UI.Xaml
 				{
 					value = newValue;
 					_values[key] = newValue; // If Initializer threw an exception this will push null, to avoid running buggy initialization again and again (and avoid surfacing initializer to consumer code)
-					if (newValue is ResourceDictionary)
+					if (newValue is ResourceDictionary newDictionary)
 					{
+						MarkIfThemeDictionary(newDictionary);
 						ResourceDictionaryValueChange?.Invoke(this, EventArgs.Empty);
 					}
 					else if (newValue is DependencyObject storeProvider)
@@ -604,7 +631,7 @@ namespace Microsoft.UI.Xaml
 						ResourceResolver.PopSourceFromScope();
 					}
 
-					if (!hasEmptyCurrentScope)
+					if (pushedScope)
 					{
 						ResourceResolver.PopScope();
 					}
@@ -725,6 +752,21 @@ namespace Microsoft.UI.Xaml
 		internal bool IsHighContrast { get; private set; }
 
 		internal void MarkIsHighContrast() => IsHighContrast = true;
+
+		/// <summary>
+		/// True for a dictionary that was put in another dictionary's ThemeDictionaries.
+		/// </summary>
+		internal bool IsThemeDictionary { get; private set; }
+
+		// MUX Reference: CResourceDictionary::AddKey (Resources.cpp), commit fc2f82117: marks a dictionary added to a
+		// ThemeDictionaries collection.
+		private void MarkIfThemeDictionary(ResourceDictionary dictionary)
+		{
+			if (_parent?._themeDictionaries == this)
+			{
+				dictionary.IsThemeDictionary = true;
+			}
+		}
 
 		// MUX Reference: CResourceDictionary::GetKeyFromThemeDictionariesNoRef (Resources.cpp:644-685), commit fc2f82117 —
 		// ensures the active theme dictionary, then looks the key up in it.
@@ -942,6 +984,10 @@ namespace Microsoft.UI.Xaml
 				{
 					value = new LazyInitializer(ResourceResolver.CurrentScope, lazy.Initializer);
 				}
+				else if (value is ResourceDictionary dictionary)
+				{
+					MarkIfThemeDictionary(dictionary);
+				}
 
 				_values.Add(key, value);
 			}
@@ -955,6 +1001,50 @@ namespace Microsoft.UI.Xaml
 
 		public global::System.Collections.Generic.ICollection<object> Keys
 			=> _values.Keys.Select(k => ConvertKey(k)).ToList();
+
+		/// <summary>
+		/// Lists the methods that create the lazy entries of this dictionary, its merged dictionaries and its theme
+		/// dictionaries, without running them. Lets a design-time tool compile them before they are first needed.
+		/// A theme dictionary or an <c>x:Key</c>'d nested dictionary that is still lazy, as the XAML generator emits them,
+		/// contributes only the initializer that creates it: its contents are not listed until it is created, so the
+		/// inactive theme's resources are usually missing.
+		/// Call it on the UI thread: the dictionaries are not safe to enumerate while another thread creates an entry.
+		/// Only the returned methods may be used from other threads.
+		/// </summary>
+		/// <returns>Each initializer method once.</returns>
+		internal IReadOnlyCollection<global::System.Reflection.MethodInfo> GetLazyInitializerMethods()
+		{
+			var methods = new HashSet<global::System.Reflection.MethodInfo>();
+			CollectLazyInitializerMethods(methods, new HashSet<ResourceDictionary>(ReferenceEqualityComparer.Instance));
+			return methods;
+		}
+
+		private void CollectLazyInitializerMethods(HashSet<global::System.Reflection.MethodInfo> methods, HashSet<ResourceDictionary> visited)
+		{
+			if (!visited.Add(this))
+			{
+				return;
+			}
+
+			foreach (var pair in _values)
+			{
+				if (pair.Value is LazyInitializer lazy)
+				{
+					methods.Add(lazy.Initializer.Target is WeakResourceInitializer weak ? weak.InitializerMethod : lazy.Initializer.Method);
+				}
+				else if (pair.Value is ResourceDictionary nested)
+				{
+					nested.CollectLazyInitializerMethods(methods, visited);
+				}
+			}
+
+			foreach (var merged in _mergedDictionaries)
+			{
+				merged?.CollectLazyInitializerMethods(methods, visited);
+			}
+
+			_themeDictionaries?.CollectLazyInitializerMethods(methods, visited);
+		}
 
 		/// <summary>
 		/// Enumerates key-value pairs without materializing lazy entries.
@@ -983,12 +1073,7 @@ namespace Microsoft.UI.Xaml
 
 					try
 					{
-						bool hasEmptyCurrentScope = lazyInitializer.CurrentScope.Sources.IsEmpty;
-						if (!hasEmptyCurrentScope)
-						{
-							ResourceResolver.PushNewScope(lazyInitializer.CurrentScope);
-							pushedScope = true;
-						}
+						pushedScope = TryPushMaterializationScope(kvp.Key, lazyInitializer);
 
 						if (!FeatureConfiguration.ResourceDictionary.IncludeUnreferencedDictionaries)
 						{
@@ -997,6 +1082,10 @@ namespace Microsoft.UI.Xaml
 						}
 
 						value = lazyInitializer.Initializer();
+						if (value is ResourceDictionary dictionary)
+						{
+							MarkIfThemeDictionary(dictionary);
+						}
 					}
 					catch
 					{
@@ -1463,6 +1552,76 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
+		/// <summary>
+		/// Whether <paramref name="dictionary"/> is this dictionary or one of the dictionaries it merges, directly or not.
+		/// </summary>
+		private bool MergesOrIs(ResourceDictionary dictionary)
+		{
+			if (ReferenceEquals(this, dictionary))
+			{
+				return true;
+			}
+
+			if (_mergedDictionaries.Count == 0)
+			{
+				// The common case while parsing XAML, so it doesn't allocate.
+				return false;
+			}
+
+			var visited = new HashSet<ResourceDictionary>(ReferenceEqualityComparer.Instance);
+			var pending = new Stack<ResourceDictionary>();
+			pending.Push(this);
+
+			while (pending.Count > 0)
+			{
+				var current = pending.Pop();
+				if (ReferenceEquals(current, dictionary))
+				{
+					return true;
+				}
+
+				if (visited.Add(current))
+				{
+					foreach (var merged in current._mergedDictionaries)
+					{
+						pending.Push(merged);
+					}
+				}
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// The merged dictionaries of a <see cref="ResourceDictionary"/>. Like WinUI, it rejects a dictionary that would
+		/// make a merge cycle: lookups and not-found cache invalidation would otherwise never end.
+		/// </summary>
+		private sealed class MergedDictionaryCollection : ObservableCollection<ResourceDictionary>
+		{
+			private readonly ResourceDictionary _owner;
+
+			public MergedDictionaryCollection(ResourceDictionary owner) => _owner = owner;
+
+			protected override void InsertItem(int index, ResourceDictionary item)
+			{
+				ThrowIfCycle(item);
+				base.InsertItem(index, item);
+			}
+
+			protected override void SetItem(int index, ResourceDictionary item)
+			{
+				ThrowIfCycle(item);
+				base.SetItem(index, item);
+			}
+
+			private void ThrowIfCycle(ResourceDictionary item)
+			{
+				if (item is not null && item.MergesOrIs(_owner))
+				{
+					throw new InvalidOperationException("A ResourceDictionary can't be merged into itself or into a dictionary it merges.");
+				}
+			}
+		}
 
 		private static class Themes
 		{

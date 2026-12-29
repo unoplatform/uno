@@ -33,8 +33,32 @@ partial class WinRTFeatureConfiguration
 			/// <remarks>Applies to WASM only.</remarks>
 			public static WasmPickerConfiguration WasmConfiguration { get; set; } = WasmPickerConfiguration.FileSystemAccessApiWithFallback;
 #endif
+
+			/// <summary>
+			/// Gets or sets how the built-in FileSavePicker saves files on iOS, when no IFileSavePickerExtension is registered.
+			/// </summary>
+			/// <remarks>Applies to iOS only.</remarks>
+			public static IosFileSavePickerMode IosFileSavePickerMode { get; set; } = IosFileSavePickerMode.PickDestination;
 		}
 	}
+}
+
+/// <summary>
+/// How the built-in FileSavePicker saves files on iOS.
+/// </summary>
+public enum IosFileSavePickerMode
+{
+	/// <summary>
+	/// PickSaveFileAsync shows the system's save sheet and returns an empty file at the place the user picked, or null when the user
+	/// cancels. The app writes it at any time, as often as needed.
+	/// </summary>
+	PickDestination,
+
+	/// <summary>
+	/// PickSaveFileAsync shows nothing and returns an empty file in the app's temporary directory. CachedFileManager.CompleteUpdatesAsync
+	/// then shows the system's save sheet, which saves a copy of the file where the user picks.
+	/// </summary>
+	ExportOnComplete,
 }
 
 #if __CROSSRUNTIME__

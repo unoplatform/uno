@@ -12,6 +12,7 @@ using Uno.UI.RuntimeTests.Helpers;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 
 [TestClass]
+[PlatformSensitive]
 public class Given_AccessibilityFocus
 {
 	[TestMethod]

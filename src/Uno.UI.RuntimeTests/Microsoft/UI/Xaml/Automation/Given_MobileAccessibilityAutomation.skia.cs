@@ -13,7 +13,7 @@ using Uno.UI.RuntimeTests.Helpers;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 public class Given_MobileAccessibilityAutomation
 {
 	private static AccessibilityNativeNodeSnapshot? GetSnapshot(UIElement element)
@@ -261,7 +261,7 @@ public class Given_MobileAccessibilityAutomation
 		AutomationProperties.SetAutomationId(slider, "MobileAutomationRange");
 		await UITestHelper.Load(slider);
 
-		if (RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.SkiaAndroid)
+		if (RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.Android)
 		{
 			var setResult = InvokeAction(
 				slider,

@@ -55,6 +55,8 @@ jobs:
       targetPath: $(build.artifactstagingdirectory)/android
       ArtifactName: $(SamplesAppArtifactName)
 
+  - template: ../templates/report-build-errors.yml
+
   - task: PublishBuildArtifacts@1
     retryCountOnTaskFailure: 3
     condition: always()

@@ -85,16 +85,30 @@ class TextInputConnection : BaseInputConnection
 		set
 		{
 			_activeHost = value;
-			_editable?.Clear();
+
+			// The editable's change listeners call InputMethodManager.UpdateSelection, which can re-enter
+			// EndBatchEdit before the selection is restored. The host is the source here, so don't echo back.
+			_duringHostStateUpdate = true;
+			try
+			{
+				_editable?.Clear();
+
+				if (_activeHost is not null)
+				{
+					_editable?.Append(_activeHost.Text.Replace('\r', '\n'));
+					Selection.SetSelection(
+						_editable,
+						_activeHost.SelectionStart,
+						_activeHost.SelectionStart + _activeHost.SelectionLength);
+				}
+			}
+			finally
+			{
+				_duringHostStateUpdate = false;
+			}
 
 			if (_activeHost is not null)
 			{
-				_editable?.Append(_activeHost.Text.Replace('\r', '\n'));
-				Selection.SetSelection(
-					_editable,
-					_activeHost.SelectionStart,
-					_activeHost.SelectionStart + _activeHost.SelectionLength);
-
 				// Proactively send cursor position so the IME candidate window
 				// is correctly positioned on the very first composition.
 				SendCursorAnchorInfo();

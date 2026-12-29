@@ -147,6 +147,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		[Ignore("Failing on CI due to animations")]
 		public async Task MUX_When_MinimalHierarchicalAndSelectItem_Then_RemoveOverState()
@@ -221,7 +222,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if HAS_UNO_WINUI || WINAPPSDK
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_NavigationViewItem_MenuSource_VectorChanged()
 		{
 			var nvi1 = new NavigationViewItem
