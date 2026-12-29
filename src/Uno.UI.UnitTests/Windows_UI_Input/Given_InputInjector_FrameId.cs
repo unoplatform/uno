@@ -12,24 +12,26 @@ public class Given_InputInjector_FrameId
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26163")]
 	public void When_Touch_Frames_Injected_Then_FrameId_Advances_And_Is_Non_Zero()
-	{
-		var target = new RecordingTarget();
-		InputInjector.SetTargetForCurrentThread(target);
-		var injector = InputInjector.TryCreate();
-		Assert.IsNotNull(injector);
-
-		injector!.InjectTouchInput(new[]
+		=> InputInjectorTestThread.Run(() =>
 		{
-			CreateTouch(InjectedInputPointerOptions.PointerDown | InjectedInputPointerOptions.InContact),
-			CreateTouch(InjectedInputPointerOptions.InContact),
-			CreateTouch(InjectedInputPointerOptions.PointerUp),
-		});
+			var target = new RecordingTarget();
+			InputInjector.SetTargetForCurrentThread(target);
+			var injector = InputInjector.TryCreate();
+			Assert.IsNotNull(injector);
 
-		var ids = target.UpdatedFrameIds;
-		Assert.AreEqual(3, ids.Count);
-		var isAdvancing = ids[0] > 0 && ids[1] > ids[0] && ids[2] > ids[1];
-		Assert.IsTrue(isAdvancing, $"FrameIds {string.Join(", ", ids)} must be non-zero and strictly increasing");
-	}
+			injector!.InjectTouchInput(new[]
+			{
+				CreateTouch(InjectedInputPointerOptions.PointerDown | InjectedInputPointerOptions.InContact),
+				CreateTouch(InjectedInputPointerOptions.InContact),
+				CreateTouch(InjectedInputPointerOptions.PointerUp),
+			});
+
+			var ids = target.UpdatedFrameIds;
+			Assert.AreEqual(3, ids.Count);
+			var isAdvancing = ids[0] > 0 && ids[1] > ids[0] && ids[2] > ids[1];
+			Assert.IsTrue(isAdvancing, $"FrameIds {string.Join(", ", ids)} must be non-zero and strictly increasing");
+			Assert.IsTrue(target.Timestamps.TrueForAll(t => t == target.Timestamps[0]), "Frames must keep the same timestamp");
+		});
 
 	private static InjectedInputTouchInfo CreateTouch(InjectedInputPointerOptions options)
 		=> new()
@@ -45,13 +47,19 @@ public class Given_InputInjector_FrameId
 	{
 		public List<uint> UpdatedFrameIds { get; } = new();
 
+		public List<ulong> Timestamps { get; } = new();
+
 		public bool IsActive => true;
 
 		public bool IsVisible => true;
 
 		public void InjectPointerAdded(PointerEventArgs args) { }
 
-		public void InjectPointerUpdated(PointerEventArgs args) => UpdatedFrameIds.Add(args.CurrentPoint.FrameId);
+		public void InjectPointerUpdated(PointerEventArgs args)
+		{
+			UpdatedFrameIds.Add(args.CurrentPoint.FrameId);
+			Timestamps.Add(args.CurrentPoint.Timestamp);
+		}
 
 		public void InjectPointerRemoved(PointerEventArgs args) { }
 
