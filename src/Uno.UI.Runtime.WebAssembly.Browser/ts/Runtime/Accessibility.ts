@@ -479,6 +479,7 @@ namespace Uno.UI.Runtime {
 		private static onEnableAccessibilityButtonClicked(evt: MouseEvent) {
 			this.enableAccessibilityButton.remove();
 			this.enableButtonEnd?.remove();
+			Uno.UI.NativeElementHosting.BrowserHtmlElement.removeFocusGuards();
 			Accessibility.markEnableButtonPageUsed();
 
 			// In MT the managed side enables later; the live regions are set up now so the announcement is not lost.

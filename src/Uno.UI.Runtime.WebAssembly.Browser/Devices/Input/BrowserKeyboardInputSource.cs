@@ -1,8 +1,11 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices.JavaScript;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -48,7 +51,8 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 		bool meta,
 		string code,
 		string key,
-		bool repeat)
+		bool repeat,
+		bool inNativeElement)
 	{
 		if (_log.IsEnabled(LogLevel.Debug))
 		{
@@ -83,7 +87,7 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 
 		if (isTabDown && !WebAssemblyAccessibility.Instance.IsAccessibilityEnabled && GetFocusManager() is { } focusManager)
 		{
-			MoveFocusOrLeaveApp(focusManager, forward: !shift, () => ((BrowserKeyboardInputSource)inputSource).KeyDown?.Invoke(inputSource, args), args);
+			((BrowserKeyboardInputSource)inputSource).RaiseTabDown(focusManager, args, forward: !shift, inNativeElement);
 		}
 		else if (down)
 		{
@@ -107,15 +111,85 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 		bool meta,
 		string code,
 		string key,
-		bool repeat)
+		bool repeat,
+		bool inNativeElement)
 	{
-		OnNativeKeyboardEvent(inputSource, down, ctrl, shift, alt, meta, code, key, repeat);
+		OnNativeKeyboardEvent(inputSource, down, ctrl, shift, alt, meta, code, key, repeat, inNativeElement);
 
 		return Task.CompletedTask;
 	}
 
 	private static FocusManager? GetFocusManager()
 		=> WebAssemblyWindowWrapper.Instance.Window?.RootElement is { } root ? VisualTree.GetFocusManagerForElement(root) : null;
+
+	/// <summary>
+	/// Sends Tab to the app while accessibility is off. What the app leaves unhandled moves focus, through the native
+	/// elements it hosts too, except from inside one: there the browser's own Tab does.
+	/// </summary>
+	private void RaiseTabDown(FocusManager focusManager, KeyEventArgs args, bool forward, bool inNativeElement)
+	{
+		var focusInputHandler = GetFocusInputHandler();
+		var isPlainTab = (args.KeyboardModifiers & ~VirtualKeyModifiers.Shift) == VirtualKeyModifiers.None;
+		if (focusInputHandler is not null)
+		{
+			focusInputHandler.TabFocusOverride = inNativeElement ? _ => false
+				: isPlainTab ? _ => TryMoveFocus(focusManager, focusInputHandler, forward)
+				: null;
+		}
+
+		try
+		{
+			MoveFocusOrLeaveApp(focusManager, forward, () =>
+			{
+				KeyDown?.Invoke(this, args);
+
+				// A flyout with no XAML tab stop has the focus itself, and its popup isn't in the tree: the key never got to the root.
+				if (!args.Handled && isPlainTab && !inNativeElement && focusManager.FocusedElement is Popup)
+				{
+					args.Handled = TryFocusNativeElementInPopup(focusManager, forward);
+				}
+			}, args);
+		}
+		finally
+		{
+			if (focusInputHandler is not null)
+			{
+				focusInputHandler.TabFocusOverride = null;
+			}
+		}
+	}
+
+	private static UnoFocusInputHandler? GetFocusInputHandler()
+		=> WebAssemblyWindowWrapper.Instance.Window?.RootElement is { } root ? VisualTree.GetForElement(root)?.UnoFocusInputHandler : null;
+
+	private static bool TryMoveFocus(FocusManager focusManager, UnoFocusInputHandler focusInputHandler, bool forward)
+	{
+		var focused = focusManager.FocusedElement;
+		if ((focused is null && TryFocusNativeElementInPopup(focusManager, forward))
+			|| BrowserNativeElementHostingExtension.TryFocusNativeElementNextTo(focusManager, focused, forward))
+		{
+			return true;
+		}
+
+		if (!focusInputHandler.TryHandleTabFocus(isShiftDown: !forward))
+		{
+			return false;
+		}
+
+		// A focus change that the app cancelled leaves focus where it was: ahead of that control's content, not in it.
+		if (!forward && !ReferenceEquals(focusManager.FocusedElement, focused))
+		{
+			BrowserNativeElementHostingExtension.TryFocusNativeElement(focusManager.FocusedElement, last: true);
+		}
+
+		return true;
+	}
+
+	/// <summary>
+	/// Goes into an open dialog or flyout whose only tab stops are native elements, where no control has the focus.
+	/// </summary>
+	private static bool TryFocusNativeElementInPopup(FocusManager focusManager, bool forward)
+		=> GetPopupsOverPage().Any(popup => BrowserNativeElementHostingExtension.TryFocusNativeElementAtEdge(focusManager, popup.PopupPanel, edge: null, forward));
 
 	/// <summary>
 	/// Runs a Tab, and moves browser focus out of the app if its tab order ended. A Tab that moves nothing for another
@@ -145,6 +219,48 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 	}
 
 	/// <summary>
+	/// Continues the tab order after the browser's Tab left a hosted native element.
+	/// </summary>
+	internal static void LeaveNativeElement(ContentPresenter presenter, bool forward)
+	{
+		if (GetFocusManager() is not { } focusManager)
+		{
+			return;
+		}
+
+		// A dialog that opened while the element had browser focus took XAML focus: Tab goes on there, not behind it.
+		if ((focusManager.FocusedElement as UIElement)?.GetRootOfPopupSubTree() is UIElement popup && !popup.IsAncestorOf(presenter))
+		{
+			EnterApp(first: forward);
+			return;
+		}
+
+		if (BrowserNativeElementHostingExtension.TryFocusNextNativeElement(focusManager, presenter, forward, out var target))
+		{
+			return;
+		}
+
+		if (target is null)
+		{
+			LeaveApp(forward);
+			return;
+		}
+
+		focusManager.SetFocusedElement(new FocusMovement(target, forward ? FocusNavigationDirection.Next : FocusNavigationDirection.Previous, FocusState.Keyboard));
+		if (ReferenceEquals(target, presenter.FindNativeElementFocusTarget()))
+		{
+			if (forward)
+			{
+				MoveFocusOrLeaveApp(focusManager, forward, () => GetFocusInputHandler()?.TryHandleTabFocus(isShiftDown: false));
+			}
+		}
+		else if (!forward && ReferenceEquals(focusManager.FocusedElement, target))
+		{
+			BrowserNativeElementHostingExtension.TryFocusNativeElement(target, last: true);
+		}
+	}
+
+	/// <summary>
 	/// Moves focus into the app as when Tab enters a XAML island from its host: to the first control, or the last one for
 	/// Shift+Tab. Used while accessibility is off, for Tab on one of the enable buttons at the app's edges; the
 	/// accessibility layer's focus sentinels do the same when it is on.
@@ -169,7 +285,12 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 		// The island entry searches the page before the popups, so with nothing focused it would pick a control behind
 		// an open dialog or flyout. Like CFocusManager::GetFirstFocusableElement in WinUI, which gives the topmost
 		// light-dismiss popup or flyout the focus first, enter that popup instead; a ContentDialog shuts out the page too.
-		if (EnterTopmostPopupOverPage(focusManager, WebAssemblyWindowWrapper.Instance.Window?.RootElement?.XamlRoot, first))
+		if (EnterTopmostPopupOverPage(focusManager, first))
+		{
+			return;
+		}
+
+		if (BrowserNativeElementHostingExtension.TryFocusNativeElementNextTo(focusManager, null, forward: first))
 		{
 			return;
 		}
@@ -177,6 +298,10 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 		var reason = first ? XamlSourceFocusNavigationReason.First : XamlSourceFocusNavigationReason.Last;
 		MoveFocusOrLeaveApp(focusManager, forward: first,
 			() => focusManager.FocusObserver.ProcessNavigateFocusRequest(new XamlSourceFocusNavigationRequest(reason)));
+		if (!first)
+		{
+			BrowserNativeElementHostingExtension.TryFocusNativeElement(focusManager.FocusedElement, last: true);
+		}
 	}
 
 	/// <summary>
@@ -184,22 +309,10 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 	/// a flyout or a dialog. One with nothing to focus is passed over, except a dialog, which keeps focus from the page
 	/// behind it. Returns whether such a popup took the entry.
 	/// </summary>
-	private static bool EnterTopmostPopupOverPage(FocusManager focusManager, XamlRoot? xamlRoot, bool first)
+	private static bool EnterTopmostPopupOverPage(FocusManager focusManager, bool first)
 	{
-		if (xamlRoot is null)
+		foreach (var popup in GetPopupsOverPage())
 		{
-			return false;
-		}
-
-		// Listed topmost first.
-		foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
-		{
-			var isDialog = popup.Child is ContentDialog;
-			if (!isDialog && !popup.IsLightDismissEnabled && popup.AssociatedFlyout is null)
-			{
-				continue;
-			}
-
 			var candidate = first
 				? focusManager.GetFirstFocusableElement(popup.PopupPanel)
 				: focusManager.GetLastFocusableElement(popup.PopupPanel);
@@ -209,11 +322,16 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 				candidate = (first ? focusManager.GetFirstFocusableElement(presenter) : focusManager.GetLastFocusableElement(presenter)) ?? presenter;
 			}
 
+			if (BrowserNativeElementHostingExtension.TryFocusNativeElementAtEdge(focusManager, popup.PopupPanel, candidate, first))
+			{
+				return true;
+			}
+
 			if (candidate is null)
 			{
 				// A flyout with only text, or a TeachingTip's light-dismiss layer: the next popup down. A dialog with nothing
 				// to focus keeps focus where it is, as when it opened.
-				if (isDialog)
+				if (popup.Child is ContentDialog)
 				{
 					return true;
 				}
@@ -226,11 +344,24 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 			{
 				CanCancel = false,
 			});
+			if (!first)
+			{
+				BrowserNativeElementHostingExtension.TryFocusNativeElement(candidate, last: true);
+			}
+
 			return true;
 		}
 
 		return false;
 	}
+
+	/// <summary>
+	/// Lists the open dialogs, flyouts and light-dismiss popups, topmost first.
+	/// </summary>
+	private static IEnumerable<Popup> GetPopupsOverPage()
+		=> WebAssemblyWindowWrapper.Instance.Window?.RootElement?.XamlRoot is { } xamlRoot
+			? VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot).Where(popup => popup.Child is ContentDialog || popup.IsLightDismissEnabled || popup.AssociatedFlyout is not null)
+			: Array.Empty<Popup>();
 
 	[JSExport]
 	private static Task EnterAppAsync(bool first)
