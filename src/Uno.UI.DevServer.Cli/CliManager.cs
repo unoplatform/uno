@@ -501,6 +501,7 @@ internal class CliManager
 			discoveredSolutions: null,
 			hostProcessId: activeWorkspaceServer?.ProcessId,
 			hostEndpoint: activeWorkspaceServer?.McpEndpoint,
+			tokenIssue: HostTokenSupport.StartIssue(activeWorkspaceServer, info.HostPath, DevServerMonitor.ResolvedAddIns(info), _logger),
 			workspaceWarnings: [.. workspaceResolution.Warnings.Select(warning => new ValidationIssue
 			{
 				Code = IssueCode.WorkspaceNotResolved,
