@@ -235,7 +235,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 				if (args.NewValue is global::Windows.Media.Playback.MediaPlayer newMediaPlayer)
 				{
-					newMediaPlayer.Source = mpe.Source;
+					// Only copy the element's Source when it was set on the element, as in WinUI.
+					// Otherwise a player that already has a source would lose it.
+					if (mpe.IsDependencyPropertySet(SourceProperty))
+					{
+						newMediaPlayer.Source = mpe.Source;
+					}
 
 					mpe._mediaPlayerDisposable = new CompositeDisposable();
 					var weakThis = new WeakReference<MediaPlayerElement>(mpe);

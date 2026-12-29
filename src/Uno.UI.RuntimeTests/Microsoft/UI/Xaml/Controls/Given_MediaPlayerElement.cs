@@ -223,6 +223,22 @@ public partial class Given_MediaPlayerElement
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28174")]
+	public void When_SetMediaPlayer_Then_Player_Keeps_Its_Source()
+	{
+		CheckMediaPlayerExtensionAvailability();
+		var player = new Windows.Media.Playback.MediaPlayer
+		{
+			Source = MediaSource.CreateFromUri(TestVideoUrl),
+		};
+		var sut = new MediaPlayerElement();
+
+		sut.SetMediaPlayer(player);
+
+		Assert.IsNotNull(player.Source);
+	}
+
+	[TestMethod]
 	public async Task When_MediaPlayerElement_Added_In_Opening()
 	{
 		CheckMediaPlayerExtensionAvailability();
