@@ -27,7 +27,7 @@ namespace Uno.UI.RemoteControl.HotReload
 		private bool _supportsMetadataUpdates; // Indicates that we **expect** to get metadata updates for HR for the current environment (dev-server or VS)
 		private bool _serverMetadataUpdatesEnabled; // Indicates that the dev-server has been configured to generate metadata updates on file changes
 		private bool _runningInsideVSCodeExtension; // running with Uno VS Code extension allows Hot Reload to work while debugging
-		private readonly TaskCompletionSource<bool> _hotReloadWorkloadSpaceLoaded = new();
+		private TaskCompletionSource<bool> _hotReloadWorkloadSpaceLoaded = new();
 
 		private void ProcessWorkspaceLoadResult(HotReloadWorkspaceLoadResult hotReloadWorkspaceLoadResult)
 		{
@@ -37,16 +37,65 @@ namespace Uno.UI.RemoteControl.HotReload
 			{
 				_status.ReportLocallyDisabledState("Cannot initialize with debugger attached");
 			}
-			_hotReloadWorkloadSpaceLoaded.SetResult(hotReloadWorkspaceLoadResult.WorkspaceInitialized);
+
+			CompleteWorkspaceLoad(hotReloadWorkspaceLoadResult.WorkspaceInitialized);
 		}
 
 		/// <summary>
-		/// Waits for the server's hot reload workspace to be loaded
+		/// Starts a new workspace load result for a new connection, once the previous connection got its own.
+		/// A result that is still pending is kept, so its waiters get the first result that arrives.
 		/// </summary>
-		/// <param name="ct"></param>
-		/// <returns></returns>
+		private void BeginWorkspaceLoad()
+		{
+			var current = Volatile.Read(ref _hotReloadWorkloadSpaceLoaded);
+			if (current.Task.IsCompleted
+				&& Interlocked.CompareExchange(ref _hotReloadWorkloadSpaceLoaded, new(), current) == current
+				&& this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().Debug("New connection: waiting for a new workspace load result.");
+			}
+		}
+
+		/// <summary>
+		/// Records the workspace load result of the current connection. The first result wins.
+		/// </summary>
+		private void CompleteWorkspaceLoad(bool workspaceInitialized)
+		{
+			var current = Volatile.Read(ref _hotReloadWorkloadSpaceLoaded);
+			if (current.TrySetResult(workspaceInitialized))
+			{
+				if (this.Log().IsEnabled(LogLevel.Debug))
+				{
+					this.Log().Debug($"Workspace load result: {workspaceInitialized}.");
+				}
+			}
+			else if (current.Task.Result != workspaceInitialized)
+			{
+				if (this.Log().IsEnabled(LogLevel.Warning))
+				{
+					this.Log().Warn($"Ignored a workspace load result ({workspaceInitialized}) that contradicts the one already received on this connection ({current.Task.Result}).");
+				}
+			}
+			else if (this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().Debug($"Ignored a repeated workspace load result ({workspaceInitialized}).");
+			}
+		}
+
+		/// <summary>
+		/// Waits for the server's hot reload workspace to be loaded.
+		/// </summary>
+		/// <param name="ct">Cancels the wait.</param>
+		/// <returns>
+		/// A task for the result of the current connection: <c>true</c> when the workspace loaded.
+		/// After a reconnect, call this method again: a task returned earlier keeps its own result.
+		/// </returns>
 		public Task<bool> WaitForWorkspaceLoaded(CancellationToken ct)
-			=> _hotReloadWorkloadSpaceLoaded.Task;
+		{
+			var workspaceLoaded = Volatile.Read(ref _hotReloadWorkloadSpaceLoaded).Task;
+
+			return ct.CanBeCanceled ? workspaceLoaded.WaitAsync(ct) : workspaceLoaded;
+		}
 
 		[MemberNotNull(nameof(_agent))]
 		partial void InitializeMetadataUpdater()
