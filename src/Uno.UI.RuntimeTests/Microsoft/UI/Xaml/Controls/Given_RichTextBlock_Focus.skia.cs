@@ -201,7 +201,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
-		// Goes through the InputManager, so the key is routed from the focused element like a real key press.
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27066")]
 		public async Task When_GetUIElementForFocusCandidate_Hyperlink_Then_Returns_Ancestor()
@@ -252,7 +251,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				// The ScrollViewer resolves the Hyperlink candidate to its UIElement ancestor, which must terminate.
 				await TapKey(VirtualKey.Down);
 
-				Assert.IsNotNull(FocusManager.GetFocusedElement(WindowHelper.XamlRoot!));
+				Assert.AreSame(top, FocusManager.GetFocusedElement(WindowHelper.XamlRoot!), "The focus should stay on the Button, as in WinUI.");
 			}
 			finally
 			{
@@ -260,6 +259,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		// Goes through the InputManager, so the key is routed from the focused element like a real key press.
 		private static async Task TapKey(VirtualKey key)
 		{
 			var keyboard = WindowHelper.XamlRoot!.VisualTree.ContentRoot.InputManager.Keyboard;

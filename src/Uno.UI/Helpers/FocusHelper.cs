@@ -118,6 +118,7 @@ internal static class FocusHelper
 		var parent = dobj;
 		while (uielement == null && parent != null)
 		{
+			// TODO Uno: WinUI's FocusHelper.h queries dobj again here and never ends for a non-UIElement such as Hyperlink.
 			parent = VisualTreeHelper.GetParent(parent);
 			if (parent is not null)
 			{
