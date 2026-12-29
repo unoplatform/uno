@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Windows.UI.Text;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
 using Uno.UI.Dispatching;
+using FontWeights = Microsoft.UI.Text.FontWeights;
 
 namespace Microsoft.UI.Xaml.Documents
 {
@@ -70,30 +71,31 @@ namespace Microsoft.UI.Xaml.Documents
 #nullable enable
 		private FontDetails? _fontInfo;
 
-		internal FontDetails FontInfo
-		{
-			get
-			{
-				if (_fontInfo is null)
-				{
-					var scaledSize = Uno.UI.Xaml.Core.TextScaleHelper.GetScaledFontSize(FontSize, Uno.UI.Xaml.Core.CoreServices.Instance.FontScale, IsTextScaleFactorEnabled && !Uno.UI.FeatureConfiguration.Font.IgnoreTextScaleFactor);
-					var (details, task) = FontDetailsCache.GetFont(FontFamily?.Source, (float)scaledSize, FontWeight, FontStretch, FontStyle);
-					if (task.IsCompletedSuccessfully)
-					{
-						_fontInfo = task.Result;
-					}
-					else
-					{
-						task.ContinueWith(_ =>
-						{
-							NativeDispatcher.Main.Enqueue(OnFontLoaded);
-						});
-						_fontInfo = details;
-					}
-				}
+		internal FontDetails FontInfo => _fontInfo ??= GetFontInfo(FontWeight, FontStretch, FontStyle);
 
-				return _fontInfo;
+		private FontDetails? _lineMetricsFontInfo;
+
+		// CCompositeFontFamily::DetermineDefaultLineMetrics: a line's metrics come from the declared family's regular
+		// face, whatever weight, style or fallback font draws the text.
+		internal FontDetails LineMetricsFontInfo
+			=> FontWeight.Weight == FontWeights.Normal.Weight && FontStretch == FontStretch.Normal && FontStyle == FontStyle.Normal
+				? FontInfo
+				: _lineMetricsFontInfo ??= GetFontInfo(FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
+
+		private FontDetails GetFontInfo(FontWeight weight, FontStretch stretch, FontStyle style)
+		{
+			var scaledSize = Uno.UI.Xaml.Core.TextScaleHelper.GetScaledFontSize(FontSize, Uno.UI.Xaml.Core.CoreServices.Instance.FontScale, IsTextScaleFactorEnabled && !Uno.UI.FeatureConfiguration.Font.IgnoreTextScaleFactor);
+			var (details, task) = FontDetailsCache.GetFont(FontFamily?.Source, (float)scaledSize, weight, stretch, style);
+			if (task.IsCompletedSuccessfully)
+			{
+				return task.Result;
 			}
+
+			task.ContinueWith(_ =>
+			{
+				NativeDispatcher.Main.Enqueue(OnFontLoaded);
+			});
+			return details;
 		}
 
 		internal float LineHeight => FontInfo.LineHeight;
@@ -137,7 +139,7 @@ namespace Microsoft.UI.Xaml.Documents
 			InvalidateFontInfo();
 		}
 
-		private void InvalidateFontInfo() => _fontInfo = null;
+		private void InvalidateFontInfo() => (_fontInfo, _lineMetricsFontInfo) = (null, null);
 
 		private protected override void OnIsTextScaleFactorEnabledChanged()
 		{
@@ -150,7 +152,7 @@ namespace Microsoft.UI.Xaml.Documents
 		/// Invalidates the cached font info due to a text scale factor change.
 		/// Called from CoreServices.RecursiveInvalidateTextScale().
 		/// </summary>
-		internal virtual void InvalidateTextScaleFontInfo() => _fontInfo = null;
+		internal virtual void InvalidateTextScaleFontInfo() => InvalidateFontInfo();
 #nullable disable
 
 	}

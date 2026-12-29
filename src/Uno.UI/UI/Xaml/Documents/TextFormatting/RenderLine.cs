@@ -110,8 +110,9 @@ namespace Microsoft.UI.Xaml.Documents.TextFormatting
 				}
 				else
 				{
-					// Constrain the inline's font metrics by the owner's TextLineBounds before stacking.
-					(baseline, lineSpacing) = segment.Inline.FontInfo.GetTextLineBoundsMetrics(textLineBounds);
+					// LineServicesGetRunTextMetrics: the run's declared family, not the face that draws it, constrained by
+					// the owner's TextLineBounds.
+					(baseline, lineSpacing) = segment.Inline.LineMetricsFontInfo.GetTextLineBoundsMetrics(textLineBounds);
 				}
 
 				maxStackHeight = Math.Max(maxStackHeight, lineSpacing);
