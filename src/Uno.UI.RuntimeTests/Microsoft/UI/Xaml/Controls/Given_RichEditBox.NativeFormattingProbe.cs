@@ -14,7 +14,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	{
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Native_AllCaps_Preserves_Indices_And_Uses_Uppercase_Advance()
 		{
 			var transformed = new RichEditBox { Width = 240, TextWrapping = TextWrapping.NoWrap };

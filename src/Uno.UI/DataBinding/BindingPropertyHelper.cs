@@ -742,16 +742,7 @@ namespace Uno.UI.DataBinding
 					}
 					else
 					{
-						var empty = Funcs.CreateMemoized<object>(() =>
-						{
-							if (_log.IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
-							{
-								_log.DebugFormat("The Indexer property getter does not exist on type [{0}]", type);
-							}
-							return DependencyProperty.UnsetValue;
-						});
-
-						return instance => empty();
+						return new UnresolvedMember(type, property: null).GetValue;
 					}
 				}
 			}
@@ -916,16 +907,50 @@ namespace Uno.UI.DataBinding
 				}
 
 				// No getter has been found
-				var empty = Funcs.CreateMemoized<object>(() =>
+				return new UnresolvedMember(type, property).GetValue;
+			}
+		}
+
+		/// <summary>
+		/// Whether <paramref name="getter"/> stands for a member that was not found on its type, in the bindable
+		/// metadata or through reflection. Such a member may still exist: its metadata can be trimmed.
+		/// </summary>
+		internal static bool IsUnresolvedMember(ValueGetterHandler getter) => getter.Target is UnresolvedMember;
+
+		/// <summary>
+		/// Whether the unresolved member <paramref name="getter"/> stands for is reported for the first time.
+		/// </summary>
+		internal static bool TryReportUnresolvedMember(ValueGetterHandler getter)
+			=> getter.Target is UnresolvedMember member && member.TryReport();
+
+		/// <param name="property">The name of the property, or null for an indexer.</param>
+		private sealed class UnresolvedMember(Type type, string? property)
+		{
+			private bool _logged;
+			private bool _reported;
+
+			public bool TryReport() => !_reported && (_reported = true);
+
+			public object? GetValue(object instance)
+			{
+				if (!_logged)
 				{
+					_logged = true;
+
 					if (_log.IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
 					{
-						_log.DebugFormat("The [{0}] property getter does not exist on type [{1}]", property, type);
+						if (property is null)
+						{
+							_log.DebugFormat("The Indexer property getter does not exist on type [{0}]", type);
+						}
+						else
+						{
+							_log.DebugFormat("The [{0}] property getter does not exist on type [{1}]", property, type);
+						}
 					}
-					return DependencyProperty.UnsetValue;
-				});
+				}
 
-				return instance => empty();
+				return DependencyProperty.UnsetValue;
 			}
 		}
 

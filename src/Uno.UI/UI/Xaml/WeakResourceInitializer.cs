@@ -21,13 +21,23 @@ namespace Uno.UI.Xaml
 		public delegate object ResourceInitializerWithOwner(object? owner);
 
 		private readonly ManagedWeakReference _owner;
+		private readonly ResourceInitializerWithOwner _initializer;
 
 		public WeakResourceInitializer(object owner, ResourceInitializerWithOwner initializer)
 		{
 			_owner = WeakReferencePool.RentWeakReference(this, owner);
-			Initializer = () => initializer(_owner?.Target);
+			_initializer = initializer;
+			Initializer = CreateResource;
 		}
 
 		public ResourceDictionary.ResourceInitializer Initializer { get; }
+
+		/// <summary>
+		/// Gets the method that creates the resource: a named generated method, or more often a compiler-generated
+		/// lambda, possibly on a closure class.
+		/// </summary>
+		internal global::System.Reflection.MethodInfo InitializerMethod => _initializer.Method;
+
+		private object CreateResource() => _initializer(_owner?.Target);
 	}
 }

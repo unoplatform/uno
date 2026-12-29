@@ -15,6 +15,7 @@ public class Given_UnoSdkHotTestingFeature
 	private const string Desktop = "net10.0-desktop";
 	private const string Package = "Uno.HotTesting";
 	private const string ExtensionsPackage = "Uno.HotTesting.Extensions";
+	private const string ReactivePackage = "Uno.HotTesting.Reactive";
 
 	[TestMethod]
 	[DataRow(Desktop)]
@@ -53,6 +54,30 @@ public class Given_UnoSdkHotTestingFeature
 	public void When_Hosting_Or_HotTesting_Is_Missing_Then_The_Extensions_Package_Is_Not_Referenced(string features, string targetFramework, string property)
 	{
 		Evaluate(features, targetFramework, property).Should().NotContain(ExtensionsPackage);
+	}
+
+	/// <summary>
+	/// Android and iOS apps are packaged from their publish assets, so a package excluded from publish is missing from the device.
+	/// The reference stays private, so it doesn't flow to the consumers or the nuspec of a library packed in Debug.
+	/// </summary>
+	[TestMethod]
+	[DataRow("HotTesting", Package)]
+	[DataRow("HotTesting;Hosting", ExtensionsPackage)]
+	[DataRow("MVUX", ReactivePackage)]
+	public void When_Referenced_Then_The_Package_Is_Published_And_Stays_Private(string features, string package)
+	{
+		var reference = PackageReferences(features, "net10.0-android").Should().ContainSingle(r => r.Identity == package).Which;
+
+		reference.IsExcludedFromPublish.Should().BeFalse($"the app loads {package} from its deployed assemblies");
+		reference.PrivateAssets.Should().BeEquivalentTo("all");
+	}
+
+	[TestMethod]
+	[DataRow("Optimize=true")]
+	[DataRow("UnoDisableHotTesting=true")]
+	public void When_Optimized_Or_Disabled_Then_The_Mocks_Package_Is_Not_Referenced(string property)
+	{
+		Evaluate("MVUX", Desktop, property).Should().NotContain(ReactivePackage);
 	}
 
 	[TestMethod]
@@ -97,6 +122,9 @@ public class Given_UnoSdkHotTestingFeature
 	}
 
 	private static string[] Evaluate(string features, string targetFramework, params string[] properties)
+		=> PackageReferences(features, targetFramework, properties).Select(r => r.Identity).ToArray();
+
+	private static PackageReference[] PackageReferences(string features, string targetFramework, params string[] properties)
 	{
 		var result = RunProject(features, targetFramework, properties, "-getItem:PackageReference");
 		result.ExitCode.Should().Be(0, result.Output);
@@ -120,9 +148,25 @@ public class Given_UnoSdkHotTestingFeature
 
 			return references
 				.EnumerateArray()
-				.Select(item => item.GetProperty("Identity").GetString()!)
+				.Select(item => new PackageReference(
+					item.GetProperty("Identity").GetString()!,
+					Metadata(item, "PrivateAssets"),
+					Metadata(item, "Publish")))
 				.ToArray();
 		}
+
+		static string Metadata(JsonElement item, string name)
+			=> item.TryGetProperty(name, out var value) ? value.GetString() ?? "" : "";
+	}
+
+	private sealed record PackageReference(string Identity, string PrivateAssets, string Publish)
+	{
+		/// <summary>
+		/// The .NET SDK's rule (_ComputePackageReferencePublish): PrivateAssets="all" without Publish metadata means Publish="false".
+		/// </summary>
+		public bool IsExcludedFromPublish
+			=> Publish.Equals("false", StringComparison.OrdinalIgnoreCase)
+			|| (Publish.Length == 0 && PrivateAssets.Equals("all", StringComparison.OrdinalIgnoreCase));
 	}
 
 	private static string[] DefaultItemExcludes(string features, string targetFramework, params string[] properties)

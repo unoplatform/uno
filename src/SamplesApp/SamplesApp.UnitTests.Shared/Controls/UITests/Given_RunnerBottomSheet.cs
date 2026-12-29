@@ -21,7 +21,7 @@ namespace SamplesApp.Tests;
 
 [TestClass]
 // The SamplesApp runner and shell UI only matter on Uno heads.
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 [RunsOnUIThread]
 public class Given_RunnerBottomSheet
 {
@@ -307,6 +307,8 @@ public class Given_RunnerBottomSheet
 	}
 
 	[TestMethod]
+	// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Sheet_Collapses_Focus_Leaves_Its_Content()
 	{
 		var runner = await LoadRunner();

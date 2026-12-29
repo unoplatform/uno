@@ -68,27 +68,30 @@ namespace Microsoft.UI.Composition
 		partial void InsertBelowPartial(Visual newChild, Visual sibling);
 
 		/// <summary>
-		/// Moves a child that is already in this collection so it is rendered just above <paramref name="sibling"/>.
-		/// Unlike removing and inserting it again, the child stays attached (its animations keep running).
+		/// Moves a child of this collection directly below <paramref name="sibling"/>, or to the top when it is null.
+		/// Unlike a remove and an insert, the child stays attached, so its animations keep running.
 		/// </summary>
-		internal void MoveAbove(Visual child, Visual sibling) => Move(child, sibling, above: true);
-
-		/// <summary>
-		/// Moves a child that is already in this collection so it is rendered just below <paramref name="sibling"/>.
-		/// Unlike removing and inserting it again, the child stays attached (its animations keep running).
-		/// </summary>
-		internal void MoveBelow(Visual child, Visual sibling) => Move(child, sibling, above: false);
-
-		private void Move(Visual child, Visual sibling, bool above)
+		internal void Move(Visual child, Visual sibling)
 		{
-			var oldIndex = _visuals.IndexOf(child);
-			if (oldIndex < 0 || ReferenceEquals(child, sibling) || !_visuals.Contains(sibling))
+			if (ReferenceEquals(child, sibling))
 			{
 				return;
 			}
 
+			var oldIndex = _visuals.IndexOf(child);
+			if (oldIndex < 0)
+			{
+				throw new ArgumentException("The child is not in this collection.", nameof(child));
+			}
+
+			var newIndex = sibling is null ? _visuals.Count - 1 : IndexOfSibling(sibling);
+			if (newIndex > oldIndex && sibling is not null)
+			{
+				// The sibling moves down one place when the child leaves from below it.
+				newIndex--;
+			}
+
 			_visuals.RemoveAt(oldIndex);
-			var newIndex = _visuals.IndexOf(sibling) + (above ? 1 : 0);
 			_visuals.Insert(newIndex, child);
 
 			if (newIndex != oldIndex)
@@ -110,13 +113,34 @@ namespace Microsoft.UI.Composition
 
 		public void Remove(Visual child)
 		{
-			if (_visuals.Remove(child))
+			var index = _visuals.IndexOf(child);
+			if (index >= 0)
 			{
-				child.Parent = null;
-				RemovePartial(child);
-
-				CollectionChanged?.Invoke(this, new(NotifyCollectionChangedAction.Remove, child));
+				RemoveAt(index, child);
 			}
+		}
+
+		/// <summary>
+		/// Removes <paramref name="child"/> if it is at <paramref name="index"/>, without searching for it.
+		/// </summary>
+		internal bool RemoveIfAt(Visual child, int index)
+		{
+			if ((uint)index >= (uint)_visuals.Count || !ReferenceEquals(_visuals[index], child))
+			{
+				return false;
+			}
+
+			RemoveAt(index, child);
+			return true;
+		}
+
+		private void RemoveAt(int index, Visual child)
+		{
+			_visuals.RemoveAt(index);
+			child.Parent = null;
+			RemovePartial(child);
+
+			CollectionChanged?.Invoke(this, new(NotifyCollectionChangedAction.Remove, child));
 		}
 		partial void RemovePartial(Visual child);
 

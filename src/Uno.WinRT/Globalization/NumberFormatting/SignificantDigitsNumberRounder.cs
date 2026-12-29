@@ -80,9 +80,16 @@ public partial class SignificantDigitsNumberRounder : INumberRounder
 			return double.NaN;
 		}
 
-		var integerPart = (int)Math.Truncate(value);
-		var integerPartLength = (uint)integerPart.GetLength();
+		var integerPartLength = (uint)MathExtensions.GetIntegerDigits(value).Length;
 		var diffLength = SignificantDigits - integerPartLength;
+
+		if (value != 0 && Math.Abs(value) < 1)
+		{
+			// Significant digits start at the first non-zero fraction digit.
+			var fraction = MathExtensions.ToPlainString(Math.Abs(value)).Substring(2);
+			var leadingZeros = fraction.Length - fraction.TrimStart('0').Length;
+			return Rounder.Round(value, (int)(SignificantDigits + leadingZeros), RoundingAlgorithm);
+		}
 
 		if (SignificantDigits < integerPartLength)
 		{

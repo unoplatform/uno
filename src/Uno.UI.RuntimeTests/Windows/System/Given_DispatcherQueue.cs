@@ -14,14 +14,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_System
 	{
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // https://github.com/unoplatform/uno/issues/22862
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // https://github.com/unoplatform/uno/issues/22862
 		public void When_GetForCurrentThreadFromDispatcher()
 		{
 			Assert.IsNotNull(DispatcherQueue.GetForCurrentThread());
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // Wasm does not have bg threads yet ...
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // Wasm does not have bg threads yet ...
 		public void When_GetForCurrentThreadFromBackgroundThread()
 		{
 			Assert.IsNull(DispatcherQueue.GetForCurrentThread());
@@ -29,7 +29,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_System
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_NativeDispatcherSynchronizationContext_Continuation_Scheduling()
 		{
 			var list = new List<int>();

@@ -17,22 +17,29 @@
 		the whole closure, and does not stop the package's analyzers from loading
 		(https://github.com/dotnet/sdk/issues/1212) - so re-adding an "excluded" Release entry for any of
 		them puts it back in every shipped app's dependency closure.
+
+		GeneratePathProperty makes the restore record these packages in nuget.g.props (PkgUno_UI_HotDesign...).
+		NuGet restore is not per-configuration, so a later optimized build can find them in the assets file of a
+		Debug restore; _UnoValidateDevTimePackagesRestore (Uno.Build.targets) reports that from these properties.
 	-->
 	<ItemGroup Condition=" ('$(_ImplicitRestoreOutputType)' == 'WinExe' OR '$(_ImplicitRestoreOutputType)' == 'Exe') AND '$(UnoDisableHotDesign)' != 'true' ">
-		<_UnoProjectSystemPackageReference Include="Uno.UI.HotDesign" ProjectSystem="true" Condition="$(Optimize) != 'true'" />
+		<_UnoProjectSystemPackageReference Include="Uno.UI.HotDesign" ProjectSystem="true" GeneratePathProperty="true" Condition="$(Optimize) != 'true'" />
 	</ItemGroup>
 
 	<ItemGroup Condition=" ('$(_ImplicitRestoreOutputType)' == 'WinExe' OR '$(_ImplicitRestoreOutputType)' == 'Exe') AND '$(UnoDisableMCPSupport)' != 'true' ">
-		<_UnoProjectSystemPackageReference Include="Uno.UI.App.Mcp" ProjectSystem="true" Condition="$(Optimize) != 'true'" />
+		<_UnoProjectSystemPackageReference Include="Uno.UI.App.Mcp" ProjectSystem="true" GeneratePathProperty="true" Condition="$(Optimize) != 'true'" />
 	</ItemGroup>
 
 	<ItemGroup Condition=" '$(_ImplicitRestoreOutputType)' == 'WinExe' OR '$(_ImplicitRestoreOutputType)' == 'Exe' ">
-		<_UnoProjectSystemPackageReference Include="Uno.WinUI.DevServer" ProjectSystem="true" Condition="$(Optimize) != 'true'" />
+		<_UnoProjectSystemPackageReference Include="Uno.WinUI.DevServer" ProjectSystem="true" GeneratePathProperty="true" Condition="$(Optimize) != 'true'" />
 	</ItemGroup>
 
-	<!-- When to reference it: _UnoHotTestingReferenced (Uno.Common.targets). The tests that use it are excluded from the builds without it (Uno.DefaultItems.targets). -->
+	<!--
+		When to reference it: _UnoHotTestingReferenced (Uno.Common.targets). The tests that use it are excluded from the builds without it (Uno.DefaultItems.targets).
+		Publish="true": PrivateAssets="all" alone also excludes a package from publish, and Android and iOS apps are packaged from their publish assets.
+	-->
 	<ItemGroup Condition=" '$(_UnoHotTestingReferenced)' == 'true' ">
-		<_UnoProjectSystemPackageReference Include="Uno.HotTesting" ProjectSystem="true" PrivateAssets="all" />
+		<_UnoProjectSystemPackageReference Include="Uno.HotTesting" ProjectSystem="true" PrivateAssets="all" Publish="true" />
 	</ItemGroup>
 
 	<Choose>

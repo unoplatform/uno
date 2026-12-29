@@ -22,7 +22,7 @@
             <Image
                 x:Name="image1"
                 MaxHeight="200"
-                Source="http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg"
+                Source="https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg"
                 Stretch="Uniform" />
         </StackPanel>
     </StackPanel>

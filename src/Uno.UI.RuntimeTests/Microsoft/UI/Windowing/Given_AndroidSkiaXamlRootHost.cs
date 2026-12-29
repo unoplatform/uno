@@ -22,7 +22,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Windowing;
 /// </summary>
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 public class Given_AndroidSkiaXamlRootHost
 {
 	[TestMethod]
@@ -40,7 +40,7 @@ public class Given_AndroidSkiaXamlRootHost
 	[TestMethod]
 #if RUNTIME_NATIVE_AOT
 	// Reads internal host members through reflection, which NativeAOT trims away.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)]
 #endif
 	public void When_Host_Then_Activity_Is_The_Foreground_Activity()
 	{
@@ -63,7 +63,7 @@ public class Given_AndroidSkiaXamlRootHost
 	[TestMethod]
 #if RUNTIME_NATIVE_AOT
 	// Reads internal host members through reflection, which NativeAOT trims away.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)]
 #endif
 	public void When_Host_Then_Input_Sources_Are_Owned_By_Its_Window()
 	{
@@ -89,7 +89,7 @@ public class Given_AndroidSkiaXamlRootHost
 	[TestMethod]
 #if RUNTIME_NATIVE_AOT
 	// Reads internal host members through reflection, which NativeAOT trims away.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)]
 #endif
 	public void When_Window_Is_Shown_Then_First_Frame_Gate_Is_Open()
 	{
@@ -120,7 +120,7 @@ public class Given_AndroidSkiaXamlRootHost
 	[TestMethod]
 #if RUNTIME_NATIVE_AOT
 	// Reads internal host members through reflection, which NativeAOT trims away.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)]
 #endif
 	public void When_Activity_Paused_Then_Window_Host_Activity_Still_Resolves()
 	{
@@ -152,7 +152,7 @@ public class Given_AndroidSkiaXamlRootHost
 	[TestMethod]
 #if RUNTIME_NATIVE_AOT
 	// Reads internal host members through reflection, which NativeAOT trims away.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)]
 #endif
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26212")]
 	[DynamicDependency("get_Accessibility", "Uno.UI.Runtime.Android.AndroidSkiaXamlRootHost", "Uno.UI.Runtime.Android")]

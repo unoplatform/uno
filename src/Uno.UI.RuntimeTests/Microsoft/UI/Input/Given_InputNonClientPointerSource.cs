@@ -21,7 +21,7 @@ public class Given_InputNonClientPointerSource
 	private const nint HTCAPTION = 2;
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Passthrough_Overlaps_Caption_Passthrough_Wins()
 	{
 		var window = new Window();
@@ -53,7 +53,7 @@ public class Given_InputNonClientPointerSource
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Passthrough_Overlaps_Caption_On_MacOS_Passthrough_Is_Client()
 	{
 		var window = new Window { Content = new Grid() };
@@ -119,7 +119,7 @@ public class Given_InputNonClientPointerSource
 	private static extern nint SendMessage(nint hWnd, uint msg, nuint wParam, nint lParam);
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS)]
 	public async Task When_TitleBar_Element_Is_RightToLeft_Caption_Rect_Is_Inside_Window()
 	{
 		var titleBar = new Border { Height = 48, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
@@ -148,7 +148,7 @@ public class Given_InputNonClientPointerSource
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS)]
 	public async Task When_SetTitleBar_Without_Extending_No_Caption_Rect()
 	{
 		var titleBar = new Border { Height = 48, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };

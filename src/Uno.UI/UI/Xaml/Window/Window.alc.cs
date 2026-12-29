@@ -98,9 +98,10 @@ partial class Window
 		InitializeAlcWindowMode();
 
 		UnmarkSecondaryAlcContent(_secondaryAlcContent);
+		// Marked before entering the host's tree, so elements can resolve their owner while loading.
+		MarkContentAsSecondaryAlc(value, OwnerAssemblyLoadContext);
 		host.Content = value;
 		_secondaryAlcContent = value;
-		MarkContentAsSecondaryAlc(value);
 
 		// Pin the owning app's explicit ApplicationTheme (if any) at the host boundary so the
 		// secondary app's theme governs its subtree without touching the shared FrameworkTheming —
@@ -533,14 +534,23 @@ partial class Window
 	private static bool IsContentMarkedAsSecondaryAlc(object? value)
 		=> value is not null && _secondaryAlcMarkers.TryGetValue(value, out _);
 
-	private static void MarkContentAsSecondaryAlc(object? value)
+	/// <summary>
+	/// The load context of the guest app whose window has <paramref name="value"/> as its content, or
+	/// null when it is not guest window content.
+	/// </summary>
+	internal static AssemblyLoadContext? GetSecondaryAlcContentOwner(object value)
+		=> _secondaryAlcMarkers.TryGetValue(value, out var marker)
+			&& marker.Owner is { } weak
+			&& weak.TryGetTarget(out var alc) ? alc : null;
+
+	private static void MarkContentAsSecondaryAlc(object? value, AssemblyLoadContext? owner)
 	{
 		if (value is null)
 		{
 			return;
 		}
 
-		_secondaryAlcMarkers.GetValue(value, static _ => new SecondaryAlcMarker());
+		_secondaryAlcMarkers.AddOrUpdate(value, new SecondaryAlcMarker(owner));
 	}
 
 	private static void UnmarkSecondaryAlcContent(object? value)
@@ -577,5 +587,12 @@ partial class Window
 
 	private sealed class SecondaryAlcMarker
 	{
+		public SecondaryAlcMarker(AssemblyLoadContext? owner)
+			=> Owner = owner is null || ReferenceEquals(owner, AssemblyLoadContext.Default)
+				? null
+				: new WeakReference<AssemblyLoadContext>(owner);
+
+		// Weak: the content can outlive its app, and must not keep a collectible ALC alive.
+		public WeakReference<AssemblyLoadContext>? Owner { get; }
 	}
 }
