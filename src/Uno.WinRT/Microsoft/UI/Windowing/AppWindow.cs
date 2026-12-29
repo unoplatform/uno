@@ -199,13 +199,14 @@ partial class AppWindow
 
 	private void ApplyPresenter(AppWindowPresenter appWindowPresenter)
 	{
-		if (_presenter is not null)
+		if (_presenter != appWindowPresenter)
 		{
-			_presenter.SetOwner(null);
+			// Throws when another window uses the presenter, so it must come before the current one is released.
+			appWindowPresenter.SetOwner(this);
+			_presenter?.SetOwner(null);
+			_presenter = appWindowPresenter;
 		}
 
-		appWindowPresenter.SetOwner(this);
-		_presenter = appWindowPresenter;
 		_nativeAppWindow.SetPresenter(_presenter);
 		Changed?.Invoke(this, new AppWindowChangedEventArgs() { DidPresenterChange = true });
 	}
@@ -259,7 +260,7 @@ partial class AppWindow
 			_titleCache = _nativeAppWindow.Title;
 		}
 
-		// This can run more than once per window. The new native window needs the presenter even when it is already the current one.
+		// This can run more than once per window, so apply the presenter even when it is already the current one.
 		ApplyPresenter(GetDefaultPresenter());
 	}
 }
