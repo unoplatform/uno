@@ -30,13 +30,19 @@ namespace Windows.ApplicationModel.DataTransfer
 			var dataPackageView = dataPackage.GetView();
 			var items = new List<string>();
 
+			var uri = await GetSharedUriAsync(dataPackageView);
+
 			if (dataPackageView.Contains(StandardDataFormats.Text))
 			{
 				var text = await dataPackageView.GetTextAsync();
-				items.Add(text);
+				// Text and web link are alternative formats of the same
+				// content, so do not send the link twice.
+				if (text != uri?.OriginalString)
+				{
+					items.Add(text);
+				}
 			}
 
-			var uri = await GetSharedUriAsync(dataPackageView);
 			if (uri != null)
 			{
 				items.Add(uri.OriginalString);

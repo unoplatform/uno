@@ -27,6 +27,12 @@ namespace Windows.ApplicationModel.DataTransfer
 			}
 
 			var uri = await GetSharedUriAsync(dataPackageView);
+			// Text and web link are alternative formats of the same
+			// content, so do not send the link twice.
+			if (text == uri?.OriginalString)
+			{
+				text = null;
+			}
 			var result = await NativeMethods.ShowShareUIAsync(dataPackage.Properties.Title, text, uri?.OriginalString);
 			return bool.TryParse(result, out var boolResult) && boolResult;
 		}
