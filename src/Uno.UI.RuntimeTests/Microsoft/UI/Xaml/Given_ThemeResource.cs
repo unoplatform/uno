@@ -348,12 +348,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				if (hyperlinkState != HyperlinkState.Normal)
 				{
 #if HAS_UNO
-					var pointer = new Microsoft.UI.Xaml.Input.Pointer(1, Microsoft.UI.Input.PointerDeviceType.Mouse, isInContact: hyperlinkState == HyperlinkState.Pressed, isInRange: true);
-					hyperlink.SetPointerOver(pointer);
-					if (hyperlinkState == HyperlinkState.Pressed)
-					{
-						hyperlink.SetPointerPressed(pointer);
-					}
+					hyperlink.SetVisualState(hyperlinkState == HyperlinkState.Pressed ? HyperlinkVisualState.Pressed : HyperlinkVisualState.PointerOver);
 #else
 					Assert.Inconclusive("WinUI has no API to set the state of a Hyperlink.");
 #endif

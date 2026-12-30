@@ -68,8 +68,8 @@ internal sealed class TextSelectionFlyoutController
 	}
 
 	/// <summary>
-	/// A press that ends with no release on the element: a pan took it (capture lost to direct manipulation) or the system
-	/// canceled it. An exit while in contact is not one: the finger may come back and lift on the text.
+	/// A press that ends with no release for the flyout: a pan took it (capture lost to direct manipulation), the system
+	/// canceled it, or it was a link's. An exit while in contact is not one: the finger may come back and lift on the text.
 	/// </summary>
 	public void OnPressEndedWithoutRelease() => _selectionAtFlyoutClosingPress = null;
 
