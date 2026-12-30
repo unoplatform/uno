@@ -666,7 +666,6 @@ public class Given_AppWindow
 	[DataRow(AppWindowPresenterKind.Overlapped, true)]
 	[DataRow(AppWindowPresenterKind.Default, false)]
 	[DataRow(AppWindowPresenterKind.Default, true)]
-	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Presenter_Is_Set_By_Kind(AppWindowPresenterKind kind, bool fullScreen)
 	{
@@ -722,8 +721,8 @@ public class Given_AppWindow
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28176")]
-	[PlatformSensitive]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
+	// Only the platforms that support several windows.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.Wayland | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Presenter_Of_Another_Window_Is_Rejected_Then_Current_One_Stays_In_Use()
 	{
 		var firstContent = new Border();
@@ -740,16 +739,26 @@ public class Given_AppWindow
 			var presenter = OverlappedPresenter.Create();
 			first.AppWindow.SetPresenter(presenter);
 
-			Assert.Throws<Exception>(() => first.AppWindow.SetPresenter(second.AppWindow.Presenter));
+			AssertRejected(() => first.AppWindow.SetPresenter(second.AppWindow.Presenter));
 			Assert.AreSame(presenter, first.AppWindow.Presenter);
 
 			// The first window still uses its presenter, so the second one can't take it.
-			Assert.Throws<Exception>(() => second.AppWindow.SetPresenter(presenter));
+			AssertRejected(() => second.AppWindow.SetPresenter(presenter));
 		}
 		finally
 		{
 			second.Close();
 			first.Close();
+		}
+
+		static void AssertRejected(Action setPresenter)
+		{
+#if WINAPPSDK
+			// WinUI refuses the presenter too, but with a different exception type.
+			Assert.ThrowsExactly<ArgumentException>(setPresenter);
+#else
+			Assert.ThrowsExactly<InvalidOperationException>(setPresenter);
+#endif
 		}
 	}
 
