@@ -14,7 +14,7 @@ TextBox / PasswordBox  (ITextBoxHost)
         v
 TextBoxCore  -- selection, caret mode, blink timer, input, gestures
         |
-        +--> TextBoxView --> DisplayBlock (TextBlock) --> ParsedText.Draw   (caret + highlight painting)
+        +--> TextBoxView --> DisplayBlock (TextBlock) --> IParsedText.Draw  (caret + highlight painting)
         |          |
         |          +--> IOverlayTextBoxViewExtension   (invisible native text input, WASM + iOS only)
         |
@@ -32,8 +32,9 @@ The managed side is always the source of truth for the selection. Native views o
 | `ITextBoxHost` | `Controls/TextBoxCore/ITextBoxHost.cs` | What `TextBox` and `PasswordBox` expose to the shared core (owner control, brushes, flyouts, properties). Its remarks explain why this is composition rather than a base class. |
 | `TextBoxCore` | `Controls/TextBoxCore/TextBoxCore*.cs` | Shared text-input implementation. Owns the selection (`_selection`, `Select`, `SelectInternal`, `SelectPartial`), the caret state (`CaretMode`), the blink timer, keyboard and pointer handling, scrolling the caret into view (`UpdateScrolling`) and pushing the state to the renderer (`UpdateDisplaySelection`). |
 | `TextBoxView` | `Controls/TextBox/TextBoxView.cs` | Owns the `DisplayBlock` and the optional native overlay extension. Forwards selection and text to the native side, and cancels an in-flight caret drag on focus loss. |
-| `TextBlock` (as `DisplayBlock`) | `Controls/TextBlock/TextBlock.cs` | Renders the text. `TextBoxCore` drives it through the internal `Selection`, `RenderSelection` and `RenderCaret` properties; `Draw` turns the selection into a highlighter and hands the caret to `ParsedText`. |
-| `ParsedText` / `IParsedText` | `Documents/ParsedText.cs`, `Documents/IParsedText.cs` | Text layout. Paints the caret and highlights, and provides the hit-testing used everywhere: `GetRectForIndex` (index to rect) and `GetIndexAt` (point to index). |
+| `TextBlock` (as `DisplayBlock`) | `Controls/TextBlock/TextBlock.cs` | Renders the text. `TextBoxCore` drives it through the internal `Selection`, `RenderSelection` and `RenderCaret` properties; `Draw` turns the selection into a highlighter and hands the caret to the block's layout (`ParsedText`, an `IParsedText`). |
+| `IParsedText` / `UnicodeText` | `Documents/IParsedText.cs`, `Documents/UnicodeText*.cs`, `Documents/BlockStackParsedText.cs` | Text layout. `UnicodeText` lays out the text; a long text is laid out in blocks (`TextBoxView.BlockStack.cs`), each a `UnicodeText`, behind one `BlockStackParsedText`. The layout paints the caret and highlights, and provides the hit-testing used everywhere: `GetRectForIndex` (index to rect) and `GetIndexAt` (point to index). |
+| `TextLayoutView` | `Documents/TextFormatting/TextLayoutView.cs` | The layout as the `DisplayBlock` sees it: adds the padding and mirrors for right-to-left. Callers hit-test through `DisplayBlock.LayoutView`, never the layout's own coordinates. |
 
 ### Selection model
 
@@ -93,7 +94,7 @@ The managed part is covered on Skia Desktop by the caret-drag runtime tests in `
 
 | Symptom | Look at |
 |---------|---------|
-| Caret in the wrong place, or selection highlight off | `ParsedText.GetRectForIndex` / `GetIndexAt`, then `TextBoxCore.UpdateDisplaySelection` |
+| Caret in the wrong place, or selection highlight off | `DisplayBlock.LayoutView.GetRectForIndex` / `GetIndexAt` (`TextLayoutView` over `UnicodeText`), then `TextBoxCore.UpdateDisplaySelection` |
 | Caret not blinking, or stuck hidden | `CaretMode` transitions in `TextBoxCore.Input.cs` (`SelectPartial`, `TimerOnTick`, `OnFocusStateChangedPartial`) |
 | Grippers misplaced or not showing | `TextSelectionGripperPresenter` and the `ITextSelectionGripperHost` implementation in `TextBoxCore.Input.cs` |
 | Native and managed selection disagree (WASM, iOS) | `TextBoxView.Select` and the platform's `IOverlayTextBoxViewExtension` |
