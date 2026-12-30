@@ -1339,6 +1339,20 @@ namespace Microsoft.UI.Xaml
 		}
 
 		/// <summary>
+		/// Like on WinUI, a press elsewhere between two taps on an element keeps them from being a double-tap.
+		/// </summary>
+		internal static void EndTapRunsOutsideOf(UIElement pressed, UIElement lastPressed)
+		{
+			for (var element = lastPressed; element is not null && element != pressed && !element.IsAncestorOf(pressed); element = element.GetManagedBubblingParent())
+			{
+				if (element.IsGestureRecognizerCreated)
+				{
+					element.GestureRecognizer.EndTapRun();
+				}
+			}
+		}
+
+		/// <summary>
 		/// Completes the gestures of the pressed elements below the element that captured the pointer, which is the one that gets the release.
 		/// </summary>
 		/// <remarks>

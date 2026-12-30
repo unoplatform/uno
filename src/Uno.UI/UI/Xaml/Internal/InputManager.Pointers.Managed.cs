@@ -53,6 +53,7 @@ internal partial class InputManager
 		private static readonly StalePredicate _isOver = new(e => e.IsPointerOver, "IsPointerOver");
 
 		private readonly Dictionary<Pointer, UIElement> _pressedElements = new();
+		private Uno.UI.DataBinding.ManagedWeakReference? _lastPressedElement;
 
 		private IUnoCorePointerInputSource? _source;
 
@@ -481,6 +482,12 @@ internal partial class InputManager
 			// First (try to) raise the PointerEnter on the OriginalSource (this won't do anything if already over).
 			result += Raise(Enter, originalSource, routedArgs);
 			HitTestIfStale(result, routedArgs, ref originalSource, "after_enter");
+
+			if (_lastPressedElement?.Target is UIElement lastPressed)
+			{
+				UIElement.EndTapRunsOutsideOf(originalSource, lastPressed);
+			}
+			_lastPressedElement = originalSource.SelfWeakReference;
 
 			// Second raise the PointerPressed event
 			_pressedElements[routedArgs.Pointer] = originalSource;
