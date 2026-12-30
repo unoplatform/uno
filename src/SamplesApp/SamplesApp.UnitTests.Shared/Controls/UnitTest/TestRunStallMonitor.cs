@@ -103,7 +103,7 @@ internal sealed class TestRunStallMonitor : IDisposable
 
 			Console.WriteLine(
 				$"{LogPrefix} enabled: interval={interval}s stallThreshold={threshold}s " +
-				$"pid={GetProcessIdSafe()} os={RuntimeDescription()}");
+				$"pid={Environment.ProcessId} os={RuntimeDescription()}");
 
 			return monitor;
 		}
@@ -161,10 +161,14 @@ internal sealed class TestRunStallMonitor : IDisposable
 					$"gcPauseDelta={gcDelta.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture)}ms " +
 					$"test='{_currentTest}'");
 			}
-			catch (Exception e)
+			catch (Exception e) when (!_cts.IsCancellationRequested)
 			{
 				// The monitor must never be able to fail a run it is only observing.
 				Console.WriteLine($"{LogPrefix} probe error: {e.GetType().Name}: {e.Message}");
+			}
+			catch (Exception)
+			{
+				// Stopping.
 			}
 		}
 	}
@@ -198,7 +202,8 @@ internal sealed class TestRunStallMonitor : IDisposable
 			var task = probe();
 			pending = task;
 
-			if (!task.Wait(ProbeTimeout))
+			// Cancelled by Dispose, which may run on the very thread that would complete the probe.
+			if (!task.Wait((int)ProbeTimeout.TotalMilliseconds, _cts.Token))
 			{
 				return $"BLOCKED(>{ProbeTimeout.TotalSeconds:F0}s)";
 			}
@@ -206,14 +211,15 @@ internal sealed class TestRunStallMonitor : IDisposable
 			pending = null;
 			return $"{sw.ElapsedMilliseconds}ms";
 		}
-		catch (Exception e)
+		catch (Exception e) when (!_cts.IsCancellationRequested)
 		{
 			pending = null;
-			return $"error({e.GetType().Name})";
+			var cause = e.GetBaseException();
+			return $"error({cause.GetType().Name}: {cause.Message})";
 		}
 	}
 
-	private static string ProbeThreadPool()
+	private string ProbeThreadPool()
 	{
 		var sw = Stopwatch.StartNew();
 
@@ -226,7 +232,7 @@ internal sealed class TestRunStallMonitor : IDisposable
 			return "queue-failed";
 		}
 
-		return signal.Task.Wait(ProbeTimeout)
+		return signal.Task.Wait((int)ProbeTimeout.TotalMilliseconds, _cts.Token)
 			? $"{sw.ElapsedMilliseconds}ms"
 			: $"STARVED(>{ProbeTimeout.TotalSeconds:F0}s)";
 	}
@@ -248,18 +254,6 @@ internal sealed class TestRunStallMonitor : IDisposable
 	private static string Format(TimeSpan value)
 		=> value.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
 
-	private static string GetProcessIdSafe()
-	{
-		try
-		{
-			return Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
-		}
-		catch (Exception)
-		{
-			return "?";
-		}
-	}
-
 	private static string RuntimeDescription()
 		=> $"{Environment.OSVersion.Platform}/{System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}";
 
@@ -272,13 +266,15 @@ internal sealed class TestRunStallMonitor : IDisposable
 
 		_cts.Cancel();
 
-		// A tick can be blocked in each of its three probes in turn; disposing the source under a live
-		// loop would fault its next wait.
-		if (_thread.Join(ProbeTimeout * 3 + TimeSpan.FromSeconds(2)))
+		// Disposing the source under a live loop would fault its next wait.
+		if (_thread.Join(ProbeTimeout))
 		{
 			_cts.Dispose();
+			Console.WriteLine($"{LogPrefix} stopped after {Format(_runElapsed.Elapsed)}");
 		}
-
-		Console.WriteLine($"{LogPrefix} stopped after {Format(_runElapsed.Elapsed)}");
+		else
+		{
+			Console.WriteLine($"{LogPrefix} did not stop within {ProbeTimeout.TotalSeconds:F0}s");
+		}
 	}
 }
