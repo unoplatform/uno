@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using AwesomeAssertions.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.DataBinding;
+using Uno.UI.Dispatching;
 using Uno.UI.Xaml;
 using Microsoft.UI;
 using Windows.UI;
@@ -474,10 +475,12 @@ namespace Uno.UI.Tests.BinderTests
 		public void When_BuiltIn_Property_Registered_Again_Then_Name_Resolves_To_BuiltIn()
 		{
 			// WinUI looks up the built-in properties before the custom ones (MetadataAPI::TryGetDependencyPropertyByName).
-			var custom = DependencyProperty.Register("Tag", typeof(object), typeof(FrameworkElement), new PropertyMetadata("custom"));
+			var name = nameof(When_BuiltIn_Property_Registered_Again_Then_Name_Resolves_To_BuiltIn);
+			var builtIn = DependencyProperty.Register(name, typeof(object), typeof(MockDependencyObject), new FrameworkPropertyMetadata("built-in"));
+			var custom = DependencyProperty.Register(name, typeof(object), typeof(MockDependencyObject), new PropertyMetadata("custom"));
 
-			Assert.AreNotSame(FrameworkElement.TagProperty, custom);
-			Assert.AreSame(FrameworkElement.TagProperty, DependencyProperty.GetProperty(typeof(FrameworkElement), "Tag"));
+			Assert.AreNotSame(builtIn, custom);
+			Assert.AreSame(builtIn, DependencyProperty.GetProperty(typeof(MockDependencyObject), name));
 			Assert.AreEqual("custom", new MockDependencyObject().GetValue(custom));
 		}
 
@@ -508,6 +511,101 @@ namespace Uno.UI.Tests.BinderTests
 			{
 				var byName = DependencyProperty.GetProperty(typeof(ConcurrentRegistrationObject), $"P{i}");
 				Assert.IsTrue(registered.Any(p => p[i] == byName), $"P{i} doesn't resolve by name.");
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+		public void When_Name_Replaced_On_Another_Thread_Then_Binding_Uses_Last()
+		{
+			var name = nameof(When_Name_Replaced_On_Another_Thread_Then_Binding_Uses_Last);
+			DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("first"));
+			Assert.AreEqual("first", GetBoundValue());
+
+			RunOnThreadWithoutAccess(() => false, () =>
+				DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("second")));
+
+			Assert.AreEqual("second", GetBoundValue());
+
+			object GetBoundValue()
+			{
+				var target = new MockDependencyObject();
+				target.SetBinding(FrameworkElement.TagProperty, new Binding { Path = new PropertyPath(name), Source = new MockDependencyObject() });
+				return target.Tag;
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+		public void When_Name_Replaced_Before_Host_Started()
+		{
+			var name = nameof(When_Name_Replaced_Before_Host_Started);
+			DependencyProperty second = null;
+
+			// A static constructor can run before the host has set up the dispatcher.
+			RunOnThreadWithoutAccess(() => throw new InvalidOperationException("The dispatcher isn't ready yet."), () =>
+			{
+				DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("first"));
+				second = DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("second"));
+			});
+
+			Assert.AreSame(second, DependencyProperty.GetProperty(typeof(MockDependencyObject), name));
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+		public void When_Name_Replaced_During_Lookups_Then_Resolves_To_Last()
+		{
+			const int properties = 50;
+			const int replacements = 200;
+
+			var names = Enumerable.Range(0, properties).Select(i => $"{nameof(When_Name_Replaced_During_Lookups_Then_Resolves_To_Last)}{i}").ToArray();
+			var last = names.Select(Register).ToArray();
+
+			for (var round = 0; round < replacements; round++)
+			{
+				using var start = new Barrier(2);
+				var registration = Task.Factory.StartNew(() =>
+				{
+					Assert.IsTrue(start.SignalAndWait(TimeSpan.FromSeconds(10)));
+					for (var i = 0; i < properties; i++)
+					{
+						last[i] = Register(names[i]);
+					}
+				}, TaskCreationOptions.LongRunning);
+
+				Assert.IsTrue(start.SignalAndWait(TimeSpan.FromSeconds(10)));
+				while (!registration.IsCompleted)
+				{
+					foreach (var name in names)
+					{
+						Assert.IsNotNull(DependencyProperty.GetProperty(typeof(MockDependencyObject2), name));
+					}
+				}
+
+				registration.GetAwaiter().GetResult();
+				for (var i = 0; i < properties; i++)
+				{
+					Assert.AreSame(last[i], DependencyProperty.GetProperty(typeof(MockDependencyObject2), names[i]), $"{names[i]} is stale in round {round}.");
+				}
+			}
+
+			static DependencyProperty Register(string name)
+				=> DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("42"));
+		}
+
+		private static void RunOnThreadWithoutAccess(Func<bool> hasThreadAccess, Action action)
+		{
+			var previous = NativeDispatcher.HasThreadAccessOverride;
+			NativeDispatcher.HasThreadAccessOverride = hasThreadAccess;
+			try
+			{
+				// A new thread, because HasThreadAccess is cached per thread.
+				Task.Factory.StartNew(action, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).GetAwaiter().GetResult();
+			}
+			finally
+			{
+				NativeDispatcher.HasThreadAccessOverride = previous;
 			}
 		}
 
