@@ -9,6 +9,9 @@ using Microsoft.UI.Xaml.Input;
 using Uno.UI.RuntimeTests.Helpers;
 using static Private.Infrastructure.TestServices;
 using Private.Infrastructure;
+#if HAS_INPUT_INJECTOR
+using Windows.UI.Input.Preview.Injection;
+#endif
 
 namespace Uno.UI.RuntimeTests.Tests.Uno_UI_Xaml_Input;
 
@@ -117,6 +120,37 @@ public class Given_UnoFocusInputHandler
 		var device = await GetFocusMoveInputDeviceAsync(() => KeyboardHelper.Right());
 		Assert.AreEqual(FocusInputDeviceKind.Keyboard, device);
 	}
+
+#if HAS_INPUT_INJECTOR
+	[TestMethod]
+	[RequiresFullWindow]
+	public async Task When_Ctrl_Tab_Then_Focus_Stays_And_Accelerator_Runs()
+	{
+		Button first = new() { Content = "first" };
+		Button second = new() { Content = "second" };
+		var runs = 0;
+		KeyboardAccelerator accelerator = new() { Key = VirtualKey.Tab, Modifiers = VirtualKeyModifiers.Control };
+		accelerator.Invoked += (_, e) => { e.Handled = true; runs++; };
+		second.KeyboardAccelerators.Add(accelerator);
+		await UITestHelper.Load(new StackPanel { Children = { first, second } });
+		first.Focus(FocusState.Keyboard);
+		await WindowHelper.WaitForIdle();
+
+		var injector = InputInjector.TryCreate();
+		Assert.IsNotNull(injector);
+		injector.InjectKeyboardInput(new InjectedInputKeyboardInfo[]
+		{
+			new() { VirtualKey = (ushort)VirtualKey.Control },
+			new() { VirtualKey = (ushort)VirtualKey.Tab },
+			new() { VirtualKey = (ushort)VirtualKey.Tab, KeyOptions = InjectedInputKeyOptions.KeyUp },
+			new() { VirtualKey = (ushort)VirtualKey.Control, KeyOptions = InjectedInputKeyOptions.KeyUp },
+		});
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(first, FocusManager.GetFocusedElement(first.XamlRoot));
+		Assert.AreEqual(1, runs);
+	}
+#endif
 
 	private async Task<FocusInputDeviceKind?> GetFocusMoveInputDeviceAsync(System.Func<Task> pressRight)
 	{
