@@ -555,28 +555,6 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		/// <summary>
-		/// Gets a flattened item index. Unlike <see cref="GetDisplayIndexFromIndexPath(IndexPath)"/>, this can not be overridden to adjust for
-		/// supplementary elements (eg headers) on derived controls. This represents the (flattened) index in the data source as opposed
-		/// to the 'display' index.
-		///
-		/// Note that the <see cref="IndexPath"/> is still the 'display' value in that it doesn't 'know about' empty groups if HidesIfEmpty is set to true.
-		/// </summary>
-		internal int GetIndexFromIndexPath(Uno.UI.IndexPath indexPath)
-		{
-			if (indexPath.Section == 0)
-			{
-				return indexPath.Row;
-			}
-
-			var itemsInPrecedingSections = 0;
-			for (int i = 0; i < indexPath.Section; i++)
-			{
-				itemsInPrecedingSections += GetDisplayGroupCount(i);
-			}
-			return itemsInPrecedingSections + indexPath.Row;
-		}
-
-		/// <summary>
 		/// Convert flat item index to (group, index in group)
 		/// </summary>
 		internal Uno.UI.IndexPath? GetIndexPathFromIndex(int index)
@@ -779,13 +757,9 @@ namespace Microsoft.UI.Xaml.Controls
 		/// <summary>
 		/// The flat index of an item reported by the collection of a group of the source.
 		/// </summary>
+		/// <param name="section">The index of the group in the source, which counts empty groups even when they are hidden.</param>
 		internal int GetFlatIndexFromSection(int indexInSection, int section)
 		{
-			if (IsGrouping)
-			{
-				return GetIndexFromIndexPath(Uno.UI.IndexPath.FromRowSection(indexInSection, section));
-			}
-
 			var flatIndex = indexInSection;
 			for (var i = 0; i < section; i++)
 			{
@@ -906,12 +880,7 @@ namespace Microsoft.UI.Xaml.Controls
 			int i = -1;
 			foreach (ICollectionViewGroup group in collectionViewGrouped.CollectionGroups)
 			{
-				//Hidden empty groups shouldn't be counted because they won't appear to UICollectionView
-				if (!AreEmptyGroupsHidden || group.GroupItems.Count > 0)
-				{
-					i++;
-				}
-				var insideLoop = i;
+				var insideLoop = ++i;
 
 				// TODO: At present we listen to changes on ICollectionViewGroup.Group, which supports 'observable of observable groups'
 				// using CollectionViewSource. The correct way to do this would be for CollectionViewGroup.GroupItems to instead implement
@@ -1060,7 +1029,9 @@ namespace Microsoft.UI.Xaml.Controls
 				this.Log().LogDebug($"Called {nameof(OnItemsSourceGroupsChanged)}(), Action={args.Action}, NoOfItems={NumberOfItems}, NoOfGroups={NumberOfGroups}");
 			}
 
-			// A custom items host observes the collection groups itself.
+			// Read now: ObserveCollectionChanged refreshes the cached sizes.
+			var removedGroupSizes = GetRemovedGroupSizes(args);
+
 			if (CustomItemsHost is null)
 			{
 				UpdateItems(args);
@@ -1070,6 +1041,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 			// The groups are observed by index, so their subscriptions have to follow the new set of groups.
 			ObserveCollectionChanged();
+
+			if (CustomItemsHost is ModernCollectionBasePanel panel)
+			{
+				NotifyPanelOfGroupChange(panel, args, removedGroupSizes);
+			}
 		}
 
 		internal virtual void OnGroupPropertyChanged(ICollectionViewGroup group, int groupIndex)

@@ -150,7 +150,7 @@ public abstract partial class ModernCollectionBasePanel
 			{
 				m_tpObservableItemsSource = spCollectionGroups;
 
-#if !HAS_UNO // TODO Uno: The groups change ahead of the flat items here, so Selector.OnItemsSourceGroupsChanged notifies the panel in WinUI's order.
+#if !HAS_UNO // TODO Uno: The groups change ahead of the flat items here, so ItemsControl.OnItemsSourceGroupsChanged notifies the panel in WinUI's order.
 				VectorChangedEventHandler<object> spItemCollectionVectorChangedHandler = NotifyOfGroupsChanged;
 
 #if MCBP_DEBUG

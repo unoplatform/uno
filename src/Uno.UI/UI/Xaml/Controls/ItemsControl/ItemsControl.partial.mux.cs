@@ -82,8 +82,6 @@ partial class ItemsControl : IGeneratorHost
 	// Different panel types can have different ICG setups, so we'd better make sure we have the right one.
 	private protected virtual void OnItemsHostAvailable() => InitializeItemContainerGenerator();
 
-	// TODO Uno: the source is observed through INotifyCollectionChanged and has already changed here, so a
-	// batched change can't be replayed one item at a time; it becomes a reset. WinUI's source raises one change per item.
 	private protected void NotifyCustomItemsHost(ICustomGeneratorItemsHost host, IVectorChangedEventArgs e)
 	{
 		UpdateTickContextCounters();
@@ -117,26 +115,152 @@ partial class ItemsControl : IGeneratorHost
 			return;
 		}
 
+		// TODO Uno: a batched change reaches the panel as one change per item, as a WinUI source raises it. The source has
+		// already changed as a whole here, which the group cache (CacheManager::GetGroupHistoryInformationFromItemIndex)
+		// can't follow when several items leave a group, so that group is reset instead.
+		var changes = IsGrouping && args is { Action: NotifyCollectionChangedAction.Remove, OldItems.Count: > 1 }
+			? null
+			: ToVectorChanges(args, section);
+
+		if (changes is null or [{ CollectionChange: CollectionChange.Reset }])
+		{
+			// MUX Reference ModernCollectionBasePanel_IICG2_Partial.cpp, NotifyOfItemsChanged: a grouped Reset carries the group.
+			NotifyCustomItemsHost(host, new VectorChangedEventArgs(CollectionChange.Reset, (uint)(IsGrouping ? section : 0)));
+			return;
+		}
+
+		foreach (var change in changes)
+		{
+			NotifyCustomItemsHost(host, change);
+		}
+	}
+
+	// Flat vector changes for a collection change of one section, as WinUI's ItemCollection raises them.
+	internal List<IVectorChangedEventArgs> ToVectorChanges(NotifyCollectionChangedEventArgs c, int section)
+	{
 		int ToFlatIndex(int indexInSection) => GetFlatIndexFromSection(indexInSection, section);
 
-		void Notify(CollectionChange change, int index) =>
-			NotifyCustomItemsHost(host, new VectorChangedEventArgs(change, (uint)index));
-
-		switch (args.Action)
+		List<IVectorChangedEventArgs> changes = new();
+		switch (c.Action)
 		{
-			case NotifyCollectionChangedAction.Add when args.NewItems is { Count: 1 }:
-				Notify(CollectionChange.ItemInserted, ToFlatIndex(args.NewStartingIndex));
+			case NotifyCollectionChangedAction.Add when c.NewStartingIndex >= 0:
+				for (var i = 0; i < c.NewItems.Count; i++)
+				{
+					changes.Add(new VectorChangedEventArgs(CollectionChange.ItemInserted, (uint)ToFlatIndex(c.NewStartingIndex + i)));
+				}
 				break;
-			case NotifyCollectionChangedAction.Remove when args.OldItems is { Count: 1 }:
-				Notify(CollectionChange.ItemRemoved, ToFlatIndex(args.OldStartingIndex));
+			case NotifyCollectionChangedAction.Remove when c.OldStartingIndex >= 0:
+				for (var i = 0; i < c.OldItems.Count; i++)
+				{
+					changes.Add(new VectorChangedEventArgs(CollectionChange.ItemRemoved, (uint)ToFlatIndex(c.OldStartingIndex)));
+				}
 				break;
-			case NotifyCollectionChangedAction.Replace when args.NewItems is { Count: 1 }:
-				Notify(CollectionChange.ItemChanged, ToFlatIndex(args.NewStartingIndex));
+			case NotifyCollectionChangedAction.Replace when c.NewStartingIndex >= 0 && c.NewItems.Count == c.OldItems.Count:
+				for (var i = 0; i < c.NewItems.Count; i++)
+				{
+					changes.Add(new VectorChangedEventArgs(CollectionChange.ItemChanged, (uint)ToFlatIndex(c.NewStartingIndex + i)));
+				}
 				break;
 			// MUX Reference BindableObservableVectorWrapper.cpp, ProcessCollectionChange: Move is raised as a Reset.
 			default:
-				// MUX Reference ModernCollectionBasePanel_IICG2_Partial.cpp, NotifyOfItemsChanged: a grouped Reset carries the group.
-				Notify(CollectionChange.Reset, IsGrouping ? section : 0);
+				changes.Add(new VectorChangedEventArgs(CollectionChange.Reset, 0));
+				break;
+		}
+
+		return changes;
+	}
+
+	// The event of an observable source carries its own group objects, and the view's groups are already updated,
+	// so the size of such a group is the one cached before the change.
+	private protected int?[] GetRemovedGroupSizes(NotifyCollectionChangedEventArgs args)
+	{
+		var sizes = new int?[args.OldItems?.Count ?? 0];
+		for (var i = 0; i < sizes.Length; i++)
+		{
+			sizes[i] = args.OldItems[i] is ICollectionViewGroup { GroupItems: { } items }
+				? items.Count
+				: args.OldStartingIndex >= 0 ? GetCachedGroupCount(args.OldStartingIndex + i) : null;
+		}
+
+		return sizes;
+	}
+
+	// TODO Uno: WinUI's view always holds the group it removes. Here the event may carry neither the view's group
+	// nor an index to look its cached size up, and the change is then handled as a reset.
+	private protected static bool IsGroupChangeReset(NotifyCollectionChangedEventArgs args, int?[] removedGroupSizes)
+		=> args.Action switch
+		{
+			NotifyCollectionChangedAction.Add => args.NewStartingIndex < 0,
+			NotifyCollectionChangedAction.Remove => args.OldStartingIndex < 0 || Array.IndexOf(removedGroupSizes, null) >= 0,
+			NotifyCollectionChangedAction.Replace => args.NewStartingIndex < 0 || args.OldStartingIndex < 0 || Array.IndexOf(removedGroupSizes, null) >= 0,
+			_ => true,
+		};
+
+	// MUX Reference GroupedDataCollectionView_Partial.cpp, OnGroupsChange and NotifyOfGroupChange:
+	// a removed group raises its items, high to low, ahead of the group. An added group raises them after it.
+	private void NotifyPanelOfGroupChange(ModernCollectionBasePanel panel, NotifyCollectionChangedEventArgs args, int?[] removedGroupSizes)
+	{
+		void NotifyGroup(CollectionChange change, int index)
+		{
+			// TODO Uno: WinUI's panel follows the groups of any grouped view (ModernCollectionBasePanel::RegisterItemsHost).
+			// Without a GroupStyle its cache holds no group, and CacheManager::RenewCacheAfterMutation then inserts
+			// and erases past the end of that std::vector, which List<T> rejects. Such a panel only follows the items.
+			if (IsGrouping)
+			{
+				panel.NotifyOfGroupsChanged(null, new VectorChangedEventArgs(change, (uint)index));
+			}
+		}
+
+		void NotifyItems(CollectionChange change, int firstItem, int count)
+		{
+			for (var i = count - 1; i >= 0; i--)
+			{
+				NotifyCustomItemsHost(panel, new VectorChangedEventArgs(change, (uint)(firstItem + i)));
+			}
+		}
+
+		if (IsGroupChangeReset(args, removedGroupSizes))
+		{
+			NotifyGroup(CollectionChange.Reset, 0);
+			NotifyCustomItemsHost(panel, new VectorChangedEventArgs(CollectionChange.Reset, 0));
+			return;
+		}
+
+		switch (args.Action)
+		{
+			case NotifyCollectionChangedAction.Add:
+				for (var i = 0; i < args.NewItems.Count; i++)
+				{
+					var group = args.NewStartingIndex + i;
+					NotifyGroup(CollectionChange.ItemInserted, group);
+					NotifyItems(CollectionChange.ItemInserted, GetFlatIndexFromSection(0, group), GetSourceGroupCount(group));
+				}
+				break;
+
+			case NotifyCollectionChangedAction.Remove:
+				// The view has dropped every removed group already, so the ones ahead are counted from their cached sizes.
+				for (var i = args.OldItems.Count - 1; i >= 0; i--)
+				{
+					var firstItem = GetFlatIndexFromSection(0, args.OldStartingIndex);
+					for (var previous = 0; previous < i; previous++)
+					{
+						firstItem += removedGroupSizes[previous].Value;
+					}
+
+					NotifyItems(CollectionChange.ItemRemoved, firstItem, removedGroupSizes[i].Value);
+					NotifyGroup(CollectionChange.ItemRemoved, args.OldStartingIndex + i);
+				}
+				break;
+
+			case NotifyCollectionChangedAction.Replace:
+				for (var i = 0; i < args.NewItems.Count; i++)
+				{
+					var group = args.NewStartingIndex + i;
+					var firstItem = GetFlatIndexFromSection(0, group);
+					NotifyItems(CollectionChange.ItemRemoved, firstItem, removedGroupSizes[i].Value);
+					NotifyGroup(CollectionChange.ItemChanged, group);
+					NotifyItems(CollectionChange.ItemInserted, firstItem, GetSourceGroupCount(group));
+				}
 				break;
 		}
 	}
