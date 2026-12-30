@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Windows.Foundation;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Automation.Text;
@@ -89,7 +90,7 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 		_ownerPeer = ownerPeer;
 	}
 
-	// Plain-text creation path for RichTextBlock/RichTextBlockOverflow.
+	// Plain-text creation path for TextBlock/RichTextBlock/RichTextBlockOverflow.
 	internal static TextRangeAdapter? Create(
 		TextAdapter pTextAdapter,
 		TextPointer pStartTextPointer,
@@ -262,13 +263,35 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 			return;
 		}
 
-		// TODO Uno (UIA): TextBlock.GetFocusableChildren (the hyperlink collection) is not ported. Once it
-		// is, walk the focusable children of both owners and add those whose link offsets fall within
-		// [startOffset, endOffset) via IsLinkWithinRange.
+		if (_pTextOwner is TextBlock textBlock)
+		{
+			// CTextBlock::GetFocusableChildren: the block's hyperlinks, in document order.
+			AddLinksWithinRange(pAPCollection, textBlock.Inlines, startOffset, endOffset);
+		}
+
+		// TODO Uno (UIA): RichTextBlock's GetFocusableChildren is ported; walk it here too.
+	}
+
+	// CTextRangeAdapter::GetFocusableChildrenInRange over a TextBlock's inlines.
+	private void AddLinksWithinRange(List<AutomationPeer> pAPCollection, InlineCollection inlines, uint startOffset, uint endOffset)
+	{
+		foreach (var inline in inlines)
+		{
+			if (inline is Hyperlink hyperlink)
+			{
+				if (IsLinkWithinRange(hyperlink, startOffset, endOffset) && hyperlink.GetOrCreateAutomationPeer() is { } pAP)
+				{
+					pAPCollection.Add(pAP);
+				}
+			}
+			else if (inline is Span span)
+			{
+				AddLinksWithinRange(pAPCollection, span.Inlines, startOffset, endOffset);
+			}
+		}
 	}
 
 	// CTextRangeAdapter::IsLinkWithinRange
-#pragma warning disable IDE0051 // Consumed once the UIA children enumeration above is wired up.
 	private bool IsLinkWithinRange(Inline link, uint startOffset, uint endOffset)
 	{
 		if (link is not Hyperlink hyperlink)
@@ -293,7 +316,6 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 
 		return isStartWithinRange || isEndWithinRange;
 	}
-#pragma warning restore IDE0051
 
 	public void ExpandToEnclosingUnit(TextUnit unit)
 	{
@@ -315,10 +337,14 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 				}
 				break;
 			case TextUnit.Word:
-				ExpandToWord(TextPatternRangeEndpoint.Start, this, 1, out var wordMove);
+				// Count every step: after the last word, and in an element without words, a step passes only element tags, and
+				// the range still has to expand around the start.
+				var wordStart = _pStartTextPointer.GetPlainTextPosition();
+				ExpandToWord(TextPatternRangeEndpoint.Start, this, 1, out var wordMove, countOnlyStepsOverText: false);
 				if (wordMove > 0)
 				{
-					ExpandToWord(TextPatternRangeEndpoint.Start, this, -1, out _);
+					ExpandToWord(TextPatternRangeEndpoint.Start, this, -1, out _, countOnlyStepsOverText: false);
+					EncloseTagsWithoutText(wordStart);
 				}
 				break;
 			case TextUnit.Line:
@@ -351,6 +377,28 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 				ExpandToDocument(this, 1);
 				break;
 		}
+	}
+
+	// Uno only: a paragraph without text has no insertion positions, so a step back can't pass its element tags as it does
+	// in WinUI, and the range would leave out an inline object there. Start it at the first of the tags around the start.
+	private void EncloseTagsWithoutText(PlainTextPosition start)
+	{
+		if (start.GetTextContainer() is not { } container
+			|| !start.GetOffset(out var offset)
+			|| !_pStartTextPointer.GetPlainTextPosition().GetOffset(out var rangeStart)
+			|| !_pEndTextPointer.GetPlainTextPosition().GetOffset(out var rangeEnd)
+			|| HasTextBetween(container, rangeStart, rangeEnd))
+		{
+			return;
+		}
+
+		offset = Math.Min(offset, rangeStart);
+		while (offset > 0 && !HasTextBetween(container, offset - 1, offset))
+		{
+			offset--;
+		}
+
+		ValidateAndAdjust(TextPatternRangeEndpoint.Start, new PlainTextPosition(container, offset, TextGravity.LineForwardCharacterForward), this, out _);
 	}
 
 	public object GetAttributeValue(int attributeId)
@@ -478,6 +526,22 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 		return text;
 	}
 
+	// Uno: a TextBlock range's endpoints as indices into the block's laid-out text, read from the view without walking the
+	// text. That text counts a LineBreak as one character, where GetText spells it "\r\n". The accessibility bridges use
+	// these flat offsets.
+	internal bool TryGetCharacterOffsets(out int start, out int end)
+	{
+		if (_pTextOwner is TextBlock && TextAdapter.GetTextView(_pTextOwner) is { } view)
+		{
+			start = view.GetCharacterIndex(_pStartTextPointer.Offset);
+			end = view.GetCharacterIndex(_pEndTextPointer.Offset);
+			return true;
+		}
+
+		start = end = 0;
+		return false;
+	}
+
 	public void GetBoundingRectangles(out double[] returnValue)
 	{
 		var startOffset = _pStartTextPointer.Offset;
@@ -500,10 +564,11 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 		// Flatten the Rect list into a double array (UIA returns flat [X,Y,W,H,...]).
 		var flat = new double[4 * rectangles.Length];
 		var toRoot = _pTextOwner.TransformToVisual(null);
+		var viewportClip = _pTextOwner.GetRootViewportClip();
 		for (int current = 0; current < rectangles.Length; current++)
 		{
-			// Transform element-relative bounds into root/world space for the UIA client.
-			var rect = toRoot.TransformBounds(rectangles[current]);
+			// Into root space, clipped as TransformToWorldSpace clips (a fully clipped rect stays, as an empty one).
+			var rect = UIElement.ClipToRootViewport(toRoot.TransformBounds(rectangles[current]), viewportClip);
 
 			flat[4 * current] = rect.X;
 			flat[4 * current + 1] = rect.Y;
@@ -637,7 +702,7 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 				ExpandToFormat(endPoint, this, count, out moveCount);
 				break;
 			case TextUnit.Word:
-				ExpandToWord(endPoint, this, count, out moveCount);
+				ExpandToWord(endPoint, this, count, out moveCount, countOnlyStepsOverText: true);
 				break;
 			case TextUnit.Line:
 				ExpandToLine(endPoint, this, count, out moveCount, out pbIsEmptyLine);
@@ -795,15 +860,89 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 
 	public ITextRangeProvider? FindAttribute(int attributeId, object value, bool backward)
 	{
-		// TODO Uno (UIA): FindAttribute is not implemented in the WinUI core CTextRangeAdapter either
-		// (the projection returns null). Match that — no attribute search.
+		// WinUI doesn't search attributes: TextRangeAdapter::FindAttributeImpl fails with E_NOTIMPL, so a UIA client gets
+		// no range and a managed caller an exception. Uno gives both the client's answer, no range.
 		return null;
 	}
 
 	public ITextRangeProvider? FindText(string text, bool backward, bool ignoreCase)
 	{
-		// TODO Uno (UIA): FindText is not implemented in the WinUI core CTextRangeAdapter (the projection
-		// returns null). Match that.
+		// WinUI's range doesn't search (TextRangeAdapter::FindTextImpl returns E_NOT_SUPPORTED); a TextBlock's range searches,
+		// as it did before it moved to this adapter.
+		return _pTextOwner is TextBlock ? FindTextInTextBlock(text, backward, ignoreCase) : null;
+	}
+
+	// Searches the range's text as GetText reads it, where a LineBreak is "\r\n": a match can't split that pair.
+	private TextRangeAdapter? FindTextInTextBlock(string text, bool backward, bool ignoreCase)
+	{
+		var pTextContainer = TextAdapter.GetTextContainer(_pTextOwner);
+		if (pTextContainer is null || string.IsNullOrEmpty(text))
+		{
+			return null;
+		}
+
+		var startOffset = _pStartTextPointer.Offset;
+		var endOffset = _pEndTextPointer.Offset;
+
+		// The range's text, read run by run as TextBoxHelpers.GetText does, and for each of its characters the position it
+		// starts at (-1 for the "\n" of a LineBreak's "\r\n"); the entry after the last character is the range's end.
+		var builder = new StringBuilder();
+		var positions = new List<int>();
+		var position = (uint)startOffset;
+		while (position < (uint)endOffset)
+		{
+			pTextContainer.GetRun(position, out _, out _, out var nestingType, out var nestedElement, out var characters, out var runLength);
+			runLength = Math.Min(runLength, (uint)endOffset - position);
+			if (nestingType == TextNestingType.NestedContent && nestedElement is LineBreak)
+			{
+				builder.Append("\r\n");
+				positions.Add((int)position);
+				positions.Add(-1);
+			}
+			else
+			{
+				var span = characters.Span;
+				var count = (int)Math.Min(runLength, (uint)span.Length);
+				builder.Append(span.Slice(0, count));
+				for (var i = 0; i < count; i++)
+				{
+					positions.Add((int)position + i);
+				}
+			}
+
+			if (runLength == 0)
+			{
+				break;
+			}
+
+			position += runLength;
+		}
+
+		positions.Add(endOffset);
+
+		var body = builder.ToString();
+		var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+		var index = backward ? body.LastIndexOf(text, comparison) : body.IndexOf(text, comparison);
+		while (index >= 0)
+		{
+			// A match at the range's first character keeps the range's start, as a character move from there would.
+			var matchStart = index == 0 ? startOffset : positions[index];
+			var matchEnd = positions[index + text.Length];
+			if (matchStart >= 0 && matchEnd >= 0)
+			{
+				var gravity = TextGravity.LineForwardCharacterForward;
+				var startPointer = TextPointer.CreateInstanceWithInternalPointer(new PlainTextPosition(pTextContainer, (uint)matchStart, gravity));
+				var endPointer = TextPointer.CreateInstanceWithInternalPointer(new PlainTextPosition(pTextContainer, (uint)matchEnd, gravity));
+				return startPointer is null || endPointer is null
+					? null
+					: Create(_pTextAdapter, startPointer, endPointer, _pTextOwner, _ownerPeer);
+			}
+
+			index = backward
+				? (index == 0 ? -1 : body.LastIndexOf(text, Math.Min(body.Length - 1, index + text.Length - 2), comparison))
+				: body.IndexOf(text, index + 1, comparison);
+		}
+
 		return null;
 	}
 
@@ -1108,7 +1247,8 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 		TextPatternRangeEndpoint endPoint,
 		TextRangeAdapter pTextRangeAdapter,
 		int count,
-		out uint pnCount)
+		out uint pnCount,
+		bool countOnlyStepsOverText)
 	{
 		uint moveCount = 0;
 		pnCount = 0;
@@ -1119,22 +1259,27 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 				? pTextRangeAdapter._pStartTextPointer.GetPlainTextPosition()
 				: pTextRangeAdapter._pEndTextPointer.GetPlainTextPosition();
 
-			MoveByWord(count, out moveCount, ref plainTextPosition);
+			MoveByWord(count, out moveCount, ref plainTextPosition, countOnlyStepsOverText);
 			ValidateAndAdjust(endPoint, plainTextPosition, pTextRangeAdapter, out var foundEmptyAdjustedRange);
 			if (foundEmptyAdjustedRange)
 			{
-				ExpandToWord(endPoint, pTextRangeAdapter, count, out pnCount);
-				return;
+				// As in WinUI, the count stays the one of the first step: ExpandToEnclosingUnit steps back only if it moved.
+				ExpandToWord(endPoint, pTextRangeAdapter, count, out _, countOnlyStepsOverText);
 			}
 		}
 
 		pnCount = moveCount;
 	}
 
-	internal static void MoveByWord(int count, out uint movedCount, ref PlainTextPosition plainTextPosition)
+	// With countOnlyStepsOverText (Move and MoveEndpointByUnit), a step that crosses no text isn't a word: it isn't
+	// counted, and the position stays where the last counted step ended. This is the fix proposed in
+	// microsoft/microsoft-ui-xaml#13252 for microsoft/microsoft-ui-xaml#13076, not WinUI's behavior.
+	// ExpandToEnclosingUnit counts every step that moves, as WinUI does.
+	internal static void MoveByWord(int count, out uint movedCount, ref PlainTextPosition plainTextPosition, bool countOnlyStepsOverText)
 	{
 		uint posCount = count >= 0 ? (uint)count : (uint)-count;
 		var curPosition = new TextPosition(plainTextPosition);
+		var committedPosition = curPosition;
 		uint moveCount = 0;
 
 		// WinUI takes the container as _In_opt_; without one there is nothing to walk.
@@ -1144,7 +1289,7 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 			return;
 		}
 
-		for (uint i = 0; i < posCount; i++)
+		while (moveCount < posCount)
 		{
 			TextBoxHelpers.GetAdjacentWordNavigationBoundaryPosition(
 				container,
@@ -1154,19 +1299,60 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 				out var nextPosition,
 				out _);
 
-			if (curPosition != nextPosition)
-			{
-				curPosition = nextPosition;
-				moveCount++;
-			}
-			else
+			if (curPosition == nextPosition)
 			{
 				break;
+			}
+
+			var isWord = true;
+			if (countOnlyStepsOverText)
+			{
+				if (!curPosition.GetOffset(out var curOffset) || !nextPosition.GetOffset(out var nextOffset))
+				{
+					break;
+				}
+
+				// A step that crosses no text only passes reserved positions or element tags.
+				isWord = HasTextBetween(container, Math.Min(curOffset, nextOffset), Math.Max(curOffset, nextOffset));
+			}
+
+			curPosition = nextPosition;
+			if (isWord)
+			{
+				moveCount++;
+				committedPosition = curPosition;
 			}
 		}
 
 		movedCount = moveCount;
-		plainTextPosition = curPosition.GetPlainPosition();
+		plainTextPosition = committedPosition.GetPlainPosition();
+	}
+
+	// Whether the positions between two offsets hold text, as GetText with newlines counts it: a character, a LineBreak
+	// or the end of a Paragraph. Stops at the first one and copies nothing.
+	private static bool HasTextBetween(ITextContainer textContainer, uint startOffset, uint endOffset)
+	{
+		textContainer.GetPositionCount(out var positionCount);
+		var position = startOffset;
+		while (position < Math.Min(endOffset, positionCount))
+		{
+			textContainer.GetRun(position, out _, out _, out var nestingType, out var nestedElement, out var characters, out var runLength);
+			if (!characters.IsEmpty
+				|| (nestingType == TextNestingType.CloseNesting && nestedElement is Paragraph)
+				|| (nestingType == TextNestingType.NestedContent && nestedElement is LineBreak))
+			{
+				return true;
+			}
+
+			if (runLength == 0)
+			{
+				break;
+			}
+
+			position += runLength;
+		}
+
+		return false;
 	}
 
 	internal static void ExpandToLine(
