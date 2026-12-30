@@ -1841,6 +1841,9 @@ public abstract partial class ModernCollectionBasePanel :
 	private readonly SerialDisposable m_epScrollViewerViewChangingHandler = new();
 	private readonly SerialDisposable m_epScrollViewerViewChangedHandler = new();
 	private readonly SerialDisposable m_epScrollViewerSizeChangedHandler = new();
+#if HAS_UNO // TODO Uno: stands in for the SizeChanged of WinUI's RootScrollViewer, see GetVisibleLengthWithoutScrollViewer.
+	private readonly SerialDisposable m_xamlRootChangedHandler = new();
+#endif
 
 	// Note, need to invalidate sizes anytime we disconnect/anchor, and any time we change the collection
 	// When we perform estimate corrections, however, we can just apply the same correction to the stored extent

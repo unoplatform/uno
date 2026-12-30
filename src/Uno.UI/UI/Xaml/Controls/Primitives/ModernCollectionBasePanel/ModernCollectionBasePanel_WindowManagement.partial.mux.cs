@@ -399,6 +399,9 @@ public abstract partial class ModernCollectionBasePanel
 			m_epScrollViewerViewChangedHandler.Disposable = null;
 			m_epScrollViewerSizeChangedHandler.Disposable = null;
 		}
+#if HAS_UNO
+		m_xamlRootChangedHandler.Disposable = null;
+#endif
 
 		RemoveStickyHeaders();
 
@@ -636,6 +639,18 @@ public abstract partial class ModernCollectionBasePanel
 			spCurrentAsDO = spParentAsDO;
 		}
 
+#if HAS_UNO
+		if (m_wrScrollViewer is not null)
+		{
+			m_xamlRootChangedHandler.Disposable = null;
+		}
+		else if (m_xamlRootChangedHandler.Disposable is null && IsInLiveTree && XamlRoot is { } xamlRoot)
+		{
+			xamlRoot.Changed += OnXamlRootChanged;
+			m_xamlRootChangedHandler.Disposable = Disposable.Create(() => xamlRoot.Changed -= OnXamlRootChanged);
+		}
+#endif
+
 		// At this point we won't have gotten any ViewChanging or ViewChanged events, so we need to get a window ourselves.
 		PrimeVisibleWindow();
 		SetRealizationWindowFromVisibleWindow(false);
@@ -662,15 +677,26 @@ public abstract partial class ModernCollectionBasePanel
 #endif
 	}
 
-	// Before we get any ScrollViewChanging or ScrollViewChanged events, we need to proactively get a window
-	// (instead of waiting for an event to tell us of a window).
-	// This method gets a window from the ScrollViewer's offset, if possible. If a ScrollViewer isn't
-	// available, we go with a default window.
+#if HAS_UNO
 	// TODO Uno: WinUI always finds its RootScrollViewer, whose viewport is the window. Uno has none, so an
 	// ItemsControl without a ScrollViewer in its template uses what it's given, or the window if that's unbounded.
 	private static double GetVisibleLengthWithoutScrollViewer(double availableLength, double? windowLength)
 		=> !double.IsInfinity(availableLength) ? availableLength : windowLength ?? 0;
 
+	private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+	{
+		// The available size stays the same when it's unbounded, so nothing else measures the panel for the new window.
+		if (double.IsInfinity(SizeInVirtualizingDirection(m_windowState.lastAvailableSize)))
+		{
+			InvalidateMeasure();
+		}
+	}
+#endif
+
+	// Before we get any ScrollViewChanging or ScrollViewChanged events, we need to proactively get a window
+	// (instead of waiting for an event to tell us of a window).
+	// This method gets a window from the ScrollViewer's offset, if possible. If a ScrollViewer isn't
+	// available, we go with a default window.
 	private void PrimeVisibleWindow(bool allowTrackingOnViewportSizeChange = false)
 	{
 		Rect ourVisibleWindow = default;
@@ -705,13 +731,21 @@ public abstract partial class ModernCollectionBasePanel
 			switch (panningOrientation)
 			{
 				case Orientation.Horizontal:
+#if HAS_UNO
 					ourVisibleWindow.Width = GetVisibleLengthWithoutScrollViewer(m_windowState.lastAvailableSize.Width, XamlRoot?.Size.Width);
+#else
+					ourVisibleWindow.Width = 0;
+#endif
 					ourVisibleWindow.Height = m_windowState.lastAvailableSize.Height;
 					break;
 
 				case Orientation.Vertical:
 					ourVisibleWindow.Width = m_windowState.lastAvailableSize.Width;
+#if HAS_UNO
 					ourVisibleWindow.Height = GetVisibleLengthWithoutScrollViewer(m_windowState.lastAvailableSize.Height, XamlRoot?.Size.Height);
+#else
+					ourVisibleWindow.Height = 0;
+#endif
 					break;
 
 				default:
@@ -721,8 +755,11 @@ public abstract partial class ModernCollectionBasePanel
 					break;
 			}
 
-			// TODO Uno: see GetVisibleLengthWithoutScrollViewer.
+#if HAS_UNO // See GetVisibleLengthWithoutScrollViewer.
 			m_windowState.validWindowCalculation = IsInLiveTree;
+#else
+			m_windowState.validWindowCalculation = false;
+#endif
 		}
 
 		if (allowTrackingOnViewportSizeChange)
