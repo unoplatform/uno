@@ -15,8 +15,9 @@ namespace DirectUI;
 
 internal sealed partial class StickyHeaderWrapper
 {
-	// TODO Uno: lifts the header above the items, which WinUI's layout transition element does.
+#if HAS_UNO // TODO Uno: lifts the header above the items, which WinUI's layout transition element does.
 	private const int StickyHeaderZIndex = 1;
+#endif
 
 	internal StickyHeaderWrapper(Rect desiredBounds, double groupBottom, double panelOffset, double pannableExtent)
 	{
@@ -147,8 +148,9 @@ internal sealed partial class StickyHeaderWrapper
 		spHeaderTransform = new CompositeTransform();
 		pHeader.RenderTransform = spHeaderTransform;
 
-		// TODO Uno: no layout transition element lifts the header above the panel's items, so its z-order does that.
+#if HAS_UNO // TODO Uno: no layout transition element lifts the header above the panel's items, so its z-order does that.
 		Canvas.SetZIndex(pHeader, StickyHeaderZIndex);
+#endif
 
 		GetEffectiveDimensions(out effectiveTop, out effectiveBottom);
 

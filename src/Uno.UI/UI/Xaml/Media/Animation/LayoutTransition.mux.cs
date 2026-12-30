@@ -389,7 +389,7 @@ public partial class Transition
 
 			pStorage.RegisterElementForTransitions(pTarget, applicableTransitions, trigger);  // register transitions to be called back later for setting up storyboard
 		}
-		else if (pStorage.m_transitionStoryboards.Count == 0)
+		else if (!HasRunningTransitionAnimations(pStorage))
 		{
 			// so another layout has come in during this tick that did not exceed our delta. That means that we might have put back
 			// the item. If for some reason we already had a layouttransition setup (to run) we should probably not execute it.
@@ -638,17 +638,25 @@ public partial class Transition
 		{
 			// no more running transitions. This was the last one to complete.
 
-			var wasUnload = pStorage.GetTrigger() == TransitionTrigger.Unload;
+			var trigger = pStorage.GetTrigger();
 
 			CancelTransitions(pTarget);  // note how this call will update the current offset and we are overwriting below.
 
-			if (!wasUnload)
+			// LayoutTransitionStorage may have changed during CancelTransitions call
+			if (pTarget.m_pLayoutTransitionStorage is { } pNewStorage)
 			{
-				// so: set current offset to the completed rect
+				// need to completely flush bad storage values used during the LT
+				// such as previousconstraint on the children of the element.
+				// so: invalidate measure, and set current offset to the completed rect
 				// so that we do not accidentally schedule a new LT.
-				pStorage.m_currentOffset = pStorage.m_nextGenerationOffset = new Point(pStorage.m_arrangeOutput.X, pStorage.m_arrangeOutput.Y);
-				pStorage.m_currentSize = pStorage.m_nextGenerationSize = new Size(pStorage.m_arrangeOutput.Width, pStorage.m_arrangeOutput.Height);
-				pStorage.m_nextGenerationCounter = s_layoutCounter;
+				pNewStorage.m_currentOffset = pNewStorage.m_nextGenerationOffset = new Point(pNewStorage.m_arrangeOutput.X, pNewStorage.m_arrangeOutput.Y);
+				pNewStorage.m_currentSize = pNewStorage.m_nextGenerationSize = new Size(pNewStorage.m_arrangeOutput.Width, pNewStorage.m_arrangeOutput.Height);
+				pNewStorage.m_nextGenerationCounter = s_layoutCounter;
+				// finishing an unload should not invalidate measure
+				if (trigger != TransitionTrigger.Unload)
+				{
+					pTarget.InvalidateMeasure();
+				}
 			}
 		}
 	}

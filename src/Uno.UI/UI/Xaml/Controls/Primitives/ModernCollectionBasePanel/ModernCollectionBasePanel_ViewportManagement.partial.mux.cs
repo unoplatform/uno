@@ -874,17 +874,25 @@ public abstract partial class ModernCollectionBasePanel
 		var pTarget = element;
 
 		// Ignore newly realized elements.
-		// TODO Uno: m_enteredTreeCounter lives on the transition storage and IsFirstArrangeDone stands in for
-		// HasLayoutStorage, so elements without transitions are skipped; LayoutSlotWithMarginsAndAlignments
-		// replaces the LayoutStorage offset and size, which Uno does not keep.
+#if HAS_UNO // TODO Uno: the counter lives on the transition storage, and IsFirstArrangeDone stands in for HasLayoutStorage.
 		if (pTarget.m_pLayoutTransitionStorage is { } transitionStorage &&
 			transitionStorage.m_enteredTreeCounter != 0 &&
 			pTarget.IsFirstArrangeDone)
+#else
+		if (pTarget.m_enteredTreeCounter != 0 &&
+			pTarget.HasLayoutStorage())
+#endif
 		{
 			// finalRect includes Margin of the element.
 			// We sould use m_offset and m_size to provide right element size to transition location context.
+#if HAS_UNO // TODO Uno: no LayoutStorage, this is the rect of the previous arrange.
 			var slot = pTarget.LayoutSlotWithMarginsAndAlignments;
 			var currentOffset = new Point(slot.X, slot.Y);
+			var currentSize = new Size(slot.Width, slot.Height);
+#else
+			var currentOffset = pTarget.GetLayoutStorage().m_offset;
+			var currentSize = pTarget.GetLayoutStorage().m_size;
+#endif
 
 			if (layoutOrientation == Orientation.Horizontal)
 			{
@@ -902,6 +910,9 @@ public abstract partial class ModernCollectionBasePanel
 				// pTarget is fading out (being unloaded). It's too late to set its current
 				// transition location with CoreImports::UIElement_SetCurrentTransitionLocation. We need
 				// to update m_transformStart so that it gets picked up by the transition system.
+#if !HAS_UNO
+				LayoutTransitionStorage transitionStorage = pTarget.GetLayoutTransitionStorage();
+#endif
 				transitionStorage.m_transformStart = currentOffset;
 			}
 			else
@@ -911,8 +922,8 @@ public abstract partial class ModernCollectionBasePanel
 					pTarget,
 					(float)currentOffset.X,
 					(float)currentOffset.Y,
-					(float)slot.Width,
-					(float)slot.Height);
+					(float)currentSize.Width,
+					(float)currentSize.Height);
 			}
 		}
 	}

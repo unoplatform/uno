@@ -2195,14 +2195,20 @@ public abstract partial class ModernCollectionBasePanel
 					lastCacheIndex = dataIndex;
 				}
 
-				// TODO Uno: gated on the storage so that a panel without transitions skips this. Uno has no
-				// LayoutStorage offset, so the previous arranged rect comes from LayoutSlotWithMarginsAndAlignments.
+#if HAS_UNO // TODO Uno: a panel without transitions has no storage and skips this.
 				if (!insideVisibleWindow && spCurrentElement.m_pLayoutTransitionStorage is not null)
+#else
+				if (!insideVisibleWindow)
+#endif
 				{
 					// We don't play transitions only if the container isn't in the visible window
 					// and didn't use to in the previous layout pass either.
 					var container = spCurrentElement;
+#if HAS_UNO // TODO Uno: no LayoutStorage, this is the rect of the previous arrange.
 					var currentSlot = container.LayoutSlotWithMarginsAndAlignments;
+#else
+					var currentSlot = new Rect(container.GetLayoutStorage().m_offset, container.GetLayoutStorage().m_size);
+#endif
 					bool wasInsideVisibleWindow =
 						currentSlot.Width != 0.0f &&
 						currentSlot.Height != 0.0f &&

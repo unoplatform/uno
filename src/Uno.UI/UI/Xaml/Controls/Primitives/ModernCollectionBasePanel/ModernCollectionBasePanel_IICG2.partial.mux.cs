@@ -352,11 +352,12 @@ public abstract partial class ModernCollectionBasePanel
 
 			LinkContainerToItem(spContainer, spItem);
 
-			// TODO Uno: Uno starts item drags through UIElement.CanDrag, which the skipped preparation would have set.
+#if HAS_UNO // TODO Uno: Uno starts item drags through UIElement.CanDrag, which the skipped preparation would have set.
 			if (shouldSkipContainerPreparation)
 			{
 				(spIHost as ListViewBase)?.PrepareContainerForDragDrop(spContainer);
 			}
+#endif
 		}
 
 		SetElementEmptySizeInGarbageSection(spContainer!);
