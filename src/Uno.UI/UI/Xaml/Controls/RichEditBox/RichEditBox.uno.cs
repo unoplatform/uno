@@ -320,11 +320,12 @@ namespace Microsoft.UI.Xaml.Controls
 				&& _textBoxView?.DisplayBlock is { } displayBlock)
 			{
 				var caret = _bringIntoViewTargetIndex ?? GetActiveSelectionIndex();
-				var caretRect = displayBlock.ParsedText.GetRectForIndex(caret);
-				caretRect = caretRect with
+				var engineRect = displayBlock.ParsedText.GetRectForIndex(caret);
+				// Widened before the view maps it, so a mirrored caret widens on its ink's side.
+				var caretRect = displayBlock.LayoutView.FromEngine(engineRect with
 				{
-					Width = Math.Max(TextBlock.CaretThickness, caretRect.Width),
-				};
+					Width = Math.Max(TextBlock.CaretThickness, engineRect.Width),
+				});
 				e.TargetRect = displayBlock.TransformToVisual(this).TransformBounds(caretRect);
 			}
 		}
@@ -571,7 +572,7 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
-			var caretRect = displayBlock.ParsedText.GetRectForIndex(index) with { Width = TextBlock.CaretThickness };
+			var caretRect = displayBlock.LayoutView.GetCaretRect(index, TextBlock.CaretThickness);
 			var horizontalOffset = Math.Min(scrollViewer.HorizontalOffset, caretRect.Left);
 			horizontalOffset = Math.Max(horizontalOffset, Math.Ceiling(caretRect.Right - scrollViewer.ViewportWidth + TextBlock.CaretThickness));
 			var verticalOffset = Math.Min(scrollViewer.VerticalOffset, caretRect.Top);
