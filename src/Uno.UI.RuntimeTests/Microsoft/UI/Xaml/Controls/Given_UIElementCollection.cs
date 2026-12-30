@@ -152,6 +152,28 @@ public class Given_UIElementCollection
 		Assert.AreSame(expectedTop, hit);
 	}
 
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27158")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow(0, 4)]
+	[DataRow(4, 0)]
+	[DataRow(1, 3)]
+	[DataRow(3, 1)]
+	[DataRow(2, 2)]
+	public async Task When_Move_Visual_Children_Follow(int from, int to)
+	{
+#if __SKIA__
+		var panel = await LoadTestPanelAsync();
+
+		panel.Children.Move((uint)from, (uint)to);
+
+		var expected = panel.Children.Select(c => c.Visual).ToArray();
+		var actual = panel.Visual.Children.Where(v => expected.Contains(v)).ToArray();
+		CollectionAssert.AreEqual(expected, actual);
+#endif
+	}
+
 	private static Border CreateStrip(Color color, double left) => new()
 	{
 		Width = 40,
