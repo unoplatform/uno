@@ -215,8 +215,8 @@ public class Given_ScrollViewer_Zoom
 
 		// Zoom to 2x while enabled
 		sut.ChangeView(null, null, 2.0f, disableAnimation: true);
-		await TestServices.WindowHelper.WaitForIdle();
-		Assert.AreEqual(2.0f, sut.ZoomFactor, 0.01f, "Zoom should be 2.0 when enabled");
+		// WinUI applies the zoom asynchronously.
+		await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 2.0f) < 0.01f);
 
 		sut.ZoomMode = ZoomMode.Disabled;
 		await TestServices.WindowHelper.WaitForIdle();
