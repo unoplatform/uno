@@ -35,7 +35,7 @@ public sealed class WasmAccessibilityStandardsTests : AppiumFixtureBase
 				'alert', 'alertdialog', 'application', 'article', 'banner', 'button',
 				'cell', 'checkbox', 'columnheader', 'combobox', 'complementary',
 				'contentinfo', 'definition', 'dialog', 'directory', 'document', 'feed',
-				'figure', 'form', 'grid', 'gridcell', 'group', 'heading', 'img', 'link',
+				'figure', 'form', 'generic', 'grid', 'gridcell', 'group', 'heading', 'img', 'link',
 				'list', 'listbox', 'listitem', 'log', 'main', 'marquee', 'math', 'menu',
 				'menubar', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'meter',
 				'navigation', 'none', 'note', 'option', 'presentation', 'progressbar',
@@ -88,6 +88,12 @@ public sealed class WasmAccessibilityStandardsTests : AppiumFixtureBase
 
 				if ((role === 'region' || role === 'form') && !hasAccessibleName(element)) {
 					violations.push(`unnamed ${role} on #${element.id || '(no id)'}`);
+				}
+
+				// ARIA prohibits naming role=generic.
+				if (role === 'generic' &&
+					(element.hasAttribute('aria-label') || element.hasAttribute('aria-labelledby'))) {
+					violations.push(`named generic on #${element.id || '(no id)'}`);
 				}
 
 				for (const attribute of relationshipAttributes) {
