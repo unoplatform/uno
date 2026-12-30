@@ -30,7 +30,7 @@ partial class AnimatedIcon
 	}
 
 	// The IconElement_Foreground case of CPathIcon::OnPropertyChanged.
-	private protected override void OnForegroundChanged(DependencyPropertyChangedEventArgs e) =>
+	private protected override void OnForegroundChanged() =>
 		UpdateLinkedChildProperty(ForegroundProperty, Shape.FillProperty);
 
 	// Equivalent of `wcstof(str, &strEnd)` followed by `strEnd == str + size`: true when the whole string is a float.

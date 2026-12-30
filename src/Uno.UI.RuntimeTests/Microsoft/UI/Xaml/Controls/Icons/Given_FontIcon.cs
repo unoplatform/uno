@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using MUXControlsTestApp.Utilities;
 using Private.Infrastructure;
+using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using Microsoft.UI;
 using Windows.UI;
@@ -143,6 +144,21 @@ public class Given_FontIcon
 		await TestServices.WindowHelper.WaitForIdle();
 
 		Assert.AreEqual(1.0, scaleTransform.ScaleX);
+	}
+
+	[TestMethod]
+	[RequiresFullWindow]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28081")]
+	public async Task When_System_Theme_Changes_Icon_Follows()
+	{
+		using var light = ThemeHelper.UseSystemThemeOverride(ApplicationTheme.Light);
+		var icon = new FontIcon { Glyph = "\uE713" };
+		await UITestHelper.Load(icon);
+		var text = icon.FindFirstDescendant<TextBlock>()!;
+		using var dark = ThemeHelper.UseSystemThemeOverride(ApplicationTheme.Dark);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(((SolidColorBrush)icon.Foreground).Color, ((SolidColorBrush)text.Foreground).Color);
 	}
 
 	private static TextBlock GetGlyphTextBlock(FontIcon fontIcon) =>

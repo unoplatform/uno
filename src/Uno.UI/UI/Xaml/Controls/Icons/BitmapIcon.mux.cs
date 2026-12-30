@@ -37,8 +37,8 @@ partial class BitmapIcon
 		ApplyForegroundColorToImage(Foreground as SolidColorBrush);
 	}
 
-	private protected override void OnForegroundChanged(DependencyPropertyChangedEventArgs e) =>
-		ApplyForegroundColorToImage(e.NewValue as SolidColorBrush);
+	private protected override void OnForegroundChanged() =>
+		ApplyForegroundColorToImage(Foreground as SolidColorBrush);
 
 	//-------------------------------------------------------------------------
 	//

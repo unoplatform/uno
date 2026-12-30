@@ -1,16 +1,14 @@
 ﻿#nullable enable
 
-using Microsoft.UI.Xaml.Media;
-
 namespace Microsoft.UI.Xaml.Controls;
 
 partial class SymbolIcon
 {
-	private protected override void OnForegroundChanged(DependencyPropertyChangedEventArgs e)
+	private protected override void OnForegroundChanged()
 	{
 		if (GetChildElementNoRef() is TextBlock textBlock)
 		{
-			textBlock.Foreground = (Brush)e.NewValue;
+			textBlock.Foreground = Foreground;
 		}
 	}
 }

@@ -9,6 +9,6 @@ namespace Microsoft.UI.Xaml.Controls;
 /// <summary>
 /// Represents the base class for an icon UI element.
 /// </summary>
-public partial class IconElement : FrameworkElement
+public partial class IconElement : FrameworkElement, IThemeChangeAware
 {
 }
