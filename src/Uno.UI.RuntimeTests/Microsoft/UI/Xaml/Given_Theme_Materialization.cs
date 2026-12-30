@@ -550,6 +550,33 @@ public class Given_Theme_Materialization
 	}
 #endif
 
+	// A Foreground set after the element took the text color of its theme must reach the content on later theme changes too.
+	[TestMethod]
+	[RequiresFullWindow]
+	public async Task When_Foreground_Set_After_Load_Then_Content_Keeps_It_On_Theme_Switch()
+	{
+		var text = new TextBlock { Text = "Text" };
+		var control = new ContentControl { Content = text };
+		var island = new Border { RequestedTheme = ElementTheme.Dark, Child = control };
+
+		try
+		{
+			await UITestHelper.Load(island);
+
+			control.Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(Microsoft.UI.Colors.Red, ((SolidColorBrush)text.Foreground).Color);
+
+			island.RequestedTheme = ElementTheme.Light;
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(Microsoft.UI.Colors.Red, ((SolidColorBrush)text.Foreground).Color);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
 	// ---- T6b3 — applied keyframe color re-applies on a runtime theme switch (Defect 2, #23472) ----
 
 #if HAS_UNO
