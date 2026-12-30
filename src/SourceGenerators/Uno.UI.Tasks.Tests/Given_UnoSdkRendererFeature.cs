@@ -229,6 +229,44 @@ public class Given_UnoSdkRendererFeature
 		}
 	}
 
+	[TestMethod]
+	[DataRow("WinExe", "Skia", true)]
+	[DataRow("WinExe", "SkiaRenderer", true)]
+	[DataRow("WinExe", "Skia;Toolkit", true)]
+	[DataRow("Library", "Skia", true)]
+	[DataRow("WinExe", "", false)]
+	[DataRow("WinExe", "WebGpu", false)]
+	[DataRow("Library", "SkiaRenderer", false)]
+	public void When_Compiling_Then_Skia_Being_Off_On_WinAppSdk_Is_Reported(string outputType, string features, bool expected)
+	{
+		var output = Compile(outputType, features, Windows, enableSkiaOnWinAppSdk: false);
+
+		if (expected)
+		{
+			output.Should().Contain("warning UNOB0039");
+		}
+		else
+		{
+			output.Should().NotContain("UNOB0039");
+		}
+	}
+
+	[TestMethod]
+	public void When_Compiling_On_Uno_Target_Then_No_Unob0039_Is_Reported()
+	{
+		var output = Compile("WinExe", "Skia");
+
+		output.Should().NotContain("UNOB0039");
+	}
+
+	[TestMethod]
+	public void When_Windows_Opts_In_To_Skia_Then_No_Unob0039_Is_Reported()
+	{
+		var output = Compile("WinExe", "Skia", Windows, enableSkiaOnWinAppSdk: true);
+
+		output.Should().NotContain("UNOB0039");
+	}
+
 	private static (string UnoFeatures, string[] Packages) Evaluate(string outputType, string features, string targetFramework = "net10.0", bool singleProject = true, string outputTypeCondition = "", bool enableSkiaOnWinAppSdk = false)
 	{
 		var result = RunProject(outputType, features, targetFramework, singleProject, ["-getProperty:UnoFeatures", "-getItem:PackageReference"], outputTypeCondition, enableSkiaOnWinAppSdk);
@@ -255,8 +293,8 @@ public class Given_UnoSdkRendererFeature
 		}
 	}
 
-	private static string Compile(string outputType, string features)
-		=> RunProject(outputType, features, "net10.0", singleProject: true, ["-t:CoreCompile"]).Output;
+	private static string Compile(string outputType, string features, string targetFramework = "net10.0", bool enableSkiaOnWinAppSdk = false)
+		=> RunProject(outputType, features, targetFramework, singleProject: true, ["-t:CoreCompile"], enableSkiaOnWinAppSdk: enableSkiaOnWinAppSdk).Output;
 
 	private static DotnetMSBuild.Result RunProject(string outputType, string features, string targetFramework, bool singleProject, string[] arguments, string outputTypeCondition = "", bool enableSkiaOnWinAppSdk = false)
 	{
