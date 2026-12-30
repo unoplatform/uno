@@ -4,7 +4,7 @@
 > `dev/mazi/align-theming` merge (`529acfe4`, PR #23416) + the 7 post-merge `#23472` theming fixes
 > (`bd89410340`, `044ebd3f49`, `6cac205035`, `5e14bb64ad`, `6ec52d0c4b`, `bcc8191375`, `54b2844f70`).
 >
-> **WinUI ground truth:** `D:\Work\microsoft-ui-xaml2\src`, commit `fc2f82117`.
+> **WinUI ground truth:** the public `microsoft-ui-xaml` sources, commit `fc2f82117`.
 >
 > This spec is a **review output**, not a fresh design. It reconciles the shipped code against the two
 > prior design specs ([`../theming-winui-alignment`](../theming-winui-alignment/README.md) and
@@ -70,7 +70,7 @@ This is the top priority. See [`plan.md`](./plan.md) Phase 1.
 |---|---|---|
 | **HC runtime toggle** (A3-2/A6-3/A9-4) | **High** | Wire HC change → `Theming.OnThemeChanged`; make the leaf read the `FrameworkTheming` HC snapshot. **✅ Done** on this branch (see [`plan.md`](./plan.md) Phase 1). |
 | ~~**Native secondary-ALC theme drop** (A7-1)~~ | ~~Medium~~ → none | **Verified non-issue** — ALC hosting is Skia/WASM-only (`Application.Alc.cs:204`), so the native path is unreachable. No code change. |
-| **Doc/policy fixes** (A9-5, A4-8, A4-9, A1-4/A2-6, stale citations) | Low | README over-claims completion; stale TODO/test comments; private `kahua-private` URLs in checked-in tests; several drifted C++ line citations. |
+| **Doc/policy fixes** (A9-5, A4-8, A4-9, A1-4/A2-6, stale citations) | Low | README over-claims completion; stale TODO/test comments; private issue URLs in checked-in tests; several drifted C++ line citations. |
 
 ### Follow-up work (alignment completion)
 

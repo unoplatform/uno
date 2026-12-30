@@ -71,7 +71,7 @@ ALC hosting is ever added, restore the `#else` apply path at that time.
 - **A1-4/A2-6:** correct the misleading TODO at `DependencyObjectStore.Theming.cs:197-200` (per-child
   `NotifyThemeChanged` already runs on the walk path at `:711-729`).
 - **A4-8:** fix the stale `Given_ThemeResource.cs:419` comment (no `GetThemeResolutionParent` exists).
-- **A4-9:** replace the `kahua-private` URLs in `Given_MenuFlyout.cs:550` / `Given_ToolTip.cs` with public
+- **A4-9:** replace the private issue URLs in `Given_MenuFlyout.cs:550` / `Given_ToolTip.cs` with public
   `unoplatform/uno` issue numbers (AGENTS.md one-way public/private rule).
 - Stale C++ citations: `Application.Alc.cs:176` (`corep.h:2207` → `2144-2145`), `CoreServices.Theming.cs:38`
   (`xcpcore.cpp:8132` → `7905`), the modifier comment (`Theming.cpp:405-410` → `357-362`).

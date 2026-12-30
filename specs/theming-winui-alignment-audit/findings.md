@@ -218,7 +218,7 @@ Fold into the A3-2 fix.
   pin + reference-identity cache keys).
 - **A4-8 (CB, doc):** stale test comment `Given_ThemeResource.cs:419` references a removed
   `GetThemeResolutionParent`/`Store.Parent` walk — update it.
-- **A4-9 (FU, policy):** `Given_MenuFlyout.cs:550` / `Given_ToolTip.cs` embed `kahua-private` URLs in
+- **A4-9 (FU, policy):** `Given_MenuFlyout.cs:550` / `Given_ToolTip.cs` embed private issue URLs in
   checked-in tests — violates AGENTS.md's one-way public/private rule. Replace with public issue numbers.
 
 ---
