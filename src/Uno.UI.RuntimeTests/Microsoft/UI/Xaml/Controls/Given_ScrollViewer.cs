@@ -1251,6 +1251,22 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		public async Task When_Only_Zoom_Changes_Then_ViewChanging_Raised()
+		{
+			var SUT = new ScrollViewer { Width = 200, Height = 200, ZoomMode = ZoomMode.Enabled, Content = new Border { Width = 400, Height = 400 } };
+			await UITestHelper.Load(SUT);
+			var zooms = new List<float>();
+			SUT.ViewChanging += (_, e) => zooms.Add(e.NextView.ZoomFactor);
+
+			SUT.ChangeView(null, null, 2f, disableAnimation: true);
+			await WindowHelper.WaitFor(() => SUT.ZoomFactor == 2f);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreNotEqual(0, zooms.Count);
+			Assert.AreEqual(2f, zooms[^1]);
+		}
+
+		[TestMethod]
 		public async Task When_ChangeView_Then_ViewChanging_Precedes_ViewChanged()
 		{
 			var SUT = new ScrollViewer { Height = 100, Width = 100, Content = new Border { Height = 1000 } };
