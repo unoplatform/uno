@@ -40,7 +40,7 @@ partial class SemanticZoom
 
 	// Uno specific: Uno's ScrollViewer cannot realize the geometry that SemanticZoom relies on: the ScrollContentPresenter
 	// does not consume ScrollViewer.SetLayoutSize, so the extent is not stretched to six times the monitor size and the
-	// offsets that SemanticZoom scrolls to get clamped.
+	// offsets that SemanticZoom scrolls to get clamped. An extent that small is also centered in the viewport once zoomed out.
 	// The part of the requested zoom factor and offsets that the ScrollViewer did not apply is applied on the
 	// ManipulatedElementTransform instead, so the active view is displayed unscaled where WinUI displays it.
 	// When the ScrollViewer applies the full view, this leaves the transform as OnApplyTemplate and
@@ -70,16 +70,18 @@ partial class SemanticZoom
 			return;
 		}
 
+		var centeringOffset = m_tpScrollViewer.Presenter?.GetCenteringOffset((float)actualZoomFactor) ?? default;
+
 		// A point p of the manipulated element is displayed at
-		//     actualZoomFactor * (scale * p + translation) - actualOffset
+		//     actualZoomFactor * (scale * p + translation) - actualOffset + centeringOffset
 		// and WinUI displays it at
 		//     targetZoomFactor * ((1 / _zoomMin) * p + m_manipulatedElementOffset) - targetOffset.
 		var scale = (1 / _zoomMin) * targetZoomFactor / actualZoomFactor;
 
 		m_tpManipulatedElementTransform.ScaleX = scale;
 		m_tpManipulatedElementTransform.ScaleY = scale;
-		m_tpManipulatedElementTransform.TranslateX = (targetZoomFactor * m_manipulatedElementOffset.X - targetHorizontalOffset + actualHorizontalOffset) / actualZoomFactor;
-		m_tpManipulatedElementTransform.TranslateY = (targetZoomFactor * m_manipulatedElementOffset.Y - targetVerticalOffset + actualVerticalOffset) / actualZoomFactor;
+		m_tpManipulatedElementTransform.TranslateX = (targetZoomFactor * m_manipulatedElementOffset.X - targetHorizontalOffset + actualHorizontalOffset - centeringOffset.X) / actualZoomFactor;
+		m_tpManipulatedElementTransform.TranslateY = (targetZoomFactor * m_manipulatedElementOffset.Y - targetVerticalOffset + actualVerticalOffset - centeringOffset.Y) / actualZoomFactor;
 	}
 
 	// Uno specific: in WinUI, BringIntoViewport always runs a DirectManipulation animation, which ends with
