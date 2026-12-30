@@ -17,6 +17,9 @@ internal interface IParsedText
 
 	Rect GetRectForIndex(int adjustedIndex);
 
+	// Where the caret at an index is drawn. Text that draws no caret of its own places it at the index's rect.
+	Rect GetCaretRect(int adjustedIndex, double thickness) => GetRectForIndex(adjustedIndex) with { Width = thickness };
+
 	TextGeometryPositionInfo GetGeometryPosition(int adjustedIndex);
 
 	double GetBaselineForIndex(int adjustedIndex);
