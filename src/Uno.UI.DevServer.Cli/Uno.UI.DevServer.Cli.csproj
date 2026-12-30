@@ -41,6 +41,9 @@
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
 		<PackageReference Include="Serilog.Extensions.Logging.File" Version="3.0.0" />
 		<PackageReference Include="Spectre.Console" Version="0.49.1" />
+		<!-- Override the vulnerable version that ModelContextProtocol pulls in transitively
+		     (GHSA-jhxf-6qff-p2jg, GHSA-mr7c-36pq-2g89; both affect <= 10.0.15). -->
+		<PackageReference Include="System.Text.Json" Version="10.0.16" />
 	</ItemGroup>
 
 	<ItemGroup>
