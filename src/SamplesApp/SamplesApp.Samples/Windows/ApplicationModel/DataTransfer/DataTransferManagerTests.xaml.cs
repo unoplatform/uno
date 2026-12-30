@@ -11,7 +11,14 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace UITests.Windows_ApplicationModel.DataTransfer
 {
-	[Sample("Windows.ApplicationModel", Name = nameof(DataTransferManager), ViewModelType = typeof(DataTransferManagerTestsViewModel))]
+	[Sample(
+		"Windows.ApplicationModel",
+		Name = nameof(DataTransferManager),
+		IsManualTest = true,
+		Description = "Enter https://example.org/page in both Text and WebLink, then select Show share UI. The receiving app should get the link once. " +
+			"Change Text to a note and share again. Both the note and the link should arrive. " +
+			"On WebAssembly, clear Text and copy WebLink into Description. The link should still appear only once.",
+		ViewModelType = typeof(DataTransferManagerTestsViewModel))]
 	public sealed partial class DataTransferManagerTests : Page
 	{
 		public DataTransferManagerTests()
