@@ -36,6 +36,7 @@ using Microsoft.UI.Composition;
 using System.Numerics;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
+using Microsoft.UI.Xaml.Documents.BlockLayout;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
 using Uno.UI.Dispatching;
 using Uno.UI.Xaml.Media;
@@ -1922,6 +1923,7 @@ namespace Microsoft.UI.Xaml.Controls
 				//_layoutRoundingHeightAdjustment = desiredSize.Height - pageNodeSize.Height;
 			}
 
+			BlockLayoutHelpers.OnBaselineElementMeasured(this);
 			return desiredSize;
 		}
 

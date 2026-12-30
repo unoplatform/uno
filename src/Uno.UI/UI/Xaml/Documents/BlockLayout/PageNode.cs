@@ -364,6 +364,28 @@ internal sealed class PageNode : ContainerNode
 		return offset;
 	}
 
+	// Uno-specific: PageHostedObjectRun caches a hosted element's baseline when it formats the line, and the line is formatted
+	// again only when the element's size changes. True when the baseline moved since. A format in progress refreshes the cache.
+	internal bool IsHostedBaselineStale(UIElement pElement)
+	{
+		if (IsMeasureInProgress())
+		{
+			return false;
+		}
+
+		foreach (var info in m_embeddedElements)
+		{
+			if (info.pContainer.GetChild() == pElement)
+			{
+				info.pContainer.GetChildLayoutCache(out _, out _, out var cachedBaseline);
+				BlockLayoutHelpers.GetElementBaseline(pElement, out var baseline);
+				return baseline != cachedBaseline;
+			}
+		}
+
+		return false;
+	}
+
 	//---------------------------------------------------------------------------
 	//
 	//  PageNode::OnChildDesiredSizeChanged

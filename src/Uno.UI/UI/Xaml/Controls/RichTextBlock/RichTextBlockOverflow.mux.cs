@@ -279,6 +279,7 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 			desiredSize.Height = ((int)Math.Ceiling(desiredSize.Height * plateauScale)) / plateauScale;
 		}
 
+		BlockLayoutHelpers.OnBaselineElementMeasured(this);
 		return desiredSize;
 	}
 
@@ -557,6 +558,15 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 		_pPageNode?.InvalidateArrange();
 
 		InvalidateArrange();
+	}
+
+	// A hosted element's baseline moved while its size stayed (BlockLayoutHelpers.OnBaselineElementMeasured).
+	internal void OnEmbeddedElementMeasured(UIElement child)
+	{
+		if (_pPageNode?.IsHostedBaselineStale(child) == true)
+		{
+			OnChildDesiredSizeChanged(child);
+		}
 	}
 
 	//------------------------------------------------------------------------

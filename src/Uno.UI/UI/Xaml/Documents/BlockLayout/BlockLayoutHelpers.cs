@@ -478,7 +478,12 @@ internal static class BlockLayoutHelpers
 	{
 		MUX_ASSERT(pElement != null);
 
-		if (pElement is RichTextBlock pRichTextBlock)
+		if (pElement!.Visibility == Visibility.Collapsed)
+		{
+			// A collapsed element isn't measured, so a text element still reports the baseline of its last layout.
+			pBaseline = 0;
+		}
+		else if (pElement is RichTextBlock pRichTextBlock)
 		{
 			// TODO Uno (integrate): CRichTextBlock::GetBaselineOffset.
 			pRichTextBlock.GetBaselineOffset(out pBaseline);
@@ -496,7 +501,22 @@ internal static class BlockLayoutHelpers
 		else
 		{
 			// TODO Uno (integrate): CUIElement::DesiredSize — fall back to the element's measured desired height.
-			pBaseline = (float)pElement!.DesiredSize.Height;
+			pBaseline = (float)pElement.DesiredSize.Height;
+		}
+	}
+
+	// Uno-specific: called at the end of the measure of the elements above, whose baseline can move while their size stays
+	// (any other element's baseline is its bottom). A hosting RichTextBlock then formats the line again, as for a size change.
+	public static void OnBaselineElementMeasured(UIElement pElement)
+	{
+		switch (pElement.GetUIElementAdjustedParentInternal())
+		{
+			case RichTextBlock pHost:
+				pHost.OnEmbeddedElementMeasured(pElement);
+				break;
+			case RichTextBlockOverflow pHost:
+				pHost.OnEmbeddedElementMeasured(pElement);
+				break;
 		}
 	}
 
