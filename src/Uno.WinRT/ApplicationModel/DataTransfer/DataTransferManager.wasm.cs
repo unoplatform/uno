@@ -27,6 +27,10 @@ namespace Windows.ApplicationModel.DataTransfer
 			}
 
 			var uri = await GetSharedUriAsync(dataPackageView);
+			if (IsTextSameAsUri(text, uri))
+			{
+				text = null;
+			}
 			var result = await NativeMethods.ShowShareUIAsync(dataPackage.Properties.Title, text, uri?.OriginalString);
 			return bool.TryParse(result, out var boolResult) && boolResult;
 		}
