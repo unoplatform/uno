@@ -169,4 +169,18 @@ partial class TextBox : ITextBoxHost
 	// Resolves to the internal RaisePaste(TextControlPasteEventArgs) — explicit interface members are not
 	// reachable by simple name, so this does not recurse.
 	void ITextBoxHost.RaisePaste(TextControlPasteEventArgs args) => RaisePaste(args);
+
+	bool ITextBoxHost.RaiseCopyingToClipboard()
+	{
+		var args = new TextControlCopyingToClipboardEventArgs();
+		CopyingToClipboard?.Invoke(this, args);
+		return args.Handled;
+	}
+
+	bool ITextBoxHost.RaiseCuttingToClipboard()
+	{
+		var args = new TextControlCuttingToClipboardEventArgs();
+		CuttingToClipboard?.Invoke(this, args);
+		return args.Handled;
+	}
 }

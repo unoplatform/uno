@@ -816,6 +816,28 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28083")]
+		public async Task When_Copy_And_Cut_Events_Are_Raised()
+		{
+			var SUT = new TextBox { Text = "Hello world" };
+
+			var events = new List<string>();
+			SUT.CopyingToClipboard += (_, e) => { events.Add("Copying"); e.Handled = true; };
+			SUT.CuttingToClipboard += (_, e) => { events.Add("Cutting"); e.Handled = true; };
+
+			await UITestHelper.Load(SUT);
+
+			SUT.Focus(FocusState.Programmatic);
+			SUT.Select(0, 5);
+			SUT.CopySelectionToClipboard();
+			SUT.CutSelectionToClipboard();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("Copying, Cutting", string.Join(", ", events));
+			Assert.AreEqual("Hello world", SUT.Text);
+		}
+
+		[TestMethod]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_GotFocus_BringIntoView()
