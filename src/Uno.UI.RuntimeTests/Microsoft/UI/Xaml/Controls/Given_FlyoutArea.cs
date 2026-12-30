@@ -444,12 +444,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				var presenter = kind == "KeyboardAfterOpen" ? FindCalendarPresenter() : await OpenCalendar(picker);
 				var measured = LayoutInformation.GetAvailableSize(presenter);
 
+				// The keyboard cases start at the window's top edge, so a top inset (iOS's status bar) is outside the area.
+				var expectedArea = kind == "Bars" ? area : area - TestServices.WindowHelper.XamlRoot.VisualTree.VisibleBounds.Y;
+
 				// It ends inside the area. Layout rounding in its template (each part's available size floored to the pixel grid, as
 				// WinUI 1.5's MeasureCore does) can leave it a few pixels shorter.
 				Assert.IsTrue(
-					presenter.ActualHeight <= area + 0.001 && presenter.ActualHeight >= area - 4,
-					$"The calendar ({presenter.ActualHeight}) should fit the area ({area}), at most a few pixels shorter.");
-				Assert.AreEqual(Math.Floor(area * scale) / scale, measured.Height, 0.001, $"The calendar should be measured with the area's height on the pixel grid (measured with {measured}).");
+					presenter.ActualHeight <= expectedArea + 0.001 && presenter.ActualHeight >= expectedArea - 4,
+					$"The calendar ({presenter.ActualHeight}) should fit the area ({expectedArea}), at most a few pixels shorter.");
+				Assert.AreEqual(Math.Floor(expectedArea * scale) / scale, measured.Height, 0.001, $"The calendar should be measured with the area's height on the pixel grid (measured with {measured}).");
 				Assert.IsTrue(FindMonthView(presenter) is { ScrollableHeight: > 0 }, "The month view should scroll.");
 
 				if (kind == "KeyboardAfterOpen")
