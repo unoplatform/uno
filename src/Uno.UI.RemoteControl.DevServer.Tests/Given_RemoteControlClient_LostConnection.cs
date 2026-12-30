@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Uno.UI.RemoteControl.DevServer.Tests.Helpers;
 using static Uno.UI.RemoteControl.RemoteControlStatus;
 using UnoLogLevel = Uno.Foundation.Logging.LogLevel;
@@ -11,11 +12,13 @@ namespace Uno.UI.RemoteControl.DevServer.Tests;
 [DoNotParallelize]
 public sealed class Given_RemoteControlClient_LostConnection
 {
+	private const string MessageContent = "some/path";
 	private static readonly TimeSpan _retryInterval = TimeSpan.FromMilliseconds(200);
 
 	private readonly FakeDevServer _server = new();
-	private readonly List<string> _refused = [];
-	private readonly List<ConnectionState> _states = [];
+	// Filled from the senders and from the keep-alive timers.
+	private readonly ConcurrentQueue<string> _refused = new();
+	private readonly ConcurrentQueue<ConnectionState> _states = new();
 
 	[TestInitialize]
 	public void Setup() => RemoteControlClientLogs.Clear();
@@ -36,8 +39,9 @@ public sealed class Given_RemoteControlClient_LostConnection
 		_refused.Should().HaveCount(4, "SendMessageFailed is raised for each refused message");
 		RemoteControlClientLogs.At(UnoLogLevel.Error).Should().BeEmpty();
 		RemoteControlClientLogs.At(UnoLogLevel.Warning).Should().ContainSingle(
-			"a second failed attempt is not a second loss").Which.Should().Contain("lost");
-		RemoteControlClientLogs.At(UnoLogLevel.Debug).Where(m => m.Contains(ProcessorsDiscovery.Name)).Should().HaveCount(4);
+			"a second failed attempt is not a second loss").Which.Should().Contain("lost").And.Contain($"127.0.0.1:{_server.Port}");
+		RemoteControlClientLogs.At(UnoLogLevel.Debug).Where(m => m.Contains(ProcessorsDiscovery.Name)).Should().HaveCount(4)
+			.And.NotContain(m => m.Contains(MessageContent), "the content of a message is never logged");
 	}
 
 	[TestMethod]
@@ -51,7 +55,23 @@ public sealed class Given_RemoteControlClient_LostConnection
 		await SendAfterRetryIntervalAsync(client, count: 1);
 
 		client.Status.State.Should().Be(ConnectionState.Disconnected);
-		_states.Should().Equal(ConnectionState.Reconnecting, ConnectionState.Disconnected);
+		_states.SkipWhile(state => state is not ConnectionState.Reconnecting).Should().NotBeEmpty()
+			.And.NotContain(ConnectionState.Connected, "Hot Design and the App MCP client register again on Connected");
+	}
+
+	[TestMethod]
+	[Description("A loss inside the retry interval: the send is refused, not thrown, which would stop the keep-alive.")]
+	public async Task When_LostWithinRetryInterval_Then_SendIsRefused()
+	{
+		await using var client = await ConnectAsync();
+		client.ConnectionRetryInterval = TimeSpan.FromMinutes(1);
+		_server.Stop();
+		await Task.Delay(_retryInterval);
+
+		await SendAsync(client);
+
+		client.Status.State.Should().Be(ConnectionState.Disconnected);
+		_refused.Should().ContainSingle();
 	}
 
 	[TestMethod]
@@ -64,6 +84,7 @@ public sealed class Given_RemoteControlClient_LostConnection
 
 		_server.Start();
 		await SendAfterRetryIntervalAsync(client, count: 3);
+		await _server.WaitForConnectionAsync();
 
 		client.Status.State.Should().Be(ConnectionState.Connected);
 		_refused.Should().ContainSingle("only the message sent while the server was down is refused");
@@ -83,10 +104,12 @@ public sealed class Given_RemoteControlClient_LostConnection
 		await using var client = await ConnectAsync();
 		_server.DropConnections();
 		await Task.Delay(_retryInterval * 2);
+		_states.Clear();
 
 		await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Task.Run(() => SendAsync(client))));
 
 		_refused.Should().BeEmpty("the server still accepts connections");
+		_states.Should().ContainSingle(state => state == ConnectionState.Reconnecting);
 		RemoteControlClientLogs.At(UnoLogLevel.Warning).Should().ContainSingle();
 		RemoteControlClientLogs.At(UnoLogLevel.Information).Should().ContainSingle();
 	}
@@ -111,6 +134,7 @@ public sealed class Given_RemoteControlClient_LostConnection
 		_server.Start();
 		var client = CreateClient();
 		await client.WaitForConnection();
+		await _server.WaitForConnectionAsync();
 		client.Status.State.Should().Be(ConnectionState.Connected);
 
 		return client;
@@ -120,8 +144,15 @@ public sealed class Given_RemoteControlClient_LostConnection
 	{
 		var client = RemoteControlClient.Initialize(typeof(object), [new ServerEndpointAttribute("127.0.0.1", _server.Port)]);
 		client.ConnectionRetryInterval = _retryInterval;
-		client.SendMessageFailed += (_, args) => _refused.Add(args.Message.Name);
-		client.StatusChanged += (_, status) => _states.Add(status.State);
+		client.SendMessageFailed += (_, args) =>
+		{
+			// The keep-alive timer also sends, at times the tests do not control.
+			if (args.Message is ProcessorsDiscovery)
+			{
+				_refused.Enqueue(args.Message.Name);
+			}
+		};
+		client.StatusChanged += (_, status) => _states.Enqueue(status.State);
 
 		return client;
 	}
@@ -136,5 +167,5 @@ public sealed class Given_RemoteControlClient_LostConnection
 	}
 
 	private static Task SendAsync(RemoteControlClient client)
-		=> client.SendMessage(new ProcessorsDiscovery("some/path"));
+		=> client.SendMessage(new ProcessorsDiscovery(MessageContent));
 }

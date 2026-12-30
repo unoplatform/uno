@@ -395,16 +395,19 @@ stateDiagram-v2
     result frame it still holds could complete the new wait. `Initialize()` creates a new `HotReloadAgent` each time
     without disposing the previous one.
 - **A lost connection is reported once, by `RemoteControlClient`** ([#27694](https://github.com/unoplatform/uno/issues/27694)).
-  - The client notices the loss, and tries to reconnect, only when something is sent. The 30 s keep-alive ping
-    guarantees a send.
-  - **Invariant: `Connected` means there is an open transport.** A failed reconnect returns a `Connection` with no
-    transport. It is reported as `Disconnected`: Hot Design and the App MCP client register again on `Connected`, so
-    a wrong `Connected` makes them send messages that are all refused.
-  - One warning when an established connection is lost, one information line when it is back. Failed attempts in
-    between log nothing new. An app that never connected gets the startup error only.
-  - A refused send is logged at Debug with the message name, and still raises `SendMessageFailed`.
-  - Both lines are written by the reconnect itself. Only one reconnect runs at a time, so senders waiting on it
-    cannot log twice.
+  - The client notices the loss, and tries to reconnect, only when something is sent and at least 5 s after the last
+    attempt. In an idle app that is the 30 s keep-alive ping, so the warning can come up to 30 s after the loss.
+  - **Invariant: `Connected` is only reported for an open transport**, and a message is only sent on one. A failed reconnect
+    returns a `Connection` with no transport, which is `Disconnected`. Hot Design and the App MCP client register
+    again on `Connected`, so a wrong `Connected` makes them send messages that are all refused.
+  - One warning when an established connection is lost: it names the endpoint, says what stops working and that the
+    client keeps trying. One information line when it is back. Reconnects never overlap, so each is logged once.
+    Failed attempts in between add nothing. An app that never connected gets the startup error only.
+  - A refused send is logged at Debug with the message scope and name, never its content, and raises
+    `SendMessageFailed`.
+  - Known limits. A ping whose send throws on a socket that still looks open stops the keep-alive until the next
+    connection. A client with an injected transport has no address to reconnect to: it warns once, then stays
+    `Disconnected`.
 - At most 5 live workspaces (`HotReload:MaxConcurrentWorkspaces`, [#24240](https://github.com/unoplatform/uno/pull/24240)).
   To free memory the server disposes the workspace and keeps the socket: closing it makes the client retry in a loop.
 - Update requests that arrive while the workspace is `Initializing` are queued (30 s TTL); after `Failed` they fail

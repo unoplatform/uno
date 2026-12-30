@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using System.Net.WebSockets;
 
 namespace Uno.UI.RemoteControl.DevServer.Tests.Helpers;
@@ -10,10 +9,11 @@ namespace Uno.UI.RemoteControl.DevServer.Tests.Helpers;
 /// </summary>
 internal sealed class FakeDevServer : IDisposable
 {
-	private readonly List<WebSocket> _sockets = [];
+	private readonly List<HttpListenerContext> _connections = [];
+	private readonly SemaphoreSlim _accepted = new(0);
 	private HttpListener? _listener;
 
-	public int Port { get; } = GetFreePort();
+	public int Port { get; } = DevServerTestHelper.GetRandomPort();
 
 	public void Start()
 	{
@@ -25,13 +25,21 @@ internal sealed class FakeDevServer : IDisposable
 		_ = AcceptAsync(listener);
 	}
 
+	/// <summary>
+	/// Waits for the next connection. A client can see its connection open before the server has it: dropping the
+	/// connections without waiting would miss it.
+	/// </summary>
+	public async Task WaitForConnectionAsync()
+		=> (await _accepted.WaitAsync(TimeSpan.FromSeconds(10))).Should().BeTrue("the client should connect");
+
 	/// <summary>Drops the open connections. New ones are still accepted.</summary>
 	public void DropConnections()
 	{
-		lock (_sockets)
+		lock (_connections)
 		{
-			_sockets.ForEach(socket => socket.Abort());
-			_sockets.Clear();
+			// WebSocket.Abort leaves the TCP connection of an HttpListener open.
+			_connections.ForEach(connection => connection.Response.Abort());
+			_connections.Clear();
 		}
 	}
 
@@ -52,10 +60,12 @@ internal sealed class FakeDevServer : IDisposable
 			{
 				var context = await listener.GetContextAsync();
 				var socket = (await context.AcceptWebSocketAsync(subProtocol: null)).WebSocket;
-				lock (_sockets)
+				lock (_connections)
 				{
-					_sockets.Add(socket);
+					_connections.Add(context);
 				}
+
+				_accepted.Release();
 
 				_ = DrainAsync(socket);
 			}
@@ -80,12 +90,5 @@ internal sealed class FakeDevServer : IDisposable
 		{
 			// Dropped
 		}
-	}
-
-	private static int GetFreePort()
-	{
-		using var probe = new TcpListener(IPAddress.Loopback, 0);
-		probe.Start();
-		return ((IPEndPoint)probe.LocalEndpoint).Port;
 	}
 }
