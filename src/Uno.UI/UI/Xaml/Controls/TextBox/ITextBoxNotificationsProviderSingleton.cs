@@ -19,4 +19,7 @@ internal interface ITextBoxNotificationsProviderSingleton
 	void NotifyValueChanged(TextBoxCore core);
 
 	void NotifySelectionChanged(TextBoxCore core);
+
+	// Called when the caret of the focused text input is laid out after a change of the text, which NotifyValueChanged precedes.
+	void NotifyCaretLaidOut(TextBoxCore core) { }
 }

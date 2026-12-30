@@ -373,6 +373,8 @@ namespace Microsoft.UI.Xaml.Controls
 			UpdateInlines(newValue);
 
 #if __SKIA__
+			_isParsedTextStale = OwningTextBox is not null && CustomTextLayout is null;
+			_isTextArrangePending = _isParsedTextStale;
 			if (OwningTextBox is null)
 #endif
 			{
@@ -1552,7 +1554,15 @@ namespace Microsoft.UI.Xaml.Controls
 		// that only moves the block keeps its recording.
 		internal IParsedText ParsedText
 		{
-			get => _parsedText;
+			get
+			{
+				if (_isParsedTextStale)
+				{
+					RefreshStaleParsedText();
+				}
+
+				return _parsedText;
+			}
 			private set
 			{
 				if (!ReferenceEquals(_parsedText, value))
@@ -1565,6 +1575,53 @@ namespace Microsoft.UI.Xaml.Controls
 					}
 				}
 			}
+		}
+
+		// The text of a TextBox changed since the last parse. Its caret and selection are read before the next layout.
+		private bool _isParsedTextStale;
+
+		private double? _lastArrangeWidthWithoutPadding;
+
+		private bool _isTextArrangePending;
+
+		/// <summary>
+		/// Whether the text of a TextBox still waits for its layout. In a collapsed parent it can be measured, but it isn't arranged.
+		/// </summary>
+		internal bool IsTextLayoutPending => _isTextArrangePending || IsMeasureDirty;
+
+		private void RefreshStaleParsedText()
+		{
+			_isParsedTextStale = false;
+
+			// Without a first layout there is no size to parse for. The measure that is pending takes care of the repaint.
+			if (_lastArrangeWidthWithoutPadding is { } arrangedWidth)
+			{
+				var width = GetWidthOfNextLayout(arrangedWidth);
+				_parsedText = ParseText(new Size(width, double.PositiveInfinity), out var size);
+
+				if (size.Width > width)
+				{
+					// The block is then arranged at the width of its text, and its lines can settle differently.
+					var widened = new Size(size.Width, double.PositiveInfinity);
+					_parsedText = _parsedText is UnicodeText parsed && parsed.TryReuseForSize(widened, out var reused)
+						? reused
+						: ParseText(widened, out _);
+				}
+			}
+		}
+
+		// Lines that don't wrap are measured with an infinite width, then arranged at the viewport or wider. The last arranged
+		// width can be the one of a longer text that is gone.
+		private double GetWidthOfNextLayout(double arrangedWidth)
+		{
+			if (double.IsFinite(_textLayoutWidth))
+			{
+				return _textLayoutWidth;
+			}
+
+			return OwningTextBox?.ContentElement is ScrollViewer { ViewportWidth: > 0 } scrollViewer
+				? Math.Max(0, scrollViewer.ViewportWidth - Padding.Left - Padding.Right)
+				: arrangedWidth;
 		}
 
 		// A block resized with its container (a card's title) is laid out again at each width, usually into the same lines.
@@ -1737,6 +1794,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 		protected override Size MeasureOverride(Size availableSize)
 		{
+			_isParsedTextStale = false;
+
 			var padding = Padding;
 			var availableSizeWithoutPadding = availableSize.Subtract(padding).AtLeastZero();
 			if (ParsedText is MathParsedText)
@@ -1879,6 +1938,8 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			var padding = Padding;
 			var availableSizeWithoutPadding = finalSize.Subtract(padding);
+			_lastArrangeWidthWithoutPadding = availableSizeWithoutPadding.Width;
+			_isTextArrangePending = false;
 
 			// There's no reason to re-parse the text if the available size hasn't changed since the last measure/arrange.
 			// Note that MeasureOverride doesn't have these checks. If something in the text block has changed that would

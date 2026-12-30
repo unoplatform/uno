@@ -408,8 +408,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		FlowDirection ITextBoxViewHost.FlowDirection => FlowDirection;
 
-		void ITextBoxViewHost.UpdateLayout() => UpdateLayout();
-
 		string ITextBoxViewHost.ProcessTextInput(string newText, int selectionStart, int selectionLength, out bool applied)
 		{
 			applied = TryUpdateTextFromNative(newText, selectionStart, selectionLength);

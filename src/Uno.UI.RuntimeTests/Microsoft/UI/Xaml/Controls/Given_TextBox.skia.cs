@@ -3952,6 +3952,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var height = SUT.ActualHeight;
 
 			SUT.Text += "\r";
+			SUT.UpdateLayout();
 
 			SUT.ActualHeight.Should().BeGreaterThan(height * 1.2);
 		}
@@ -3978,6 +3979,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var height = SUT.ActualHeight;
 
 			SUT.Text = "mmmmmmmmm               ";
+			SUT.UpdateLayout();
 
 			// Trailing space shouldn't wrap
 			Assert.AreEqual(height, SUT.ActualHeight);
@@ -12200,6 +12202,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			public void NotifyValueChanged(TextBoxCore core) { }
 
 			public void NotifySelectionChanged(TextBoxCore core) { }
+
+			public int CaretLaidOutCount { get; private set; }
+
+			public void NotifyCaretLaidOut(TextBoxCore core) => CaretLaidOutCount++;
 		}
 
 		// Counts the focus() calls on the browser's shared hidden <input>, which the browser host focuses to start a text entry.
@@ -12334,6 +12340,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		{
 			public bool IsComposing { get; private set; }
 			public bool EndImeSessionCalled { get; set; }
+
+			/// <summary>The text committed when the session ends while composing, as on Win32. Null commits nothing.</summary>
+			public string TextCommittedOnEnd { get; set; }
+
+			/// <summary>Whether ending the session ran to its end: the caller catches the exceptions.</summary>
+			public bool EndImeSessionCompleted { get; private set; }
+
 			public int StartCount { get; private set; }
 			public List<ImeSessionUpdate> Updates { get; } = new();
 
@@ -12360,11 +12373,19 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			public void EndImeSession()
 			{
 				EndImeSessionCalled = true;
+				EndImeSessionCompleted = false;
 				if (IsComposing)
 				{
 					IsComposing = false;
+					if (TextCommittedOnEnd is { } text)
+					{
+						CompositionCompleted?.Invoke(this, new ImeCompositionEventArgs(text));
+					}
+
 					CompositionEnded?.Invoke(this, EventArgs.Empty);
 				}
+
+				EndImeSessionCompleted = true;
 			}
 
 			public void SimulateCompositionStart()

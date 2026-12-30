@@ -122,8 +122,6 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	TextReadingOrder ITextBoxViewHost.TextReadingOrder => TextReadingOrder.UseFlowDirection;
 
-	void ITextBoxViewHost.UpdateLayout() => Owner.UpdateLayout();
-
 	ContentControl ITextBoxViewHost.ContentElement => _contentElement;
 
 	// An edit the platform's input field already applied, with the caret it left there. Like a key the TextBox handles,
@@ -205,7 +203,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	bool ITextViewEditorHost.HasPointerCapture => HasPointerCapture;
 
-	float ITextViewEditorHost.CaretXOffset => _caretXOffset;
+	float ITextViewEditorHost.CaretXOffset => GetCaretXOffset();
 
 	bool ITextViewEditorHost.TryGetUpDownResult(
 		int selectionStart,
@@ -592,6 +590,12 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	private void OnImeLayoutUpdated(object sender, object args)
 	{
+		// The platform skips a push made while the text waits for its layout, so it must not be recorded as done.
+		if (IsDisplayTextLayoutPending)
+		{
+			return;
+		}
+
 		// LayoutUpdated fires after every layout pass in the window, so only push when something the IME sees has moved.
 		var layoutState = new ImeLayoutState(
 			UIElement.GetTransform(Owner, null),
@@ -797,6 +801,25 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	}
 #endif
 
+	private void UpdateCaretXOffset()
+	{
+		// Reading the geometry before the layout costs a parse of the whole text, so typing leaves it for after the layout.
+		_isCaretXOffsetStale = IsDisplayTextLayoutPending;
+		if (!_isCaretXOffsetStale)
+		{
+			_caretXOffset = MeasureCaretXOffset();
+		}
+	}
+
+	private float GetCaretXOffset() => _isCaretXOffsetStale ? MeasureCaretXOffset() : _caretXOffset;
+
+	private float MeasureCaretXOffset()
+	{
+		var (start, length, isBackward) = _selection;
+		var caretRect = TextBoxView?.DisplayBlock.ParsedText.GetRectForIndex(isBackward ? start : start + length) ?? default;
+		return (float)(isBackward ? caretRect.Right : caretRect.Left);
+	}
+
 	partial void SelectPartial(int start, int length)
 	{
 		if (!_isApplyingNativeInput)
@@ -806,14 +829,18 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 		if (!_inSelectInternal)
 		{
-			// SelectInternal sets _selectionEndsAtTheStart and _caretXOffset on its own
+			// SelectInternal sets selectionEndsAtTheStart and the caret offset on its own
 			_selection.selectionEndsAtTheStart = false;
-			_caretXOffset = (float)(TextBoxView?.DisplayBlock.ParsedText.GetRectForIndex(start + length).Left ?? 0);
 		}
 
 		var selection = (start, length, _selection.selectionEndsAtTheStart);
 		var selectionChanged = selection != _selection;
 		_selection = selection;
+
+		if (!_inSelectInternal)
+		{
+			UpdateCaretXOffset();
+		}
 
 		// Even when using Skia TextBox, we may need to call Select,
 		// which will update the native input in case of Wasm Skia for example.
@@ -1131,6 +1158,12 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	/// </remarks>>
 	private void UpdateScrolling(bool putSelectionEndInVisibleViewport)
 	{
+		if (IsDisplayTextLayoutPending)
+		{
+			DispatchUpdateScrolling(putSelectionEndInVisibleViewport);
+			return;
+		}
+
 		if (_contentElement is ScrollViewer sv)
 		{
 			var horizontalOffset = sv.HorizontalOffset;
@@ -1452,7 +1485,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		selectionStart = Math.Max(0, Math.Min(text.Length, selectionStart));
 		selectionLength = Math.Max(-selectionStart, Math.Min(text.Length - selectionStart, selectionLength));
 
-		var caretXOffset = _caretXOffset;
+		var caretXOffset = GetCaretXOffset();
 
 		if (!HasPointerCapture)
 		{
@@ -1469,6 +1502,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			// this condition is accurate in the case of hitting Down on the last line
 			// or up on the first line. On WinUI, the caret offset won't change.
 			_caretXOffset = caretXOffset;
+			_isCaretXOffsetStale = false;
 		}
 	}
 
@@ -1523,17 +1557,15 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			// The native overlay reads IsBackwardSelection during Select, before this method returns.
 			// Publish the direction first, then restore it below if SelectionChanging rejects the update.
 			_selection.selectionEndsAtTheStart = caret < anchor;
-			if (DisplayBlockInlines is { })
-			{
-				var caretRect = TextBoxView.DisplayBlock.ParsedText.GetRectForIndex(caret);
-				_caretXOffset = (float)(caret >= anchor ? caretRect.Left : caretRect.Right);
-			}
-
 			if (!Select(normalizedStart, normalizedLength))
 			{
 				_selection = originalSelection;
-				_caretXOffset = originalCaretXOffset;
 				return false;
+			}
+
+			if (DisplayBlockInlines is { })
+			{
+				UpdateCaretXOffset();
 			}
 
 			if (rangeChanges)

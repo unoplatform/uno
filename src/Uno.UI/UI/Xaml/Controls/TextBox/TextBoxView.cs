@@ -230,8 +230,15 @@ namespace Microsoft.UI.Xaml.Controls
 				DisplayBlock.Text = text;
 			}
 
+			if (IsPasswordBox)
+			{
+				// A frame drawn before the next layout must not replay a text that was just masked.
+				DisplayBlock.Visual.Compositor.InvalidateRender(DisplayBlock.Visual);
+			}
+
+			// Text can change where a layout pass can't run, such as while an ItemsRepeater processes a collection change.
+			// See specs/063-textbox-text-change-layout/spec.md
 			Host?.ContentElement?.InvalidateMeasure();
-			Host?.UpdateLayout();
 		}
 
 		internal char GetPasswordChar()

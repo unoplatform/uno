@@ -182,6 +182,10 @@ internal sealed partial class TextBoxCore
 
 #if __SKIA__
 	private bool _pendingUpdateScrolling;
+	private bool _pendingScrollToSelectionEnd;
+	private bool _isLayoutAfterUserEditDeferred;
+	private bool _isCaretXOffsetStale;
+	private bool _isScrollWaitingForLayout;
 #endif
 	/// <summary>
 	/// This is a workaround for the template pooling issue where we change IsChecked when the template is recycled.
@@ -496,6 +500,7 @@ internal sealed partial class TextBoxCore
 		{
 #endif
 			Text = Text.Remove(SelectionStart, SelectionLength);
+			LayoutAfterUserEdit();
 		}
 #if __SKIA__
 		finally
@@ -506,6 +511,20 @@ internal sealed partial class TextBoxCore
 	}
 
 	internal void OnTextChangedCore(string? oldValue, string? newValue)
+	{
+		var wasDeferred = _isLayoutAfterUserEditDeferred;
+		_isLayoutAfterUserEditDeferred = true;
+		try
+		{
+			ProcessTextChange(oldValue, newValue);
+		}
+		finally
+		{
+			_isLayoutAfterUserEditDeferred = wasDeferred;
+		}
+	}
+
+	private void ProcessTextChange(string? oldValue, string? newValue)
 	{
 		_hasTextChangedThisFocusSession = true;
 
@@ -934,8 +953,82 @@ internal sealed partial class TextBoxCore
 	}
 
 #if __SKIA__
-	private void DispatchUpdateScrolling()
+	private bool IsDisplayTextLayoutPending => TextBoxView?.DisplayBlock.IsTextLayoutPending == true;
+
+	/// <summary>
+	/// An edit by the user moves the caret and scrolls to it in the same input event, which needs the layout of the new text.
+	/// </summary>
+	/// <remarks>
+	/// An edit can run where a layout pass can't: a loss of focus while the tree changes commits the composition on Win32, and a
+	/// handler can edit during a change of <see cref="Text"/>. The layout is then left to the outer edit or to the next pass.
+	/// </remarks>
+	private void LayoutAfterUserEdit()
 	{
+		if (!_isLayoutAfterUserEditDeferred && Owner.IsLoaded && IsDisplayTextLayoutPending)
+		{
+			Owner.UpdateLayout();
+			OnDisplayTextLaidOut(putSelectionEndInVisibleViewport: true);
+		}
+	}
+
+	private void OnDisplayTextLaidOut(bool putSelectionEndInVisibleViewport)
+	{
+		// A collapsed or detached TextBox is still not laid out. Scrolling would queue another layout, forever, so it waits for
+		// the pass that comes when the TextBox is shown.
+		if (IsDisplayTextLayoutPending)
+		{
+			WaitForLayoutToScroll(putSelectionEndInVisibleViewport);
+			return;
+		}
+
+		StopWaitingForLayoutToScroll();
+
+		var wasCaretStale = _isCaretXOffsetStale;
+		if (wasCaretStale)
+		{
+			UpdateCaretXOffset();
+		}
+
+		UpdateScrolling(putSelectionEndInVisibleViewport);
+
+		if (wasCaretStale && FocusState != FocusState.Unfocused)
+		{
+			_textBoxNotificationsSingleton?.NotifyCaretLaidOut(this);
+		}
+	}
+
+	private void WaitForLayoutToScroll(bool putSelectionEndInVisibleViewport)
+	{
+		_pendingScrollToSelectionEnd = putSelectionEndInVisibleViewport;
+
+		if (!_isScrollWaitingForLayout)
+		{
+			_isScrollWaitingForLayout = true;
+			Owner.LayoutUpdated += OnLayoutUpdatedWhileScrollWaits;
+		}
+	}
+
+	private void StopWaitingForLayoutToScroll()
+	{
+		if (_isScrollWaitingForLayout)
+		{
+			_isScrollWaitingForLayout = false;
+			Owner.LayoutUpdated -= OnLayoutUpdatedWhileScrollWaits;
+		}
+	}
+
+	private void OnLayoutUpdatedWhileScrollWaits(object? sender, object? args)
+	{
+		if (!IsDisplayTextLayoutPending)
+		{
+			OnDisplayTextLaidOut(_pendingScrollToSelectionEnd);
+		}
+	}
+
+	private void DispatchUpdateScrolling(bool putSelectionEndInVisibleViewport = true)
+	{
+		_pendingScrollToSelectionEnd = putSelectionEndInVisibleViewport;
+
 		if (!_pendingUpdateScrolling)
 		{
 			_pendingUpdateScrolling = true;
@@ -946,7 +1039,12 @@ internal sealed partial class TextBoxCore
 			{
 				_pendingUpdateScrolling = false;
 
-				UpdateScrolling();
+				if (Owner.IsLoaded && IsDisplayTextLayoutPending)
+				{
+					Owner.UpdateLayout();
+				}
+
+				OnDisplayTextLaidOut(_pendingScrollToSelectionEnd);
 			});
 		}
 	}
@@ -1023,6 +1121,8 @@ internal sealed partial class TextBoxCore
 		{
 			OnPlatformSyncRefused();
 		}
+
+		LayoutAfterUserEdit();
 
 		return Text; //This may have been modified by BeforeTextChanging, TextChanging, DP callback, etc
 	}
@@ -1117,6 +1217,7 @@ internal sealed partial class TextBoxCore
 			_isInputClearingText = true;
 
 			Text = string.Empty;
+			LayoutAfterUserEdit();
 			OnDeleteButtonClickPartial();
 		}
 		finally
