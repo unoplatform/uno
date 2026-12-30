@@ -78,9 +78,9 @@ public class Given_ApplicationLanguages
 		var threadUICulture = CultureInfo.DefaultThreadCurrentUICulture;
 		var language = CultureInfo.CurrentCulture.Name.StartsWith("fr", StringComparison.OrdinalIgnoreCase) ? "de-DE" : "fr-CA";
 		var picked = language == "fr-CA" ? "de-DE" : "fr-CA";
-		string? cultureAfterAsync = null;
-		string? uiCultureAfterAsync = null;
-		Exception? failure = null;
+		string cultureAfterAsync = null;
+		string uiCultureAfterAsync = null;
+		Exception failure = null;
 
 		try
 		{
