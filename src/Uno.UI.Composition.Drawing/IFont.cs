@@ -112,10 +112,12 @@ public interface IFont
 	string FamilyName { get; }
 
 	/// <summary>
-	/// Whether this font draws glyphs in their own colors, as a color emoji font does. Text layout draws emoji with such
-	/// a font; a backend that doesn't implement it reports false, and its emoji get a font per code point.
+	/// Whether <paramref name="glyph"/> draws in its own colors, as an emoji does, rather than in the text's color. A font
+	/// can have both kinds. Text layout draws emoji with a font that has them in color; a backend that doesn't implement
+	/// this reports false, and its emoji get a font per code point. Called from layout, so it can run while another
+	/// thread draws with this font.
 	/// </summary>
-	bool HasColorGlyphs => false;
+	bool IsColorGlyph(ushort glyph) => false;
 }
 
 /// <summary>

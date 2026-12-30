@@ -3162,7 +3162,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		return fallbackFont;
 	}
 
-	/// <returns>The symbols font, as a fallback font; null while it is loading or if it didn't load.</returns>
+	/// <returns>The symbols font, as a fallback font, or the font standing in for it if it failed to load; null while it is loading.</returns>
 	private static FontDetails? GetSymbolsFont(float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener, out bool fontPending)
 	{
 		fontPending = false;

@@ -3,6 +3,7 @@
 using System;
 using System.Text;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
+using Uno.UI.Composition.Drawing;
 using Windows.UI.Text;
 
 namespace Microsoft.UI.Xaml.Documents;
@@ -77,7 +78,7 @@ internal readonly partial struct UnicodeText
 		ref bool fontPending)
 	{
 		// The element font keeps what it can draw, but U+FE0F asks for color.
-		if ((elementFont.FontHandle.HasColorGlyphs || !cluster.Contains('\uFE0F')) && CoversCluster(elementFont, cluster))
+		if (CoversCluster(elementFont, cluster) && (!cluster.Contains('\uFE0F') || DrawsInColor(elementFont, cluster)))
 		{
 			return elementFont;
 		}
@@ -85,7 +86,7 @@ internal readonly partial struct UnicodeText
 		// As for other text, the symbols font comes before the installed fonts, if it can draw the emoji in color.
 		var symbolsFont = GetSymbolsFont(fontSize, fontWeight, fontStretch, fontStyle, fontListener, out var symbolsPending);
 		fontPending |= symbolsPending;
-		if (symbolsFont is { FontHandle.HasColorGlyphs: true } && CoversCluster(symbolsFont, cluster))
+		if (symbolsFont is not null && CoversCluster(symbolsFont, cluster) && DrawsInColor(symbolsFont, cluster))
 		{
 			return symbolsFont;
 		}
@@ -99,7 +100,8 @@ internal readonly partial struct UnicodeText
 		{
 			var font = GetProviderFallbackFont(probe, fontSize, fontWeight, fontStretch, fontStyle, fontListener, out var pending);
 			fontPending |= pending;
-			if (font is { FontHandle.HasColorGlyphs: true })
+			// Not whether it has this cluster in color: no other font is left that would.
+			if (font is not null && font.FontHandle.IsColorGlyph(font.FontHandle.GetGlyphIndex(probe)))
 			{
 				if (probe == ColorEmojiProbes[0])
 				{
@@ -128,5 +130,26 @@ internal readonly partial struct UnicodeText
 		}
 
 		return true;
+	}
+
+	// A color font can have plain glyphs too, so what counts is the glyphs it draws this cluster with.
+	private static bool DrawsInColor(FontDetails font, ReadOnlySpan<char> cluster)
+	{
+		var run = font.FontHandle.Shape(cluster, TextDirection.LeftToRight);
+		var hasColor = false;
+		for (var i = 0; i < run.Count; i++)
+		{
+			if (font.FontHandle.IsColorGlyph(run.Glyphs[i]))
+			{
+				hasColor = true;
+			}
+			else if (run.Advances[i] > 0)
+			{
+				// Without an advance it is what is left of a selector or a joiner.
+				return false;
+			}
+		}
+
+		return hasColor;
 	}
 }

@@ -38,6 +38,8 @@ internal sealed class SkiaFont : IFont
 
 	public bool HasColorGlyphs => _face.HasColorGlyphs;
 
+	public bool IsColorGlyph(ushort glyph) => _face.IsColorGlyph(glyph);
+
 	internal SKFont NativeFont => _font;
 
 	public float Ascent => _metrics.Ascent;
