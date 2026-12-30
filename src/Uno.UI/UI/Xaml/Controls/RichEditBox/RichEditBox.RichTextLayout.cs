@@ -143,6 +143,8 @@ partial class RichEditBox
 
 			_owner._richLayoutCreateCount++;
 			_fontCacheListener.Inner = fontListener;
+			textAlignment = GetLayoutAlignment(textAlignment, block.FlowDirection);
+			var endingParagraphAlignment = ToFlowRelative(block.EndingParagraphAlignment, block.FlowDirection);
 			_run.FontListener = _fontCacheListener;
 
 			// The reusable run sits in no TextBlock.Inlines, so a system text-scale change, which resets the font of every
@@ -172,13 +174,14 @@ partial class RichEditBox
 					includeTrailingWhitespaceInMeasurement: true,
 					block.DefaultTabStop,
 					block.EndingParagraphLayout,
-					block.EndingParagraphAlignment,
+					endingParagraphAlignment,
 					defaultForeground,
 					block.AlignmentIncludesTrailingWhitespace,
 					block.IgnoreTrailingCharacterSpacing,
 					out size,
 					shapingCache: _shapingCache ??= new(),
-					includeLineGap: false);
+					includeLineGap: false,
+					options: new UnicodeTextOptions { ParagraphDirectionFromRuns = true });
 			}
 
 			var layoutKey = new RichParagraphLayoutKey(
@@ -228,12 +231,13 @@ partial class RichEditBox
 					includeTrailingWhitespaceInMeasurement: true,
 					block.DefaultTabStop,
 					block.EndingParagraphLayout,
-					block.EndingParagraphAlignment,
+					endingParagraphAlignment,
 					defaultForeground,
 					block.AlignmentIncludesTrailingWhitespace,
 					block.IgnoreTrailingCharacterSpacing,
 					out size,
-					includeLineGap: false);
+					includeLineGap: false,
+					options: new UnicodeTextOptions { ParagraphDirectionFromRuns = true });
 			}
 
 			if (_stack is null)
@@ -265,6 +269,27 @@ partial class RichEditBox
 				(_layoutBlock, _layoutFontDetails, _layoutForeground) = (null, null, null);
 			}
 		}
+
+		// WinUI hands RichEdit the control's TextAlignment relative to the FlowDirection and a paragraph's alignment as it is
+		// (TextBoxView.cpp, CTextBoxView::TextAlignmentToParagraphAlignment), and a RichEditBox paragraph without one is on the
+		// left whatever its content and FlowDirection (measured). UnicodeText reads every alignment relative to the
+		// FlowDirection, so the physical ones are mapped to that.
+		private TextAlignment GetLayoutAlignment(TextAlignment? textAlignment, FlowDirection flowDirection)
+			=> _owner.ParagraphAlignmentOverride is { } paragraphAlignment
+				? ToFlowRelative(paragraphAlignment, flowDirection)!.Value
+				: textAlignment is null or TextAlignment.DetectFromContent
+					? ToFlowRelative(TextAlignment.Left, flowDirection)!.Value
+					: textAlignment.Value;
+
+		private static TextAlignment? ToFlowRelative(TextAlignment? physical, FlowDirection flowDirection)
+			=> flowDirection is FlowDirection.RightToLeft
+				? physical switch
+				{
+					TextAlignment.Left => TextAlignment.Right,
+					TextAlignment.Right => TextAlignment.Left,
+					_ => physical,
+				}
+				: physical;
 
 		// Every input of a block's layout: the display block's (as before), the font generation (a fallback font that loaded),
 		// and the ambient inputs a Run and UnicodeText read from statics: the spell-checking service, the system text scale, its
@@ -330,7 +355,7 @@ partial class RichEditBox
 					includeTrailingWhitespaceInMeasurement: true,
 					block.DefaultTabStop,
 					block.EndingParagraphLayout,
-					block.EndingParagraphAlignment,
+					ToFlowRelative(block.EndingParagraphAlignment, block.FlowDirection),
 					source._layoutForeground,
 					block.AlignmentIncludesTrailingWhitespace,
 					block.IgnoreTrailingCharacterSpacing,
@@ -338,7 +363,7 @@ partial class RichEditBox
 					shapingCache: source.BlockShapingCache,
 					suppressEndingNewLineLine: !request.IsLast,
 					includeLineGap: false,
-					options: new UnicodeTextOptions { BaseRightToLeft = request.BaseRightToLeft });
+					options: new UnicodeTextOptions { BaseRightToLeft = request.BaseRightToLeft, ParagraphDirectionFromRuns = true });
 			}
 		}
 
@@ -728,7 +753,7 @@ partial class RichEditBox
 				_run.FontFamily = string.IsNullOrEmpty(format.Name)
 					? _owner.FontFamily
 					: GetFontFamily(format.Name);
-				_run.ParagraphAlignment = spec.ParagraphAlignment;
+				_run.ParagraphAlignment = ToFlowRelative(spec.ParagraphAlignment, block.FlowDirection);
 				_run.ParagraphLayout = spec.ParagraphLayout;
 				_run.FlowDirection = spec.FlowDirection;
 			}
