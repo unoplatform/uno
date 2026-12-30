@@ -580,11 +580,10 @@ public partial class RemoteControlClient : IRemoteControlClient, IAsyncDisposabl
 			// We have a transport (and uri) but we lost the connection, try to reconnect (only if the retry interval has elapsed since the last attempt)
 			lock (_connectionGate)
 			{
-				_status.Report(ConnectionState.Reconnecting);
-
 				if (connectionTask == _connection)
 				{
-					_connection = Connect(connection.EndPoint, CancellationToken.None)!;
+					_status.Report(ConnectionState.Reconnecting);
+					_connection = Reconnect(connection);
 				}
 			}
 
@@ -594,7 +593,27 @@ public partial class RemoteControlClient : IRemoteControlClient, IAsyncDisposabl
 
 		_status.ReportActiveConnection(connection);
 
-		return connection?.Transport;
+		// A closed transport throws on send, which would stop the keep-alive timer.
+		return connection is { IsConnected: true } ? connection.Transport : null;
+	}
+
+	private async Task<Connection?> Reconnect(Connection previous)
+	{
+		// A failed attempt has no transport: only the first attempt after a loss is worth a warning.
+		if (previous.Transport is not null && this.Log().IsEnabled(LogLevel.Warning))
+		{
+			this.Log().LogWarning(
+				$"The connection to the dev-server ({previous.EndPoint}) was lost. "
+				+ "Hot Reload and the other dev-server features are not available. The client keeps trying to reconnect.");
+		}
+
+		var connection = await Connect(previous.EndPoint, CancellationToken.None);
+		if (connection.IsConnected && this.Log().IsEnabled(LogLevel.Information))
+		{
+			this.Log().LogInfo($"The connection to the dev-server ({connection.EndPoint}) was restored.");
+		}
+
+		return connection;
 	}
 
 	private async Task<Connection?> StartConnection()
@@ -1163,9 +1182,9 @@ public partial class RemoteControlClient : IRemoteControlClient, IAsyncDisposabl
 		var transport = await GetActiveTransport();
 		if (transport is null)
 		{
-			if (this.Log().IsEnabled(LogLevel.Error))
+			if (this.Log().IsEnabled(LogLevel.Debug))
 			{
-				this.Log().LogError("Unable send message, no connection available");
+				this.Log().LogDebug($"Message [{message.Scope}/{message.Name}] not sent: no connection to the dev-server.");
 			}
 
 			SendMessageFailed?.Invoke(this, new SendMessageFailedEventArgs(message));
