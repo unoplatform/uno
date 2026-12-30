@@ -61,32 +61,38 @@
 				inputElement.multiple = multiple;
 				inputElement.accept = accept;
 				inputElement.onchange = async e => {
+					try {
 
-					const existingFileNames = new Set<string>();
+						const existingFileNames = new Set<string>();
 
-					var adjustedTargetPath = targetPath;
-					if (!adjustedTargetPath.endsWith('/')) {
-						adjustedTargetPath += '/';
-					}
-
-					var duplicateFileId = 0;
-					for (const file of inputElement.files) {
-						const fileBuffer = await file.arrayBuffer();
-						const fileBufferView = new Uint8Array(fileBuffer);
-						var targetFileName = "";
-						if (!existingFileNames.has(file.name)) {
-							targetFileName = adjustedTargetPath + file.name;
-							existingFileNames.add(file.name);
+						var adjustedTargetPath = targetPath;
+						if (!adjustedTargetPath.endsWith('/')) {
+							adjustedTargetPath += '/';
 						}
-						else {
-							targetFileName = adjustedTargetPath + duplicateFileId + "_" + file.name;
-							duplicateFileId++;
-						}
-						FS.writeFile(targetFileName, fileBufferView);
-					}
 
-					resolve(inputElement.files.length.toString());
+						var duplicateFileId = 0;
+						for (const file of inputElement.files) {
+							const fileBuffer = await file.arrayBuffer();
+							const fileBufferView = new Uint8Array(fileBuffer);
+							var targetFileName = "";
+							if (!existingFileNames.has(file.name)) {
+								targetFileName = adjustedTargetPath + file.name;
+								existingFileNames.add(file.name);
+							}
+							else {
+								targetFileName = adjustedTargetPath + duplicateFileId + "_" + file.name;
+								duplicateFileId++;
+							}
+							FS.writeFile(targetFileName, fileBufferView);
+						}
+
+						resolve(inputElement.files.length.toString());
+					}
+					catch (e) {
+						reject(e);
+					}
 				}
+				inputElement.addEventListener("cancel", () => resolve("0"));
 				inputElement.click();
 			});
 		}
