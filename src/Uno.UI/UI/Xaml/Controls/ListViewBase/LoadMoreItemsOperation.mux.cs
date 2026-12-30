@@ -126,11 +126,14 @@ internal class LoadMoreItemsOperation
 
 	internal void Start() => OnStart();
 
-	// TODO Uno: AsyncBase::Cancel fires no completion, only FireCompletion does. Uno's operation raises Completed when canceled.
+	// TODO Uno: AsyncBase::Cancel fires no completion, only FireCompletion does. Uno's operation raises Completed when canceled,
+	// and throws in the task behind it. The list cancels the operation it never handed out on most scroll offset changes at
+	// the end of the source, so it ends with a result instead.
 	internal void Cancel()
 	{
 		m_operation.Completed = null;
-		m_operation.Cancel();
+		OnCancel();
+		m_completion.TrySetResult(GetResults());
 	}
 
 	internal void Close() => OnClose();
@@ -211,20 +214,12 @@ internal class LoadMoreItemsOperation
 		if (m_isDataProcessing)
 		{
 			m_count = result;
-			switch (status)
+			if (status == AsyncStatus.Error && this.Log().IsEnabled(LogLevel.Error))
 			{
-				case AsyncStatus.Canceled:
-					m_operation.Cancel();
-					break;
-				case AsyncStatus.Error:
-					if (this.Log().IsEnabled(LogLevel.Error))
-					{
-						this.Log().Error("The items source failed to load more items.", error);
-					}
-
-					m_completion.TrySetException(new InvalidOperationException("LoadMoreItemsAsync failed.", error));
-					break;
+				this.Log().Error("The items source failed to load more items.", error);
 			}
+
+			ForwardFailure();
 
 			// do not raise completion event if ListViewBase destroyed or marker as ready for GC.
 			m_wrListViewBase?.TryGetTarget(out spListViewBase);
@@ -235,9 +230,24 @@ internal class LoadMoreItemsOperation
 		}
 		else
 		{
-			// TODO Uno: WinUI leaves the public operation's completion to AsyncBase; here nothing else would complete it.
+			// TODO Uno: WinUI never completes the public operation of an asynchronous load (measured), so awaiting it hangs.
+			// Here it ends the way the load of the source did.
 			m_count = result;
+			ForwardFailure();
 			m_completion.TrySetResult(GetResults());
+		}
+
+		void ForwardFailure()
+		{
+			switch (status)
+			{
+				case AsyncStatus.Canceled:
+					m_operation.Cancel();
+					break;
+				case AsyncStatus.Error:
+					m_completion.TrySetException(error ?? new InvalidOperationException("LoadMoreItemsAsync failed."));
+					break;
+			}
 		}
 	}
 }
