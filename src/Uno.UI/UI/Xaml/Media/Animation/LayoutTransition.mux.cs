@@ -762,7 +762,7 @@ public partial class Transition
 	private static bool HasActiveTransition(UIElement pTarget)
 		=> pTarget.m_pLayoutTransitionStorage is { } pStorage && pStorage.GetTrigger() != TransitionTrigger.NoTrigger;
 
-	private static bool HasActiveTransition(UIElement pTarget, TransitionTrigger trigger)
+	internal static bool HasActiveTransition(UIElement pTarget, TransitionTrigger trigger)
 		=> pTarget.m_pLayoutTransitionStorage is { } pStorage && pStorage.GetTrigger() == trigger;
 
 	// updates current location from pTarget to the storage with the always correct information from destinationElement
