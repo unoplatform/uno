@@ -59,8 +59,11 @@
 					evt.key,
 					evt.repeat);
 
-				// preventDefault() is always called because we cannot wait for the C# result.
-				evt.preventDefault();
+				// preventDefault() is always called because we cannot wait for the C# result, except for the paste shortcut
+				// (see isPasteShortcut).
+				if (!BrowserKeyboardInputSource.isPasteShortcut(evt)) {
+					evt.preventDefault();
+				}
 			}
 			else {
 				let result = BrowserKeyboardInputSource._exports.OnNativeKeyboardEvent(
@@ -74,10 +77,19 @@
 					evt.key,
 					evt.repeat);
 
-				if (result == HtmlEventDispatchResult.PreventDefault) {
+				if (result == HtmlEventDispatchResult.PreventDefault && !BrowserKeyboardInputSource.isPasteShortcut(evt)) {
 					evt.preventDefault();
 				}
 			}
+		}
+
+		// The browser paste event is the only channel through which pasted files reach the
+		// clipboard API, so the paste action must never be suppressed, even when managed
+		// code handles the key (e.g. a Ctrl+V KeyboardAccelerator).
+		private static isPasteShortcut(evt: KeyboardEvent): boolean {
+			return evt.type == "keydown" &&
+				(((evt.ctrlKey || evt.metaKey) && (evt.key == "v" || evt.key == "V")) ||
+					(evt.shiftKey && evt.key == "Insert"));
 		}
 	}
 }
