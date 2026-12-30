@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.IO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SamplesApp.AppiumTests.Infrastructure;
 
@@ -42,6 +43,7 @@ public sealed class AppiumConfigurationTests
 		using var scope = new EnvironmentVariableScope();
 		var chromeBinary = Environment.ProcessPath
 			?? throw new AssertFailedException("The current process path is unavailable.");
+		var artifactsDirectory = Path.Join(Path.GetTempPath(), "AppiumArtifacts", "Run01");
 		scope.Set(AppiumTestOptions.EnvVarPlatform, "wasm");
 		scope.Set(AppiumTestOptions.EnvVarAppPath, "https://localhost:8123/");
 		scope.Set(AppiumTestOptions.EnvVarAppiumServer, "http://127.0.0.1:4723/wd/hub");
@@ -49,7 +51,7 @@ public sealed class AppiumConfigurationTests
 		scope.Set(AppiumTestOptions.EnvVarKeepBundle, "yes");
 		scope.Set(AppiumTestOptions.EnvVarTimeoutSeconds, "15");
 		scope.Set(AppiumTestOptions.EnvVarPollIntervalMilliseconds, "125");
-		scope.Set(AppiumTestOptions.EnvVarArtifactsDir, @"C:\AppiumArtifacts\Run01");
+		scope.Set(AppiumTestOptions.EnvVarArtifactsDir, artifactsDirectory);
 		scope.Set(AppiumTestOptions.EnvVarChromeBinary, chromeBinary);
 		scope.Set(AppiumTestOptions.EnvVarChromeArguments, "--headless=new|--disable-gpu");
 
@@ -61,7 +63,7 @@ public sealed class AppiumConfigurationTests
 		options.KeepMacBundle.Should().BeTrue();
 		options.Timeout.Should().Be(TimeSpan.FromSeconds(15));
 		options.PollInterval.Should().Be(TimeSpan.FromMilliseconds(125));
-		options.ArtifactsDirectory.Should().Be(@"C:\AppiumArtifacts\Run01");
+		options.ArtifactsDirectory.Should().Be(artifactsDirectory);
 		options.ChromeBinaryPath.Should().Be(chromeBinary);
 		options.ChromeArguments.Should().Equal("--headless=new", "--disable-gpu");
 	}
