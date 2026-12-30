@@ -1960,7 +1960,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var parentMaxOffset = 0d;
 			parent.ViewChanged += (_, _) => parentMaxOffset = Math.Max(parentMaxOffset, parent.VerticalOffset);
 			var isChildFinal = false;
-			child.ViewChanged += (_, e) => isChildFinal |= !e.IsIntermediate;
+			child.ViewChanged += (_, e) => isChildFinal = !e.IsIntermediate; // Reset if the view moves again.
 
 			finger.Drag(
 				from: center,
