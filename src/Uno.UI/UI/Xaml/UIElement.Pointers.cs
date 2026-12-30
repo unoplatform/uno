@@ -494,7 +494,7 @@ namespace Microsoft.UI.Xaml
 							{
 								// In flyout layer - close the topmost light-dismiss popup
 								var popupRoot = VisualTree.GetPopupRootForElement(src);
-								popupRoot?.CloseTopmostPopup(FocusState.Programmatic, PopupRoot.PopupFilter.LightDismissOnly);
+								popupRoot?.CloseTopmostPopup(FocusState.Pointer, PopupRoot.PopupFilter.LightDismissOnly);
 							}
 							else
 							{

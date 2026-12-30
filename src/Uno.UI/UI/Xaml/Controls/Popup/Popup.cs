@@ -101,9 +101,11 @@ public partial class Popup
 
 			// Give the popup an opportunity to cancel closing
 			var cancel = false;
+			m_focusStateAfterClosing = FocusState.Keyboard;
 			OnClosing(ref cancel);
 			if (cancel)
 			{
+				m_focusStateAfterClosing = FocusState.Unfocused;
 				return;
 			}
 

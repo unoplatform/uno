@@ -846,6 +846,32 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // KeyboardHelper doesn't send keys on WinAppSDK
+		public async Task When_Flyout_Opened_By_Pointer_Closed_By_Escape()
+		{
+			var opener = new Button() { Content = "opener" };
+			var inside = new Button() { Content = "inside" };
+			var flyout = new Flyout() { Content = inside };
+			TestServices.WindowHelper.WindowContent = opener;
+			await TestServices.WindowHelper.WaitForIdle();
+			await TestServices.WindowHelper.WaitForLoaded(opener);
+
+			opener.Focus(FocusState.Pointer);
+			flyout.ShowAt(opener);
+			await TestServices.WindowHelper.WaitFor(() => ReferenceEquals(FocusManager.GetFocusedElement(opener.XamlRoot), inside));
+
+			await KeyboardHelper.Escape();
+			await TestServices.WindowHelper.WaitFor(() => !flyout.IsOpen);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(opener, FocusManager.GetFocusedElement(opener.XamlRoot));
+			Assert.AreEqual(FocusState.Keyboard, opener.FocusState);
+
+			TestServices.WindowHelper.WindowContent = null;
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		public async Task When_Flyout_Has_Focusable_Child()
 		{
 			var stackPanel = new StackPanel();

@@ -7,6 +7,7 @@ public partial class Popup
 	private DismissalTriggerFlags m_dismissalTriggerFlags;
 
 	private bool m_fIsLightDismiss;
+	internal FocusState m_focusStateAfterClosing = FocusState.Unfocused;
 	private bool m_shouldTakeFocus = true;
 
 	internal bool IsFlyout => AssociatedFlyout is not null;

@@ -134,9 +134,12 @@ internal partial class PopupRoot
 		{
 			// Give the popup an opportunity to cancel closing.
 			var cancel = false;
+			// Set first: for a flyout, OnClosing already closes the popup
+			popupNoRef.m_focusStateAfterClosing = focusStateAfterClosing;
 			popupNoRef.OnClosing(ref cancel);
 			if (cancel)
 			{
+				popupNoRef.m_focusStateAfterClosing = FocusState.Unfocused;
 				return didCloseAPopup;
 			}
 
@@ -146,8 +149,6 @@ internal partial class PopupRoot
 			// xref_ptr<CPopup> popup(popupNoRef);
 			var popup = popupNoRef;
 
-			// Uno Todo
-			// popup.m_focusStateAfterClosing = focusStateAfterClosing;
 			popup.IsOpen = false;
 			didCloseAPopup = true;
 		}
