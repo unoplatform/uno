@@ -475,7 +475,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// The same in a secondary window shorter than the calendar.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.MacOS)] // Other hosts (e.g. framebuffer) don't allow secondary windows.
 		public async Task When_CalendarDatePicker_In_Window_Shorter_Than_Calendar_Then_Measured_With_It()
 		{
 			var picker = new CalendarDatePicker { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
