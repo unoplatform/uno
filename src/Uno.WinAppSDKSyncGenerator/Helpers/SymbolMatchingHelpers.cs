@@ -25,7 +25,8 @@ internal static class SymbolMatchingHelpers
 			// modifiers may legitimately diverge (e.g. Uno's SetterBase and Transform are abstract).
 			var result = unoSymbol is INamedTypeSymbol unoNamedType &&
 				(
-					StripGlobal(uapNamedType.Name) == StripGlobal(unoNamedType.Name) ||
+					(StripGlobal(uapNamedType.Name) == StripGlobal(unoNamedType.Name) &&
+						AreTypeArgumentsMatching(uapNamedType.TypeArguments, unoNamedType.TypeArguments)) ||
 					// This happens for not implemented symbols that are annotated as nullable.
 					// Since the compiler can't find the type, it considers it as value type, hence wraps it in Nullable<T>.
 					unoNamedType.Name == "Nullable"
@@ -184,7 +185,7 @@ internal static class SymbolMatchingHelpers
 
 		foreach (var unoInterface in unoType.AllInterfaces)
 		{
-			if (AreMatching(uapInterface, unoInterface) && AreTypeArgumentsMatching(uapInterface.TypeArguments, unoInterface.TypeArguments))
+			if (AreMatching(uapInterface, unoInterface))
 			{
 				return true;
 			}
