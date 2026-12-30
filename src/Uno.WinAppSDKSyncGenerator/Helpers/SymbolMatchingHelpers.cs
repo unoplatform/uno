@@ -170,8 +170,27 @@ internal static class SymbolMatchingHelpers
 			uapMethod.IsReadOnly == unoMethod.IsReadOnly &&
 			uapMethod.IsVararg == unoMethod.IsVararg &&
 			uapMethod.MethodKind == unoMethod.MethodKind &&
-			AreMatching(uapMethod.ReturnType, unoMethod.ReturnType) &&
+			(AreMatching(uapMethod.ReturnType, unoMethod.ReturnType) || ImplementsInterface(unoMethod.ReturnType, uapMethod.ReturnType)) &&
 			AreTypeArgumentsMatching(uapMethod.TypeArguments, unoMethod.TypeArguments);
+	}
+
+	// Uno may return a type that implements the WinUI interface: List<T>.GetEnumerator returns List<T>.Enumerator, not IEnumerator<T>.
+	private static bool ImplementsInterface(ITypeSymbol unoType, ITypeSymbol uapType)
+	{
+		if (uapType is not INamedTypeSymbol { TypeKind: TypeKind.Interface } uapInterface)
+		{
+			return false;
+		}
+
+		foreach (var unoInterface in unoType.AllInterfaces)
+		{
+			if (AreMatching(uapInterface, unoInterface) && AreTypeArgumentsMatching(uapInterface.TypeArguments, unoInterface.TypeArguments))
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private static bool AreTypeParametersMatching(ITypeParameterSymbol uapTypeParameter, ITypeParameterSymbol unoTypeParameter)
