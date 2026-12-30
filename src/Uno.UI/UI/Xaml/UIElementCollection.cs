@@ -23,8 +23,13 @@ namespace Microsoft.UI.Xaml.Controls
 
 		public void Insert(int index, UIElement item)
 		{
-			item.SetParent(_owner);
+			// The index first, as WinUI's PresentationFrameworkCollection::InsertAt.
+			if ((uint)index > (uint)Count)
+			{
+				throw new ArgumentOutOfRangeException(nameof(index));
+			}
 
+			UIElement.EnsureCanBeChild(item);
 			InsertCore(index, item);
 			OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, item, index));
 		}
@@ -42,19 +47,7 @@ namespace Microsoft.UI.Xaml.Controls
 			get { return GetAtIndexCore(index); }
 			set
 			{
-				// TODO Uno: WinUI throws for the element that's already the child at this index too; it's kept a no-op
-				// here, as re-parenting it would detach it.
-				if (ReferenceEquals(GetAtIndexCore(index), value))
-				{
-					return;
-				}
-
-				ThrowIfAlreadyChild(value);
-
-				value.SetParent(_owner);
-
 				var previousItem = SetAtIndexCore(index, value);
-				previousItem.SetParent(null);
 
 				OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, value, previousItem, index));
 			}
@@ -62,23 +55,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#endregion
 
-		// WinUI throws E_NER_INVALID_OPERATION here; setting it anyway would leave the element in two places.
-		private void ThrowIfAlreadyChild(UIElement value)
-		{
-			if (IndexOfCore(value) >= 0)
-			{
-				throw new InvalidOperationException("Element is already the child of another element.");
-			}
-		}
-
 		#region ICollection implementation
 
 		public void Add(UIElement item)
 		{
-#if !__CROSSRUNTIME__ // SetParent is already called in AddCore and calling it here messes up the check inside AddCore for a preexisting parent. VerifyNavigationViewItemToolTipPaneDisplayMode (in DEBUG) fails otherwise because Enter is called multiple times on the same element
-			item.SetParent(_owner);
-#endif
-
+			UIElement.EnsureCanBeChild(item);
 			AddCore(item);
 			OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, item));
 		}
