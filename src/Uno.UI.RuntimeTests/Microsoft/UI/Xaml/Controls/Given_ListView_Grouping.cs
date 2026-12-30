@@ -119,17 +119,11 @@ public class Given_ListView_Grouping
 		list.GroupStyle.Clear();
 		list.GroupStyleSelector = SelectorWith("First");
 		await Load(list);
-		Assert.IsNotNull(FindFirst<TextBlock>(Headers(list)[0], t => t.Text == "First"));
+		await WaitForHeaderTexts(list, "First", "First", "First");
 
 		list.GroupStyleSelector = SelectorWith("Second");
-		await WindowHelper.WaitForIdle();
-		await WindowHelper.WaitForIdle();
 
-		Assert.AreEqual(3, Headers(list).Count);
-		foreach (var header in Headers(list))
-		{
-			Assert.IsNotNull(FindFirst<TextBlock>(header, t => t.Text == "Second"));
-		}
+		await WaitForHeaderTexts(list, "Second", "Second", "Second");
 	}
 
 	[TestMethod]
@@ -138,17 +132,11 @@ public class Given_ListView_Grouping
 		// MUX Reference ItemsControl_Partial.cpp, OnGroupStyleChanged: a GroupStyle collection change refreshes the containers.
 		var list = CreateList(CreateGroups(3, 2), headerTemplate: Template("<TextBlock Text='First' Height='40' />"));
 		await Load(list);
-		Assert.IsNotNull(FindFirst<TextBlock>(Headers(list)[0], t => t.Text == "First"));
+		await WaitForHeaderTexts(list, "First", "First", "First");
 
 		list.GroupStyle[0] = new GroupStyle { HeaderTemplate = Template("<TextBlock Text='Second' Height='40' />") };
-		await WindowHelper.WaitForIdle();
-		await WindowHelper.WaitForIdle();
 
-		Assert.AreEqual(3, Headers(list).Count);
-		foreach (var header in Headers(list))
-		{
-			Assert.IsNotNull(FindFirst<TextBlock>(header, t => t.Text == "Second"));
-		}
+		await WaitForHeaderTexts(list, "Second", "Second", "Second");
 	}
 
 	[TestMethod]
@@ -160,13 +148,11 @@ public class Given_ListView_Grouping
 		list.GroupStyle.Clear();
 		list.GroupStyleSelector = SelectorWith("Header", hidesIfEmpty: false);
 		await Load(list);
-		Assert.AreEqual(3, Headers(list).Count);
+		await WaitForHeaderTexts(list, "Header", "Header", "Header");
 
 		list.GroupStyleSelector = SelectorWith("Header", hidesIfEmpty: true);
-		await WindowHelper.WaitForIdle();
-		await WindowHelper.WaitForIdle();
 
-		Assert.AreEqual(2, Headers(list).Count);
+		await WaitForHeaderTexts(list, "Header", "Header");
 	}
 
 	private static async Task<T> Load<T>(T list)
@@ -263,6 +249,10 @@ public class Given_ListView_Grouping
 	private static async Task WaitForHeaders(ListViewBase list, params string[] keys) =>
 		await WindowHelper.WaitFor(() => HeaderKeys(list).SequenceEqual(keys), timeoutMS: 3000, message: $"Headers [{string.Join(", ", keys)}], found [{string.Join(", ", HeaderKeys(list))}]");
 
+	// WinUI may still be creating the headers when the dispatcher gets idle.
+	private static async Task WaitForHeaderTexts(ListViewBase list, params string[] texts) =>
+		await WindowHelper.WaitFor(() => Headers(list).Select(h => FindFirst<TextBlock>(h, _ => true)?.Text).SequenceEqual(texts), timeoutMS: 3000, message: $"Headers [{string.Join(", ", texts)}]");
+
 	#region Realization
 
 	[TestMethod]
@@ -304,13 +294,14 @@ public class Given_ListView_Grouping
 		var list = await Load(CreateList(groups));
 		var panel = (Panel)list.ItemsPanelRoot;
 
-		Assert.IsGreaterThan(0, Headers(list).Count);
+		await WindowHelper.WaitFor(() => Headers(list).Count > 0, timeoutMS: 3000, message: "Headers realized");
 		Assert.IsLessThan(100, Headers(list).Count, "Headers realized");
 		Assert.IsLessThan(300, panel.Children.Count, "Children realized");
 		Assert.IsNull(list.ContainerFromIndex(4999));
 
 		list.ScrollIntoView(groups[400][5]);
 		await WindowHelper.WaitFor(() => list.ContainerFromIndex(4005) is not null, timeoutMS: 3000, message: "Container of G400.5 realized");
+		await WindowHelper.WaitFor(() => list.ContainerFromIndex(1) is null && !Headers(list).Any(h => ((Group)h.Content).Key == "G0"), timeoutMS: 3000, message: "G0 recycled");
 		await WindowHelper.WaitForIdle();
 
 		Assert.IsLessThan(100, Headers(list).Count, "Headers realized after scrolling");
@@ -568,6 +559,7 @@ public class Given_ListView_Grouping
 		list.ScrollIntoView(groups[99][9], ScrollIntoViewAlignment.Leading);
 		await WindowHelper.WaitFor(() => list.ContainerFromIndex(999) is not null, timeoutMS: 3000, message: "Last item realized");
 		await WindowHelper.WaitFor(() => Math.Abs(sv.ScrollableHeight - sv.VerticalOffset) <= Tolerance, timeoutMS: 3000, message: "Scrolled to the end");
+		await WindowHelper.WaitFor(() => list.ContainerFromIndex(1) is null, timeoutMS: 3000, message: "First items recycled");
 		await WindowHelper.WaitForIdle();
 		Assert.AreEqual(sv.ScrollableHeight, sv.VerticalOffset, Tolerance, "Leading on the last item clamps to the end");
 		Assert.IsNull(list.ContainerFromIndex(1));
@@ -605,7 +597,7 @@ public class Given_ListView_Grouping
 		await WindowHelper.WaitFor(() => list.Items.Count == 10 && Equals((list.ContainerFromIndex(4) as ContentControl)?.Content, "New"), timeoutMS: 3000, message: "New item realized at flat index 4");
 		await WindowHelper.WaitForIdle();
 		await AssertRealizedMatchesGroups(list, groups);
-		Assert.AreEqual(3, Headers(list).Count);
+		await WaitForHeaders(list, "G0", "G1", "G2");
 	}
 
 	[TestMethod]
@@ -618,7 +610,7 @@ public class Given_ListView_Grouping
 		await WindowHelper.WaitFor(() => list.Items.Count == 8 && Equals((list.ContainerFromIndex(0) as ContentControl)?.Content, "G0.1"), timeoutMS: 3000, message: "Containers shifted");
 		await WindowHelper.WaitForIdle();
 		await AssertRealizedMatchesGroups(list, groups);
-		Assert.AreEqual(3, Headers(list).Count);
+		await WaitForHeaders(list, "G0", "G1", "G2");
 	}
 
 	[TestMethod]
