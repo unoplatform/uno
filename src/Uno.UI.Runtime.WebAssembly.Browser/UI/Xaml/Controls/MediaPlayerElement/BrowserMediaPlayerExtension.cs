@@ -380,25 +380,28 @@ internal partial class BrowserMediaPlayerExtension : IMediaPlayerExtension
 	{
 		if (_elementIdToMediaPlayer.TryGetValue(id, out var weakRef) && weakRef.Target is BrowserMediaPlayerExtension @this)
 		{
-			@this.Events?.RaiseMediaEnded();
+			var playsNext = @this.IsLoopingEnabled
+				|| (@this.IsLoopingAllEnabled && @this._playlist is { Items.Count: > 0 })
+				|| (!@this.IsLoopingAllEnabled && @this._playlist is not null && @this._playlistIndex + 1 < @this._playlist.Items.Count);
+			if (!playsNext)
+			{
+				@this.Events?.RaiseMediaEnded();
+			}
 			@this._player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
 			if (@this is { IsLoopingEnabled: false, IsLoopingAllEnabled: false })
 			{
 				@this.NextTrack();
 			}
-			if (@this is { IsLoopingEnabled: true, IsLoopingAllEnabled: false })
+			else if (@this is { IsLoopingEnabled: true, IsLoopingAllEnabled: false })
 			{
 				@this.Stop();
 				@this.Play();
 			}
-			else // IsLoopingAllEnabled
+			else if (@this.IsLoopingAllEnabled && @this._playlist is not null && @this._playlist.Items.Count > 0)
 			{
-				if (@this._playlist is not null && @this._playlist.Items.Count > 0)
-				{
-					@this._playlistIndex = (@this._playlistIndex + 1) % @this._playlist.Items.Count;
-					@this.Uri = @this._playlist.Items[@this._playlistIndex]?.Source.Uri;
-					@this.Play();
-				}
+				@this._playlistIndex = (@this._playlistIndex + 1) % @this._playlist.Items.Count;
+				@this.Uri = @this._playlist.Items[@this._playlistIndex]?.Source.Uri;
+				@this.Play();
 			}
 		}
 	}

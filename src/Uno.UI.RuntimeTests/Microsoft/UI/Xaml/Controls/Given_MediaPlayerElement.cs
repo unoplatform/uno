@@ -1,4 +1,6 @@
 ﻿using System;
+using System.IO;
+using System.Linq;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 using Microsoft.UI.Xaml.Controls;
@@ -766,6 +768,47 @@ public partial class Given_MediaPlayerElement
 		}
 	}
 #endif
+
+	[TestMethod]
+	public async Task When_MediaPlaybackList_Then_MediaEnded_Once()
+	{
+		CheckMediaPlayerExtensionAvailability();
+		MediaPlaybackList list = new() { Items = { new MediaPlaybackItem(Silence(seconds: 1)), new MediaPlaybackItem(Silence(seconds: 1)) } };
+		_MediaPlayer player = new() { Source = list };
+		var ended = 0;
+		player.MediaEnded += (_, _) => ended++;
+		player.Play();
+
+		await WindowHelper.WaitFor(() => ended == 1, timeoutMS: 10000, message: "MediaEnded was not raised at the end of the list.");
+		await Task.Delay(2000);
+
+		Assert.AreEqual(1, ended);
+		player.Source = null;
+	}
+
+	private static MediaSource Silence(int seconds)
+	{
+		const int Rate = 8000;
+		var path = Path.Combine(Path.GetTempPath(), $"silence-{Guid.NewGuid()}.wav");
+		using (BinaryWriter writer = new(File.Create(path)))
+		{
+			writer.Write("RIFF"u8);
+			writer.Write(36 + Rate * seconds);
+			writer.Write("WAVEfmt "u8);
+			writer.Write(16);
+			writer.Write((short)1);
+			writer.Write((short)1);
+			writer.Write(Rate);
+			writer.Write(Rate);
+			writer.Write((short)1);
+			writer.Write((short)8);
+			writer.Write("data"u8);
+			writer.Write(Rate * seconds);
+			writer.Write(Enumerable.Repeat((byte)128, Rate * seconds).ToArray());
+		}
+
+		return MediaSource.CreateFromUri(new Uri(path));
+	}
 
 	private void CheckMediaPlayerExtensionAvailability()
 	{

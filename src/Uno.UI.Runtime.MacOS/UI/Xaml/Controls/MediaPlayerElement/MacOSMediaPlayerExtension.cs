@@ -476,25 +476,28 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 			var media_player = player._player;
 			NativeDispatcher.Main.Enqueue(() =>
 			{
-				player.Events?.RaiseMediaEnded();
+				var playsNext = media_player.IsLoopingEnabled
+					|| (media_player.IsLoopingAllEnabled && player._playlist is { Items.Count: > 0 })
+					|| (!media_player.IsLoopingAllEnabled && player._playlist is not null && player._playlistIndex + 1 < player._playlist.Items.Count);
+				if (!playsNext)
+				{
+					player.Events?.RaiseMediaEnded();
+				}
 				media_player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
 				if (media_player is { IsLoopingEnabled: false, IsLoopingAllEnabled: false })
 				{
 					media_player.NextTrack();
 				}
-				if (media_player is { IsLoopingEnabled: true, IsLoopingAllEnabled: false })
+				else if (media_player is { IsLoopingEnabled: true, IsLoopingAllEnabled: false })
 				{
 					media_player.Stop();
 					media_player.Play();
 				}
-				else // IsLoopingAllEnabled
+				else if (media_player.IsLoopingAllEnabled && player._playlist is not null && player._playlist.Items.Count > 0)
 				{
-					if (player._playlist is not null && player._playlist.Items.Count > 0)
-					{
-						player._playlistIndex = (player._playlistIndex + 1) % player._playlist.Items.Count;
-						player.Uri = player._playlist.Items[player._playlistIndex]?.Source.Uri;
-						media_player.Play();
-					}
+					player._playlistIndex = (player._playlistIndex + 1) % player._playlist.Items.Count;
+					player.Uri = player._playlist.Items[player._playlistIndex]?.Source.Uri;
+					media_player.Play();
 				}
 			});
 		}
