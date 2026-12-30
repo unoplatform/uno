@@ -218,6 +218,10 @@ public class Given_ListView_ScrollToEnd
 		}
 
 		await idle;
+#if !HAS_UNO
+		// WaitForIdle doesn't wait for the scroll and the layout it causes on WinUI.
+		await Task.Delay(100);
+#endif
 	}
 
 	// Short titles first, then titles that wrap onto more and more lines, so the items realized first make the extent estimate too short.
