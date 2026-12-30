@@ -11,7 +11,9 @@ namespace Uno.UI.Tasks.Tests;
 public class Given_UnoSdkDesktopNativePdbs
 {
 	[TestMethod]
-	public void When_Assets_Are_Resolved_Then_Only_Skia_And_HarfBuzz_Native_Pdbs_Are_Removed()
+	[DataRow(true)]
+	[DataRow(false)]
+	public void When_Assets_Are_Resolved_Then_Only_Skia_And_HarfBuzz_Native_Pdbs_Are_Removed(bool isSingleProject)
 	{
 		const string itemName = "NativeCopyLocalItems";
 
@@ -24,7 +26,7 @@ public class Given_UnoSdkDesktopNativePdbs
 					<PropertyGroup>
 						<TargetFramework>net10.0-desktop</TargetFramework>
 						<OutputType>Exe</OutputType>
-						<UnoSingleProject>true</UnoSingleProject>
+						<UnoSingleProject>{(isSingleProject ? "true" : "false")}</UnoSingleProject>
 					</PropertyGroup>
 					<ItemGroup>
 						<{itemName} Include="libSkiaSharp.dll" NuGetPackageId="SkiaSharp.NativeAssets.Win32" />
