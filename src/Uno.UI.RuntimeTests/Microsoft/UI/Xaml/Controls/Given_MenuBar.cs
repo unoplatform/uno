@@ -103,6 +103,30 @@ public class Given_MenuBar
 	}
 
 	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28164")]
+	public async Task When_MenuBarItem_Items_Clear_Or_Replace_Then_Menu_Changes(bool replace)
+	{
+		var (_, items) = await Load(("File", true, 2));
+		var file = items[0];
+
+		if (replace)
+		{
+			file.Items[0] = new MenuFlyoutItem { Text = "Cut" };
+		}
+		else
+		{
+			file.Items.Clear();
+			file.Items.Add(new MenuFlyoutItem { Text = "Cut" });
+		}
+
+		var flyout = (MenuFlyout)FindChild<Button>(file, "ContentButton").ContextFlyout;
+		var shown = flyout.Items.OfType<MenuFlyoutItem>().Select(i => i.Text);
+		Assert.AreEqual(replace ? "Cut, File 1" : "Cut", string.Join(", ", shown));
+	}
+
+	[TestMethod]
 	public async Task When_Flyout_Open_Then_MenuBar_Root_Is_Pass_Through_Element()
 	{
 		var (menuBar, items) = await Load(("File", true, 1));

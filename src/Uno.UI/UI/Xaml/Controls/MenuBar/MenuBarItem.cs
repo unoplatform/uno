@@ -289,6 +289,16 @@ public partial class MenuBarItem : Control
 				case CollectionChange.ItemRemoved:
 					flyout.Items.RemoveAt(index);
 					break;
+				case CollectionChange.ItemChanged:
+					flyout.Items[index] = Items[index];
+					break;
+				case CollectionChange.Reset:
+					flyout.Items.Clear();
+					foreach (var item in Items)
+					{
+						flyout.Items.Add(item);
+					}
+					break;
 				default:
 					break;
 			}
