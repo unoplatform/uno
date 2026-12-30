@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
@@ -10,6 +11,7 @@ using Uno.UI.RuntimeTests.Helpers;
 using Microsoft.UI.Text;
 using Uno.Disposables;
 using Uno.UI;
+using Uno.UI.Composition.Drawing;
 using Uno.UI.Xaml.Media;
 using Windows.UI.Text;
 #endif
@@ -55,7 +57,6 @@ public class Given_TextBlock_Emoji
 	[DataRow("\U0001F3F3\uFE0F\u200D\U0001F308", DisplayName = "Rainbow flag")]
 	[DataRow("\U0001F3F4\u200D\u2620\uFE0F", DisplayName = "Pirate flag")]
 	[DataRow("\U0001F468\u200D\U0001F469\u200D\U0001F467", DisplayName = "Family")]
-	[DataRow("\u2764\u200D\U0001F525", DisplayName = "Heart on fire, unqualified")]
 	public async Task When_Emoji_Sequence_Then_It_Draws_As_One_Glyph(string text)
 	{
 		var face = CreateTextBlock("\U0001F600");
@@ -73,11 +74,44 @@ public class Given_TextBlock_Emoji
 	[DataRow("\u00A9\uFE0F", DisplayName = "Copyright")]
 	[DataRow("#\uFE0F\u20E3", DisplayName = "Keycap number sign")]
 	[DataRow("1\uFE0F\u20E3", DisplayName = "Keycap digit")]
-	[DataRow("#\u20E3", DisplayName = "Keycap number sign, unqualified")]
-	[DataRow("1\u20E3", DisplayName = "Keycap digit, unqualified")]
-	[DataRow("\u261D\U0001F3FD", DisplayName = "Skin tone on a text-presentation base")]
 	public Task When_Emoji_Sequence_Unlike_WinUI_Then_It_Draws_As_One_Glyph(string text)
 		=> When_Emoji_Sequence_Then_It_Draws_As_One_Glyph(text);
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27878")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow("#\u20E3", DisplayName = "Keycap number sign, unqualified")]
+	[DataRow("1\u20E3", DisplayName = "Keycap digit, unqualified")]
+	[DataRow("\u2764\u200D\U0001F525", DisplayName = "Heart on fire, unqualified")]
+	public async Task When_Emoji_Font_Has_The_Sequence_Then_It_Draws_As_One_Glyph(string text)
+	{
+#if __SKIA__
+		// Older emoji fonts, such as the one in Windows Server 2022, have no glyph for some of these.
+		var emojiFont = await FontProvider.Current.MatchCharacterAsync(0x1F600, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal, 40);
+		float Width(string value) => emojiFont.Shape(value, TextDirection.LeftToRight).Advances.Sum();
+		if (Width(text) > Width("\U0001F600") * 1.2f || Width(text) < Width("\U0001F600") * 0.8f)
+		{
+			Assert.Inconclusive("The emoji font of this system can't draw the sequence as one emoji.");
+		}
+#endif
+		await When_Emoji_Sequence_Then_It_Draws_As_One_Glyph(text);
+	}
+
+	// Some fonts draw this one narrower than other emoji, so the width it has to reach is lower.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27878")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_Skin_Tone_Follows_A_Text_Presentation_Base_Then_It_Draws_As_One_Glyph()
+	{
+		var face = CreateTextBlock("\U0001F600");
+		var sequence = CreateTextBlock("\u261D\U0001F3FD");
+		using var resetContent = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(new StackPanel { Children = { face, sequence } });
+
+		Assert.IsTrue(
+			sequence.ActualWidth > face.ActualWidth * 0.5 && sequence.ActualWidth < face.ActualWidth * 1.2,
+			$"The sequence is {sequence.ActualWidth} wide, a single emoji {face.ActualWidth}.");
+	}
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27878")]
