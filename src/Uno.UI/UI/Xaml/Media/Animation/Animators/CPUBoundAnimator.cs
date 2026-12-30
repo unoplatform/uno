@@ -8,8 +8,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 {
 	internal abstract class CPUBoundAnimator<T> : IValueAnimator where T : struct
 	{
-		private readonly T _from;
-		private readonly T _to;
+		private T _from;
+		private T _to;
 		private readonly Stopwatch _elapsed;
 
 		private T _currentValue;
@@ -131,6 +131,21 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			_endTimer?.Stop();
 
 			AnimationCancel?.Invoke(this, EventArgs.Empty);
+		}
+
+		/// <summary>
+		/// Changes the values this animates between, and moves <see cref="AnimatedValue"/> to the new value at the current progress.
+		/// </summary>
+		internal void Retarget(T? from, T to)
+		{
+			_from = from ?? _from;
+			_to = to;
+
+			var elapsed = _elapsed.ElapsedMilliseconds;
+			_currentValue =
+				elapsed < StartDelay ? _from
+				: elapsed >= StartDelay + Duration ? _to
+				: GetUpdatedValue(elapsed - StartDelay, _from, _to);
 		}
 
 		private void ArmEndTimer()

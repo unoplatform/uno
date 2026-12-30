@@ -408,23 +408,47 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		private protected override void OnThemeChanged()
 		{
-			// The keyframe {ThemeResource} values may have re-resolved with the new theme; recompute the
-			// final value and re-apply it while the animation is live so the rendered value tracks the
-			// theme — the ObjectAnimationUsingKeyFrames.OnThemeChanged / WinUI RequestTickForPendingThemeChange
-			// analog. Without the re-apply, a Filling animation (holding its final value, no further ticks —
-			// the 0-duration/discrete keyframes VisualState templates use, and the case this fixes) keeps the
-			// stale pre-switch color indefinitely.
-			// Active is included on purpose: an already-running animator interpolates the from/to pair it
-			// snapshotted at InitializeAnimators, so its next tick re-applies a pre-switch interpolated color
-			// and the re-apply here is transient until the run ends (where the now-fresh _finalValue holds).
-			// Re-seeding running animators from the re-resolved keyframes is the fuller fix, tracked as follow-up.
-			// Paused is excluded: writing the endpoint would jump a held mid-transition value, whereas WinUI
-			// keeps the paused clock and recomputes at the retained progress.
+			// The key frames may hold the values of the new theme by now.
 			_finalValue = FindFinalValue() ?? default;
-			if (State is TimelineState.Active or TimelineState.Filling)
+
+			if (State is TimelineState.Active or TimelineState.Paused && RetargetAnimators())
+			{
+				SetValue(_currentAnimator.AnimatedValue);
+			}
+			else if (State is TimelineState.Active or TimelineState.Filling)
 			{
 				SetValue(_finalValue);
 			}
+		}
+
+		/// <summary>
+		/// Gives the animators the current key frame values, keeping their progress.
+		/// </summary>
+		/// <returns>False if the current animator has no progress to keep.</returns>
+		// MUX Reference: CAnimation::NotifyThemeChangedCore (animation.cpp:1030-1050), which ticks the timeline again
+		// at its unchanged clock, so the value is recomputed from the updated key frames.
+		private bool RetargetAnimators()
+		{
+			if (_currentAnimator is not CPUBoundAnimator<ColorOffset>)
+			{
+				return false;
+			}
+
+			ColorOffset? fromValue = null; // The first animator starts from the value of the target, which stays.
+			var index = 0;
+			foreach (var keyFrame in KeyFrameOrdering.ByKeyTime(KeyFrames, k => k.KeyTime.TimeSpan))
+			{
+				if (index == _animators.Count)
+				{
+					break;
+				}
+
+				var toValue = (ColorOffset)keyFrame.Value;
+				(_animators[index++] as CPUBoundAnimator<ColorOffset>)?.Retarget(fromValue, toValue);
+				fromValue = toValue;
+			}
+
+			return true;
 		}
 
 		partial void OnFrame(IValueAnimator currentAnimator);
