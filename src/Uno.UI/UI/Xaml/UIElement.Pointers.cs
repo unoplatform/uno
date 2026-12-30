@@ -1468,9 +1468,8 @@ namespace Microsoft.UI.Xaml
 			if (isOver) // Entered
 			{
 #if __SKIA__
-				if (!wasOver)
+				if (!wasOver && OperatingSystem.IsBrowser())
 				{
-					// Currently works on Wasm Skia only.
 					string text = (this as TextBlock)?.Text;
 					Uno.Helpers.AccessibilityAnnouncer.AnnouncePolite(text);
 				}
