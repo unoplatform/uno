@@ -155,11 +155,14 @@ Solution: Move your Uno solution/project(s) to a different location, one that is
 
 The DevServer package (Uno.WinUI.DevServer or Uno.UI.DevServer) is intended for development builds only and provides features such as Hot Reload and Remote Control debugging. These features should not be included in optimized/release builds.
 
+The `Uno.Sdk` reports a variation of this error when an optimized build finds the DevServer, Hot Design or App MCP package in the restored package graph while the project does not reference it. `Uno.Sdk` only adds these packages to non-optimized (Debug) restores, but NuGet restore is not per-configuration: `obj/project.assets.json` is shared by all configurations. A Debug restore (e.g. `dotnet restore`, or an IDE restoring for another configuration) followed by `dotnet build -c Release --no-restore` therefore leaves those packages in the build.
+
 To fix this issue:
 
+- If the project doesn't reference the package, restore again with the configuration being built: build without `--no-restore`, or run `dotnet restore -p:Configuration=Release` (passing the same properties as the build). If the error persists, a referenced project or package references it
 - If you're building for release, remove the `PackageReference` to `Uno.WinUI.DevServer` or `Uno.UI.DevServer` from your project file
 - If you need to keep the package reference, set `<Optimize>false</Optimize>` in your project configuration
-- Consider using conditional package references that only include DevServer in Debug configuration:
+- Consider using conditional package references that only include DevServer in Debug configuration (restore with the configuration you build, as above):
 
 ```xml
 <ItemGroup Condition="'$(Configuration)' == 'Debug'">
@@ -313,14 +316,7 @@ If your project is an executable that merely links `Uno.WinUI` as a library — 
 
 <a name="unob0028"></a>
 
-### UNOB0028: The UnoSplashScreenColor property is no longer supported, or an optional implicit package was skipped
-
-This code is reported for two unrelated causes. The text of the diagnostic tells which one applies:
-
-- A warning that the `UnoSplashScreenColor` property is no longer supported: see [The UnoSplashScreenColor property is no longer supported](#unob0028-the-unosplashscreencolor-property-is-no-longer-supported).
-- A build message, shown at `normal` verbosity or higher, that the implicit reference to a package was skipped: see [An optional implicit package was skipped](#unob0028-an-optional-implicit-package-was-skipped).
-
-#### UNOB0028: The UnoSplashScreenColor property is no longer supported
+### UNOB0028: The UnoSplashScreenColor property is no longer supported
 
 Uno Platform 7.0 removed the `UnoSplashScreenColor` property. The Uno.SDK ignores it, so the splash screen background falls back to its default (`#FFFFFF`, or the browser theme on WebAssembly). Rename it:
 
@@ -331,17 +327,6 @@ Uno Platform 7.0 removed the `UnoSplashScreenColor` property. The Uno.SDK ignore
 ```
 
 The same applies to `UnoSplashScreen` items declared by hand: use `BackgroundColor="#FFFFFF"` instead of `Color="#FFFFFF"`. See [Splash screen](xref:Uno.Development.SplashScreen) for the related `UnoSplashScreenDarkBackgroundColor` and `UnoSplashScreenDarkFile` properties.
-
-#### UNOB0028: An optional implicit package was skipped
-
-Some packages the Uno.Sdk adds implicitly are optional and only exist from a given version of their package group. `Uno.HotTesting.Reactive`, added for the `MVUX` feature in non-optimized builds, first ships with the 7.4 builds of Uno.Extensions. This message means the Uno.Extensions version resolved for your project is older than that, is a floating version or a range, or is missing from the Uno.Sdk package manifest, so the package was left out instead of being restored at a mismatched version.
-
-The rest of the build is unaffected. If you need the package:
-
-- Use an `UnoExtensionsVersion` of 7.4 or later, as an exact version, or
-- Reference the package explicitly with a version that matches your Uno.Extensions packages.
-
-To stop the Uno.Sdk from adding it at all, set `UnoDisableHotTesting` to `true`.
 
 ### UNOB0030: The SkiaRenderer Uno Feature is ignored in a library
 
@@ -386,15 +371,16 @@ To fix this, move anything still needed to `Platforms/Desktop/`, and delete the 
 
 `AnimatedVisualPlayer`, `LottieVisualSource` and `ThemableLottieVisualSource` are built into Uno Platform, so the Uno Platform targets need no package for them. On Windows (WinAppSDK), `LottieVisualSource` and `ThemableLottieVisualSource` come from the [CommunityToolkit.WinUI.Lottie](https://www.nuget.org/packages/CommunityToolkit.WinUI.Lottie) NuGet package instead, which the Uno.Sdk doesn't reference. The Uno.Sdk reports this warning on the Windows target for each XAML file that declares the `using:CommunityToolkit.WinUI.Lottie` namespace while no reference to that package resolves. Without it, the build only fails with the XAML compiler's `WMC0001: Unknown type 'LottieVisualSource'`.
 
-To fix this, reference the package for the Windows target framework:
+To fix this, reference the package for the Windows target framework, together with `Microsoft.Graphics.Win2D` 1.3.1 or later. The Lottie package depends on an older Win2D whose native DLL is not picked up by a `win-x64` build, so without the direct Win2D reference the app builds but Lottie animations do not load on Windows:
 
 ```xml
 <ItemGroup Condition="$(TargetFramework.Contains('windows10'))">
     <PackageReference Include="CommunityToolkit.WinUI.Lottie" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" />
 </ItemGroup>
 ```
 
-With [central package management](https://learn.microsoft.com/nuget/consume-packages/central-package-management), add its version to `Directory.Packages.props`, for example `<PackageVersion Include="CommunityToolkit.WinUI.Lottie" Version="8.2.250604" />`. Otherwise, set the `Version` on the `PackageReference`.
+With [central package management](https://learn.microsoft.com/nuget/consume-packages/central-package-management), add their versions to `Directory.Packages.props`, for example `<PackageVersion Include="CommunityToolkit.WinUI.Lottie" Version="8.2.250604" />` and a `Microsoft.Graphics.Win2D` version of 1.3.1 or later. Otherwise, set the `Version` on each `PackageReference`.
 
 ### UNOB0035: The Prism Uno Feature is no longer supported
 
@@ -430,6 +416,17 @@ To fix this, target `net10.0-browserwasm`. An app that also builds for `net11.0-
   <WasmEnableThreads>false</WasmEnableThreads>
 </PropertyGroup>
 ```
+
+### UNOB0040: An optional implicit package was skipped
+
+Some packages the Uno.Sdk adds implicitly are optional and only exist from a given version of their package group. `Uno.HotTesting.Reactive`, added for the `MVUX` feature in non-optimized builds, first ships with the 7.4 builds of Uno.Extensions. This message means the Uno.Extensions version resolved for your project is older than that, is a floating version or a range, or is missing from the Uno.Sdk package manifest, so the package was left out instead of being restored at a mismatched version.
+
+The rest of the build is unaffected. If you need the package:
+
+- Use an `UnoExtensionsVersion` of 7.4 or later, as an exact version, or
+- Reference the package explicitly with a version that matches your Uno.Extensions packages.
+
+To stop the Uno.Sdk from adding it at all, set `UnoDisableHotTesting` to `true`.
 
 ## Compiler Errors
 

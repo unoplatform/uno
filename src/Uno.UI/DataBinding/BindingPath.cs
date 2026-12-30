@@ -261,6 +261,56 @@ namespace Uno.UI.DataBinding
 
 		public Type? ValueType => _value?.PropertyType;
 
+		/// <summary>
+		/// Whether a step of the path is known to have nothing to read: its source is null, or reading it failed.
+		/// </summary>
+		/// <param name="hasUnreadableStep">
+		/// Whether a member cannot be found on its runtime type (e.g. its metadata was trimmed) while other steps
+		/// follow it: they are unknown rather than broken, and their changes cannot be observed.
+		/// </param>
+		/// <remarks>
+		/// Only meaningful for an x:Bind, whose compiled selector reads such a member anyway.
+		/// </remarks>
+		internal bool IsKnownBroken(out bool hasUnreadableStep)
+		{
+			hasUnreadableStep = false;
+
+			BindingItem? previous = null;
+
+			for (var item = _chain; item is not null; previous = item, item = item.Next)
+			{
+				if (!item.HasSource)
+				{
+					return true;
+				}
+
+				if (item.IsSourceUnset)
+				{
+					hasUnreadableStep = previous is { IsMemberUnresolved: true };
+
+					return !hasUnreadableStep;
+				}
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Finds the member the path cannot read past, unless it was already reported for its type.
+		/// </summary>
+		internal (Type SourceType, string Member)? ReportUnreadableStep()
+		{
+			for (var item = _chain; item?.Next is not null; item = item.Next)
+			{
+				if (item.IsMemberUnresolved)
+				{
+					return item.ReportUnresolvedMember() is { } sourceType ? (sourceType, item.PropertyName) : null;
+				}
+			}
+
+			return null;
+		}
+
 		internal object? DataItem => _value?.DataContext;
 
 		public object? DataContext

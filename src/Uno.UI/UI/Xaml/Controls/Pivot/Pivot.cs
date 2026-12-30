@@ -233,10 +233,12 @@ namespace Microsoft.UI.Xaml.Controls
 						pivotItem.KeyTipTarget = headerItem;
 						pivotItem.KeyboardAcceleratorPlacementTarget = headerItem;
 					}
-					else
+					else if (item is not UIElement)
 					{
 						headerItem.Content = item;
 					}
+					// An element item is shown by its PivotItem, so its header stays empty (WinUI binds the header to the
+					// item, and that binding fails for an element that already has a parent).
 
 					// Materialize template to ensure visual states are set correctly.
 					headerItem.EnsureTemplate();
@@ -348,6 +350,12 @@ namespace Microsoft.UI.Xaml.Controls
 			if (SelectedIndex != -1 && HasItems)
 			{
 				var selectedIndex = Math.Max(Math.Min(SelectedIndex, NumberOfItems - 1), 0);
+				if (selectedIndex >= _staticHeader.Children.Count)
+				{
+					// The selection changed while items are removed, before the headers are rebuilt: SynchronizeItems
+					// synchronizes it again once they are.
+					return;
+				}
 
 				var selectedHeader = _staticHeader.Children[selectedIndex] as PivotHeaderItem;
 				var items = GetItems();

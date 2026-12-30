@@ -64,6 +64,14 @@ internal static class SolutionFileFinder
 		return directoryName.StartsWith(".codex", StringComparison.OrdinalIgnoreCase);
 	}
 
+	/// <summary>
+	/// <see langword="true"/> when a folder named <paramref name="directoryName"/> is never searched
+	/// (build outputs, caches, tool folders, <c>.git</c>).
+	/// </summary>
+	internal static bool IsSkippedDirectoryName(string directoryName)
+		=> ShouldAlwaysSkipDirectory(directoryName)
+			|| string.Equals(directoryName, ".git", StringComparison.OrdinalIgnoreCase);
+
 	/// <summary><see langword="true"/> for a <c>.sln</c> or <c>.slnx</c> path, the solution files this finder lists.</summary>
 	public static bool IsSolutionFile(string path)
 	{

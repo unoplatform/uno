@@ -930,7 +930,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		{
 			void OnOpened(ContentDialog s, ContentDialogOpenedEventArgs e)
 			{
-				if (!IsAccessibilityEnabled)
+				// Opened is queued, so it can arrive after Closed (hidden in the same tick as ShowAsync): no scope then.
+				if (!IsAccessibilityEnabled || !dialog._popup.IsOpen)
 				{
 					return;
 				}
@@ -979,6 +980,19 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 					if (_liveRegionManager is { } lrm)
 					{
 						lrm.ActiveModalHandle = parentScope?.ModalHandle ?? IntPtr.Zero;
+					}
+				}
+				else
+				{
+					// A dialog below the topmost one closed first: take its scope out of the chain, or its trap outlives it.
+					for (var scope = ActiveModalScope; scope.ParentScope is { } parent; scope = parent)
+					{
+						if (parent.ModalHandle == dialog.Visual.Handle)
+						{
+							scope.ReplaceParentScope(parent.ParentScope);
+							parent.Deactivate();
+							break;
+						}
 					}
 				}
 			}
@@ -1405,6 +1419,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	private static readonly int MaxEnableAccessibilityRetries = 20; // ~2 seconds with 100ms delay
 	private static readonly int EnableAccessibilityRetryDelayMs = 100;
 
+	/// <summary>
+	/// Called from TypeScript when the "Enable Accessibility" button is activated by a click, Enter or Space.
+	/// A key press that activates it stays with the button and does not reach the app.
+	/// </summary>
 	[JSExport]
 	public static async Task EnableAccessibilityAsync()
 	{
