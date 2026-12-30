@@ -399,8 +399,12 @@ namespace Microsoft.UI.Xaml
 			else // i.e. args.TapCount == 2
 			{
 #if UNO_HAS_MANAGED_POINTERS
-				// Raised on down: the recognizer completed the press, which no RightTapped follows.
-				that.XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.NotifyGestureCompleted(new PointerIdentifier((PointerDeviceType)args.PointerDeviceType, args.PointerId));
+				// Raised on down: a double-tap on one element completes the press, which no RightTapped follows. One across
+				// elements (e.g. recognized by an ancestor) doesn't: the pressed element can still be held.
+				if (args.IsDoubleTapOfSameElement)
+				{
+					that.XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.NotifyGestureCompleted(new PointerIdentifier((PointerDeviceType)args.PointerDeviceType, args.PointerId));
+				}
 #endif
 
 				// Like on WinUI, which tracks gestures per hit element, the second press of a double-tap on one element is part of it
