@@ -1289,7 +1289,9 @@ public partial class TabView : Control
 			if (addButtonColumn != null)
 			{
 				var addButtonColumnWidth = addButtonColumn.ActualWidth;
-				if (addButtonColumn.ActualWidth == 0 && m_addButton?.Visibility == Visibility.Visible && m_previousAvailableSize.Width > 0)
+				// IsAddTabButtonVisible is bound to the Visibility of the Border around the button in the
+				// template, not to the button itself, so the property has to be checked here as well.
+				if (addButtonColumn.ActualWidth == 0 && IsAddTabButtonVisible && m_addButton?.Visibility == Visibility.Visible && m_previousAvailableSize.Width > 0)
 				{
 					// Uno workaround: We may arrive here before the AddButton has been measured, and if there are enough tabs to take
 					// all the space, the Grid will not assign any to the button. As a workaround we measure the button directly and use
