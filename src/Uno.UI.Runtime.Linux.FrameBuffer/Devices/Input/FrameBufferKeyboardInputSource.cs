@@ -105,13 +105,19 @@ internal class FrameBufferKeyboardInputSource : IUnoKeyboardInputSource
 				{
 					virtualKey = mapped;
 				}
-				if (xkb.Compose(keysym, keyText, out var completeText) is not { } composed)
+				// A shortcut is not text, so it must not start or cancel a dead-key or Compose sequence:
+				// Ctrl with a dead key still raises KeyDown, and the next key is not swallowed by an accent.
+				var isShortcut = !xkb.LevelThree && (xkb.Modifiers & (VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu | VirtualKeyModifiers.Windows)) != 0;
+				string? completeText = null;
+				var fed = isShortcut ? keyText : xkb.Compose(keysym, keyText, out completeText);
+				if (fed is not { } composed)
 				{
 					_consumedKeys.Add(key);
 					_repeat.Stop();
 					return;
 				}
-				var composedText = completeText ?? (composed != keyText ? ToText(composed) : null);
+				// Empty, not null, for a shortcut, so a repeat does not recompute the key's text either.
+				var composedText = isShortcut ? string.Empty : completeText ?? (composed != keyText ? ToText(composed) : null);
 				text = composedText ?? ToText(composed);
 				if (xkb.Repeats(code))
 				{

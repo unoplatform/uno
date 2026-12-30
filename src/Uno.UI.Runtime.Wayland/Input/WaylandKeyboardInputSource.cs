@@ -164,7 +164,11 @@ internal sealed class WaylandKeyboardInputSource : IUnoKeyboardInputSource, IDis
 			var vk = xkb.GetVirtualKey(key);
 			var keyText = xkb.GetUtf32(key);
 			// Like keys taken by an input method, keys consumed by a dead-key or Compose sequence raise no key events.
-			var fed = xkb.Compose(sym, keyText, out var completeText);
+			// A shortcut is not text, so it must not start or cancel such a sequence: Ctrl with a dead key still
+			// raises KeyDown, and the next key is not swallowed by an accent the user never asked for.
+			var isShortcut = !_levelThree && (Modifiers & (VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu | VirtualKeyModifiers.Windows)) != 0;
+			string? completeText = null;
+			var fed = isShortcut ? keyText : xkb.Compose(sym, keyText, out completeText);
 			if (fed is null)
 			{
 				return;
