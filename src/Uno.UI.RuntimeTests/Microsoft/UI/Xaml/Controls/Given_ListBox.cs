@@ -1129,7 +1129,7 @@ public class Given_ListBox
 	}
 
 	[TestMethod]
-	[Ignore("TODO Uno: as in WinUI, Selector::UpdateSelectedItems refills SelectedItems on every selection change, and each append allocates its event args (ObservableTrackerCollection::RaiseVectorChanged), so the allocations are quadratic.")]
+	[Ignore("https://github.com/unoplatform/uno/issues/26335: as in WinUI, Selector::UpdateSelectedItems refills SelectedItems on every selection change, and each append allocates its event args (ObservableTrackerCollection::RaiseVectorChanged), so the allocations are quadratic.")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
 	public async Task When_Many_Items_Selected_Through_SelectedItems_Then_Allocations_Stay_Linear()
 	{

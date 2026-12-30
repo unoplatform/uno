@@ -345,7 +345,8 @@ public class Given_ListView_Issues_Layout
 	}
 
 	[TestMethod]
-	// WinUI leaves an item whose position was estimated partly outside the viewport (item 400 ends 92 px below it).
+	// The estimates are WinUI's. There, item 400 is still 40 px high when the list scrolls to it and grows to 163 px in a later
+	// pass, so it ends 92 px below the viewport until ScrollIntoView is called again, which ends where the first call does here.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/16246")]
 	public async Task When_Variable_Heights_ScrollIntoView_Then_Item_Fully_In_Viewport()

@@ -883,9 +883,9 @@ public partial class ListViewBaseTests
 
 	[TestMethod]
 	[RequiresFullWindow]
-	// TODO Uno: WinUI's touch drag runs through DirectManipulation (AutomaticDragHelper), which takes the pointer
-	// away from the item. Uno's touch drag leaves the pointer with the item, so no PointerCaptureLost is raised.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UnoPlatform)]
+	// WinUI's touch drag runs through DirectManipulation (AutomaticDragHelper), which takes the pointer away from the item.
+	// Uno's touch drag leaves the pointer with the item, so no PointerCaptureLost is raised.
+	[Ignore("https://github.com/unoplatform/uno/issues/26976")]
 	public async Task ValidateListViewVisualStateOnCaptureLostTouch()
 	{
 		await ValidateListViewItemPointerOverVisualStateOnCaptureLost(false /* isPenInsteadOfTouch */);

@@ -51,16 +51,6 @@ public class Given_ListViewBase_WinUIParity
 	}
 
 	[TestMethod]
-	public async Task When_TryStartConnectedAnimation_Then_Not_Started()
-	{
-		var list = new ListView { ItemsSource = new[] { "A" } };
-
-		await UITestHelper.Load(list);
-
-		Assert.IsFalse(await list.TryStartConnectedAnimationAsync(null, "A", "Element"));
-	}
-
-	[TestMethod]
 	[DataRow(false)]
 	[DataRow(true)]
 	public async Task When_Tab_Into_Unrealized_Last_Focused_Item(bool backward)

@@ -6388,6 +6388,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			public override int GetHashCode() => 0;
 		}
 
+#if HAS_UNO
+		[TestMethod]
+		[RunsOnUIThread]
+		// TODO Uno: ListViewBase::TryStartConnectedAnimationAsyncImpl starts the animation, which isn't ported.
+		public async Task When_TryStartConnectedAnimation_Then_Not_Started()
+		{
+			var list = new ListView { ItemsSource = new[] { "A" } };
+
+			await UITestHelper.Load(list);
+
+			Assert.IsFalse(await list.TryStartConnectedAnimationAsync(null, "A", "Element"));
+		}
+#endif
+
 		public partial class UpdateLayoutOnUnloadedControl : UserControl
 		{
 			public UpdateLayoutOnUnloadedControl()
