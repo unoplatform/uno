@@ -56,7 +56,7 @@ public partial class PowerManager
 		var batteryStatusFilter = new IntentFilter(Intent.ActionBatteryChanged);
 		var batteryStatusIntent = Android.App.Application.Context.RegisterReceiver(null, batteryStatusFilter);
 		var plugged = (BatteryPlugged)(batteryStatusIntent?.GetIntExtra(BatteryManager.ExtraPlugged, -1) ?? -1);
-		if (plugged == BatteryPlugged.Ac || plugged == BatteryPlugged.Usb || plugged == BatteryPlugged.Usb)
+		if (plugged == BatteryPlugged.Ac || plugged == BatteryPlugged.Usb || plugged == BatteryPlugged.Wireless)
 		{
 			return UwpPowerSupplyStatus.Adequate;
 		}
