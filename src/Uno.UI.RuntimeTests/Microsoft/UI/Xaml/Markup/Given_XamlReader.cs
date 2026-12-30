@@ -41,6 +41,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup
 			Assert.AreEqual(2, value[1]);
 		}
 
+		// This file is compiled only for Uno to exercise its runtime dependency-property lookup.
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27739")]
 		[DataRow("{TemplateBinding Content}")]

@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -36,6 +37,7 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 		private readonly Func<XamlMember, Type?> _findPropertyTypeByXamlMember;
 		private readonly Func<Type?, PropertyInfo?> _findContentProperty;
 		private readonly Func<Type, Type?, MethodInfo?> _findCollectionAddItemMethod;
+		private readonly ConcurrentDictionary<(Type, string), DependencyProperty> _dependencyProperties = new();
 
 		private static ImmutableDictionary<string, string[]> KnownNamespaces { get; }
 			= new Dictionary<string, string[]>
@@ -195,20 +197,38 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 
 		public DependencyProperty? FindDependencyProperty(Type? propertyOwner, string? propertyName)
 		{
-			var propertyDependencyPropertyQuery = GetAllProperties(propertyOwner)
-				.FirstOrDefault(p => p.Name == propertyName + "Property" && p.PropertyType == typeof(DependencyProperty));
+			if (propertyOwner is null || propertyName is null)
+			{
+				return null;
+			}
 
-			var fieldDependencyPropertyQuery = GetAllFields(propertyOwner)
-				.FirstOrDefault(p => p.Name == propertyName + "Property" && p.FieldType == typeof(DependencyProperty));
+			var key = (propertyOwner, propertyName);
+			if (_dependencyProperties.TryGetValue(key, out var cached))
+			{
+				return cached;
+			}
 
-			return (
-				propertyDependencyPropertyQuery?.GetValue(null)
-				?? fieldDependencyPropertyQuery?.GetValue(null)
-			) as DependencyProperty;
+			var memberName = propertyName + "Property";
+			var property = GetAllStaticProperties(propertyOwner)
+				.FirstOrDefault(p => p.Name == memberName && p.PropertyType == typeof(DependencyProperty));
+			var result = property?.GetValue(null) as DependencyProperty;
+			if (result is null)
+			{
+				var field = GetAllStaticFields(propertyOwner)
+					.FirstOrDefault(p => p.Name == memberName && p.FieldType == typeof(DependencyProperty));
+				result = field?.GetValue(null) as DependencyProperty;
+			}
+
+			if (result is not null)
+			{
+				_dependencyProperties.TryAdd(key, result);
+			}
+
+			return result;
 		}
 
 		[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The base-type walk preserves the declared members needed for XAML reflection")]
-		private static IEnumerable<PropertyInfo> GetAllProperties(
+		private static IEnumerable<PropertyInfo> GetAllStaticProperties(
 			[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.NonPublicProperties)] Type? type)
 		{
 			Type? currentType = type;
@@ -227,7 +247,7 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 
 		[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "GetField/BaseType may return null, normal flow of operation")]
 		[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "GetField/BaseType may return null, normal flow of operation")]
-		private static IEnumerable<FieldInfo> GetAllFields(
+		private static IEnumerable<FieldInfo> GetAllStaticFields(
 			[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.NonPublicFields)] Type? type)
 		{
 			Type? currentType = type;
