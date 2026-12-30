@@ -1706,6 +1706,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		{
 			// Once the app has closed the automatic tooltip, the service has let go of it, so its show-duration timer must not
 			// close the app's reopen.
+			var showDuration = FeatureConfiguration.ToolTip.ShowDuration;
+			FeatureConfiguration.ToolTip.ShowDuration = 1000;
 			var owner = new Button { Content = "Hover me", Width = 100, Height = 50 };
 			var toolTip = new ToolTip { Content = "ToolTip content" };
 			ToolTipService.SetToolTip(owner, toolTip);
@@ -1733,6 +1735,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 			finally
 			{
+				FeatureConfiguration.ToolTip.ShowDuration = showDuration;
 				mouse.MoveTo(new Windows.Foundation.Point(0, 0));
 				CloseOpenPopups();
 				TestServices.WindowHelper.WindowContent = null;
@@ -1747,6 +1750,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		public async Task When_Pending_ToolTip_Opened_By_App_Then_ShowDuration_Does_Not_Close_It()
 		{
 			// As in WinUI, the service does not take over a tooltip the app opened during the show delay.
+			var showDuration = FeatureConfiguration.ToolTip.ShowDuration;
+			FeatureConfiguration.ToolTip.ShowDuration = 1000;
 			var owner = new Button { Content = "Hover me", Width = 100, Height = 50 };
 			var toolTip = new ToolTip { Content = "ToolTip content" };
 			ToolTipService.SetToolTip(owner, toolTip);
@@ -1777,9 +1782,63 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 			finally
 			{
+				FeatureConfiguration.ToolTip.ShowDuration = showDuration;
 				mouse.MoveTo(new Windows.Foundation.Point(0, 0));
 				CloseOpenPopups();
 				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28166")]
+		public async Task When_ToolTip_Opened_By_Keyboard_Focus_Then_Stays_Open()
+		{
+			ToolTip tip = new() { Content = "The tooltip" };
+			Button first = new() { Content = "First" };
+			Button button = new() { Content = "Button" };
+			ToolTipService.SetToolTip(button, tip);
+			await UITestHelper.Load(new StackPanel { Children = { first, button } });
+
+			first.Focus(FocusState.Keyboard);
+			button.Focus(FocusState.Keyboard);
+			await UITestHelper.WaitFor(() => tip.IsOpen, timeoutMS: 3000);
+			try
+			{
+				await Task.Delay(6000);
+				Assert.IsTrue(tip.IsOpen, "The tooltip should stay open while the button has the focus.");
+			}
+			finally
+			{
+				first.Focus(FocusState.Keyboard);
+				tip.IsOpen = false;
+			}
+		}
+
+		[TestMethod]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28166")]
+		public async Task When_ToolTip_Opened_By_Mouse_Then_Stays_Open()
+		{
+			ToolTip tip = new() { Content = "The tooltip" };
+			Button button = new() { Content = "Button" };
+			ToolTipService.SetToolTip(button, tip);
+			await UITestHelper.Load(new Grid { Children = { button } });
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+			mouse.MoveTo(button.GetAbsoluteBounds().GetCenter());
+			await UITestHelper.WaitFor(() => tip.IsOpen, timeoutMS: 3000);
+			try
+			{
+				await Task.Delay(6000);
+				Assert.IsTrue(tip.IsOpen, "The tooltip should stay open while the mouse is over the button.");
+			}
+			finally
+			{
+				mouse.MoveTo(new Windows.Foundation.Point(0, 0));
+				tip.IsOpen = false;
 			}
 		}
 

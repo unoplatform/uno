@@ -212,13 +212,18 @@ public partial class ToolTipService
 			}
 		}
 
-		if (m_CloseTimer is null)
+		// WinUI keeps an automatic tooltip open until the pointer or focus leaves.
+		// Only close it on a timer when the app opted in with a finite ShowDuration.
+		if (FeatureConfiguration.ToolTip.ShowDuration != int.MaxValue)
 		{
-			m_CloseTimer = new DispatcherTimer();
+			if (m_CloseTimer is null)
+			{
+				m_CloseTimer = new DispatcherTimer();
+				m_CloseTimer.Tick += OnCloseTimerTick;
+			}
 			m_CloseTimer.Interval = TimeSpan.FromMilliseconds(FeatureConfiguration.ToolTip.ShowDuration);
-			m_CloseTimer.Tick += OnCloseTimerTick;
+			m_CloseTimer.Start();
 		}
-		m_CloseTimer.Start();
 	}
 
 	private static void OnCloseTimerTick(object sender, object e)

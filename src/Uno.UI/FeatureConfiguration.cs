@@ -423,7 +423,12 @@ namespace Uno.UI
 
 			public static int ShowDelay { get; set; } = 1000;
 
-			public static int ShowDuration { get; set; } = 5000;
+			/// <summary>
+			/// How long an automatic tooltip stays open, in milliseconds.
+			/// The default, <see cref="int.MaxValue"/>, keeps it open until the pointer or focus leaves, as in WinUI.
+			/// Set a finite value to close it after that time instead.
+			/// </summary>
+			public static int ShowDuration { get; set; } = int.MaxValue;
 		}
 
 		public static class WebView2
