@@ -221,6 +221,36 @@ public class Given_ListView_Transitions
 	}
 
 	[TestMethod]
+	public async Task When_Own_Container_Moves_To_Panel_Mid_Delete()
+	{
+		// WinUI frees an element that is only kept for its unload transition (CUIElement::OnAssociationFailure).
+		var moved = new ListViewItem { Content = "Moved", Height = 40 };
+		var list = new ListView
+		{
+			Height = 200,
+			Width = 200,
+			ItemContainerTransitions = Transitions(new AddDeleteThemeTransition()),
+			Items = { moved, new ListViewItem { Content = "Other", Height = 40 } },
+		};
+		var target = new StackPanel();
+		WindowHelper.WindowContent = new StackPanel { Children = { list, target } };
+		await WindowHelper.WaitForLoaded(moved);
+		await Task.Delay(AnimationsDone);
+
+		list.Items.Remove(moved);
+		Assert.AreSame(list.ItemsPanelRoot.Visual, moved.Visual.Parent, "The delete keeps the item visible");
+
+		target.Children.Add(moved);
+
+		Assert.AreSame(target.Visual, moved.Visual.Parent);
+		await WindowHelper.WaitForIdle();
+		await Task.Delay(AnimationsDone);
+		Assert.AreSame(target, VisualTreeHelper.GetParent(moved));
+		Assert.AreEqual(40, moved.ActualHeight);
+		AssertAtRest(moved);
+	}
+
+	[TestMethod]
 	public async Task When_Remove_During_Add_Then_Consistent()
 	{
 		var (list, items, panel) = await LoadList(Transitions(new AddDeleteThemeTransition()));
