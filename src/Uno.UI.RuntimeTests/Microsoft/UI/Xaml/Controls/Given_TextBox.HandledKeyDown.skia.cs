@@ -94,6 +94,33 @@ public partial class Given_TextBox
 		Assert.AreEqual(1, outer.KeyDownCount);
 	}
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27026")]
+	[PlatformSensitive]
+	public async Task When_KeyDown_Handler_Raises_Nested_Key_Then_Both_Edit_Text()
+	{
+		using var _ = new TextBoxFeatureConfigDisposable();
+
+		var SUT = new TextBox();
+		await UITestHelper.Load(SUT);
+		SUT.Focus(FocusState.Programmatic);
+
+		var nested = false;
+		SUT.KeyDown += (_, e) =>
+		{
+			if (e.Key == VirtualKey.A && !nested)
+			{
+				nested = true;
+				SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.B, VirtualKeyModifiers.None, unicodeKey: 'b'));
+			}
+		};
+
+		SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.A, VirtualKeyModifiers.None, unicodeKey: 'a'));
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreEqual("ba", SUT.Text);
+	}
+
 	private sealed partial class KeyDownCountingControl : ContentControl
 	{
 		public int KeyDownCount { get; private set; }
