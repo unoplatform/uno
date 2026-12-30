@@ -94,7 +94,7 @@
 	},
 	{
 		"group": "hotdesign",
-		"version": "2.0.1",
+		"version": "2.2.0-dev.257",
 		"packages": [
 			"Uno.UI.HotDesign"
 		],
