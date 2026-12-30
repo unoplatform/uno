@@ -234,13 +234,14 @@ public partial class FrameworkElement
 			{
 				EnsureThemeForeground(parentFg);
 			}
-			else if (_themeForeground is not null)
+			else if (_themeForeground is { } oldThemeForeground)
 			{
 				_themeForeground = null;
 				_isForegroundFrozen = false;
 
+				// Anything else is the explicit Foreground of an ancestor, which reached this element already.
 				var fgProp = GetForegroundProperty();
-				if (fgProp is not null)
+				if (fgProp is not null && ReferenceEquals(ReadInheritedValueOrDefaultValue(fgProp), oldThemeForeground))
 				{
 					DependencyObjectExtensions.SetValue(
 						this, fgProp, DependencyProperty.UnsetValue,
@@ -413,10 +414,11 @@ public partial class FrameworkElement
 			return;
 		}
 
-		var precedence = this.GetCurrentHighestValuePrecedence(foregroundProperty);
-		if (precedence != DependencyPropertyValuePrecedences.DefaultValue
-			&& precedence != DependencyPropertyValuePrecedences.Inheritance)
+		if (!IsForegroundPropertyDefault(foregroundProperty))
 		{
+			// A brush pulled before Foreground was set must not reach the children anymore: they inherit the
+			// explicit value, which in WinUI replaced that brush in the shared TextFormatting slot.
+			_themeForeground = null;
 			return;
 		}
 
