@@ -33,6 +33,14 @@
 	<Import Project="$(MSBuildThisFileDirectory)..\targets\Uno.SingleProject.Desktop.targets"
 			Condition=" $(UnoSingleProject) == 'true' " />
 
+	<!-- These packages carry their PDBs as native assets, which DebugType doesn't reach, and a RID-specific build copies them. -->
+	<Target Name="_UnoRemoveNativePdbs" AfterTargets="ResolvePackageAssets">
+		<ItemGroup>
+			<NativeCopyLocalItems Remove="@(NativeCopyLocalItems)"
+				Condition="'%(Extension)' == '.pdb' And ($([System.String]::Copy('%(NuGetPackageId)').StartsWith('SkiaSharp.NativeAssets.')) Or $([System.String]::Copy('%(NuGetPackageId)').StartsWith('HarfBuzzSharp.NativeAssets.')))" />
+		</ItemGroup>
+	</Target>
+
 	<Target Name="RemoveTransitiveWindowsDesktopDependencies"
 		AfterTargets="ResolvePackageAssets"
 		BeforeTargets="_CheckForTransitiveWindowsDesktopDependencies"
