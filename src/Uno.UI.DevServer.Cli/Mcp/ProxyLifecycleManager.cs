@@ -619,6 +619,31 @@ internal class ProxyLifecycleManager
 		}
 	}
 
+	private bool IsNewWorkspaceDirectory(FileSystemEventArgs args)
+		=> args.ChangeType is WatcherChangeTypes.Created or WatcherChangeTypes.Renamed
+			&& IsSearchableNewDirectory(args.FullPath, _workspaceMutationWatcherRoot);
+
+	/// <summary>
+	/// A new folder may already hold its solution or global.json: on Linux the watcher only covers it once the
+	/// folder's creation was processed, so files written right away raise no event. It is rescanned instead.
+	/// </summary>
+	internal static bool IsSearchableNewDirectory(string? path, string? watcherRoot)
+	{
+		if (string.IsNullOrWhiteSpace(path)
+			|| string.IsNullOrWhiteSpace(watcherRoot)
+			|| !Directory.Exists(path))
+		{
+			return false;
+		}
+
+		var segments = Path.GetRelativePath(watcherRoot, path)
+			.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+
+		return segments.Length is > 0 and <= 4
+			&& segments[0] != ".."
+			&& !segments.Any(SolutionFileFinder.IsSkippedDirectoryName);
+	}
+
 	internal static bool IsWorkspaceMutationPath(string? path)
 	{
 		if (string.IsNullOrWhiteSpace(path))
@@ -902,7 +927,7 @@ internal class ProxyLifecycleManager
 			var oldPathRelevant = IsWorkspaceMutationPath(renamedArgs.OldFullPath);
 			var newPathRelevant = IsWorkspaceMutationPath(renamedArgs.FullPath);
 
-			if (!oldPathRelevant && !newPathRelevant)
+			if (!oldPathRelevant && !newPathRelevant && !IsNewWorkspaceDirectory(args))
 			{
 				return;
 			}
@@ -913,7 +938,7 @@ internal class ProxyLifecycleManager
 				renamedArgs.FullPath,
 				renamedArgs.ChangeType);
 		}
-		else if (!IsWorkspaceMutationPath(args.FullPath))
+		else if (!IsWorkspaceMutationPath(args.FullPath) && !IsNewWorkspaceDirectory(args))
 		{
 			return;
 		}

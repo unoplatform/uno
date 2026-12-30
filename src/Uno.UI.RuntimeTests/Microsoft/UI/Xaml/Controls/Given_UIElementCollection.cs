@@ -45,6 +45,56 @@ public class Given_UIElementCollection
 
 	[TestMethod]
 	[RunsOnUIThread]
+	public async Task When_Set_Same_Element_Then_Throws_And_It_Stays_Attached()
+	{
+		var panel = await LoadTestPanelAsync();
+		var button = (FrameworkElement)panel.Children[2];
+
+		Exception error = null;
+		try
+		{
+			panel.Children[2] = button;
+		}
+		// Uno throws InvalidOperationException, WinUI a COMException (E_NER_INVALID_OPERATION).
+		catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
+		{
+			error = e;
+		}
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.IsNotNull(error, "WinUI throws: the element is already a child.");
+		Assert.AreEqual(unchecked((int)0x800F1000), error.HResult);
+		Assert.AreSame(button, panel.Children[2]);
+		Assert.AreSame(panel, VisualTreeHelper.GetParent(button));
+		Assert.IsTrue(button.IsLoaded);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_Set_Element_From_Other_Index_Then_Throws()
+	{
+		var panel = await LoadTestPanelAsync();
+		var children = panel.Children.ToArray();
+
+		var threw = false;
+		try
+		{
+			panel.Children[0] = panel.Children[2];
+		}
+		// Uno throws InvalidOperationException, WinUI a COMException (E_NER_INVALID_OPERATION).
+		catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
+		{
+			threw = true;
+		}
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.IsTrue(threw, "WinUI throws: the element is already a child.");
+		CollectionAssert.AreEqual(children, panel.Children.ToArray());
+		Assert.IsTrue(children.All(c => VisualTreeHelper.GetParent(c) == panel));
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
 	[DataRow(10, 10)]
 	[DataRow(2, 5)]
 	[DataRow(5, 2)]
@@ -110,6 +160,28 @@ public class Given_UIElementCollection
 		var hit = VisualTreeHelper.FindElementsInHostCoordinates(overlap, grid).OfType<Border>().First();
 #endif
 		Assert.AreSame(expectedTop, hit);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27158")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow(0, 4)]
+	[DataRow(4, 0)]
+	[DataRow(1, 3)]
+	[DataRow(3, 1)]
+	[DataRow(2, 2)]
+	public async Task When_Move_Visual_Children_Follow(int from, int to)
+	{
+#if __SKIA__
+		var panel = await LoadTestPanelAsync();
+
+		panel.Children.Move((uint)from, (uint)to);
+
+		var expected = panel.Children.Select(c => c.Visual).ToArray();
+		var actual = panel.Visual.Children.Where(v => expected.Contains(v)).ToArray();
+		CollectionAssert.AreEqual(expected, actual);
+#endif
 	}
 
 	private static Border CreateStrip(Color color, double left) => new()

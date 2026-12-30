@@ -1,14 +1,15 @@
 #!/bin/bash
 # Prints the base64 runtime-test filter that limits a lane other than Win32 to the tests reaching platform code
-# (PlatformTestScope in Uno.UI.RuntimeTests) on a pull request into master, or nothing otherwise: CI builds,
-# pull requests into release or servicing branches, and pull requests labeled ci/run-all-tests run every test.
+# (PlatformTestScope in Uno.UI.RuntimeTests) on a pull request into master or stacked on a dev/* branch, or nothing
+# otherwise: CI builds, pull requests into release or servicing branches, and pull requests labeled ci/run-all-tests
+# run every test.
 
 if [ "$BUILD_REASON" != "PullRequest" ]; then
 	exit 0
 fi
 
 targetBranch="${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}"
-if [ -n "$targetBranch" ] && [ "$targetBranch" != "master" ]; then
+if [ -n "$targetBranch" ] && [ "$targetBranch" != "master" ] && [[ "$targetBranch" != dev/* ]]; then
 	echo "Pull request into '$targetBranch': running every runtime test." >&2
 	exit 0
 fi

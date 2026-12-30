@@ -57,7 +57,8 @@ namespace Uno.UI.NativeElementHosting {
 				nativeElementHost.style.overflow = "hidden";
 				nativeElementHost.style.clipPath = "url(#unoNativeElementHostClipPath)";
 				let unoBody = document.getElementById("uno-body");
-				unoBody.appendChild(nativeElementHost);
+				// Before the second enable button, which is the app's last tab stop.
+				unoBody.insertBefore(nativeElementHost, document.getElementById("uno-enable-accessibility-end"));
 			}
 
 			return nativeElementHost;
@@ -77,6 +78,10 @@ namespace Uno.UI.NativeElementHosting {
 
 		private static onNativeElementFocusedMethod: (unoElementId: number) => void;
 		private static onNativeElementBlurredMethod: (unoElementId: number) => void;
+		private static onNativeElementTabbedOutMethod: (unoElementId: number, forward: boolean) => void;
+
+		/** Tab stops before and after the hosted element that has focus, which catch the browser's Tab out of it. */
+		private static focusGuards: { start: HTMLElement, end: HTMLElement } | null = null;
 
 		/** The attached element whose iframe was reported focused, until this window gets focus back. */
 		private static focusedIframeElementId: number | null = null;
@@ -111,14 +116,17 @@ namespace Uno.UI.NativeElementHosting {
 			if (Uno.UI.Runtime.WebAssemblyThreading.isThreadingEnabled()) {
 				BrowserHtmlElement.onNativeElementFocusedMethod = exports.OnNativeElementFocusedAsync;
 				BrowserHtmlElement.onNativeElementBlurredMethod = exports.OnNativeElementBlurredAsync;
+				BrowserHtmlElement.onNativeElementTabbedOutMethod = exports.OnNativeElementTabbedOutAsync;
 			} else {
 				BrowserHtmlElement.onNativeElementFocusedMethod = exports.OnNativeElementFocused;
 				BrowserHtmlElement.onNativeElementBlurredMethod = exports.OnNativeElementBlurred;
+				BrowserHtmlElement.onNativeElementTabbedOutMethod = exports.OnNativeElementTabbedOut;
 			}
 
 			document.addEventListener("focusin", evt => {
 				const unoElementId = BrowserHtmlElement.findAttachedElementId(evt.target);
 				if (unoElementId !== null) {
+					BrowserHtmlElement.placeFocusGuards(BrowserHtmlElement.findAttachedElement(evt.target));
 					BrowserHtmlElement.onNativeElementFocusedMethod(unoElementId);
 				}
 			}, { capture: true });
@@ -127,6 +135,9 @@ namespace Uno.UI.NativeElementHosting {
 			document.addEventListener("focusout", evt => {
 				const unoElementId = BrowserHtmlElement.findAttachedElementId(evt.target);
 				if (unoElementId !== null && BrowserHtmlElement.findAttachedElementId(evt.relatedTarget) !== unoElementId) {
+					if (BrowserHtmlElement.focusGuards) {
+						BrowserHtmlElement.focusGuards.start.tabIndex = BrowserHtmlElement.focusGuards.end.tabIndex = 0;
+					}
 					BrowserHtmlElement.onNativeElementBlurredMethod(unoElementId);
 				}
 			}, { capture: true });
@@ -138,6 +149,7 @@ namespace Uno.UI.NativeElementHosting {
 					const unoElementId = BrowserHtmlElement.findAttachedElementId(document.activeElement);
 					if (unoElementId !== null) {
 						BrowserHtmlElement.focusedIframeElementId = unoElementId;
+						BrowserHtmlElement.placeFocusGuards(BrowserHtmlElement.findAttachedElement(document.activeElement));
 						BrowserHtmlElement.onNativeElementFocusedMethod(unoElementId);
 					}
 				}
@@ -155,6 +167,11 @@ namespace Uno.UI.NativeElementHosting {
 		}
 
 		private static findAttachedElementId(target: EventTarget | null): number | null {
+			const element = BrowserHtmlElement.findAttachedElement(target);
+			return element ? BrowserHtmlElement.attachedElements.get(element) : null;
+		}
+
+		private static findAttachedElement(target: EventTarget | null): HTMLElement | null {
 			const hostElement = document.getElementById("uno-native-element-host");
 			if (!hostElement) {
 				return null;
@@ -163,15 +180,112 @@ namespace Uno.UI.NativeElementHosting {
 			let node = target as Node | null;
 			while (node) {
 				if (node.parentNode === hostElement) {
-					return node instanceof HTMLElement
-						? BrowserHtmlElement.attachedElements.get(node) ?? null
-						: null;
+					return node instanceof HTMLElement && BrowserHtmlElement.attachedElements.has(node) ? node : null;
 				}
 
 				node = node.parentNode ?? (node.getRootNode() instanceof ShadowRoot ? (node.getRootNode() as ShadowRoot).host : null);
 			}
 
 			return null;
+		}
+
+		public static isFocusInNativeElement(): boolean {
+			return BrowserHtmlElement.findAttachedElement(document.activeElement) !== null;
+		}
+
+		/** Moves DOM focus to the first or last tab stop in a hosted element, and returns whether it has one. */
+		public static focusTabStop(content: string, last: boolean): boolean {
+			// Once accessibility is on, its focus sentinels and semantic elements own the tab order. The app may have disposed
+			// an element that it still hosts.
+			const element = document.getElementById(content);
+			if (!element || !Uno.UI.Runtime.Accessibility.isEnableAccessibilityButtonActive()) {
+				return false;
+			}
+
+			BrowserHtmlElement.placeFocusGuards(element);
+			const focused = BrowserHtmlElement.focusEdge([element], last);
+			// The browser scrolls a focused element into view, which would shift every hosted element: XAML owns their place.
+			this.getNativeElementHost().scrollTo(0, 0);
+			return focused;
+		}
+
+		private static focusEdge(elements: Iterable<Element>, last: boolean): boolean {
+			const ordered = Array.from(elements);
+			if (last) {
+				ordered.reverse();
+			}
+
+			for (const element of ordered as HTMLElement[]) {
+				// From the end, an element's descendants come before the element itself. A cross-origin frame has no document here:
+				// the frame gets the focus, and the next Tab goes on inside it.
+				const inner = element.shadowRoot ?? (element instanceof HTMLIFrameElement ? element.contentDocument?.body : null);
+				const focusInside = () => BrowserHtmlElement.focusEdge([...(inner?.children ?? []), ...element.children], last);
+				if ((last || inner) && focusInside()) {
+					return true;
+				}
+
+				// Disabled and hidden elements refuse the focus.
+				if (element.tabIndex >= 0 || element.matches("[contenteditable]:not([contenteditable='false'], [tabindex]), :is(audio, video)[controls]:not([tabindex])")) {
+					element.focus();
+					if ((element.getRootNode() as Document | ShadowRoot).activeElement === element) {
+						return true;
+					}
+				}
+
+				if (!last && !inner && focusInside()) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		private static placeFocusGuards(element: HTMLElement) {
+			if (!Uno.UI.Runtime.Accessibility.isEnableAccessibilityButtonActive()) {
+				return;
+			}
+
+			const guards = BrowserHtmlElement.focusGuards ??= {
+				start: BrowserHtmlElement.createFocusGuard(false),
+				end: BrowserHtmlElement.createFocusGuard(true),
+			};
+			if (element.previousSibling !== guards.start || element.nextSibling !== guards.end) {
+				element.before(guards.start);
+				element.after(guards.end);
+			}
+
+			// The browser visits positive tabindex values first, page-wide: guards with a different one would be passed by.
+			const active = document.activeElement as HTMLElement;
+			guards.start.tabIndex = guards.end.tabIndex = element.contains(active) ? Math.max(0, active.tabIndex) : 0;
+		}
+
+		private static createFocusGuard(forward: boolean): HTMLElement {
+			const guard = document.createElement("div");
+			guard.tabIndex = 0;
+			guard.setAttribute("aria-hidden", "true");
+			guard.style.position = "absolute";
+			guard.style.width = "1px";
+			guard.style.height = "1px";
+			guard.style.opacity = "0";
+			guard.style.pointerEvents = "none";
+			guard.addEventListener("focus", () => {
+				const element = (forward ? guard.previousElementSibling : guard.nextElementSibling) as HTMLElement;
+				const unoElementId = BrowserHtmlElement.attachedElements.get(element);
+				// Deferred: browsers revert focus changes made synchronously inside a focus handler.
+				setTimeout(() => {
+					guard.blur();
+					if (unoElementId !== undefined) {
+						Uno.UI.Runtime.BrowserKeyboardInputSource.onTabStarted();
+						BrowserHtmlElement.onNativeElementTabbedOutMethod(unoElementId, forward);
+					}
+				}, 0);
+			});
+			return guard;
+		}
+
+		public static removeFocusGuards() {
+			BrowserHtmlElement.focusGuards?.start.remove();
+			BrowserHtmlElement.focusGuards?.end.remove();
 		}
 
 		public static arrangeNativeElement(content: string, x: number, y: number, width: number, height: number) {

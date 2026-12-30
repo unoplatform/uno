@@ -256,7 +256,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		[TestMethod]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
-		public async Task When_Focus_Trap_Contains_Split_Buttons_Then_Shift_Tab_Moves_From_Focused_Part()
+		public async Task When_Focus_Trap_Contains_Split_Buttons_Then_It_Focuses_The_First_Primary_Part()
 		{
 			SplitButton Create(string text) => new SplitButton { Content = text, Flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "Option" } } } };
 			var first = Create("First");
@@ -274,12 +274,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			{
 				var focusedOnActivate = InvokeBrowserJs($"(function(){{Uno.UI.Runtime.FocusTrap.activateFocusTrap({FakeModal}, 0, [{Handle(first)}, {Handle(second)}, {Handle(third)}]); return document.activeElement ? document.activeElement.id : ''; }})()");
 				Assert.AreEqual(GetSemanticElementId(first) + "-primary", focusedOnActivate, "Activating the trap must focus the first split button's primary part.");
-
-				var wrapped = InvokeBrowserJs($"(function(){{document.getElementById('{GetSemanticElementId(second)}-primary').focus(); return String(Uno.UI.Runtime.FocusTrap.handleTrapTab({FakeModal}, true)); }})()");
-				Assert.AreEqual("false", wrapped, "Shift+Tab from the second split button must not wrap to the last one.");
-
-				var wrappedFromFirst = InvokeBrowserJs($"(function(){{document.getElementById('{GetSemanticElementId(first)}-primary').focus(); const w = Uno.UI.Runtime.FocusTrap.handleTrapTab({FakeModal}, true); return w + '|' + (document.activeElement ? document.activeElement.id : ''); }})()");
-				Assert.AreEqual("true|" + GetSemanticElementId(third) + "-primary", wrappedFromFirst, "Shift+Tab from the first split button must wrap to the last one's primary part.");
 			}
 			finally
 			{

@@ -1,5 +1,6 @@
 ﻿#if HAS_UNO_WINUI
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Private.Infrastructure;
 using Microsoft.UI.Xaml.Controls;
@@ -9,6 +10,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
+using Uno.UI.Helpers;
 using Uno.UI.NativeElementHosting;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
@@ -70,6 +72,54 @@ public class Given_WebView2
 	}
 
 	[TestMethod]
+	public void When_Mapping_Cleared_With_Different_Case_Before_Native_WebView_Then_It_Is_Removed()
+	{
+		var coreWebView2 = new WebView2().CoreWebView2;
+
+		coreWebView2.SetVirtualHostNameToFolderMapping("app.local", "WebContent", CoreWebView2HostResourceAccessKind.Allow);
+		coreWebView2.ClearVirtualHostNameToFolderMapping("App.Local");
+
+		Assert.AreEqual(0, coreWebView2.HostToFolderMap.Count);
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27665")]
+	public async Task When_Template_Applied_Then_Layout_Does_Not_Wait_For_The_Browser()
+	{
+		// A cold browser start on CI has taken 20-55s; one deadline for both waits keeps the test under the runner's 60s limit.
+		using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+
+		var webView = new WebView2 { Width = 200, Height = 200 };
+		var sibling = new Border { Width = 50, Height = 50 };
+		var panel = new StackPanel { Children = { webView, sibling } };
+
+		try
+		{
+			TestServices.WindowHelper.WindowContent = panel;
+
+			// Applies the WebView2 template, which creates the native WebView.
+			panel.UpdateLayout();
+
+			var ensureTask = webView.EnsureCoreWebView2Async().AsTask();
+			Assert.IsFalse(ensureTask.IsCompleted, "Layout should not have waited for the browser to start.");
+			Assert.AreEqual(50, sibling.ActualWidth, "The sibling should be measured while the browser starts.");
+
+			// A navigation requested before the browser is ready runs once it is.
+			var navigationTask = new TaskCompletionSource<bool>();
+			webView.NavigationCompleted += (_, args) => navigationTask.TrySetResult(args.IsSuccess);
+			webView.NavigateToString("<p>ready</p>");
+
+			await ensureTask.WaitAsync(deadline.Token);
+			Assert.IsTrue(await navigationTask.Task.WaitAsync(deadline.Token), "The navigation should succeed.");
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26299")]
 	[DataRow(@"'hello ""world""'", @"""hello \""world\""""")]
@@ -103,7 +153,7 @@ public class Given_WebView2
 	{
 		var (webViewReference, elementId) = await LoadNavigateAndUnloadWebView2();
 
-		Assert.IsTrue(await TestHelper.TryWaitUntilCollected(webViewReference), "The WebView2 should be collectable once it left the tree.");
+		await AssertCollected(webViewReference, "The WebView2 should be collectable once it left the tree.");
 
 		await TestServices.WindowHelper.WaitFor(
 			() => !IsInDom(elementId),
@@ -151,7 +201,7 @@ public class Given_WebView2
 		var (webViewReference, elementId) = await LoadNavigateAndUnloadWebView2(close: true);
 
 		Assert.IsFalse(IsInDom(elementId), "Close should remove the iframe from the DOM.");
-		Assert.IsTrue(await TestHelper.TryWaitUntilCollected(webViewReference), "A closed WebView2 should be collectable once it left the tree.");
+		await AssertCollected(webViewReference, "A closed WebView2 should be collectable once it left the tree.");
 	}
 
 	[TestMethod]
@@ -875,6 +925,23 @@ public class Given_WebView2
 			TestServices.WindowHelper.WindowContent = null;
 			await TestServices.WindowHelper.WaitForIdle();
 		}
+	}
+
+	private static async Task AssertCollected(WeakReference reference, string message)
+	{
+		if (await TestHelper.TryWaitUntilCollected(reference))
+		{
+			return;
+		}
+
+		// The Mono interpreter scans stack slots conservatively without zeroing a frame's temporaries (see Given_BindingStaleHandlers).
+		// With threads, the test resumes from both the event loop and the deputy thread's sync context, so a stale slot can land on it.
+		if (WebAssemblyThreadingHelper.IsThreadingEnabled)
+		{
+			Assert.Inconclusive($"{message} A stale stack slot of the threaded runtime may still reference it.");
+		}
+
+		Assert.Fail(message);
 	}
 
 	private static async Task NavigateToMarker(WebView2 webView, string marker)

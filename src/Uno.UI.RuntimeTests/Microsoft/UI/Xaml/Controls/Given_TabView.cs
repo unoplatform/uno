@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 using Private.Infrastructure;
 using Uno.Extensions;
@@ -419,6 +420,47 @@ public class Given_TabView
 	}
 
 	[TestMethod]
+	public async Task When_TabViewItem_Made_In_Code_Has_Element_Content_Then_It_Is_Shown()
+	{
+		var firstContent = new Border { Width = 50, Height = 50 };
+		var secondContent = new Border { Width = 50, Height = 50 };
+		var SUT = new TabView
+		{
+			TabItems =
+			{
+				new TabViewItem { Header = "Tab 1", Content = firstContent },
+				new TabViewItem { Header = "Tab 2", Content = secondContent }
+			}
+		};
+
+		await UITestHelper.Load(SUT);
+
+		await WindowHelper.WaitFor(() => IsShownBy(firstContent, SUT), message: "the selected tab's content is shown on first load");
+
+		SUT.SelectedIndex = 1;
+
+		await WindowHelper.WaitFor(() => IsShownBy(secondContent, SUT), message: "the newly selected tab's content is shown");
+
+		static bool IsShownBy(FrameworkElement element, UIElement ancestor)
+		{
+			if (element.ActualWidth != 50)
+			{
+				return false;
+			}
+
+			for (var parent = VisualTreeHelper.GetParent(element); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+			{
+				if (ReferenceEquals(parent, ancestor))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+	}
+
+	[TestMethod]
 	public async Task When_SelectedItem_Changed()
 	{
 		var SUT = new TabView
@@ -509,6 +551,25 @@ public class Given_TabView
 		await UITestHelper.Load(SUT);
 
 		Assert.AreEqual(1, SUT.SelectedIndex);
+	}
+
+	[TestMethod]
+	[DataRow(4)]
+	[DataRow(12)] // more than fit
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28168")]
+	public async Task When_TabView_Has_No_Add_Button(int count)
+	{
+		var tabs = new TabView { Width = 700, IsAddTabButtonVisible = false };
+		for (var i = 0; i < count; i++)
+		{
+			tabs.TabItems.Add(new TabViewItem { Header = $"Tab {i}" });
+		}
+
+		await UITestHelper.Load(new Grid { Children = { tabs } });
+
+		// The list of tabs takes the whole width: no space is kept for the hidden
+		// add button. WinUI measures 699.6 with 4 tabs and 698 with 12 (see the issue).
+		Assert.AreEqual(700, tabs.FindFirstDescendant<ListView>().ActualWidth, 3);
 	}
 
 	[TestMethod]
