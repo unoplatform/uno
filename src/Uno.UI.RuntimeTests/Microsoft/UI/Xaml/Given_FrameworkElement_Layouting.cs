@@ -186,9 +186,9 @@ namespace Uno.UI.Tests.Windows_UI_Xaml.FrameworkElementTests
 		}
 #endif
 
-
 		[TestMethod]
-		public async Task When_Shown_Again_At_The_Same_Size_Then_No_SizeChanged()
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28158")]
+		public async Task When_Collapsed_Then_Last_Size_Is_Kept_And_No_SizeChanged_When_Shown_Again()
 		{
 			var sut = new Border { Width = 100, Height = 50 };
 			await UITestHelper.Load(sut);
@@ -199,6 +199,8 @@ namespace Uno.UI.Tests.Windows_UI_Xaml.FrameworkElementTests
 			await TestServices.WindowHelper.WaitForIdle();
 			Assert.AreEqual(100, sut.ActualWidth, "ActualWidth while collapsed");
 			Assert.AreEqual(50, sut.ActualHeight, "ActualHeight while collapsed");
+			Assert.AreEqual(100, sut.RenderSize.Width, "RenderSize.Width while collapsed");
+			Assert.AreEqual(50, sut.RenderSize.Height, "RenderSize.Height while collapsed");
 
 			sut.Visibility = Visibility.Visible;
 			await TestServices.WindowHelper.WaitForIdle();
