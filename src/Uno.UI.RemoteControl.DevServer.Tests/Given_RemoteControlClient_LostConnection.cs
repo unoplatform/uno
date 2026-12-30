@@ -15,6 +15,9 @@ public sealed class Given_RemoteControlClient_LostConnection
 	private const string MessageContent = "some/path";
 	private static readonly TimeSpan _retryInterval = TimeSpan.FromMilliseconds(200);
 
+	// Longer than the retry interval, and long enough for a busy machine to see that the socket is closed.
+	private static readonly TimeSpan _settleDelay = TimeSpan.FromSeconds(1);
+
 	private readonly FakeDevServer _server = new();
 	// Filled from the senders and from the keep-alive timers.
 	private readonly ConcurrentQueue<string> _refused = new();
@@ -66,7 +69,7 @@ public sealed class Given_RemoteControlClient_LostConnection
 		await using var client = await ConnectAsync();
 		client.ConnectionRetryInterval = TimeSpan.FromMinutes(1);
 		_server.Stop();
-		await Task.Delay(_retryInterval);
+		await Task.Delay(_settleDelay);
 
 		await SendAsync(client);
 
@@ -103,7 +106,7 @@ public sealed class Given_RemoteControlClient_LostConnection
 	{
 		await using var client = await ConnectAsync();
 		_server.DropConnections();
-		await Task.Delay(_retryInterval * 2);
+		await Task.Delay(_settleDelay);
 		_states.Clear();
 
 		await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Task.Run(() => SendAsync(client))));
@@ -203,7 +206,7 @@ public sealed class Given_RemoteControlClient_LostConnection
 			// The event is also raised for a late pong, with the same state.
 			lock (_states)
 			{
-				if (_states.LastOrDefault() != status.State)
+				if (_states.IsEmpty || _states.Last() != status.State)
 				{
 					_states.Enqueue(status.State);
 				}
@@ -215,7 +218,7 @@ public sealed class Given_RemoteControlClient_LostConnection
 
 	private static async Task SendAfterRetryIntervalAsync(RemoteControlClient client, int count)
 	{
-		await Task.Delay(_retryInterval * 2);
+		await Task.Delay(_settleDelay);
 		for (var i = 0; i < count; i++)
 		{
 			await SendAsync(client);
