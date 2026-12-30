@@ -1,6 +1,9 @@
 ﻿using System;
+using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
+using System.Threading;
 using System.Threading.Tasks;
 using Uno.UI.RuntimeTests.Extensions;
 using Windows.Foundation;
@@ -793,6 +796,95 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Streams
 			}
 		}
 
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27949")]
+		public async Task When_StoreAsync_Repeatedly()
+		{
+			using var stream = new InMemoryRandomAccessStream();
+			using var dataWriter = new DataWriter(stream);
+
+			dataWriter.WriteBytes(new byte[] { 1, 2 });
+			Assert.AreEqual(2u, dataWriter.UnstoredBufferLength);
+			Assert.AreEqual(2u, await dataWriter.StoreAsync());
+			Assert.AreEqual(0u, dataWriter.UnstoredBufferLength);
+
+			dataWriter.WriteBytes(new byte[] { 3, 4, 5 });
+			Assert.AreEqual(3u, dataWriter.UnstoredBufferLength);
+			Assert.AreEqual(3u, await dataWriter.StoreAsync());
+
+			Assert.AreEqual(0u, await dataWriter.StoreAsync());
+
+			CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4, 5 }, await ReadAllBytesAsync(stream));
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27949")]
+		public async Task When_StoreAsync_Then_DetachBuffer()
+		{
+			using var stream = new InMemoryRandomAccessStream();
+			using var dataWriter = new DataWriter(stream);
+
+			dataWriter.WriteBytes(new byte[] { 1, 2 });
+			await dataWriter.StoreAsync();
+
+			Assert.AreEqual(0u, dataWriter.DetachBuffer().Length);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27949")]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_Write_During_StoreAsync()
+		{
+			using var stream = new GatedStream();
+			using var dataWriter = new DataWriter(stream.AsOutputStream());
+
+			dataWriter.WriteBytes(new byte[] { 1, 2 });
+			var pendingStore = dataWriter.StoreAsync();
+
+			dataWriter.WriteBytes(new byte[] { 3, 4, 5 });
+			stream.Open();
+
+			Assert.AreEqual(2u, await pendingStore);
+			Assert.AreEqual(3u, dataWriter.UnstoredBufferLength);
+			Assert.AreEqual(3u, await dataWriter.StoreAsync());
+
+			CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4, 5 }, stream.ToArray());
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27949")]
+		public async Task When_StoreAsync_Without_Stream()
+		{
+			using var dataWriter = new DataWriter();
+			dataWriter.WriteBytes(new byte[] { 1, 2 });
+
+			var exception = await Assert.ThrowsExactlyAsync<COMException>(async () => await dataWriter.StoreAsync());
+
+			Assert.AreEqual(unchecked((int)0x800710DD), exception.HResult);
+			CollectionAssert.AreEqual(new byte[] { 1, 2 }, dataWriter.DetachBuffer().ToArray());
+		}
+
+		private static async Task<byte[]> ReadAllBytesAsync(IRandomAccessStream stream)
+		{
+			stream.Seek(0);
+			using var copy = new MemoryStream();
+			await stream.AsStreamForRead().CopyToAsync(copy);
+			return copy.ToArray();
+		}
+
 		private string GenerateRandomFileName() => $"{Guid.NewGuid()}.txt";
+
+		private sealed class GatedStream : MemoryStream
+		{
+			private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			public void Open() => _gate.SetResult();
+
+			public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+			{
+				await _gate.Task;
+				await base.WriteAsync(buffer, offset, count, cancellationToken);
+			}
+		}
 	}
 }

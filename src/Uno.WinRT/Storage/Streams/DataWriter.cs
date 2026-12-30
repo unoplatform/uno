@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,6 +13,8 @@ namespace Windows.Storage.Streams
 	/// </summary>
 	public sealed partial class DataWriter : IDataWriter, IDisposable
 	{
+		private const int InvalidOperationHResult = unchecked((int)0x800710DD); // HRESULT_FROM_WIN32(ERROR_INVALID_OPERATION)
+
 		private readonly IOutputStream _outputStream;
 		private MemoryStream _memoryStream;
 
@@ -41,7 +44,7 @@ namespace Windows.Storage.Streams
 		/// <summary>
 		/// Gets the size of the buffer that has not been used.
 		/// </summary>
-		public uint UnstoredBufferLength => (uint)(_memoryStream.Length - _memoryStream.Position);
+		public uint UnstoredBufferLength => (uint)_memoryStream.Length;
 
 		/// <summary>
 		/// Flushes data asynchronously.
@@ -290,11 +293,19 @@ namespace Windows.Storage.Streams
 
 		private async Task<uint> StoreTaskAsync()
 		{
+			if (_outputStream is null)
+			{
+				throw new COMException("The data writer has no output stream to store the data to.", InvalidOperationHResult);
+			}
+
+			// Empty the buffer before awaiting, so that data written during the store is kept for the next one.
+			var unstoredBytes = _memoryStream.ToArray();
+			_memoryStream.SetLength(0);
+
 			var cancelToken = new CancellationTokenSource();
-			var inBuffer = _memoryStream.GetBuffer();
-			await _outputStream.WriteAsync(inBuffer, 0, (int)_memoryStream.Length, cancelToken.Token);
+			await _outputStream.WriteAsync(unstoredBytes, 0, unstoredBytes.Length, cancelToken.Token);
 			await _outputStream.FlushAsync();
-			return (uint)inBuffer.Length;
+			return (uint)unstoredBytes.Length;
 		}
 	}
 }
