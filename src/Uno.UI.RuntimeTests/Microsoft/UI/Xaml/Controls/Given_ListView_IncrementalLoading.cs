@@ -23,6 +23,53 @@ public class Given_ListView_IncrementalLoading
 {
 	private const double Tolerance = 1.0;
 
+	[TestMethod]
+	// See When_Manual_Load_Fails_Then_Next_Manual_Load_Works.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_Source_Cancels_Manual_Load_Then_Operation_Is_Canceled()
+	{
+		IncrementalSource source = new(100, 1000) { CancelCount = 1 };
+		var list = await Load(CreateList(false, source, IncrementalLoadingTrigger.None));
+
+		var canceled = list.LoadMoreItemsAsync().AsTask();
+		await WindowHelper.WaitFor(() => canceled.IsCompleted, timeoutMS: 3000, message: "Canceled request completes");
+
+		Assert.IsTrue(canceled.IsCanceled);
+	}
+
+	[TestMethod]
+	public async Task When_Source_Exhausted_Then_Scrolling_Throws_Nothing()
+	{
+		IncrementalSource source = new(50, 50);
+		var list = await Load(CreateList(false, source));
+		var sv = list.FindVisualChildByType<ScrollViewer>();
+		var thrown = 0;
+		void OnFirstChance(object sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+		{
+			if (e.Exception is OperationCanceledException)
+			{
+				thrown++;
+			}
+		}
+
+		AppDomain.CurrentDomain.FirstChanceException += OnFirstChance;
+		try
+		{
+			for (var i = 0; i < 10; i++)
+			{
+				sv.ChangeView(null, sv.ScrollableHeight - i * 10, null, disableAnimation: true);
+				await WindowHelper.WaitForIdle();
+			}
+		}
+		finally
+		{
+			AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;
+		}
+
+		Assert.AreEqual(0, source.Requests.Count);
+		Assert.AreEqual(0, thrown);
+	}
+
 	// Completes every request through the dispatcher (like a real async source), or on demand when Manual is set.
 	private sealed class IncrementalSource : ObservableCollection<string>, ISupportIncrementalLoading
 	{
@@ -43,6 +90,7 @@ public class Given_ListView_IncrementalLoading
 		public string Prefix { get; }
 		public bool Manual { get; set; }
 		public int FailCount { get; set; }
+		public int CancelCount { get; set; }
 		public int InFlight { get; private set; }
 		public int MaxInFlight { get; private set; }
 		public List<uint> Requests { get; } = new();
@@ -64,6 +112,13 @@ public class Given_ListView_IncrementalLoading
 				{
 					FailCount--;
 					tcs.SetException(new InvalidOperationException("Simulated failure"));
+					return;
+				}
+
+				if (CancelCount > 0)
+				{
+					CancelCount--;
+					tcs.SetCanceled();
 					return;
 				}
 
@@ -390,7 +445,7 @@ public class Given_ListView_IncrementalLoading
 
 		var failing = list.LoadMoreItemsAsync().AsTask();
 		await WindowHelper.WaitFor(() => failing.IsCompleted, timeoutMS: 3000, message: "Failing request completes");
-		_ = failing.Exception;
+		Assert.AreEqual("Simulated failure", failing.Exception?.InnerException?.Message);
 
 		var result = await list.LoadMoreItemsAsync().AsTask();
 
