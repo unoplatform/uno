@@ -697,19 +697,7 @@ namespace Microsoft.UI.Xaml
 				args.CanBubbleNatively = false;
 			}
 
-			UIElement parent = null;
-			if (this is not PopupPanel || this.GetParent() is PopupRoot)
-			{
-				// Sometimes, a PopupPanel will be a parent of an element's template (e.g. ComboBox)
-				// and the parent will not be PopupRoot. In that case, we shouldn't propagate to the element
-				parent = this.GetParent() as UIElement;
-			}
-			else
-			{
-				// Make sure that the visual tree root element still gets notified that the event has reached the top of the tree
-				// This is important to ensure to clear any relevant global state, e.g. for pointers to clear capture on pointer up (cf. InputManager).
-				parent = this.XamlRoot?.VisualTree.RootElement;
-			}
+			var parent = GetManagedBubblingParent();
 
 			// [11] A parent is defined?
 			if (parent is null)
@@ -719,6 +707,21 @@ namespace Microsoft.UI.Xaml
 
 			// [13] Raise on parent
 			return RaiseOnParent(routedEvent, args, parent, ctx);
+		}
+
+		/// <summary>
+		/// Gets the parent that the managed bubbling of a routed event goes to from this element.
+		/// </summary>
+		private UIElement GetManagedBubblingParent()
+		{
+			if (this is not PopupPanel || this.GetParent() is PopupRoot)
+			{
+				return this.GetParent() as UIElement;
+			}
+
+			// A PopupPanel inside a template (e.g. ComboBox) isn't under the PopupRoot: skip its template parent, but let the root
+			// still see the event reach the top (e.g. to clear captures on pointer up, cf. InputManager).
+			return this.XamlRoot?.VisualTree.RootElement;
 		}
 
 		/// <summary>
