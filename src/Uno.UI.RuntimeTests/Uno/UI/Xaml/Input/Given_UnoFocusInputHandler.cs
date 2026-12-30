@@ -118,6 +118,56 @@ public class Given_UnoFocusInputHandler
 		Assert.AreEqual(FocusInputDeviceKind.Keyboard, device);
 	}
 
+
+	[TestMethod]
+	[RequiresFullWindow]
+	[DataRow("TextBox", "GamepadDpadRight", "right", 0)]
+	[DataRow("TextBox", "GamepadDpadDown", "below", 0)]
+	[DataRow("TextBox", "right", "middle", 1)]
+	[DataRow("PasswordBox", "GamepadDpadRight", "right", null)]
+	[DataRow("PasswordBox", "GamepadDpadDown", "below", null)]
+	[DataRow("PasswordBox", "right", "middle", null)]
+	[DataRow("RichEditBox", "GamepadDpadRight", "right", 0)]
+	[DataRow("RichEditBox", "GamepadDpadDown", "below", 0)]
+	[DataRow("RichEditBox", "right", "middle", 1)]
+	public async Task When_DPad_In_Text_Control_Then_Focus_Moves_And_Arrows_Move_Caret(string control, string key, string expectedFocus, int? expectedCaret)
+	{
+		Control middle = control switch
+		{
+			"TextBox" => new TextBox { Text = "one two" },
+			"PasswordBox" => new PasswordBox { Password = "one two" },
+			_ => new RichEditBox(),
+		};
+		(middle as RichEditBox)?.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, "one two");
+		middle.Name = "middle";
+		middle.Width = 200;
+
+		var panel = new StackPanel
+		{
+			XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled,
+			Children =
+			{
+				new StackPanel { Orientation = Orientation.Horizontal, Children = { middle, new Button { Name = "right", Content = "right" } } },
+				new Button { Name = "below", Content = "below", Width = 200 },
+			},
+		};
+		await UITestHelper.Load(panel);
+		middle.Focus(FocusState.Keyboard);
+		await WindowHelper.WaitForIdle();
+
+		await KeyboardHelper.PressKeySequence($"$d$_{key}#$u$_{key}");
+		await WindowHelper.WaitForIdle();
+
+		int? caret = middle switch
+		{
+			TextBox textBox => textBox.SelectionStart,
+			RichEditBox richEditBox => richEditBox.Document.Selection.StartPosition,
+			_ => null,
+		};
+		Assert.AreEqual(expectedFocus, ((FrameworkElement)FocusManager.GetFocusedElement(panel.XamlRoot)).Name);
+		Assert.AreEqual(expectedCaret, caret);
+	}
+
 	private async Task<FocusInputDeviceKind?> GetFocusMoveInputDeviceAsync(System.Func<Task> pressRight)
 	{
 		var grid = CreateButtonGrid(XYFocusKeyboardNavigationMode.Enabled);

@@ -1169,6 +1169,12 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	partial void OnKeyDownPartial(KeyRoutedEventArgs args)
 	{
+		// Gamepad directions move focus, they do not move the caret, as in WinUI.
+		if (FocusHelper.IsGamepadNavigationDirection(args.OriginalKey))
+		{
+			return;
+		}
+
 		// This is a minimal copy of OnkeyDownSkia that just sets args.Handled without doing any work.
 		// This is to match WinUI behavior where Handled is set for certain keys before public
 		// subscribers get the event, but before any actual text processing is done.
@@ -1273,6 +1279,11 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	private void OnKeyDownSkia(KeyRoutedEventArgs args)
 	{
+		if (FocusHelper.IsGamepadNavigationDirection(args.OriginalKey))
+		{
+			return;
+		}
+
 		_pendingHistoryRecord = null;
 
 		if (SelectionFlyout?.IsOpen == true)
