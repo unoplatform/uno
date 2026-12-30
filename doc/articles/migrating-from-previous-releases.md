@@ -111,8 +111,31 @@ load, even with `SelectionMode="None"`; only the multi-select modes skip the syn
 
 ### `ScrollViewer.ViewChanging` is raised
 
-`ScrollViewer.ViewChanging` is now raised before each `ViewChanged` while the view moves, as on
-WinUI.
+`ScrollViewer.ViewChanging` is now raised before each `ViewChanged` while the view moves or zooms, as
+on WinUI.
+
+### `ScrollViewer.ZoomMode` no longer limits zooming from code
+
+`ScrollViewer.ChangeView` now zooms even with `ZoomMode="Disabled"`, and switching `ZoomMode` to
+`Disabled` keeps the current zoom factor, as on WinUI. `ZoomMode` only controls zooming by the user. To
+go back to the original size, call `ChangeView(null, null, 1)`.
+
+### Focus scrolls the focused element into view later, and with a margin
+
+When focus moves to an element outside the viewport of its `ScrollViewer`, the scroll now differs in two
+ways, as on WinUI. This applies to every focusable element, not only to list items:
+
+- **It happens after the focus change.** `ScrollViewer.VerticalOffset` still has the old value right after
+  `Focus()` returns. Read it from `ViewChanged` instead.
+- **It leaves some room around the element**: 20 pixels, or the margin of the focus visual, where the
+  viewport is large enough.
+
+### `ItemsPresenter` drops the trailing padding for `StackPanel`
+
+`ItemsPresenter` no longer adds its trailing padding along the panel's orientation when the items panel
+isn't `ItemsStackPanel` or `ItemsWrapGrid`, as on WinUI. For example, an `ItemsControl` with `Padding="16"`
+over a vertical `StackPanel` has no padding below the last item. Set a `Margin` on the items panel to get
+it back.
 
 ### ListView and GridView API aligned with WinUI
 
@@ -138,6 +161,17 @@ API and changes a few signatures to match WinUI:
 - `ListBox.SelectedItems` raises `IObservableVector<object>.VectorChanged`, as on WinUI, and no longer
   implements `INotifyCollectionChanged`. An item that is in the list twice is selected once per
   position.
+- `ContainerFromItem` and `IndexFromContainer` return `null` and -1 for an item that was just added or
+  replaced when they are called from a `CollectionChanged` handler. The container exists after the next
+  layout pass.
+- Changing `SelectedValuePath` clears the selection when the current `SelectedValue` isn't found with
+  the new path.
+- With an `ItemsSource` that implements `ISelectionInfo`, `SelectedIndex` stays -1 while the source
+  reports items as selected. Read the selection from the source.
+- When `ISupportIncrementalLoading.LoadMoreItemsAsync` fails, the list stops loading more items for as
+  long as the control lives. Handle errors in the source and return a count of 0 instead.
+- A `TreeView` node whose container has a two-way binding on `IsSelected` is no longer selected again when
+  its collapsed parent is expanded.
 - `ListViewBase.IsSwipeEnabled` and `ListViewBase.IsZoomedInView` default to `true`, as on WinUI.
 - `ListViewItemAutomationPeer` and `GridViewItemAutomationPeer` derive from
   `ListViewBaseItemAutomationPeer`, as on WinUI.
