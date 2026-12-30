@@ -49,6 +49,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Tom_Scrolled_Then_ClientCoordinates_Are_Unchanged_And_Screen_Follows_The_Text()
 	{
