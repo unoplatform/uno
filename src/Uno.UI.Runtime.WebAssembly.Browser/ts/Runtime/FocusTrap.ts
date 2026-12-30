@@ -11,7 +11,7 @@ namespace Uno.UI.Runtime {
 
 	/**
 	 * Modal focus trap for ContentDialog and modal overlays.
-	 * Manages aria-hidden on background, Tab/Shift+Tab wrapping,
+	 * Manages aria-hidden on background, keeps Tab inside the modal,
 	 * nested modal support, and focus restoration on close.
 	 */
 	export class FocusTrap {
@@ -19,7 +19,7 @@ namespace Uno.UI.Runtime {
 
 		/**
 		 * Activates a focus trap for a modal dialog.
-		 * Hides background elements and starts Tab wrapping.
+		 * Hides background elements and keeps Tab inside the modal.
 		 */
 		public static activateFocusTrap(modalHandle: number, triggerHandle: number, focusableHandles: number[]): void {
 			const parentState = FocusTrap.activeTrap;
@@ -50,14 +50,11 @@ namespace Uno.UI.Runtime {
 				modalElement.setAttribute("aria-modal", "true");
 			}
 
-			// Create keydown handler for Tab wrapping.
-			// Use capture phase so user code cannot stopPropagation() to escape the trap.
+			// Managed focus navigation owns Tab (it cycles inside the dialog's popup); this only cancels the browser's own
+			// Tab navigation, which would leave the modal. Capture phase, so app handlers can't stop it first.
 			const keydownHandler = (e: KeyboardEvent) => {
 				if (e.key === "Tab") {
-					const wrapped = FocusTrap.handleTrapTab(modalHandle, e.shiftKey);
-					if (wrapped) {
-						e.preventDefault();
-					}
+					e.preventDefault();
 				}
 			};
 
@@ -99,7 +96,8 @@ namespace Uno.UI.Runtime {
 					if (current.parentState?.modalHandle === modalHandle) {
 						const target = current.parentState;
 						document.removeEventListener("keydown", target.keydownHandler, true);
-						FocusTrap.restoreHiddenElements(target);
+						FocusTrap.handOverHiddenElements(target, current);
+						FocusTrap.handOverTrigger(target, current);
 						FocusTrap.removeDialogRole(target.modalHandle);
 						// Splice out of linked list
 						current.parentState = target.parentState;
@@ -146,55 +144,6 @@ namespace Uno.UI.Runtime {
 		}
 
 		/**
-		 * Handles Tab/Shift+Tab within a focus trap.
-		 * Returns true if focus was wrapped.
-		 */
-		public static handleTrapTab(modalHandle: number, shiftKey: boolean): boolean {
-			const trap = FocusTrap.activeTrap;
-			if (!trap || trap.modalHandle !== modalHandle || trap.focusableHandles.length === 0) {
-				return false;
-			}
-
-			// Focus on a part of a split button is focus on its node.
-			const focused = document.activeElement;
-			const activeElement = focused instanceof HTMLElement && focused.dataset.unoSplitPart
-				? focused.parentElement
-				: focused;
-			const handles = trap.focusableHandles;
-
-			// Find current position in focusable list
-			let currentIndex = -1;
-			for (let i = 0; i < handles.length; i++) {
-				if (activeElement?.id === `uno-semantics-${handles[i]}`) {
-					currentIndex = i;
-					break;
-				}
-			}
-
-			if (shiftKey) {
-				// Shift+Tab: wrap from first to last
-				if (currentIndex <= 0) {
-					const lastElement = document.getElementById(`uno-semantics-${handles[handles.length - 1]}`);
-					if (lastElement) {
-						Accessibility.focusNode(lastElement, false);
-						return true;
-					}
-				}
-			} else {
-				// Tab: wrap from last to first
-				if (currentIndex >= handles.length - 1) {
-					const firstElement = document.getElementById(`uno-semantics-${handles[0]}`);
-					if (firstElement) {
-						Accessibility.focusNode(firstElement, false);
-						return true;
-					}
-				}
-			}
-
-			return false;
-		}
-
-		/**
 		 * Returns whether a focus trap is currently active.
 		 */
 		public static isFocusTrapActive(): boolean {
@@ -210,16 +159,46 @@ namespace Uno.UI.Runtime {
 
 		private static restoreHiddenElements(trap: FocusTrapState): void {
 			for (const item of trap.hiddenElements) {
-				if (item.originalAriaHidden !== null) {
-					item.element.setAttribute("aria-hidden", item.originalAriaHidden);
+				FocusTrap.restoreHiddenElement(item);
+			}
+		}
+
+		private static restoreHiddenElement(item: FocusTrapState["hiddenElements"][number]): void {
+			if (item.originalAriaHidden !== null) {
+				item.element.setAttribute("aria-hidden", item.originalAriaHidden);
+			} else {
+				item.element.removeAttribute("aria-hidden");
+			}
+			if (item.originalTabIndex !== null) {
+				item.element.setAttribute("tabindex", item.originalTabIndex);
+			} else {
+				item.element.removeAttribute("tabindex");
+			}
+		}
+
+		/**
+		 * The trap above a closing one recorded, as the elements' original state, the state the closing trap gave them.
+		 * It gets the closing trap's originals instead, and keeps the elements hidden while it is open.
+		 */
+		private static handOverHiddenElements(closing: FocusTrapState, above: FocusTrapState): void {
+			for (const item of closing.hiddenElements) {
+				const record = above.hiddenElements.find(r => r.element === item.element);
+				if (record) {
+					record.originalAriaHidden = item.originalAriaHidden;
+					record.originalTabIndex = item.originalTabIndex;
 				} else {
-					item.element.removeAttribute("aria-hidden");
+					FocusTrap.restoreHiddenElement(item);
 				}
-				if (item.originalTabIndex !== null) {
-					item.element.setAttribute("tabindex", item.originalTabIndex);
-				} else {
-					item.element.removeAttribute("tabindex");
-				}
+			}
+		}
+
+		/**
+		 * A trap opened from inside a closing one would give focus back to an element that is gone:
+		 * it gives it back where the closing one would have instead.
+		 */
+		private static handOverTrigger(closing: FocusTrapState, above: FocusTrapState): void {
+			if (!document.getElementById(`uno-semantics-${above.triggerHandle}`)) {
+				above.triggerHandle = closing.triggerHandle;
 			}
 		}
 
