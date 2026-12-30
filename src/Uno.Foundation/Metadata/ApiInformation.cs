@@ -105,7 +105,7 @@ public static partial class ApiInformation
 			&& (inputParameterCount is null || m.GetParameters().Length == inputParameterCount)
 			&& IsImplementedByUno(m));
 
-	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "GetMethods may return no match, normal flow of operation")]
+	[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "The type is not annotated for trimming, as with IsPropertyPresent; members are looked up by name at runtime")]
 	internal static bool IsMethodPresent(Type type, string methodName)
 		=> IsMethodImplemented(type, methodName);
 
