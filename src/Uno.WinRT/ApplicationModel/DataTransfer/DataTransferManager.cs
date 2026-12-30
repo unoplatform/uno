@@ -77,6 +77,11 @@ namespace Windows.ApplicationModel.DataTransfer
 
 			return null;
 		}
+
+		// Text and web link are alternative formats of the same content, so a text
+		// that only repeats the link, bar whitespace, should not be sent as well.
+		internal static bool IsTextSameAsUri(string? text, Uri? uri)
+			=> uri is not null && text is not null && text.Trim() == uri.OriginalString;
 	}
 }
 #endif

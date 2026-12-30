@@ -42,9 +42,7 @@ namespace Windows.ApplicationModel.DataTransfer
 			if (dataPackageView.Contains(StandardDataFormats.Text))
 			{
 				var text = await dataPackageView.GetTextAsync();
-				// Text and web link are alternative formats of the same
-				// content, so do not send the link twice.
-				if (text != uri?.OriginalString)
+				if (!IsTextSameAsUri(text, uri))
 				{
 					sharedData.Add(new DataActivityItemSource(new NSString(text), title));
 				}
