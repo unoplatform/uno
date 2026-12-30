@@ -40,10 +40,13 @@ On Windows (WinAppSDK), these types come from the [`CommunityToolkit.WinUI.Lotti
 ```xml
 <ItemGroup Condition="$(TargetFramework.Contains('windows10'))">
     <PackageReference Include="CommunityToolkit.WinUI.Lottie" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" />
 </ItemGroup>
 ```
 
-Without it, the Windows build fails with `WMC0001: Unknown type 'LottieVisualSource'`, and the Uno.Sdk reports [UNOB0034](xref:Build.Solution.error-codes#unob0034-lottie-xaml-on-winappsdk-needs-the-communitytoolkitwinuilottie-package) on the XAML file.
+Reference `Microsoft.Graphics.Win2D` 1.3.1 or later as well. The Lottie package depends on an older Win2D whose native DLL is not picked up by a `win-x64` build, so without the direct reference the app builds but Lottie animations do not load on Windows.
+
+Without the Lottie package, the Windows build fails with `WMC0001: Unknown type 'LottieVisualSource'`, and the Uno.Sdk reports [UNOB0034](xref:Build.Solution.error-codes#unob0034-lottie-xaml-on-winappsdk-needs-the-communitytoolkitwinuilottie-package) on the XAML file.
 
 ### Lottie renderers
 
