@@ -58,10 +58,7 @@ public partial class Given_RichEditBox
 		range.GetRect(PointOptions.ClientCoordinates | keepScroll, out var clientBefore, out _);
 		range.GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Top, keepScroll, out var screenBefore);
 
-		var scrollViewer = GetGeometryScrollViewer(sut);
-		scrollViewer.ChangeView(null, 1000, null, disableAnimation: true);
-		await WindowHelper.WaitForIdle();
-		Assert.IsTrue(scrollViewer.VerticalOffset > 0, "The content should be scrolled.");
+		var scrollViewer = await ScrollToEnd(sut);
 
 		range.GetRect(PointOptions.ClientCoordinates | keepScroll, out var clientAfter, out _);
 		range.GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Top, keepScroll, out var screenAfter);
@@ -77,9 +74,7 @@ public partial class Given_RichEditBox
 	public async Task When_Tom_GetRangeFromPoint_Round_Trips_Both_Coordinate_Spaces()
 	{
 		var sut = await LoadScrollableRichEditBox();
-		var scrollViewer = GetGeometryScrollViewer(sut);
-		scrollViewer.ChangeView(null, 1000, null, disableAnimation: true);
-		await WindowHelper.WaitForIdle();
+		await ScrollToEnd(sut);
 
 		var range = sut.Document.GetRange(30, 30);
 		range.GetRect(PointOptions.ClientCoordinates, out var client, out _);
@@ -90,6 +85,27 @@ public partial class Given_RichEditBox
 
 		Assert.AreEqual(30, fromClient.StartPosition);
 		Assert.AreEqual(30, fromScreen.StartPosition);
+	}
+
+	// WinUI can update VerticalOffset before the text it renders moves, so wait for the text itself.
+	private static async Task<ScrollViewer> ScrollToEnd(RichEditBox sut)
+	{
+		var scrollViewer = GetGeometryScrollViewer(sut);
+		var before = GetTextTop();
+		scrollViewer.ChangeView(null, 1000, null, disableAnimation: true);
+		await WindowHelper.WaitFor(() => scrollViewer.VerticalOffset > 0 && GetTextTop() != before, timeoutMS: 5000, message: "The text should scroll.");
+		await WindowHelper.WaitForIdle();
+		return scrollViewer;
+
+		double GetTextTop()
+		{
+			sut.Document.GetRange(0, 0).GetPoint(
+				HorizontalCharacterAlignment.Left,
+				VerticalCharacterAlignment.Top,
+				PointOptions.NoHorizontalScroll | PointOptions.NoVerticalScroll,
+				out var point);
+			return point.Y;
+		}
 	}
 
 	private static async Task<RichEditBox> LoadScrollableRichEditBox()
