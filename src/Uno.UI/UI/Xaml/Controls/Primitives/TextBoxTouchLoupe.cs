@@ -57,6 +57,10 @@ internal sealed class TextBoxTouchLoupe
 			RenderTransform = _placement,
 			Child = _content
 		};
+
+		// The source is a TextBox's display block, which has no layout rounding adjustment and draws its text at its top:
+		// so must the copy.
+		_text.UseLayoutRounding = false;
 	}
 
 	// Test hook: whether the loupe is actually painted.

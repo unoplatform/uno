@@ -136,7 +136,7 @@ partial class RichTextBlockOverflow
 	private Hyperlink? FindHyperlinkAt(PointerRoutedEventArgs e)
 	{
 		var point = e.GetCurrentPoint(this).Position;
-		var adjustedPoint = new Point(point.X - Padding.Left, point.Y - Padding.Top);
+		var adjustedPoint = new Point(point.X - TextOrigin.X, point.Y - TextOrigin.Y);
 
 		foreach (var layout in _paragraphLayouts)
 		{
