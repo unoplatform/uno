@@ -223,7 +223,7 @@ namespace Windows.UI.Input
 				}
 				else
 				{
-					gesture.ProcessComplete();
+					gesture.ProcessUpElsewhere(value);
 				}
 			}
 			else if (_log.IsEnabled(LogLevel.Debug))
