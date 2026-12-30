@@ -65,4 +65,65 @@ public class Given_ListViewArrowKeys
 
 		object FocusedRow() => list.ItemFromContainer((DependencyObject)FocusManager.GetFocusedElement(list.XamlRoot!)!);
 	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24714")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // KeyboardHelper raises no keys there.
+	public async Task When_Page_Keys_Not_From_An_Item_Then_List_Scrolls()
+	{
+		Button header = new() { Content = "Header" };
+		ListView list = new() { Width = 200, Height = 300, Header = header, ItemsSource = Enumerable.Range(0, 100).Select(i => $"Row {i}").ToList() };
+		await UITestHelper.Load(list);
+		var scrollViewer = list.FindVisualChildByType<ScrollViewer>()!;
+		header.Focus(FocusState.Keyboard);
+		await WindowHelper.WaitForIdle();
+
+		await KeyboardHelper.PageDown();
+		await WindowHelper.WaitForIdle();
+		Assert.AreEqual(scrollViewer.ViewportHeight, scrollViewer.VerticalOffset, 1, "PageDown");
+
+		await KeyboardHelper.PressKeySequence("$d$_pageup#$u$_pageup");
+		await WindowHelper.WaitForIdle();
+		Assert.AreEqual(0, scrollViewer.VerticalOffset, 1, "PageUp");
+	}
+
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // KeyboardHelper raises no keys there.
+	public async Task When_Arrow_Past_The_Edge_Item_Then_Scrolls_A_Line(bool down)
+	{
+		ListView list = new()
+		{
+			Width = 200,
+			Height = 300,
+			Header = new Border { Height = 400 },
+			Footer = new Border { Height = 400 },
+			ItemsSource = Enumerable.Range(0, 20).Select(i => $"Row {i}").ToList(),
+		};
+		await UITestHelper.Load(list);
+		var scrollViewer = list.FindVisualChildByType<ScrollViewer>()!;
+
+		var edge = down ? 19 : 0;
+		list.ScrollIntoView(list.Items[edge]);
+		await WindowHelper.WaitFor(() => list.ContainerFromIndex(edge) is not null);
+		await WindowHelper.WaitForIdle();
+		((Control)list.ContainerFromIndex(edge)).Focus(FocusState.Keyboard);
+		await WindowHelper.WaitForIdle();
+		var before = scrollViewer.VerticalOffset;
+
+		await (down ? KeyboardHelper.Down() : KeyboardHelper.Up());
+		await WindowHelper.WaitForIdle();
+
+		if (down)
+		{
+			Assert.IsGreaterThan(before, scrollViewer.VerticalOffset);
+		}
+		else
+		{
+			Assert.IsLessThan(before, scrollViewer.VerticalOffset);
+		}
+
+		Assert.IsLessThan(200, Math.Abs(scrollViewer.VerticalOffset - before), "A line, not a page");
+	}
 }
