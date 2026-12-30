@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using AwesomeAssertions.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.DataBinding;
@@ -398,51 +399,122 @@ namespace Uno.UI.Tests.BinderTests
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
-		public void When_Property_RegisterTwice_With_Same_Type_Then_Returns_Existing()
+		[DataRow(false, false)]
+		[DataRow(true, true)]
+		[DataRow(false, true)]
+		[DataRow(true, false)]
+		public void When_Property_RegisterTwice_Then_Properties_Are_Independent(bool firstAttached, bool secondAttached)
 		{
-			// WinUI does not throw when the same (name, ownerType, propertyType) is registered
-			// twice (the official WinUI Gallery relies on this). Match that by returning the
-			// already-registered property instead of throwing.
-			var testProperty = DependencyProperty.Register(nameof(When_Property_RegisterTwice_With_Same_Type_Then_Returns_Existing), typeof(string), typeof(MockDependencyObject), new PropertyMetadata("42"));
-			var secondProperty = DependencyProperty.Register(nameof(When_Property_RegisterTwice_With_Same_Type_Then_Returns_Existing), typeof(string), typeof(MockDependencyObject), new PropertyMetadata("99"));
+			// WinUI allocates a new property per registration (MetadataAPI::RegisterDependencyProperty).
+			var name = $"{nameof(When_Property_RegisterTwice_Then_Properties_Are_Independent)}_{firstAttached}_{secondAttached}";
+			var secondCallbackCount = 0;
 
-			Assert.AreSame(testProperty, secondProperty);
+			var first = RegisterProperty(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("first"), firstAttached);
+			var second = RegisterProperty(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("second", new PropertyChangedCallback((_, _) => secondCallbackCount++)), secondAttached);
 
-			// The first registration wins: the second registration's metadata is discarded.
-			Assert.AreEqual("42", testProperty.GetMetadata(typeof(MockDependencyObject)).DefaultValue);
+			Assert.AreNotSame(first, second);
+			Assert.AreEqual(firstAttached, first.IsAttached);
+			Assert.AreEqual(secondAttached, second.IsAttached);
+
+			var SUT = new MockDependencyObject();
+			Assert.AreEqual("first", SUT.GetValue(first));
+			Assert.AreEqual("second", SUT.GetValue(second));
+
+			SUT.SetValue(first, "changed");
+			Assert.AreEqual("changed", SUT.GetValue(first));
+			Assert.AreEqual("second", SUT.GetValue(second));
+			Assert.AreEqual(0, secondCallbackCount);
+
+			SUT.SetValue(second, "changed too");
+			Assert.AreEqual("changed", SUT.GetValue(first));
+			Assert.AreEqual(1, secondCallbackCount);
 		}
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
-		public void When_Property_RegisterTwice_With_Different_Type_Then_Fail()
+		public void When_Property_RegisterTwice_With_Different_Type_Then_Properties_Are_Independent()
 		{
-			// A same-name registration with a different property type is still a genuine conflict.
-			var testProperty = DependencyProperty.Register(nameof(When_Property_RegisterTwice_With_Different_Type_Then_Fail), typeof(string), typeof(MockDependencyObject), new PropertyMetadata("42"));
-			Assert.ThrowsExactly<InvalidOperationException>(() => DependencyProperty.Register(nameof(When_Property_RegisterTwice_With_Different_Type_Then_Fail), typeof(int), typeof(MockDependencyObject), new PropertyMetadata(42)));
+			var name = nameof(When_Property_RegisterTwice_With_Different_Type_Then_Properties_Are_Independent);
+			var first = DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("first"));
+			var second = DependencyProperty.Register(name, typeof(int), typeof(MockDependencyObject), new PropertyMetadata(42));
+
+			var SUT = new MockDependencyObject();
+			Assert.AreEqual("first", SUT.GetValue(first));
+			Assert.AreEqual(42, SUT.GetValue(second));
 		}
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
-		public void When_AttachedProperty_RegisterTwice_With_Same_Type_Then_Returns_Existing()
+		public void When_Property_RegisterTwice_Then_Name_Resolves_To_Last()
 		{
-			var testProperty = DependencyProperty.RegisterAttached(nameof(When_AttachedProperty_RegisterTwice_With_Same_Type_Then_Returns_Existing), typeof(string), typeof(MockDependencyObject), new PropertyMetadata("42"));
-			var secondProperty = DependencyProperty.RegisterAttached(nameof(When_AttachedProperty_RegisterTwice_With_Same_Type_Then_Returns_Existing), typeof(string), typeof(MockDependencyObject), new PropertyMetadata("99"));
+			var name = nameof(When_Property_RegisterTwice_Then_Name_Resolves_To_Last);
+			var first = DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("first"));
 
-			Assert.AreSame(testProperty, secondProperty);
+			// Fills the lookup caches with the first property.
+			Assert.AreSame(first, DependencyProperty.GetProperty(typeof(MockDependencyObject), name));
+			Assert.AreSame(first, DependencyProperty.GetProperty(typeof(MockDependencyObject2), name));
+			Assert.AreEqual("first", GetBoundValue());
 
-			// The first registration wins: the second registration's metadata is discarded.
-			Assert.AreEqual("42", testProperty.GetMetadata(typeof(MockDependencyObject)).DefaultValue);
+			var second = DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("second"));
+
+			Assert.AreSame(second, DependencyProperty.GetProperty(typeof(MockDependencyObject), name));
+			Assert.AreSame(second, DependencyProperty.GetProperty(typeof(MockDependencyObject2), name));
+			Assert.AreEqual("second", GetBoundValue());
+
+			object GetBoundValue()
+			{
+				var target = new MockDependencyObject();
+				target.SetBinding(FrameworkElement.TagProperty, new Binding { Path = new PropertyPath(name), Source = new MockDependencyObject() });
+				return target.Tag;
+			}
 		}
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
-		public void When_Property_Registered_Then_RegisterAttached_With_Same_Type_Then_Fail()
+		public void When_BuiltIn_Property_Registered_Again_Then_Name_Resolves_To_BuiltIn()
 		{
-			// Same name and property type, but a different attached-ness, is a genuine conflict:
-			// returning the existing property would hand the caller a wrong IsAttached flag.
-			var testProperty = DependencyProperty.Register(nameof(When_Property_Registered_Then_RegisterAttached_With_Same_Type_Then_Fail), typeof(string), typeof(MockDependencyObject), new PropertyMetadata("42"));
-			Assert.ThrowsExactly<InvalidOperationException>(() => DependencyProperty.RegisterAttached(nameof(When_Property_Registered_Then_RegisterAttached_With_Same_Type_Then_Fail), typeof(string), typeof(MockDependencyObject), new PropertyMetadata("42")));
+			// WinUI looks up the built-in properties before the custom ones (MetadataAPI::TryGetDependencyPropertyByName).
+			var custom = DependencyProperty.Register("Tag", typeof(object), typeof(FrameworkElement), new PropertyMetadata("custom"));
+
+			Assert.AreNotSame(FrameworkElement.TagProperty, custom);
+			Assert.AreSame(FrameworkElement.TagProperty, DependencyProperty.GetProperty(typeof(FrameworkElement), "Tag"));
+			Assert.AreEqual("custom", new MockDependencyObject().GetValue(custom));
 		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+		public void When_Same_Property_Registered_Concurrently()
+		{
+			const int threads = 8;
+			const int properties = 200;
+
+			var registered = new DependencyProperty[threads][];
+			using var barrier = new Barrier(threads);
+
+			var workers = Enumerable.Range(0, threads).Select(thread => Task.Factory.StartNew(() =>
+			{
+				registered[thread] = new DependencyProperty[properties];
+				for (var i = 0; i < properties; i++)
+				{
+					Assert.IsTrue(barrier.SignalAndWait(TimeSpan.FromSeconds(10)), "Another thread failed to register.");
+					registered[thread][i] = DependencyProperty.Register($"P{i}", typeof(string), typeof(ConcurrentRegistrationObject), new PropertyMetadata("42"));
+				}
+			}, TaskCreationOptions.LongRunning)).ToArray();
+
+			Task.WaitAll(workers);
+
+			Assert.AreEqual(threads * properties, registered.SelectMany(p => p).Distinct().Count());
+			for (var i = 0; i < properties; i++)
+			{
+				var byName = DependencyProperty.GetProperty(typeof(ConcurrentRegistrationObject), $"P{i}");
+				Assert.IsTrue(registered.Any(p => p[i] == byName), $"P{i} doesn't resolve by name.");
+			}
+		}
+
+		private static DependencyProperty RegisterProperty(string name, Type propertyType, Type ownerType, PropertyMetadata metadata, bool attached)
+			=> attached
+				? DependencyProperty.RegisterAttached(name, propertyType, ownerType, metadata)
+				: DependencyProperty.Register(name, propertyType, ownerType, metadata);
 
 		[TestMethod]
 		public void When_Local_Value_Cleared_Then_Default_Returned()
@@ -2033,6 +2105,10 @@ namespace Uno.UI.Tests.BinderTests
 	partial class MockDependencyObject : FrameworkElement
 	{
 
+	}
+
+	partial class ConcurrentRegistrationObject : DependencyObject
+	{
 	}
 
 	partial class MockDependencyObject2 : MockDependencyObject
