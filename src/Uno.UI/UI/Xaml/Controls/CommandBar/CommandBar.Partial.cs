@@ -15,6 +15,7 @@ using Uno.Foundation.Logging;
 using Windows.Foundation;
 using Windows.Foundation.Collections;
 using Windows.System;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -70,6 +71,8 @@ namespace Microsoft.UI.Xaml.Controls
 		Popup? m_tpOverflowPopup;
 		ItemsPresenter? m_tpOverflowPresenterItemsPresenter;
 		FrameworkElement? m_tpWindowedPopupPadding;
+		Button? m_tpMoreButton;
+		int m_automationSizeOfSet = -1;
 
 		double m_overflowContentMinWidth;
 		double m_overflowContentTouchMinWidth;
@@ -233,11 +236,14 @@ namespace Microsoft.UI.Xaml.Controls
 			m_tpOverflowPopup = null;
 			m_tpOverflowPresenterItemsPresenter = null;
 			m_tpWindowedPopupPadding = null;
+			m_tpMoreButton = null;
+			m_automationSizeOfSet = -1;
 
 			base.OnApplyTemplate();
 
 			GetTemplatePart("PrimaryItemsControl", out m_tpPrimaryItemsControlPart);
 			GetTemplatePart("SecondaryItemsControl", out m_tpSecondaryItemsControlPart);
+			GetTemplatePart("MoreButton", out m_tpMoreButton);
 
 			if (m_tpSecondaryItemsControlPart is { })
 			{
@@ -2772,7 +2778,16 @@ _Check_return_ HRESULT CommandBar::NotifyDeferredElementStateChanged(
 
 			if (itemFound)
 			{
+				// The overflow ("more") button is the last item in the primary
+				// set when it is shown, as in WinUI.
+				if (CommandBarTemplateSettings?.EffectiveOverflowButtonVisibility == Visibility.Visible)
+				{
+					interactableElementCount++;
+				}
+
 				sizeOfSet = interactableElementCount;
+				UpdateOverflowButtonAutomationSetNumbers(sizeOfSet);
+				return sizeOfSet;
 			}
 
 			itemsCount = 0;
@@ -2817,6 +2832,16 @@ _Check_return_ HRESULT CommandBar::NotifyDeferredElementStateChanged(
 			}
 
 			return sizeOfSet;
+		}
+
+		private void UpdateOverflowButtonAutomationSetNumbers(int sizeOfSet)
+		{
+			if (m_tpMoreButton is { } && m_automationSizeOfSet != sizeOfSet)
+			{
+				m_automationSizeOfSet = sizeOfSet;
+				AutomationProperties.SetPositionInSet(m_tpMoreButton, sizeOfSet);
+				AutomationProperties.SetSizeOfSet(m_tpMoreButton, sizeOfSet);
+			}
 		}
 
 		private void TrimPrimaryCommandSeparatorInOverflow(ref int primaryCommandsCountInTransition)
