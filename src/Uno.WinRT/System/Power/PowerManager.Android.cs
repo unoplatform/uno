@@ -105,8 +105,12 @@ public partial class PowerManager
 	static partial void EndRemainingChargePercent() =>
 		TryUnregisterAndroidBatteryChangedBroadcastReceiver();
 
-	static partial void StartPowerSupplyStatus() =>
+	static partial void StartPowerSupplyStatus()
+	{
+		// The value is not updated while nobody listens, so a stale one could hide the next change.
+		_lastPowerSupplyStatus = GetPowerSupplyStatus();
 		TryRegisterAndroidPowerConnectionBroadcastReceiver();
+	}
 
 	static partial void EndPowerSupplyStatus() =>
 		TryUnregisterAndroidPowerConnectionBroadcastReceiver();

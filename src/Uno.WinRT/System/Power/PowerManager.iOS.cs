@@ -68,6 +68,10 @@ public partial class PowerManager
 	private static void StartIosBatteryState()
 	{
 		if (_isSimulator) return;
+
+		// The values are not updated while nobody listens, so stale ones could hide the next change.
+		_lastBatteryStatus = GetBatteryStatus();
+		_lastPowerSupplyStatus = GetPowerSupplyStatus();
 		TryAddNotificationSubscription(
 			UIDevice.BatteryStateDidChangeNotification,
 			ref _batteryStateChangeSubscription,
