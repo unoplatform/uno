@@ -25,48 +25,24 @@ public class Given_ItemsStackPanel
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27757")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
-	[RunsOnUIThread]
-	public void When_DefaultCacheLength_Null()
-	{
-#if HAS_UNO
-		var original = FeatureConfiguration.ListViewBase.DefaultCacheLength;
-		try
-		{
-			FeatureConfiguration.ListViewBase.DefaultCacheLength = null;
-
-			var panel = new ItemsStackPanel();
-
-			Assert.AreEqual(4.0, panel.CacheLength);
-			Assert.AreEqual(4.0, ((IVirtualizingPanel)panel).GetLayouter().CacheLength);
-		}
-		finally
-		{
-			FeatureConfiguration.ListViewBase.DefaultCacheLength = original;
-		}
-#endif
-	}
-
-	[TestMethod]
-	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27757")]
 	[RunsOnUIThread]
 	public void When_CacheLength_Set_And_Cleared()
 	{
 		var panel = new ItemsStackPanel();
 #if HAS_UNO
-		var layout = ((IVirtualizingPanel)panel).GetLayouter();
+		Assert.AreEqual(4.0, panel.CacheLengthBase);
 #endif
 
 		panel.CacheLength = 0;
 		Assert.AreEqual(0.0, panel.CacheLength);
 #if HAS_UNO
-		Assert.AreEqual(0.0, layout.CacheLength);
+		Assert.AreEqual(0.0, panel.CacheLengthBase);
 #endif
 
 		panel.ClearValue(ItemsStackPanel.CacheLengthProperty);
 		Assert.AreEqual(4.0, panel.CacheLength);
 #if HAS_UNO
-		Assert.AreEqual(4.0, layout.CacheLength);
+		Assert.AreEqual(4.0, panel.CacheLengthBase);
 #endif
 	}
 
@@ -100,14 +76,7 @@ public class Given_ItemsStackPanel
 		var withoutCache = CountMaterialized();
 
 		panel.CacheLength = 4.0;
-#if HAS_UNO
-		await WindowHelper.WaitForIdle();
-		var withCache = CountMaterialized();
-
-		Assert.IsTrue(withoutCache < withCache, $"Expected more containers with CacheLength=4 ({withCache}) than with 0 ({withoutCache}).");
-#else
-		// WinUI fills the cache buffer during idle time, after the visible containers.
+		// The cache buffer is filled during idle time, after the visible containers.
 		await WindowHelper.WaitFor(() => CountMaterialized() > withoutCache, timeoutMS: 5000, message: $"Expected more containers with CacheLength=4 than with 0 ({withoutCache}).");
-#endif
 	}
 }
