@@ -773,9 +773,7 @@ namespace Uno.UI.Xaml.Core
 				// a logical link. Only allow the walk up if the logical parent is a popup.
 				if (nextAncestor == null)
 				{
-					// Uno specific: the visual parent of a popup's child is the PopupPanel, so the logical link starts there.
-					nextAncestor = (currentAncestor as PopupPanel)?.Popup
-						?? (currentAncestor as FrameworkElement)?.LogicalParentOverride as Popup;
+					nextAncestor = (currentAncestor as FrameworkElement)?.GetLogicalParentNoRef() as Popup;
 				}
 
 				currentAncestor = nextAncestor;
