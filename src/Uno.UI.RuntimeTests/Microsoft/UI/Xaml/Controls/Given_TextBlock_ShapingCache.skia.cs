@@ -905,11 +905,13 @@ public class Given_TextBlock_ShapingCache
 
 		var measured = (UnicodeText)SUT.ParsedText;
 		SUT.CallArrangeOverride(new Size(5, 5));
+		// Without trimming the arrange keeps the measured height (unbounded in the StackPanel), so only the width is negative.
+		var arranged = new Size(-15, double.PositiveInfinity);
 		Assert.IsFalse(measured.SharesLinesWith((UnicodeText)SUT.ParsedText), "Arrange should lay out again at the negative size.");
-		Assert.AreEqual(new Size(-15, -15), ((UnicodeText)SUT.ParsedText).AvailableSize);
+		Assert.AreEqual(arranged, ((UnicodeText)SUT.ParsedText).AvailableSize);
 
 		fresh.CallArrangeOverride(new Size(5, 5));
-		Assert.AreEqual(new Size(-15, -15), ((UnicodeText)fresh.ParsedText).AvailableSize);
+		Assert.AreEqual(arranged, ((UnicodeText)fresh.ParsedText).AvailableSize);
 
 		AssertSameCharacterRects(fresh, SUT, "at the negative size");
 	}
