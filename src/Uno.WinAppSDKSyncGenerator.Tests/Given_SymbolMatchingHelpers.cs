@@ -26,6 +26,7 @@ public class Given_SymbolMatchingHelpers
 				public SetterBase this[int index] { get => null; set { } }
 				public SetterBase GetFirst() => null;
 				public void Paint(Brush brush) { }
+				public void PaintAll(IList<Brush> brushes) { }
 			}
 
 			public class Transition { }
@@ -54,6 +55,7 @@ public class Given_SymbolMatchingHelpers
 				public T this[int index] { get => default; set { } }
 				public T GetFirst() => default;
 				public void Paint(OtherBrush brush) { }
+				public void PaintAll(IList<OtherBrush> brushes) { }
 			}
 
 			public sealed class SetterBaseCollection : DependencyObjectCollection<SetterBase> { }
@@ -83,6 +85,10 @@ public class Given_SymbolMatchingHelpers
 	[TestMethod]
 	public void When_Parameter_Type_Differs()
 		=> AreMatching("Paint").Should().BeFalse();
+
+	[TestMethod]
+	public void When_Parameter_Type_Argument_Differs()
+		=> AreMatching("PaintAll").Should().BeFalse();
 
 	// List<T>.GetEnumerator returns the List<T>.Enumerator struct, not IEnumerator<T>.
 	[TestMethod]
