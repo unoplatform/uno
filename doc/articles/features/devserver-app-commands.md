@@ -103,6 +103,8 @@ Older App MCP versions identify elements by `--elementRef` only, using the `^ref
 | 0 | The tool succeeded. |
 | 1 | The tool reported an error, `find` matched nothing, `assert` failed, `wait` timed out, or the DevServer could not start. |
 | 2 | Bad arguments, no DevServer with `--no-start`, or the tool is not offered. |
+| 7 | `UNO_PLATFORM_TOKEN` is set, and the DevServer host or licensing add-in is too old for personal access tokens. |
+| 8 | The DevServer runs with a different sign-in: another `UNO_PLATFORM_TOKEN`, or a token where this shell has none. Stop it with `uno-devserver stop`, or use the same sign-in. |
 
 `hot-reload-status --file` maps the verdict of the edit to its own codes:
 
