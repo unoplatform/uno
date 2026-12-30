@@ -40,6 +40,9 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		};
 
+		// Tells us if the KeyDown event came from an item (as opposed to a header or a blank area).
+		private bool m_bKeyDownArgsFromItem;
+
 		// If there is a drag and drop in progress, this is the number of
 		// items being dragged. Outside of a drag, the value is undefined.
 		int m_dragItemsCount;

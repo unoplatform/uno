@@ -71,10 +71,7 @@ namespace Microsoft.UI.Xaml.Controls
 				// instead of an item ListView will just forward the event back to the ScrollView.
 				if (!isHandled)
 				{
-#if !HAS_UNO
-					// TODO Uno: ListViewBase.SetHandleKeyDownArgsFromItem not ported.
 					spParent.SetHandleKeyDownArgsFromItem(true /* fFromItem */);
-#endif
 				}
 
 				if (isHandled)

@@ -87,7 +87,7 @@ partial class Selector
 			return;
 		}
 
-		// TODO Uno: Animated moves (modern panels only in WinUI) are not supported.
+		// TODO Uno: animate is ignored, as ScrollViewer has no animated (DManip) ScrollInDirection. No caller passes true yet.
 		var (physicalOrientation, _ /*pLogicalOrientation*/) = GetItemsHostOrientations();
 		var isVertical = physicalOrientation == Orientation.Vertical;
 		var invert = FlowDirection == FlowDirection.RightToLeft;
