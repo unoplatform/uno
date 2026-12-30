@@ -118,6 +118,8 @@ public class Given_ItemsRepeater_Leak
 	{
 		var source = new CountingCollection { "a", "b" };
 		var refs = CreateNeverLoaded(() => source);
+		// The WebAssembly GC scans the stack conservatively: a stale slot can keep the newest repeater alive, so make that an untracked one.
+		CreateNeverLoaded(() => new ObservableCollection<string>());
 		await WindowHelper.WaitForIdle(); // lets go of work the repeaters queued when they were created
 
 		// Don't yield to the dispatcher here: it would remove the subscriptions of the collected repeaters before the raise.
