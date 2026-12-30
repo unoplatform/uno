@@ -1600,6 +1600,12 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
+			// Checked before anything is detached, so an invalid index leaves every visual where it was.
+			if (index is { } i && (uint)i > (uint)_children.Count)
+			{
+				throw new ArgumentOutOfRangeException(nameof(index));
+			}
+
 			var currentParent = child.GetParent() as UIElement;
 
 			// Already ours, or set as ours by a caller (UIElementCollection.Insert) while still listed by another parent.
@@ -1624,20 +1630,37 @@ namespace Microsoft.UI.Xaml
 				currentParent.RemoveChild(child);
 			}
 
+			var childVisual = child.Visual;
+			var isAtEnd = index is null || index.Value == _children.Count;
+			var siblingVisual = isAtEnd ? null : FindChildVisualFrom(index.Value, childVisual);
+
+			// Still listed by another parent (Insert and the indexer set the parent first, so the removal above doesn't run),
+			// or by this element when added again: a visual is in one collection at most.
+			if (childVisual.Parent is { } previousVisualParent)
+			{
+				previousVisualParent.Children.Remove(childVisual);
+			}
+
 			child.SetParent(this);
 
-			if (index is { } actualIndex && actualIndex != _children.Count)
-			{
-				var currentVisual = _children[actualIndex];
-				_children.Insert(actualIndex, child);
-				TrackStubChild(child, 1);
-				Visual.Children.InsertBelow(child.Visual, currentVisual.Visual);
-			}
-			else
+			if (isAtEnd)
 			{
 				_children.Add(child);
 				TrackStubChild(child, 1);
-				Visual.Children.InsertAtTop(child.Visual);
+				Visual.Children.InsertAtTop(childVisual);
+			}
+			else
+			{
+				_children.Insert(index.Value, child);
+				TrackStubChild(child, 1);
+				if (siblingVisual is not null)
+				{
+					Visual.Children.InsertBelow(childVisual, siblingVisual);
+				}
+				else
+				{
+					Visual.Children.InsertAtTop(childVisual);
+				}
 			}
 
 			var enterParams = new EnterParams(IsActiveInVisualTree);
@@ -1700,21 +1723,25 @@ namespace Microsoft.UI.Xaml
 			var visual = view.Visual;
 			if (visual.Parent == Visual)
 			{
-				Visual next = null;
-				for (var i = newIndex + 1; i < _children.Count; i++)
-				{
-					var candidate = _children[i].Visual;
-					if (candidate != visual && candidate.Parent == Visual)
-					{
-						next = candidate;
-						break;
-					}
-				}
-
-				Visual.Children.Move(visual, next);
+				Visual.Children.Move(visual, FindChildVisualFrom(newIndex + 1, visual));
 			}
 
 			InvalidateMeasure();
+		}
+
+		// The visual of the first child from startIndex that this element's visual lists, other than the one being placed.
+		private Visual FindChildVisualFrom(int startIndex, Visual placed)
+		{
+			for (var i = startIndex; i < _children.Count; i++)
+			{
+				var visual = _children[i].Visual;
+				if (visual != placed && visual.Parent == Visual)
+				{
+					return visual;
+				}
+			}
+
+			return null;
 		}
 
 		internal bool RemoveChild(UIElement child)
