@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
+using System.Runtime.InteropServices.Marshalling;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -246,6 +247,9 @@ internal sealed partial class Win32NativeAotWebView : Win32NativeWebViewBase, IS
 		}
 
 		_openControllers.Remove(_controller);
+
+		// Drops the reference here instead of on the finalizer thread.
+		((ComObject)(object)_controller).FinalRelease();
 	}
 
 	public event EventHandler<CoreWebView2WebResourceRequestedEventArgs>? WebResourceRequested;
