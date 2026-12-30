@@ -124,4 +124,6 @@ internal enum IssueCode
 	WorkspaceAmbiguous,
 	WorkspaceNotResolved,
 	HostMcpEndpointNotAvailable,
+	HostSignInMismatch,
+	HostTooOldForTokens,
 }

@@ -546,6 +546,71 @@ public class Given_CliManager
 		result.Error.Should().Contain("local path");
 	}
 
+	[TestMethod]
+	[Description("Account commands, also after global options, are routed before the banner, so TOKEN=$(uno.devserver token create) captures only the settings app's output.")]
+	[DataRow("status")]
+	[DataRow("token create")]
+	[DataRow("-l warning token create")]
+	public async Task SettingsVerb_DoesNotLogTheBanner(string commandLine)
+	{
+		var directory = CreateTempDirectory();
+		var loggerProvider = new CollectingLoggerProvider();
+		var services = new ServiceCollection()
+			.AddLogging(builder =>
+			{
+				builder.ClearProviders();
+				builder.AddProvider(loggerProvider);
+				builder.SetMinimumLevel(LogLevel.Information);
+			})
+			.BuildServiceProvider();
+		var cliManager = new CliManager(
+			services,
+			new UnoToolsLocator(NullLogger<UnoToolsLocator>.Instance),
+			new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance));
+
+		try
+		{
+			await cliManager.RunAsync([.. commandLine.Split(' '), "--solution-dir", directory]);
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+
+		loggerProvider.Messages.Should().NotContain(message => message.StartsWith("Uno Platform DevServer CLI - Version ", StringComparison.Ordinal));
+	}
+
+	[TestMethod]
+	[Description("app never uses a devserver signed in otherwise: with --no-start it exits 8 and names the devserver.")]
+	public async Task AppNoStart_WhenDevServerHasAnotherSignIn_RefusesWithoutUsingIt()
+	{
+		var directory = CreateTempDirectory();
+		var solution = CreateUnoWorkspace(directory, "App.slnx")[0];
+		var registry = new Uno.UI.RemoteControl.Host.AmbientRegistry(NullLogger.Instance);
+		Uno.UI.RemoteControl.Host.PlatformToken.SetForTests("uno_pat_ZYXWVUTSRQPONMLKJIHGFEDCBA9876543210zyxwvu");
+		registry.Register(solution, ppid: Environment.ProcessId, httpPort: 51794, ideChannelId: null);
+		using var stderr = new StringWriter();
+		var previousError = Console.Error;
+		try
+		{
+			Uno.UI.RemoteControl.Host.PlatformToken.SetForTests("uno_pat_0123456789abcdefghijklmnopqrstuvwxyzABCD");
+			var cliManager = CreateCliManager(new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance));
+			Console.SetError(stderr);
+
+			var exitCode = await cliManager.RunAsync(["app", "info", "--no-start", "--solution-dir", directory]);
+
+			exitCode.Should().Be(8);
+			stderr.ToString().Should().Contain("different sign-in").And.Contain("port 51794");
+		}
+		finally
+		{
+			Console.SetError(previousError);
+			registry.Unregister();
+			Uno.UI.RemoteControl.Host.PlatformToken.SetForTests(null);
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
 	private static CliManager CreateCliManager(IWorkspaceResolver resolver)
 	{
 		var services = new ServiceCollection()
