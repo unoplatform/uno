@@ -1084,4 +1084,131 @@ public partial class Given_Parser
 
 		await test.RunAsync();
 	}
+
+	[TestMethod]
+	public async Task When_DuplicateProperty_AttachedProperty_AttributeAndPropertyElement()
+	{
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+					  xmlns:local="using:TestRepro">
+					<Grid>
+						<Button Grid.Row="0">
+							<Grid.Row>1</Grid.Row>
+						</Button>
+					</Grid>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		test.ExpectedDiagnostics.Add(
+			DiagnosticResult.CompilerError("XLS0501").WithSpan("//Project/0/MainPage.xaml", 7, 14, 7, 14).WithArguments("The property 'Grid.Row' is set more than once"));
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_DuplicateProperty_AttachedProperty_TwoPropertyElements()
+	{
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+					  xmlns:local="using:TestRepro">
+					<Grid>
+						<Button>
+							<ToolTipService.ToolTip>One</ToolTipService.ToolTip>
+							<ToolTipService.ToolTip>Two</ToolTipService.ToolTip>
+						</Button>
+					</Grid>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		test.ExpectedDiagnostics.Add(
+			DiagnosticResult.CompilerError("XLS0501").WithSpan("//Project/0/MainPage.xaml", 8, 28, 8, 28).WithArguments("The property 'ToolTipService.ToolTip' is set more than once"));
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_DuplicateProperty_ImplicitContentAroundPropertyElement()
+	{
+		// Like WinUI, a property element ends the implicit content, so what follows sets Children again.
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+					  xmlns:local="using:TestRepro">
+					<StackPanel>
+						<TextBlock Text="One" />
+						<StackPanel.Tag>Tag</StackPanel.Tag>
+						<TextBlock Text="Two" />
+					</StackPanel>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		test.ExpectedDiagnostics.Add(
+			DiagnosticResult.CompilerError("XLS0501").WithSpan("//Project/0/MainPage.xaml", 8, 4, 8, 4).WithArguments("The property 'Children' is set more than once"));
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_SameNamedProperties_OfDifferentOwners_NoDuplicate()
+	{
+		// Extensions.Content is an attached property, unrelated to Button.Content.
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+					  xmlns:local="using:TestRepro">
+					<StackPanel>
+						<Button Content="Hello" AutomationProperties.Name="Automation" Name="MyButton">
+							<local:Extensions.Content>
+								<TextBlock Text="World" />
+							</local:Extensions.Content>
+						</Button>
+					</StackPanel>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind, """
+			namespace TestRepro;
+
+			public static class Extensions
+			{
+				public static object GetContent(Microsoft.UI.Xaml.DependencyObject target) => null;
+
+				public static void SetContent(Microsoft.UI.Xaml.DependencyObject target, object value) { }
+			}
+			""" } } }.AddGeneratedSources();
+
+		await test.RunAsync();
+	}
 }

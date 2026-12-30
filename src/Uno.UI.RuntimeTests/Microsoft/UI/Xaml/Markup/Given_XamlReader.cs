@@ -323,6 +323,48 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/17563")]
+		public void When_DuplicateProperty_AttachedProperty()
+		{
+			var ex = Assert.ThrowsExactly<XamlParseException>(() => XamlHelper.LoadXaml<Grid>("""
+				<Grid>
+					<Button Grid.Row="0">
+						<Grid.Row>1</Grid.Row>
+					</Button>
+				</Grid>
+			"""), "Setting an attached property via attribute and property element should throw");
+
+			StringAssert.Contains(ex.Message, "'Grid.Row' is set more than once");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/17563")]
+		public void When_DuplicateProperty_ImplicitContentAroundPropertyElement()
+		{
+			var ex = Assert.ThrowsExactly<XamlParseException>(() => XamlHelper.LoadXaml<StackPanel>("""
+				<StackPanel>
+					<TextBlock Text="One" />
+					<StackPanel.Tag>Tag</StackPanel.Tag>
+					<TextBlock Text="Two" />
+				</StackPanel>
+			"""), "A property element ends the implicit content, so what follows sets Children again");
+
+			StringAssert.Contains(ex.Message, "'Children' is set more than once");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/17563")]
+		public void When_SameNamedProperties_OfDifferentOwners_NoDuplicate()
+		{
+			var sut = XamlHelper.LoadXaml<Button>("""
+				<Button Name="MyButton" AutomationProperties.Name="Automation" Content="Hello" />
+			""");
+
+			Assert.AreEqual("MyButton", sut.Name);
+			Assert.AreEqual("Automation", Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(sut));
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/17563")]
 		public void When_TextBlock_TextAttribute_AndLiteralContent_NoDuplicate()
 		{
 			// WinUI maps the [ContentProperty] of TextBlock to Inlines: the Text="..." attribute and the
