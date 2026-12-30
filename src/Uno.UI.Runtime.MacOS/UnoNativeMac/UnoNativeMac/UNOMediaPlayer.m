@@ -306,7 +306,10 @@ static NSMutableSet<UNOMediaPlayer*> *players;
 id timeObserver;
 
 + (void)initialize {
-    players = [[NSMutableSet alloc] initWithCapacity:10];
+    // A subclass would run this again and replace the set of live players.
+    if (self == [UNOMediaPlayer class]) {
+        players = [[NSMutableSet alloc] initWithCapacity:10];
+    }
 }
 
 - (id)init {
