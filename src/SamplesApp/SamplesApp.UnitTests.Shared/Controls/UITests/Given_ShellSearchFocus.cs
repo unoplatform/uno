@@ -21,16 +21,8 @@ public class Given_ShellSearchFocus
 	[TestMethod]
 	public async Task When_Shell_Is_Detached_For_A_Full_Window_Test_Then_No_Text_Control_Gets_Focus()
 	{
-		if (SampleChooserViewModel.Instance is not { IsAutomationRun: true })
-		{
-			Assert.Inconclusive("The search boxes are only disabled in automated runs.");
-		}
-
-		// The header button that has the focus when an automated run starts.
-		var infoButton = FindByName(TestServices.WindowHelper.XamlRoot.Content!, "InfoButton") as Control;
-		Assert.IsNotNull(infoButton);
-		Assert.IsTrue(infoButton.Focus(FocusState.Programmatic));
-		await TestServices.WindowHelper.WaitForIdle();
+		var vm = SampleChooserViewModel.Instance;
+		var wasAutomation = vm.IsAutomationRun;
 
 		// WinUI only focuses the search box for an instant, so checking the focused element afterwards would miss it.
 		List<string> focusedTextControls = new();
@@ -42,13 +34,22 @@ public class Given_ShellSearchFocus
 			}
 		}
 
-		FocusManager.LosingFocus += OnLosingFocus;
-
-		// What the runner does around a [RequiresFullWindow] test.
-		TestServices.WindowHelper.UseActualWindowRoot = true;
-		TestServices.WindowHelper.SaveOriginalWindowContent();
 		try
 		{
+			vm.IsAutomationRun = true;
+
+			// The header button that has the focus when an automated run starts.
+			var infoButton = FindByName(TestServices.WindowHelper.XamlRoot.Content!, "InfoButton") as Control;
+			Assert.IsNotNull(infoButton);
+			Assert.IsTrue(infoButton.Focus(FocusState.Programmatic));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			FocusManager.LosingFocus += OnLosingFocus;
+
+			// What the runner does around a [RequiresFullWindow] test.
+			TestServices.WindowHelper.UseActualWindowRoot = true;
+			TestServices.WindowHelper.SaveOriginalWindowContent();
+
 			var content = new Border { Width = 100, Height = 100 };
 			TestServices.WindowHelper.WindowContent = content;
 			await TestServices.WindowHelper.WaitForLoaded(content);
@@ -58,6 +59,7 @@ public class Given_ShellSearchFocus
 			TestServices.WindowHelper.RestoreOriginalWindowContent();
 			TestServices.WindowHelper.UseActualWindowRoot = false;
 			FocusManager.LosingFocus -= OnLosingFocus;
+			vm.IsAutomationRun = wasAutomation;
 		}
 
 		Assert.IsEmpty(focusedTextControls);
