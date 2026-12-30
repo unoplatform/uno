@@ -791,6 +791,13 @@ partial class Selector
 				// to limit impact, for all but reset change notifications do not change invocation order
 				base.NotifyOfSourceChanged(pSender, e);
 			}
+#else
+			// The panel acts on an insert in ItemsControl::NotifyOfSourceChanged and on the other changes in OnItemsChanged,
+			// so only an insert has to reach it ahead of the selection, which focuses the container at the new index.
+			if (action == CollectionChange.ItemInserted)
+			{
+				notifyItemsHost();
+			}
 #endif
 
 			pSelectionChanger = BeginChange();
