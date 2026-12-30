@@ -208,7 +208,7 @@ internal sealed class AndroidCorePointerInputSource : IUnoCorePointerInputSource
 		if ((int)global::Android.OS.Build.VERSION.SdkInt >= 34)
 		{
 			var nativeTimestamp = nativeArgs.EventTimeNanos;
-			frameId = (uint)nativeTimestamp;
+			frameId = (uint)(nativeTimestamp / 1_000_000); // ns to ms, so that the 32 bits wrap after ~49 days instead of ~4.3 seconds
 			ts = (ulong)nativeTimestamp / 1000; // ns to µs
 		}
 		else

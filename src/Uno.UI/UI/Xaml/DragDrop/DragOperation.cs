@@ -31,7 +31,7 @@ namespace Microsoft.UI.Xaml
 		private bool _isRunning;
 		private bool _isOverWindow; // This can probably be coalesced with the _state ...
 		private State _state = State.None;
-		private uint _lastFrameId;
+		private uint? _lastFrameId; // Null until the first processed move: 0 is a valid FrameId.
 		private bool _hasRequestedNativeDrag;
 		private DataPackageOperation _acceptedOperation;
 
@@ -72,7 +72,8 @@ namespace Microsoft.UI.Xaml
 
 		internal DataPackageOperation Moved(IDragEventSource src)
 		{
-			if (_state >= State.Completing || src.FrameId <= _lastFrameId)
+			// Note: This is an equality check as FrameId is not guaranteed to be monotonic (it can wrap around).
+			if (_state >= State.Completing || src.FrameId == _lastFrameId)
 			{
 				return _acceptedOperation;
 			}
