@@ -1177,13 +1177,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 			// On Windows, ScrollViewer ignores ScrollBar's SmallChange/LargeChange values.
 			// No matter how SmallChange/LargeChange are set, ScrollViewer will always scroll by 16 (instead of SmallChange)
-			// or ScrollViewer's Height (instead of LargeChange).
+			// or the viewport's height (instead of LargeChange).
 			var (immediate, offset) = e.ScrollEventType switch
 			{
-				ScrollEventType.LargeIncrement => (false, VerticalOffset + ActualHeight),
-				ScrollEventType.LargeDecrement => (false, VerticalOffset - ActualHeight),
-				ScrollEventType.SmallIncrement => (false, VerticalOffset + ScrollViewerLineDelta),
-				ScrollEventType.SmallDecrement => (false, VerticalOffset - ScrollViewerLineDelta),
+				ScrollEventType.LargeIncrement or ScrollEventType.LargeDecrement or ScrollEventType.SmallIncrement or ScrollEventType.SmallDecrement
+					=> (false, GetScrollTargetOffset(e.ScrollEventType, VerticalOffset, e.NewValue, ViewportHeight)),
 				_ => (true, e.NewValue)
 			};
 
@@ -1206,13 +1204,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 			// On Windows, ScrollViewer ignores ScrollBar's SmallChange/LargeChange values.
 			// No matter how SmallChange/LargeChange are set, ScrollViewer will always scroll by 16 (instead of SmallChange)
-			// or ScrollViewer's Width (instead of LargeChange).
+			// or the viewport's width (instead of LargeChange).
 			var (immediate, offset) = e.ScrollEventType switch
 			{
-				ScrollEventType.LargeIncrement => (false, HorizontalOffset + ActualWidth),
-				ScrollEventType.LargeDecrement => (false, HorizontalOffset - ActualWidth),
-				ScrollEventType.SmallIncrement => (false, HorizontalOffset + ScrollViewerLineDelta),
-				ScrollEventType.SmallDecrement => (false, HorizontalOffset - ScrollViewerLineDelta),
+				ScrollEventType.LargeIncrement or ScrollEventType.LargeDecrement or ScrollEventType.SmallIncrement or ScrollEventType.SmallDecrement
+					=> (false, GetScrollTargetOffset(e.ScrollEventType, HorizontalOffset, e.NewValue, ViewportWidth)),
 				_ => (true, e.NewValue)
 			};
 
@@ -2070,14 +2066,16 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		// Uno specific: WinUI delegates the line and page steps to IScrollInfo (ScrollContentPresenter),
-		// which moves by ScrollViewerLineDelta and by one viewport respectively.
+		// Uno specific: WinUI delegates the line and page steps to IScrollInfo, which Uno doesn't have. These are the steps
+		// of its ScrollContentPresenter implementation (LineDownImpl, PageDownImpl).
+		// TODO Uno: Not supported: panels with their own IScrollInfo steps, headers (excluded from the page size), the unclamped
+		// offsets of carousel panels, EndScroll/ThumbTrack intermediate view changes and deferred scrolling.
 		private static double GetScrollTargetOffset(ScrollEventType scrollEventType, double oldOffset, double offset, double viewport)
 			=> scrollEventType switch
 			{
 				ScrollEventType.ThumbPosition or ScrollEventType.ThumbTrack => offset,
-				ScrollEventType.LargeDecrement => oldOffset - viewport,
-				ScrollEventType.LargeIncrement => oldOffset + viewport,
+				ScrollEventType.LargeDecrement => oldOffset - Math.Max(ScrollViewerLineDelta, viewport),
+				ScrollEventType.LargeIncrement => oldOffset + Math.Max(ScrollViewerLineDelta, viewport),
 				ScrollEventType.SmallDecrement => oldOffset - ScrollViewerLineDelta,
 				ScrollEventType.SmallIncrement => oldOffset + ScrollViewerLineDelta,
 				ScrollEventType.First => double.MinValue,
