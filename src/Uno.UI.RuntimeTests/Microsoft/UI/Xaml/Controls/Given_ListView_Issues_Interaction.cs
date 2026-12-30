@@ -4,6 +4,7 @@ using MUXControlsTestApp.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
@@ -437,6 +438,81 @@ public class Given_ListView_Issues_Interaction
 			Assert.AreEqual(slots[i].X, position.X, 1, $"X of the item at {i}");
 			Assert.AreEqual(slots[i].Y, position.Y, 1, $"Y of the item at {i}");
 		}
+	}
+
+#if HAS_UNO // Injects a drag.
+#endif
+
+	private sealed class RangeCollection : ObservableCollection<string>
+	{
+		public RangeCollection(IEnumerable<string> items) : base(items)
+		{
+		}
+
+		public void InsertRange(int index, IList<string> items, int? reportedIndex = null)
+		{
+			for (int i = 0; i < items.Count; i++)
+			{
+				Items.Insert(index + i, items[i]);
+			}
+
+			OnPropertyChanged(new(nameof(Count)));
+			OnPropertyChanged(new("Item[]"));
+			OnCollectionChanged(new(NotifyCollectionChangedAction.Add, (System.Collections.IList)items, reportedIndex ?? index));
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow(false, 2)]
+	[DataRow(false, 6)]
+	[DataRow(true, 2)]
+	[DataRow(true, 6)]
+	// WinUI raises a range as one change at its first index, so its containers don't follow the other items.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_Range_Added_Then_Realized_Containers_Are_Kept(bool grouped, int index)
+	{
+		RangeCollection source = new(Enumerable.Range(0, 6).Select(i => $"Item {i}"));
+		ListView list = new() { Width = 200, Height = 600, ItemTemplate = TextTemplate(), ItemsSource = source };
+		if (grouped)
+		{
+			CollectionViewSource view = new() { Source = new[] { source }, IsSourceGrouped = true };
+			list.ItemsSource = view.View;
+			list.GroupStyle.Add(new GroupStyle());
+		}
+
+		await UITestHelper.Load(list, x => x.IsLoaded && list.ContainerFromIndex(5) is not null);
+		var before = source.ToDictionary(item => item, item => list.ContainerFromItem(item));
+
+		source.InsertRange(index, new[] { "New 0", "New 1", "New 2" });
+		await WindowHelper.WaitFor(() => list.ContainerFromIndex(8) is not null);
+		await WindowHelper.WaitForIdle();
+
+		for (int i = 0; i < source.Count; i++)
+		{
+			var container = (ListViewItem)list.ContainerFromIndex(i);
+			Assert.AreEqual(source[i], container.Content, $"Index {i}");
+			if (before.TryGetValue(source[i], out var previous))
+			{
+				Assert.AreSame(previous, container, $"Container of {source[i]}");
+			}
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // See When_Range_Added_Then_Realized_Containers_Are_Kept.
+	public async Task When_Range_Added_Without_Index_Then_List_Resets()
+	{
+		RangeCollection source = new(Enumerable.Range(0, 4).Select(i => $"Item {i}"));
+		ListView list = new() { Width = 200, Height = 600, ItemTemplate = TextTemplate(), ItemsSource = source };
+		await UITestHelper.Load(list, x => x.IsLoaded && list.ContainerFromIndex(3) is not null);
+
+		source.InsertRange(1, new[] { "New 0", "New 1" }, reportedIndex: -1);
+		await WindowHelper.WaitFor(() => list.ContainerFromIndex(5) is not null);
+		await WindowHelper.WaitForIdle();
+
+		CollectionAssert.AreEqual(source.ToArray(), Enumerable.Range(0, 6).Select(i => ((ListViewItem)list.ContainerFromIndex(i)).Content).ToArray());
 	}
 
 	// https://github.com/unoplatform/uno/issues/25282

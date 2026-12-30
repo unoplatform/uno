@@ -1,4 +1,3 @@
-#if HAS_UNO // Checks Uno internals (composition visuals, virtualization info, panel state).
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -10,7 +9,10 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
+using MUXControlsTestApp.Utilities;
+using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
+using Windows.Foundation.Collections;
 using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
@@ -177,14 +179,14 @@ public class Given_ListView_Grouping
 		return list;
 	}
 
-	private static ScrollViewer GetScrollViewer(ListViewBase list) => (ScrollViewer)list.GetTemplateChild("ScrollViewer");
+	private static ScrollViewer GetScrollViewer(ListViewBase list) => list.FindVisualChildByType<ScrollViewer>();
 
 	private static Rect Bounds(FrameworkElement element) =>
 		element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
 
-	// The panel keeps recycled headers as its children, so only the realized ones count.
-	private static List<ListViewBaseHeaderItem> Headers(ListViewBase list) =>
-		((Panel)list.ItemsPanelRoot).Children.OfType<ListViewBaseHeaderItem>().Where(h => h.GetVirtualizationInformationOrNull() is { IsRealized: true }).OrderBy(h => Bounds(h).Y).ThenBy(h => Bounds(h).X).ToList();
+	// The panel keeps recycled headers as its children, arranged far outside of it, so only the others count.
+	private static List<ListViewBaseHeaderItem> Headers(ItemsControl list) =>
+		((Panel)list.ItemsPanelRoot).Children.OfType<ListViewBaseHeaderItem>().Where(h => h.TransformToVisual(list.ItemsPanelRoot).TransformPoint(default).Y > -5000).OrderBy(h => Bounds(h).Y).ThenBy(h => Bounds(h).X).ToList();
 
 	private static List<string> HeaderKeys(ListViewBase list) =>
 		Headers(list).Select(h => ((Group)h.Content).Key).OrderBy(k => int.Parse(k.Substring(1))).ToList();
@@ -237,9 +239,11 @@ public class Given_ListView_Grouping
 	}
 
 	// Every realized container must show the item the source holds at its flat index.
-	private static void AssertRealizedMatchesGroups(ListViewBase list, IEnumerable<Group> groups)
+	private static async Task AssertRealizedMatchesGroups(ListViewBase list, IEnumerable<Group> groups)
 	{
 		var flat = Flatten(groups);
+		// WinUI fills the containers of the cache after it creates them.
+		await WindowHelper.WaitFor(() => flat.Select((_, i) => list.ContainerFromIndex(i)).OfType<ContentControl>().All(c => c.Content is not null), timeoutMS: 3000, message: "Realized containers have content");
 		Assert.AreEqual(flat.Count, list.Items.Count, "Items.Count is the flattened item count");
 
 		int realized = 0;
@@ -282,7 +286,7 @@ public class Given_ListView_Grouping
 			Assert.AreSame(groups[g], HeaderOf(list, $"G{g}").Content, "Header content is the group object");
 		}
 
-		AssertRealizedMatchesGroups(list, groups);
+		await AssertRealizedMatchesGroups(list, groups);
 
 		// Top placement, vertical: header, then its items, then the next header.
 		var h0 = Bounds(HeaderOf(list, "G0"));
@@ -401,12 +405,32 @@ public class Given_ListView_Grouping
 		Assert.IsNotNull(text);
 		var textBounds = Bounds(text);
 		Point point = new(textBounds.X + textBounds.Width / 2, textBounds.Y + textBounds.Height / 2);
+#if HAS_UNO
 		// FindElementsInHostCoordinates yields document order on Uno, so ask the pointer's hit test directly.
 		var (hit, _) = VisualTreeHelper.HitTest(point, list.XamlRoot?.VisualTree.RootElement);
+#else
+		var hit = VisualTreeHelper.FindElementsInHostCoordinates(point, list).FirstOrDefault();
+#endif
 
 		Assert.IsNotNull(hit);
 		Assert.IsTrue(IsDescendantOf(hit, header), $"Topmost element at the header was {hit}");
 		Assert.IsGreaterThanOrEqualTo(Bounds(sv).Top - Tolerance, headerBounds.Top);
+	}
+
+	[TestMethod]
+	[DataRow(60, 40)]
+	[DataRow(300, 0)]
+	public async Task When_List_Has_Header_Then_Group_Header_Sticks_Below_It(double offset, double expectedTop)
+	{
+		var list = CreateList(CreateGroups(5, 30));
+		list.Header = new Border { Height = 100 };
+		await Load(list);
+		await WaitForHeaders(list, "G0", "G1");
+		var sv = GetScrollViewer(list);
+
+		await ScrollTo(list, offset);
+
+		Assert.AreEqual(Bounds(sv).Top + expectedTop, Bounds(HeaderOf(list, "G0")).Top, Tolerance);
 	}
 
 	[TestMethod]
@@ -523,7 +547,7 @@ public class Given_ListView_Grouping
 		var sv = GetScrollViewer(list);
 
 		list.ScrollIntoView(groups[50][3]);
-		await WindowHelper.WaitFor(() => list.ContainerFromIndex(503) is not null, timeoutMS: 3000, message: "G50.3 realized");
+		await WindowHelper.WaitFor(() => list.ContainerFromIndex(503) is not null && Bounds(Item(list, 503)).Bottom <= Bounds(sv).Bottom + Tolerance, timeoutMS: 3000, message: "G50.3 realized");
 		await WindowHelper.WaitForIdle();
 		await WindowHelper.WaitForIdle();
 
@@ -543,14 +567,14 @@ public class Given_ListView_Grouping
 
 		list.ScrollIntoView(groups[99][9], ScrollIntoViewAlignment.Leading);
 		await WindowHelper.WaitFor(() => list.ContainerFromIndex(999) is not null, timeoutMS: 3000, message: "Last item realized");
-		await WindowHelper.WaitForIdle();
+		await WindowHelper.WaitFor(() => Math.Abs(sv.ScrollableHeight - sv.VerticalOffset) <= Tolerance, timeoutMS: 3000, message: "Scrolled to the end");
 		await WindowHelper.WaitForIdle();
 		Assert.AreEqual(sv.ScrollableHeight, sv.VerticalOffset, Tolerance, "Leading on the last item clamps to the end");
 		Assert.IsNull(list.ContainerFromIndex(1));
 
 		list.ScrollIntoView(groups[0][0]);
 		await WindowHelper.WaitFor(() => list.ContainerFromIndex(0) is not null, timeoutMS: 3000, message: "First item realized");
-		await WindowHelper.WaitForIdle();
+		await WindowHelper.WaitFor(() => list.ContainerFromIndex(999) is null, timeoutMS: 3000, message: "Last item recycled");
 		await WindowHelper.WaitForIdle();
 		var item = Bounds(Item(list, 0));
 		Assert.IsGreaterThanOrEqualTo(Bounds(sv).Top - Tolerance, item.Top);
@@ -580,7 +604,7 @@ public class Given_ListView_Grouping
 
 		await WindowHelper.WaitFor(() => list.Items.Count == 10 && Equals((list.ContainerFromIndex(4) as ContentControl)?.Content, "New"), timeoutMS: 3000, message: "New item realized at flat index 4");
 		await WindowHelper.WaitForIdle();
-		AssertRealizedMatchesGroups(list, groups);
+		await AssertRealizedMatchesGroups(list, groups);
 		Assert.AreEqual(3, Headers(list).Count);
 	}
 
@@ -593,7 +617,7 @@ public class Given_ListView_Grouping
 
 		await WindowHelper.WaitFor(() => list.Items.Count == 8 && Equals((list.ContainerFromIndex(0) as ContentControl)?.Content, "G0.1"), timeoutMS: 3000, message: "Containers shifted");
 		await WindowHelper.WaitForIdle();
-		AssertRealizedMatchesGroups(list, groups);
+		await AssertRealizedMatchesGroups(list, groups);
 		Assert.AreEqual(3, Headers(list).Count);
 	}
 
@@ -607,7 +631,7 @@ public class Given_ListView_Grouping
 		await WaitForHeaders(list, "G0", "G1", "G2", "G9");
 		await WindowHelper.WaitFor(() => list.Items.Count == 11, timeoutMS: 3000, message: "Items.Count includes the new group");
 		await WindowHelper.WaitForIdle();
-		AssertRealizedMatchesGroups(list, groups);
+		await AssertRealizedMatchesGroups(list, groups);
 		var inserted = HeaderOf(list, "G9");
 		Assert.IsGreaterThan(Bounds(HeaderOf(list, "G0")).Top, Bounds(inserted).Top);
 		Assert.IsLessThan(Bounds(HeaderOf(list, "G1")).Top, Bounds(inserted).Top, "G9 sits between G0 and G1");
@@ -623,7 +647,7 @@ public class Given_ListView_Grouping
 		await WaitForHeaders(list, "G1", "G2");
 		await WindowHelper.WaitFor(() => list.Items.Count == 6, timeoutMS: 3000, message: "Items.Count dropped by the group size");
 		await WindowHelper.WaitForIdle();
-		AssertRealizedMatchesGroups(list, groups);
+		await AssertRealizedMatchesGroups(list, groups);
 	}
 
 	[TestMethod]
@@ -637,7 +661,7 @@ public class Given_ListView_Grouping
 
 		await WindowHelper.WaitFor(() => list.Items.Count == 6 && Headers(list).Count == expectedHeaders, timeoutMS: 3000, message: $"{expectedHeaders} headers, found {Headers(list).Count}");
 		Assert.AreEqual(hidesIfEmpty, !HeaderKeys(list).Contains("G1"));
-		AssertRealizedMatchesGroups(list, groups);
+		await AssertRealizedMatchesGroups(list, groups);
 	}
 
 
@@ -670,11 +694,99 @@ public class Given_ListView_Grouping
 			var header = HeaderOf(list, "G0");
 			Assert.AreEqual(Bounds(sv).Top, Bounds(header).Top, Tolerance, $"Header is at the top of the viewport after switching to tab {tab}");
 			Assert.IsGreaterThan(0, header.ActualHeight);
-			AssertRealizedMatchesGroups(list, groups);
+			await AssertRealizedMatchesGroups(list, groups);
 		}
 	}
 
 	#endregion
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Earlier_Group_Hidden_Then_Next_Group_Changes_Apply(bool clear)
+	{
+		// Emptying G0 hides it, which moves G1 to the first displayed group but not to the first data group.
+		ObservableCollection<Group> groups = new() { new("G0", 1), new("G1", 3), new("G2", 2) };
+		var list = CreateList(groups, hidesIfEmpty: true);
+		list.Height = 1000;
+		await Load(list);
+		await WaitForHeaders(list, "G0", "G1", "G2");
+		List<(CollectionChange Change, uint Index)> changes = new();
+		list.Items.VectorChanged += (_, e) => changes.Add((e.CollectionChange, e.Index));
+
+		groups[0].RemoveAt(0);
+		await WaitForHeaders(list, "G1", "G2");
+		await AssertRealizedMatchesGroups(list, groups);
+		list.SelectedItem = "G1.1";
+		changes.Clear();
+
+		if (clear)
+		{
+			groups[1].Clear();
+			await WaitForHeaders(list, "G2");
+			Assert.IsNull(list.SelectedItem);
+		}
+		else
+		{
+			groups[1].RemoveAt(0);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("G1.1", list.SelectedItem);
+			Assert.AreEqual(0, list.SelectedIndex);
+		}
+
+		await WindowHelper.WaitForIdle();
+		await AssertRealizedMatchesGroups(list, groups);
+		var shown = ((Panel)list.ItemsPanelRoot).Children.OfType<ListViewItem>().Where(c => list.IndexFromContainer(c) >= 0).Select(c => c.Content).ToArray();
+		CollectionAssert.AreEquivalent(Flatten(groups), shown);
+	}
+
+	[TestMethod]
+	[DataRow("<ItemsStackPanel />")]
+	[DataRow("<ItemsWrapGrid Orientation='Horizontal' ItemWidth='100' ItemHeight='50' />")]
+	public async Task When_Groups_Of_ItemsControl_Change_Then_Panel_Follows(string panelXaml)
+	{
+		ObservableCollection<Group> groups = new() { new("G0", 2), new("G1", 2) };
+		_cvs = new CollectionViewSource { Source = groups, IsSourceGrouped = true };
+		ItemsControl control = new()
+		{
+			ItemTemplate = Template("<Border Width='80' Height='40'><TextBlock Text='{Binding}' /></Border>"),
+			ItemsPanel = (ItemsPanelTemplate)XamlReader.Load(
+				$"<ItemsPanelTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>{panelXaml}</ItemsPanelTemplate>"),
+			ItemsSource = _cvs.View,
+		};
+		control.GroupStyle.Add(new GroupStyle { HeaderTemplate = Template("<TextBlock Text='{Binding Key}' Height='40' />") });
+		await UITestHelper.Load(new ScrollViewer { Width = 450, Height = 1000, Content = control }, x => x.IsLoaded);
+		await AssertShown("loaded");
+
+		groups.Insert(0, new Group("G9", 1));
+		await AssertShown("group inserted");
+
+		groups[2].Add("G1.new");
+		await AssertShown("item added after the inserted group");
+
+		groups.RemoveAt(1);
+		await AssertShown("group removed");
+
+		groups[1].RemoveAt(0);
+		await AssertShown("item removed after the removed group");
+
+		async Task AssertShown(string step)
+		{
+			var expected = Flatten(groups);
+			string Shown() => string.Join(",", Enumerable.Range(0, expected.Count).Select(i => (control.ContainerFromIndex(i) as ContentPresenter)?.Content));
+			await WindowHelper.WaitFor(() => Shown() == string.Join(",", expected), timeoutMS: 3000, message: $"{step}: expected {string.Join(",", expected)}, found {Shown()}");
+			await WindowHelper.WaitForIdle();
+
+			var tops = expected.Select((_, i) => (control.ContainerFromIndex(i) as FrameworkElement).TransformToVisual(control).TransformPoint(default)).Select(p => p.Y * 1000 + p.X).ToList();
+			CollectionAssert.AreEqual(tops.Order().ToList(), tops, $"{step}: item order");
+			// A recycled header stays in the panel, far outside of it.
+			string HeaderKeys() => string.Join(",", ((Panel)control.ItemsPanelRoot).Children.OfType<ContentControl>()
+				.Where(h => h.Content is Group && h.TransformToVisual(control).TransformPoint(default).Y > -5000)
+				.Select(h => ((Group)h.Content).Key).Order());
+			var expectedKeys = string.Join(",", groups.Select(x => x.Key).Order());
+			await WindowHelper.WaitFor(() => HeaderKeys() == expectedKeys, timeoutMS: 3000, message: $"{step}: expected headers {expectedKeys}, found {HeaderKeys()}");
+		}
+	}
 
 	#region GridView and header placement
 
@@ -700,7 +812,7 @@ public class Given_ListView_Grouping
 		Assert.AreEqual(i0.Bottom + Item(grid, 0).Margin.Bottom, i4.Top, Tolerance, "Fifth item wraps");
 		Assert.AreEqual(i9.Bottom + Item(grid, 9).Margin.Bottom, h1.Top, Tolerance, "Next header starts below the last row of the previous group");
 		Assert.AreEqual(h1.Bottom + HeaderOf(grid, "G1").Margin.Bottom, j0.Top, Tolerance, "Next group items start under their header");
-		AssertRealizedMatchesGroups(grid, groups);
+		await AssertRealizedMatchesGroups(grid, groups);
 	}
 
 	[TestMethod]
@@ -741,4 +853,3 @@ public class Given_ListView_Grouping
 
 	#endregion
 }
-#endif
