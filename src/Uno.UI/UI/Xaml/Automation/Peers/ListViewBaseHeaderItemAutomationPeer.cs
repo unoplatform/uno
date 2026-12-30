@@ -5,6 +5,7 @@
 #pragma warning disable 108 // new keyword hiding
 #pragma warning disable 114 // new keyword hiding
 using System;
+using System.Collections.Generic;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -20,13 +21,55 @@ public partial class ListViewBaseHeaderItemAutomationPeer : FrameworkElementAuto
 		ArgumentNullException.ThrowIfNull(owner);
 	}
 
+	protected override IList<AutomationPeer> GetChildrenCore()
+	{
+		IList<AutomationPeer> aPChildren = new List<AutomationPeer>();
+
+		var owner = (ListViewBaseHeaderItem)Owner;
+		var parentListViewBase = owner.GetParent();
+
+		if (parentListViewBase is not null)
+		{
+			var itemsControlAutomationPeer = parentListViewBase.GetOrCreateAutomationPeer() as ItemsControlAutomationPeer;
+			var itemsHostPanelModernCollection = ModernCollectionBasePanel.AsGeneratingPanel(parentListViewBase.ItemsPanelRoot); // TODO Uno: a generating panel, see ModernCollectionBasePanel.AsGeneratingPanel (#26974).
+			if (itemsControlAutomationPeer is not null && itemsHostPanelModernCollection is not null)
+			{
+				// Add the children of the header to the automation tree
+				aPChildren = base.GetChildrenCore();
+
+				// This is a group, add the group items to the automation tree
+				var indexHeader = itemsHostPanelModernCollection.IndexFromHeader(owner, false /*excludeHiddenEmptyGroups*/);
+				itemsHostPanelModernCollection.GetGroupInformationFromGroupIndex(indexHeader, out var indexStartItem, out var countItemInGroup);
+				var indexCacheStart = itemsHostPanelModernCollection.FirstCacheIndexBase;
+				var indexCacheEnd = itemsHostPanelModernCollection.LastCacheIndexBase;
+
+				var indexRealizedStart = (indexCacheStart > indexStartItem) ? indexCacheStart : indexStartItem;
+				var indexRealizedEnd = (indexCacheEnd < (indexStartItem + countItemInGroup - 1)) ? indexCacheEnd : (indexStartItem + countItemInGroup - 1);
+
+				for (var indexContainer = indexRealizedStart; indexContainer <= indexRealizedEnd; ++indexContainer)
+				{
+					// Uno: GetOrCreateRealizedItemPeer holds the cache lookups and the storage of a new peer.
+					if (itemsHostPanelModernCollection.ContainerFromIndex(indexContainer) is UIElement itemContainer
+						&& parentListViewBase.ItemFromContainer(itemContainer) is { } item
+						&& itemsControlAutomationPeer.GetOrCreateRealizedItemPeer(itemContainer, item) is { } itemPeer
+						&& itemPeer.GetContainerPeer() is { } containerItemPeer)
+					{
+						containerItemPeer.EventsSource = itemPeer;
+						aPChildren.Add(itemPeer);
+					}
+				}
+			}
+		}
+
+		return aPChildren;
+	}
+
 	protected override string GetClassNameCore() => nameof(ListViewBaseHeaderItem);
 
 	protected override AutomationControlType GetAutomationControlTypeCore()
 		=> AutomationControlType.Group;
 
-	// TODO Uno: NOT PORTED - GetChildrenCore needs ItemsControlAutomationPeer's private item peer cache accessors,
-	// and GetPatternCore's Invoke support needs SemanticZoom view switching (CanChangeViews is not implemented).
+	// TODO Uno: NOT PORTED - GetPatternCore, which gives the header of a SemanticZoom's zoomed-in view the Invoke pattern.
 
 	protected override Rect GetBoundingRectangleCore()
 		=> ((ListViewBaseHeaderItem)Owner).GetGroupBounds();

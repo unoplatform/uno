@@ -55,7 +55,7 @@ public partial class ItemsControlAutomationPeer : FrameworkElementAutomationPeer
 		internal WeakReference<UIElement>? Owner { get; }
 	}
 
-	private ItemAutomationPeer? GetOrCreateRealizedItemPeer(UIElement container, object item)
+	internal ItemAutomationPeer? GetOrCreateRealizedItemPeer(UIElement container, object item)
 	{
 		if (_realizedItemPeers.TryGetValue(container, out var entry) &&
 			ReferenceEquals(entry.Item, item))
