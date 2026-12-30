@@ -441,6 +441,70 @@ public class Given_ListView_Issues_Interaction
 	}
 
 #if HAS_UNO // Injects a drag.
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_Dragged_Item_Removed_From_Source_Then_Drop_Does_Nothing()
+	{
+		ObservableCollection<string> source = new(Enumerable.Range(0, 6).Select(i => i.ToString()));
+		ListView list = new()
+		{
+			Width = 300,
+			Height = 400,
+			AllowDrop = true,
+			CanDragItems = true,
+			CanReorderItems = true,
+			ItemTemplate = TextTemplate(),
+			ItemsSource = source,
+		};
+		await UITestHelper.Load(list, x => x.IsLoaded && list.ContainerFromIndex(5) is not null);
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+		using var mouse = injector.GetMouse();
+		await Task.Delay(800); // let the entrance transitions settle
+
+		double Top(int index) => ((FrameworkElement)list.ContainerFromIndex(index)).TransformToVisual(list).TransformPoint(default).Y;
+		var tops = Enumerable.Range(0, source.Count).Select(Top).ToArray();
+		var dragged = (ListViewItem)list.ContainerFromIndex(0);
+		var from = CenterInWindow(dragged);
+		var to = CenterInWindow((FrameworkElement)list.ContainerFromIndex(3));
+
+		mouse.MoveTo(from);
+		await WindowHelper.WaitForIdle();
+		mouse.Press();
+		await WindowHelper.WaitForIdle();
+		for (int i = 1; i <= 6; i++)
+		{
+			mouse.MoveTo(new Point(from.X, from.Y + (to.Y - from.Y) * i / 6));
+			await WindowHelper.WaitForIdle();
+		}
+
+		await WindowHelper.WaitFor(() => Math.Abs(Top(1) - tops[0]) < 1, timeoutMS: 3000, message: "live reorder moves the second item up");
+
+		source.RemoveAt(0);
+		await WindowHelper.WaitForIdle();
+		mouse.MoveTo(new Point(to.X + 2, to.Y));
+		await WindowHelper.WaitForIdle();
+
+		Exception? dropError = null;
+		void OnFirstChance(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e) => dropError ??= e.Exception as ArgumentNullException;
+		AppDomain.CurrentDomain.FirstChanceException += OnFirstChance;
+		try
+		{
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+		}
+		finally
+		{
+			AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;
+		}
+
+		Assert.IsNull(dropError);
+		CollectionAssert.AreEqual(new[] { "1", "2", "3", "4", "5" }, source.ToArray());
+		await WindowHelper.WaitFor(
+			() => Enumerable.Range(0, source.Count).All(i => Math.Abs(Top(i) - tops[i]) < 1),
+			timeoutMS: 3000,
+			message: "the other items are back in their slots");
+	}
 #endif
 
 	private sealed class RangeCollection : ObservableCollection<string>
