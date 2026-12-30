@@ -28,7 +28,7 @@ namespace Microsoft.UI.Composition
 			{ X: > 0.0f, Y: > 0.0f } => SourceSize,
 			_ => SourceVisual switch
 			{
-				{ Size: { X: > 0.0f, Y: > 0.0f } } => SourceVisual.Size,
+				{ EffectiveSize: { X: > 0.0f, Y: > 0.0f } } => SourceVisual.EffectiveSize,
 				_ => new Vector2(1000, 1000)
 			}
 		};

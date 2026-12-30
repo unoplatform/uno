@@ -12,7 +12,7 @@ namespace Microsoft.UI.Composition
 	public partial class SpriteVisual : ContainerVisual
 	{
 		internal override void Paint(in PaintingSession session)
-			=> Brush?.TryPaint(session.Session, session.Opacity, new Rect(0, 0, Size.X, Size.Y));
+			=> Brush?.TryPaint(session.Session, session.Opacity, new Rect(0, 0, EffectiveSize.X, EffectiveSize.Y));
 
 		internal override bool CanPaint() => Brush?.CanPaint() ?? false;
 
@@ -30,7 +30,7 @@ namespace Microsoft.UI.Composition
 			{
 				return true;
 			}
-			if (Size.X <= 0 || Size.Y <= 0)
+			if (EffectiveSize.X <= 0 || EffectiveSize.Y <= 0)
 			{
 				return true;
 			}
@@ -45,7 +45,7 @@ namespace Microsoft.UI.Composition
 			// rect silhouette is parity-correct and keeps the walk analytic for image-bearing subtrees.
 			if (brush is CompositionSurfaceBrush or CompositionNineGridBrush)
 			{
-				output.Add((GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, Size.X, Size.Y)), 1f));
+				output.Add((GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, EffectiveSize.X, EffectiveSize.Y)), 1f));
 				return true;
 			}
 			if (!TryGetShadowBrushAlpha(brush, out var alpha))
@@ -57,7 +57,7 @@ namespace Microsoft.UI.Composition
 				return true;
 			}
 
-			output.Add((GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, Size.X, Size.Y)), alpha));
+			output.Add((GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, EffectiveSize.X, EffectiveSize.Y)), alpha));
 			return true;
 		}
 	}
