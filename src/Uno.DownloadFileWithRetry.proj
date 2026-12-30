@@ -5,6 +5,8 @@
 		DownloadFile's own Retries only covers HTTP 500 and 408, so GitHub's 504s, expired release-asset
 		links (618 jwt:expired) and timeouts used to fail the build on the first attempt.
 		A failed DownloadFile leaves no file behind, so the next attempt starts clean.
+		The attempts are written out because MSBuild has no loops, and a target runs only once per build. Each one can send
+		up to 3 requests (Retries="2"), so 9 in total.
 	-->
 	<PropertyGroup>
 		<_UnoDownloadDelayCommand Condition="$([MSBuild]::IsOSPlatform('Windows'))">ping -n 11 127.0.0.1 &gt;NUL</_UnoDownloadDelayCommand>
