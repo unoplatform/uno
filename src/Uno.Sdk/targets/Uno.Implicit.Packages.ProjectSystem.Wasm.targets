@@ -44,6 +44,7 @@
 			   )
 			   AND $(UnoFeatures.Contains(';skiarenderer;'))">
 		<_UnoProjectSystemPackageReference Include="SkiaSharp.Views.Uno.WinUI" ProjectSystem="true"/>
+		<_UnoProjectSystemPackageReference Include="SkiaSharp.NativeAssets.WebAssembly" ProjectSystem="true"/>
 	</ItemGroup>
 
 	<ItemGroup Condition=" $(_IsExecutable) == 'false' ">
