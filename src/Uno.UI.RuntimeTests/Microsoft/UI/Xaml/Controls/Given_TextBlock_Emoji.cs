@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
@@ -11,7 +10,6 @@ using Uno.UI.RuntimeTests.Helpers;
 using Microsoft.UI.Text;
 using Uno.Disposables;
 using Uno.UI;
-using Uno.UI.Composition.Drawing;
 using Uno.UI.Xaml.Media;
 using Windows.UI.Text;
 #endif
@@ -77,24 +75,25 @@ public class Given_TextBlock_Emoji
 	public Task When_Emoji_Sequence_Unlike_WinUI_Then_It_Draws_As_One_Glyph(string text)
 		=> When_Emoji_Sequence_Then_It_Draws_As_One_Glyph(text);
 
+	// A color font with one glyph, 80 px wide here, for each of these sequences, so that the result doesn't depend on
+	// the emoji font of the system, which may not have them (Windows Server 2022's doesn't).
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27878")]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow("#\u20E3", DisplayName = "Keycap number sign, unqualified")]
 	[DataRow("1\u20E3", DisplayName = "Keycap digit, unqualified")]
 	[DataRow("\u2764\u200D\U0001F525", DisplayName = "Heart on fire, unqualified")]
-	public async Task When_Emoji_Font_Has_The_Sequence_Then_It_Draws_As_One_Glyph(string text)
+	public async Task When_Unqualified_Sequence_Then_The_Font_Joins_It(string text)
 	{
 #if __SKIA__
-		// Older emoji fonts, such as the one in Windows Server 2022, have no glyph for some of these.
-		var emojiFont = await FontProvider.Current.MatchCharacterAsync(0x1F600, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal, 40);
-		float Width(string value) => emojiFont.Shape(value, TextDirection.LeftToRight).Advances.Sum();
-		if (Width(text) > Width("\U0001F600") * 1.2f || Width(text) < Width("\U0001F600") * 0.8f)
-		{
-			Assert.Inconclusive("The emoji font of this system can't draw the sequence as one emoji.");
-		}
+		using var restoreSymbolsFont = await UseSymbolsFont("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/emoji-ligatures.ttf");
+
+		var sequence = CreateTextBlock(text);
+		using var resetContent = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(sequence);
+
+		Assert.AreEqual(80, sequence.ActualWidth, 0.5, "The sequence should be drawn with its single glyph.");
 #endif
-		await When_Emoji_Sequence_Then_It_Draws_As_One_Glyph(text);
 	}
 
 	// Some fonts draw this one narrower than other emoji, so the width it has to reach is lower.
@@ -121,11 +120,7 @@ public class Given_TextBlock_Emoji
 #if __SKIA__
 		// A color font whose © glyph is not as wide as an emoji.
 		const string uri = Windows_UI_Xaml_Media.Given_SkiaColrOutlineSource.ColrFontUri;
-		Assert.IsTrue(await FontFamilyHelper.PreloadAsync(new FontFamily(uri), FontWeights.Normal, FontStretch.Normal, FontStyle.Normal), "The color test font failed to load.");
-
-		var previous = FeatureConfiguration.Font.SymbolsFont;
-		using var restoreSymbolsFont = Disposable.Create(() => FeatureConfiguration.Font.SymbolsFont = previous);
-		FeatureConfiguration.Font.SymbolsFont = uri;
+		using var restoreSymbolsFont = await UseSymbolsFont(uri);
 
 		var expected = CreateTextBlock("\u00A9");
 		expected.FontFamily = new FontFamily(uri);
@@ -136,6 +131,17 @@ public class Given_TextBlock_Emoji
 		Assert.AreEqual(expected.ActualWidth, actual.ActualWidth, 0.5, "The symbols font should draw the emoji.");
 #endif
 	}
+
+#if __SKIA__
+	private static async Task<IDisposable> UseSymbolsFont(string uri)
+	{
+		Assert.IsTrue(await FontFamilyHelper.PreloadAsync(new FontFamily(uri), FontWeights.Normal, FontStretch.Normal, FontStyle.Normal), $"{uri} failed to load.");
+
+		var previous = FeatureConfiguration.Font.SymbolsFont;
+		FeatureConfiguration.Font.SymbolsFont = uri;
+		return Disposable.Create(() => FeatureConfiguration.Font.SymbolsFont = previous);
+	}
+#endif
 
 	private static async Task<bool> HasColorPixels(string text)
 	{
