@@ -10,7 +10,10 @@
 # writes a heartbeat to this same log every 30s, so by mtime the file is never quiet and no
 # stall could ever be captured.
 #
-# Usage: stall-watchdog.sh <log-file> <output-dir> <pgrep-pattern>
+# Usage: stall-watchdog.sh <log-file> <output-dir> <pid-file>
+#
+# <pid-file> holds the pid of the app itself: the xvfb-run and sh wrappers have the same command line, so searching
+# for the process by name could sample or terminate the wrong one.
 #
 # Environment:
 #   UNO_WATCHDOG_STALL_SECONDS         no-progress period before a capture (default 180)
@@ -25,7 +28,7 @@ set -uo pipefail
 
 LOG_FILE="${1:?log file required}"
 OUT_DIR="${2:?output dir required}"
-PROC_PATTERN="${3:?process pattern required}"
+PID_FILE="${3:?pid file required}"
 
 STALL_SECONDS=${UNO_WATCHDOG_STALL_SECONDS:-180}
 POLL_SECONDS=${UNO_WATCHDOG_POLL_SECONDS:-15}
@@ -64,7 +67,8 @@ with_timeout() {
 progress_count() {
 	local f=$1
 	[ -f "$f" ] || { echo 0; return; }
-	grep -c "$PROGRESS_PATTERN" "$f" 2>/dev/null || echo 0
+	# Prints 0 itself when nothing matches, but exits with 1.
+	grep -a -c -F -- "$PROGRESS_PATTERN" "$f" 2>/dev/null || true
 }
 
 install_tools() {
@@ -81,6 +85,8 @@ capture() {
 	mkdir -p "$dir"
 
 	log "capturing diagnostics ($reason) for pid $pid -> $dir"
+	# The pipeline publishes the diagnostics only when there are any.
+	echo "##vso[task.setvariable variable=UNO_STALL_CAPTURED]true"
 
 	{
 		echo "reason:        $reason"
@@ -123,8 +129,13 @@ capture() {
 	log "capture complete: $dir"
 }
 
+# Prints the app's pid while it runs.
 find_pid() {
-	pgrep -f "$PROC_PATTERN" 2>/dev/null | head -n 1
+	local pid
+	pid=$(cat "$PID_FILE" 2>/dev/null)
+	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+		echo "$pid"
+	fi
 }
 
 install_tools
@@ -136,7 +147,8 @@ CAPTURED_THIS_STALL=0
 LAST_PROGRESS=-1
 LAST_PROGRESS_AT=$STARTED_AT
 
-while true; do
+# Ends with the script that started it, so an early exit there doesn't leave the watchdog behind.
+while kill -0 "$PPID" 2>/dev/null; do
 	sleep "$POLL_SECONDS"
 
 	PID=$(find_pid)

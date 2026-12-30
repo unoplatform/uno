@@ -115,7 +115,8 @@ jobs:
       ArtifactType: Container
 
   - task: PublishBuildArtifacts@1
-    condition: always()
+    # Set by stall-watchdog.sh with its first capture.
+    condition: and(always(), eq(variables['UNO_STALL_CAPTURED'], 'true'))
     displayName: Publish Stall Diagnostics
     continueOnError: true
     retryCountOnTaskFailure: 3
