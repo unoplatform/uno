@@ -147,7 +147,8 @@ partial class ListViewBase
 				if (!wasCanceled)
 				{
 #if HAS_UNO
-					// TODO Uno: DragStarting was already raised by Uno on the item, so only its Cancel is read.
+					// TODO Uno: Uno raises the item's DragStarting itself, after this returns. A cancel from its handlers
+					// goes through m_unoDragStartCanceledCallback.
 					wasCanceled = m_unoDragStartingArgs!.Cancel;
 #else
 					pOriginatingItem.RaiseDragStarting(spDragStartingEventArgs, false /* shouldStartOperation */);
@@ -189,6 +190,8 @@ partial class ListViewBase
 						m_isDraggingOverSelf = false;
 #if !HAS_UNO // TODO Uno: no core DragDrop service.
 						dragDrop.DragStart(this, spOriginatingItem, spDataPackage, pDragVisual, dragStartPoint, m_dragItemsCount, !useWinRtDragDrop /* shouldFireEvent */);
+#else
+						spOriginatingItem.SetDragIsGrabbed(true); // DragDrop::DragStart
 #endif
 
 #if HAS_UNO
@@ -1152,6 +1155,22 @@ partial class ListViewBase
 			if (dragDrop.GetIsDragDropInProgress())
 			{
 				dragDrop.DragCancel(true /* shouldFireEvent */);
+			}
+#else
+			// TODO Uno: DragCancel raises DragLeave and cleans up, and the system's drag goes on. Uno's drag goes on too, so
+			// only the list's part of DragLeave (see OnDragLeave) and DragDrop::CleanupDragDrop are done here.
+			if (m_isDraggingOverSelf)
+			{
+				StopLiveReorderTimer();
+				ResetAllItemsForLiveReorder();
+				m_isDraggingOverSelf = false;
+				AutomationPeer.RaiseEventIfListener(this, AutomationEvents.DragLeave);
+			}
+
+			if (m_tpPrimaryDraggedContainer is ListViewBaseItem draggedItem)
+			{
+				draggedItem.SetDragVisualCaptured(false);
+				draggedItem.SetDragIsGrabbed(false);
 			}
 #endif
 			UpdateDragGrabbedItems(false);
