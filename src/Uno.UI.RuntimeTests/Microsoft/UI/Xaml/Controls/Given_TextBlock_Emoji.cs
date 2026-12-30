@@ -79,11 +79,12 @@ public class Given_TextBlock_Emoji
 	public Task When_Emoji_Sequence_Unlike_WinUI_Then_It_Draws_As_One_Glyph(string text)
 		=> When_Emoji_Sequence_Then_It_Draws_As_One_Glyph(text);
 
-#if __SKIA__
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27878")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Symbols_Font_Is_A_Color_Font_Then_It_Draws_The_Emoji_It_Covers()
 	{
+#if __SKIA__
 		// A color font whose © glyph is not as wide as an emoji.
 		const string uri = Windows_UI_Xaml_Media.Given_SkiaColrOutlineSource.ColrFontUri;
 		Assert.IsTrue(await FontFamilyHelper.PreloadAsync(new FontFamily(uri), FontWeights.Normal, FontStretch.Normal, FontStyle.Normal), "The color test font failed to load.");
@@ -99,8 +100,8 @@ public class Given_TextBlock_Emoji
 		await UITestHelper.Load(new StackPanel { Children = { expected, actual } });
 
 		Assert.AreEqual(expected.ActualWidth, actual.ActualWidth, 0.5, "The symbols font should draw the emoji.");
-	}
 #endif
+	}
 
 	private static async Task<bool> HasColorPixels(string text)
 	{
