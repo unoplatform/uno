@@ -1638,8 +1638,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #else
 			var origin = SUT.XamlRoot.CoordinateConverter.ConvertLocalToScreen(local);
 #endif
-			Assert.AreEqual(origin.X + clientStart.X * scale, screenStart.X, 1.5, "The point should be where the text is on the screen.");
-			Assert.AreEqual(origin.Y + clientStart.Y * scale, screenStart.Y, 1.5, "The point should be where the text is on the screen.");
+			// WinUI drops the fraction of the text origin's DIP position, so it can be up to one DIP off, plus pixel rounding.
+			var tolerance = scale + 0.5;
+			Assert.AreEqual(origin.X + clientStart.X * scale, screenStart.X, tolerance, "The point should be where the text is on the screen.");
+			Assert.AreEqual(origin.Y + clientStart.Y * scale, screenStart.Y, tolerance, "The point should be where the text is on the screen.");
 		}
 
 		[TestMethod]
