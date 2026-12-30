@@ -85,7 +85,11 @@
 	},
 	{
 		"group": "settings",
+<<<<<<< HEAD
 		"version": "2.1.1",
+=======
+		"version": "2.2.0-dev.15",
+>>>>>>> 1648e5b (build(sdk): take the licensing add-in that accepts personal access tokens (Uno.Settings.DevServer 2.2.0-dev.15))
 		"packages": [
 			"Uno.Settings.DevServer"
 		],
