@@ -91,7 +91,7 @@ public class Given_UnoFocusInputHandler
 			Assert.Inconclusive("This target does not support tab out of plugin");
 		}
 
-		var inputHandler = new UnoFocusInputHandler(VisualTree.GetRootOrIslandForElement(button));
+		var inputHandler = GetInputHandler(button);
 		var handled = inputHandler.TryHandleTabFocus(false);
 		Assert.IsFalse(handled);
 
@@ -184,7 +184,7 @@ public class Given_UnoFocusInputHandler
 
 		centerButton.Focus(FocusState.Programmatic);
 
-		var inputHandler = new UnoFocusInputHandler(VisualTree.GetRootOrIslandForElement(centerButton));
+		var inputHandler = GetInputHandler(centerButton);
 		var result = inputHandler.TryHandleDirectionalFocus(key);
 
 		Assert.AreEqual(shouldSucceed, result);
@@ -194,6 +194,9 @@ public class Given_UnoFocusInputHandler
 			Assert.AreEqual(button, FocusManager.GetFocusedElement(grid.XamlRoot));
 		}
 	}
+
+	// Not a new handler: it would listen to the root's keys for the rest of the run.
+	private static UnoFocusInputHandler GetInputHandler(UIElement element) => VisualTree.GetForElement(element).UnoFocusInputHandler;
 
 	private Grid CreateButtonGrid(XYFocusKeyboardNavigationMode navigationMode)
 	{
