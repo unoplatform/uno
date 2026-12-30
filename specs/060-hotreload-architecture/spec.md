@@ -373,6 +373,25 @@ stateDiagram-v2
 
 - Each `/rc` connection owns its DI scope, workspace and EnC `DebuggingSession` (~330 to 900 MB, per
   [#24205](https://github.com/unoplatform/uno/issues/24205)). A reconnect starts over: new workspace, new baseline.
+- **The client-side processor outlives the connection.** `RemoteControlClient` creates `ClientHotReloadProcessor` once
+  and calls its `Initialize()` again on every new connection. The processor is not told when a connection ends, so
+  `Initialize()` is where the workspace-load result starts over ([#27696](https://github.com/unoplatform/uno/issues/27696)):
+  - `Initialize()` starts a new wait if the previous result has already arrived. A wait that is still pending is kept,
+    so its callers get the next result. `WaitForWorkspaceLoaded` returns the current wait and honours its token.
+  - **Invariant: the new wait starts before `ConfigureServer` is sent**, as the first statement of `Initialize()`, which
+    `RemoteControlClient` awaits before it reads frames. Started later, a fast answer would land on the old wait.
+  - **Invariant: no lock.** The result is completed on the receive loop and read from any thread, including the
+    browser's main thread. The swap is a compare-and-swap on a snapshot of the field.
+  - The first result on a connection wins; a repeat is logged (Warning when it differs) and dropped. The dev-server
+    sends the failed result from two places when the workspace fails synchronously. That is left as is: an app paired
+    with an older dev-server needs the client to accept it either way.
+  - The result is recorded as not loaded when no answer can come: the app has no project configuration, or
+    configuring the server threw. This ends a pending wait too.
+  - Known limits. Mode A sends no result, so the wait lasts until the caller cancels. So does a `ConfigureServer` that
+    finds no connection, which is reported without throwing. Between losing the socket and the next `Initialize()`
+    the previous result is still returned. The previous connection's receive loop is not stopped on a reconnect, so a
+    result frame it still holds could complete the new wait. `Initialize()` creates a new `HotReloadAgent` each time
+    without disposing the previous one.
 - At most 5 live workspaces (`HotReload:MaxConcurrentWorkspaces`, [#24240](https://github.com/unoplatform/uno/pull/24240)).
   To free memory the server disposes the workspace and keeps the socket: closing it makes the client retry in a loop.
 - Update requests that arrive while the workspace is `Initializing` are queued (30 s TTL); after `Failed` they fail
