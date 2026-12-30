@@ -575,14 +575,18 @@ public partial class RemoteControlClient : IRemoteControlClient, IAsyncDisposabl
 	{
 		var connectionTask = _connection;
 		var connection = await connectionTask;
-		if (connection is { } && (!connection.IsConnected || connection.Transport is null) && connection.Since.Elapsed >= ConnectionRetryInterval)
+		if (connection is { IsConnected: false } && connection.Since.Elapsed >= ConnectionRetryInterval)
 		{
-			// We have a transport (and uri) but we lost the connection, try to reconnect (only if the retry interval has elapsed since the last attempt)
 			lock (_connectionGate)
 			{
 				if (connectionTask == _connection)
 				{
 					_status.Report(ConnectionState.Reconnecting);
+				}
+
+				// Checked again: a StatusChanged handler can send a message or dispose this client.
+				if (connectionTask == _connection)
+				{
 					_connection = Reconnect(connection);
 				}
 			}
@@ -604,7 +608,8 @@ public partial class RemoteControlClient : IRemoteControlClient, IAsyncDisposabl
 		{
 			this.Log().LogWarning(
 				$"The connection to the dev-server ({previous.EndPoint}) was lost. "
-				+ "Hot Reload and the other dev-server features are not available. The client keeps trying to reconnect.");
+				+ "Hot Reload and the other dev-server features are not available."
+				+ (_connectionTransportOverride is null ? " The client keeps trying to reconnect." : ""));
 		}
 
 		var connection = await Connect(previous.EndPoint, CancellationToken.None);

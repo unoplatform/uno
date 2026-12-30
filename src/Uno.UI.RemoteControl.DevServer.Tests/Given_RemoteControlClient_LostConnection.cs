@@ -115,6 +115,52 @@ public sealed class Given_RemoteControlClient_LostConnection
 	}
 
 	[TestMethod]
+	[Description("A StatusChanged handler that sends while the client starts to reconnect does not start a second reconnect.")]
+	public async Task When_HandlerSendsOnReconnecting_Then_OneReconnect()
+	{
+		await using var client = await ConnectAsync();
+		Task? sent = null;
+		var isSending = false;
+		client.StatusChanged += (_, status) =>
+		{
+			if (status.State is ConnectionState.Reconnecting && !isSending)
+			{
+				isSending = true;
+				sent = SendAsync(client);
+			}
+		};
+		_server.DropConnections();
+
+		await SendAfterRetryIntervalAsync(client, count: 1);
+		await sent!;
+
+		RemoteControlClientLogs.At(UnoLogLevel.Warning).Should().ContainSingle();
+		RemoteControlClientLogs.At(UnoLogLevel.Information).Should().ContainSingle();
+	}
+
+	[TestMethod]
+	[Description("A client disposed by a StatusChanged handler does not come back to life.")]
+	public async Task When_HandlerDisposesOnReconnecting_Then_NoReconnect()
+	{
+		var client = await ConnectAsync();
+		var disposed = Task.CompletedTask;
+		client.StatusChanged += (_, status) =>
+		{
+			if (status.State is ConnectionState.Reconnecting)
+			{
+				disposed = client.DisposeAsync().AsTask();
+			}
+		};
+		_server.DropConnections();
+
+		await SendAfterRetryIntervalAsync(client, count: 1);
+		await disposed;
+
+		_refused.Should().ContainSingle();
+		RemoteControlClientLogs.At(UnoLogLevel.Information).Should().BeEmpty("the client does not reconnect");
+	}
+
+	[TestMethod]
 	[Description("An app that never connected gets the startup error, and nothing more for each message.")]
 	public async Task When_NeverConnected_Then_OnlyTheStartupErrorIsLogged()
 	{
@@ -152,7 +198,17 @@ public sealed class Given_RemoteControlClient_LostConnection
 				_refused.Enqueue(args.Message.Name);
 			}
 		};
-		client.StatusChanged += (_, status) => _states.Enqueue(status.State);
+		client.StatusChanged += (_, status) =>
+		{
+			// The event is also raised for a late pong, with the same state.
+			lock (_states)
+			{
+				if (_states.LastOrDefault() != status.State)
+				{
+					_states.Enqueue(status.State);
+				}
+			}
+		};
 
 		return client;
 	}
