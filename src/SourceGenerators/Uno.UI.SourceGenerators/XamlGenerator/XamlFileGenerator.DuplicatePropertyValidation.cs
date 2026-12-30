@@ -1,7 +1,6 @@
 #nullable enable
 
 using System.Collections.Generic;
-using System.Linq;
 using Microsoft.CodeAnalysis;
 
 namespace Uno.UI.SourceGenerators.XamlGenerator;
@@ -26,6 +25,8 @@ internal partial class XamlFileGenerator
 	/// </remarks>
 	private void ValidateNoDuplicateProperties(XamlObjectDefinition root)
 	{
+		_generatorContext.CancellationToken.ThrowIfCancellationRequested();
+
 		ValidateDuplicatePropertiesOnObject(root);
 
 		foreach (var child in root.Objects)
@@ -44,6 +45,12 @@ internal partial class XamlFileGenerator
 
 	private void ValidateDuplicatePropertiesOnObject(XamlObjectDefinition obj)
 	{
+		// Most elements stop here, before any type lookup or allocation.
+		if (obj.Members.Count < 2)
+		{
+			return;
+		}
+
 		// Skip markup-extension references that have no real "property" semantics.
 		if (obj.Type.Name is "StaticResource" or "ThemeResource" or "CustomResource")
 		{
@@ -65,7 +72,7 @@ internal partial class XamlFileGenerator
 
 		var contentProperty = FindContentProperty(type);
 
-		var seenMembers = new Dictionary<string, XamlMemberDefinition>(System.StringComparer.Ordinal);
+		var seenMembers = new HashSet<(object? Owner, string Name)>();
 
 		foreach (var member in obj.Members)
 		{
@@ -85,56 +92,55 @@ internal partial class XamlFileGenerator
 				continue;
 			}
 
-			// TODO Uno: attached properties are not checked yet. WinUI's Logic_DuplicatePropertyCheck
-			// keys on the resolved XamlProperty (declaring type + name), so it also catches e.g.
-			// Grid.Row="0" combined with <Grid.Row>1</Grid.Row>. Keying on "{DeclaringType}.{Name}"
-			// here (and in XamlObjectBuilder) is a follow-up.
-			if (IsAttachedProperty(member))
+			if (GetPropertyKey(obj, type, member, contentProperty) is not { } key)
 			{
 				continue;
 			}
 
-			var effectiveName = GetEffectivePropertyName(member, contentProperty);
-			if (effectiveName is null)
+			if (!seenMembers.Add(key))
 			{
-				continue;
-			}
+				var displayName = key.Owner is null ? key.Name : $"{member.Member.DeclaringType!.Name}.{key.Name}";
 
-			if (seenMembers.ContainsKey(effectiveName))
-			{
 				AddError(
-					$"The property '{effectiveName}' is set more than once",
+					$"The property '{displayName}' is set more than once",
 					member,
 					XamlCodeGenerationDiagnostics.DuplicatePropertyRule);
 				_duplicatePropertyMembers.Add(member);
 			}
-			else
-			{
-				seenMembers[effectiveName] = member;
-			}
 		}
 	}
 
-	private static string? GetEffectivePropertyName(
-		XamlMemberDefinition member,
-		IPropertySymbol? contentProperty)
+	/// <summary>
+	/// Gets the identity of the property set by the member, or null when the member doesn't set one.
+	/// </summary>
+	/// <remarks>
+	/// WinUI compares resolved properties, not names (XamlDomValidator, ObjectWriter::Logic_DuplicatePropertyCheck).
+	/// The owner is null for the element's own properties, so that attribute, property-element and implicit
+	/// content forms match, and is the declaring type for attached properties.
+	/// Keep in sync with XamlObjectBuilder.GetPropertyKey (Uno.UI): the parsed XAML types differ, so the code can't be shared.
+	/// </remarks>
+	private (object? Owner, string Name)? GetPropertyKey(XamlObjectDefinition obj, INamedTypeSymbol type, XamlMemberDefinition member, IPropertySymbol? contentProperty)
 	{
-		if (member.Member.Name != XamlConstants.UnknownContent)
+		var name = member.Member.Name;
+
+		if (name == XamlConstants.UnknownContent)
 		{
-			return member.Member.Name;
+			return contentProperty is null || IsEffectivelyEmptyImplicitContent(member) ? null : (null, contentProperty.Name);
 		}
 
-		// Whitespace-only literal content is not a real property assignment — skip it.
-		if (IsEffectivelyEmptyImplicitContent(member))
+		var declaringType = member.Member.DeclaringType;
+		if (declaringType is null || declaringType == obj.Type)
 		{
-			return null;
+			return (null, name);
 		}
 
-		// _UnknownContent maps to the type's [ContentProperty]. Every type that supports
-		// implicit content (TextBlock/Span/Run/Border/SolidColorBrush/RowDefinition/
-		// ColumnDefinition/ContentControl/Page/etc.) declares this attribute so a single
-		// generic mapping is sufficient.
-		return contentProperty?.Name;
+		var owner = FindType(declaringType);
+		if (owner is not null && IsType(type, owner) && !IsAttachedProperty(member))
+		{
+			return (null, name);
+		}
+
+		return ((object?)owner ?? declaringType, name);
 	}
 
 	private static bool IsEffectivelyEmptyImplicitContent(XamlMemberDefinition member)
@@ -158,7 +164,7 @@ internal partial class XamlFileGenerator
 				return false;
 			}
 
-			var textMember = obj.Members.FirstOrDefault(m => m.Member.Name == "Text");
+			var textMember = obj.Members.Find(static m => m.Member.Name == "Text");
 			if (textMember?.Value is not string runText || !string.IsNullOrWhiteSpace(runText))
 			{
 				return false;

@@ -1793,7 +1793,8 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 			}
 
 			// Skip markup-extension references that have no real property semantics.
-			if (obj.Type.Name is not "StaticResource" and not "ThemeResource" and not "CustomResource")
+			// Elements with a single member are skipped before any type lookup or allocation.
+			if (obj.Members.Count > 1 && obj.Type.Name is not "StaticResource" and not "ThemeResource" and not "CustomResource")
 			{
 				var type = TypeResolver.FindType(obj.Type);
 
@@ -1803,7 +1804,7 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 					&& !typeof(ResourceDictionary).IsAssignableFrom(type)
 					&& !typeof(FrameworkTemplate).IsAssignableFrom(type))
 				{
-					ValidateNoDuplicateProperties(obj, TypeResolver.FindContentProperty(type));
+					ValidateNoDuplicateProperties(obj, type, TypeResolver.FindContentProperty(type));
 				}
 			}
 
@@ -1830,9 +1831,9 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 		/// property-element syntax, or implicit child content (because the [ContentProperty] is
 		/// resolved to the same property name as an explicit member).
 		/// </remarks>
-		private void ValidateNoDuplicateProperties(XamlObjectDefinition obj, PropertyInfo? contentProperty)
+		private void ValidateNoDuplicateProperties(XamlObjectDefinition obj, Type type, PropertyInfo? contentProperty)
 		{
-			var seenMembers = new Dictionary<string, XamlMemberDefinition>(StringComparer.Ordinal);
+			var seenMembers = new HashSet<(object? Owner, string Name)>();
 
 			foreach (var member in obj.Members)
 			{
@@ -1852,53 +1853,53 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 					continue;
 				}
 
-				// TODO Uno: attached properties are not checked yet. WinUI's Logic_DuplicatePropertyCheck
-				// keys on the resolved XamlProperty (declaring type + name), so it also catches e.g.
-				// Grid.Row="0" combined with <Grid.Row>1</Grid.Row>. Keying on "{DeclaringType}.{Name}"
-				// here (and in XamlFileGenerator.DuplicatePropertyValidation) is a follow-up.
-				if (TypeResolver.IsAttachedProperty(member))
+				if (GetPropertyKey(obj, type, member, contentProperty) is not { } key)
 				{
 					continue;
 				}
 
-				var effectiveName = GetEffectivePropertyName(member, contentProperty);
-				if (effectiveName is null)
+				if (!seenMembers.Add(key))
 				{
-					continue;
-				}
+					var displayName = key.Owner is null ? key.Name : $"{member.Member.DeclaringType!.Name}.{key.Name}";
 
-				if (seenMembers.ContainsKey(effectiveName))
-				{
-					// Message is verbatim WinUI's AG_E_PARSER2_OW_DUPLICATE_MEMBER ("The property '%0' is set
-					// more than once."), like the other runtime parse errors here. The source-generator
-					// diagnostic omits the trailing dot, as required by the XamlFileGenerator.Errors convention.
-					AddParseException(new XamlParseException(FormatLineInfo($"The property '{effectiveName}' is set more than once.", member.LineNumber, member.LinePosition)));
-				}
-				else
-				{
-					seenMembers[effectiveName] = member;
+					// Same text as WinUI's AG_E_PARSER2_OW_DUPLICATE_MEMBER, including the final dot. The generator
+					// omits the dot, as XamlFileGenerator.Errors requires.
+					AddParseException(new XamlParseException(FormatLineInfo($"The property '{displayName}' is set more than once.", member.LineNumber, member.LinePosition)));
 				}
 			}
 		}
 
-		private static string? GetEffectivePropertyName(XamlMemberDefinition member, PropertyInfo? contentProperty)
+		/// <summary>
+		/// Gets the identity of the property set by the member, or null when the member doesn't set one.
+		/// </summary>
+		/// <remarks>
+		/// WinUI compares resolved properties, not names (XamlDomValidator, ObjectWriter::Logic_DuplicatePropertyCheck).
+		/// The owner is null for the element's own properties, so that attribute, property-element and implicit
+		/// content forms match, and is the declaring type for attached properties.
+		/// Keep in sync with XamlFileGenerator.GetPropertyKey (Uno.UI.SourceGenerators): the parsed XAML types differ, so the code can't be shared.
+		/// </remarks>
+		private (object? Owner, string Name)? GetPropertyKey(XamlObjectDefinition obj, Type type, XamlMemberDefinition member, PropertyInfo? contentProperty)
 		{
-			if (member.Member.Name != XamlConstants.UnknownContent)
+			var name = member.Member.Name;
+
+			if (name == XamlConstants.UnknownContent)
 			{
-				return member.Member.Name;
+				return contentProperty is null || IsEffectivelyEmptyImplicitContent(member) ? null : (null, contentProperty.Name);
 			}
 
-			// Whitespace-only literal content is not a real property assignment — skip it.
-			if (IsEffectivelyEmptyImplicitContent(member))
+			var declaringType = member.Member.DeclaringType;
+			if (declaringType is null || declaringType == obj.Type)
 			{
-				return null;
+				return (null, name);
 			}
 
-			// _UnknownContent maps to the type's [ContentProperty]. Every type that supports
-			// implicit content (TextBlock/Span/Run/Border/SolidColorBrush/RowDefinition/
-			// ColumnDefinition/ContentControl/Page/etc.) declares this attribute so a single
-			// generic mapping is sufficient.
-			return contentProperty?.Name;
+			var owner = TypeResolver.FindType(declaringType);
+			if (owner is not null && owner.IsAssignableFrom(type) && !TypeResolver.IsAttachedProperty(member))
+			{
+				return (null, name);
+			}
+
+			return ((object?)owner ?? declaringType, name);
 		}
 
 		private static bool IsEffectivelyEmptyImplicitContent(XamlMemberDefinition member)
@@ -1922,7 +1923,7 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 					return false;
 				}
 
-				var textMember = obj.Members.FirstOrDefault(m => m.Member.Name == "Text");
+				var textMember = obj.Members.Find(static m => m.Member.Name == "Text");
 				if (textMember?.Value is not string runText || !string.IsNullOrWhiteSpace(runText))
 				{
 					return false;

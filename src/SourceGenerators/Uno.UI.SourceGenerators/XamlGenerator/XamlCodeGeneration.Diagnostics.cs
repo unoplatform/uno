@@ -126,7 +126,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			XamlCategory,
 			DiagnosticSeverity.Error,
 			isEnabledByDefault: true,
-			description: "A property has been assigned more than once on the same element via attribute syntax, property element syntax, or implicit child content. Aligns with WinUI XAML compiler error XLS0501."
+			description: "A property has been assigned more than once on the same element via attribute syntax, property element syntax, or implicit child content. The WinUI XAML compiler reports this as WMC0035."
 		);
 	}
 }
