@@ -75,7 +75,7 @@ public static partial class VisualTreeExtensions
 		void Print(object o, int depth)
 		{
 			buffer
-				.Append(new string(' ', depth * 4))
+				.Append(' ', depth * 4)
 				.Append(describe(o))
 				.AppendLine();
 		}
@@ -101,7 +101,7 @@ public static partial class VisualTreeExtensions
 		foreach (var node in reference.EnumerateVisualTreeAncestors().Reverse().Append(reference))
 		{
 			buffer
-				.Append(new string(' ', depth++ * 4))
+				.Append(' ', depth++ * 4)
 				.Append(DescribeVTNode(node, describeProperties))
 				.AppendLine();
 		}
