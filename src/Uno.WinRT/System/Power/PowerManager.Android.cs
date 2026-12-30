@@ -89,6 +89,9 @@ public partial class PowerManager
 
 	static partial void StartBatteryStatus()
 	{
+		// ACTION_BATTERY_CHANGED is sticky, so the receiver gets the current state right
+		// after it is registered. Without this, that would be reported as a change.
+		_lastBatteryStatus = GetBatteryStatus();
 		TryRegisterAndroidBatteryChangedBroadcastReceiver();
 		TryRegisterAndroidPowerConnectionBroadcastReceiver();
 	}
@@ -99,8 +102,12 @@ public partial class PowerManager
 		TryUnregisterAndroidPowerConnectionBroadcastReceiver();
 	}
 
-	static partial void StartRemainingChargePercent() =>
+	static partial void StartRemainingChargePercent()
+	{
+		// See StartBatteryStatus
+		_lastRemainingChargePercent = GetRemainingChargePercent();
 		TryRegisterAndroidBatteryChangedBroadcastReceiver();
+	}
 
 	static partial void EndRemainingChargePercent() =>
 		TryUnregisterAndroidBatteryChangedBroadcastReceiver();
