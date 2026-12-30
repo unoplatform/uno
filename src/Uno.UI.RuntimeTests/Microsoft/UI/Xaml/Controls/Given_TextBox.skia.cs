@@ -2356,7 +2356,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
-		[RequiresScaling(1f)]
 		public async Task When_Pointer_Tap()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -2378,15 +2377,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
-			var bounds = SUT.GetAbsoluteBounds();
-			mouse.MoveTo(bounds.GetCenter());
+			mouse.MoveTo(GetCaretPoint(SUT, 10));
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();
 			mouse.Release();
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(9, SUT.SelectionStart);
+			Assert.AreEqual(10, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
 		}
 
@@ -2500,7 +2498,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
-		[RequiresScaling(1f)]
 		public async Task When_Pointer_RightClick_No_Selection()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -2522,15 +2519,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
-			var bounds = SUT.GetAbsoluteBounds();
-			mouse.MoveTo(bounds.GetCenter());
+			mouse.MoveTo(GetCaretPoint(SUT, 10));
 			await WindowHelper.WaitForIdle();
 
 			mouse.PressRight();
 			mouse.ReleaseRight();
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(9, SUT.SelectionStart);
+			Assert.AreEqual(10, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
 		}
 
@@ -2585,7 +2581,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
-		[RequiresScaling(1f)]
 		public async Task When_Pointer_Hold_Drag()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -2607,24 +2602,22 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
-			var bounds = SUT.GetAbsoluteBounds();
-			mouse.MoveTo(bounds.GetCenter());
+			mouse.MoveTo(GetCaretPoint(SUT, 10));
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(9, SUT.SelectionStart);
+			Assert.AreEqual(10, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
 
-			mouse.MoveBy(-51, 0);
+			mouse.MoveTo(GetCaretPoint(SUT, 1));
 
 			Assert.AreEqual(1, SUT.SelectionStart);
-			Assert.AreEqual(8, SUT.SelectionLength);
+			Assert.AreEqual(9, SUT.SelectionLength);
 		}
 
 		[TestMethod]
-		[RequiresScaling(1f)]
 		public async Task When_Pointer_Hold_Drag_OutOfBounds()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -2646,26 +2639,24 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
-			var bounds = SUT.GetAbsoluteBounds();
-			mouse.MoveTo(bounds.GetCenter());
+			mouse.MoveTo(GetCaretPoint(SUT, 10));
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(9, SUT.SelectionStart);
+			Assert.AreEqual(10, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
 
 			mouse.MoveBy(0, 50);
 			mouse.MoveBy(-150, 0);
 
 			Assert.AreEqual(0, SUT.SelectionStart);
-			Assert.AreEqual(9, SUT.SelectionLength);
+			Assert.AreEqual(10, SUT.SelectionLength);
 		}
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
-		[RequiresScaling(1f)]
 		public async Task When_LongText_Pointer_Hold_Drag_OutOfBounds()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -2687,14 +2678,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
-			var bounds = SUT.GetAbsoluteBounds();
-			mouse.MoveTo(bounds.GetCenter());
+			mouse.MoveTo(GetCaretPoint(SUT, 10));
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(9, SUT.SelectionStart);
+			Assert.AreEqual(10, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
 
 			mouse.MoveBy(0, 50);
@@ -2702,14 +2692,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitForIdle();
 
 			Assert.AreEqual(0, SUT.SelectionStart);
-			Assert.AreEqual(9, SUT.SelectionLength);
+			Assert.AreEqual(10, SUT.SelectionLength);
 
 			mouse.MoveBy(0, 50);
 			mouse.MoveBy(600, 0);
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(9, SUT.SelectionStart);
-			Assert.AreEqual(SUT.Text.Length - 9, SUT.SelectionLength);
+			Assert.AreEqual(10, SUT.SelectionStart);
+			Assert.AreEqual(SUT.Text.Length - 10, SUT.SelectionLength);
 		}
 
 		[TestMethod]
@@ -2853,7 +2843,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
-		[RequiresScaling(1f)]
 		public async Task When_Typing_While_Pointer_Held()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -2875,21 +2864,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
-			var bounds = SUT.GetAbsoluteBounds();
-			mouse.MoveTo(bounds.GetCenter());
+			mouse.MoveTo(GetCaretPoint(SUT, 10));
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(9, SUT.SelectionStart);
+			Assert.AreEqual(10, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
 
-			mouse.MoveBy(-51, 0);
+			mouse.MoveTo(GetCaretPoint(SUT, 1));
 			await WindowHelper.WaitForIdle();
 
 			Assert.AreEqual(1, SUT.SelectionStart);
-			Assert.AreEqual(8, SUT.SelectionLength);
+			Assert.AreEqual(9, SUT.SelectionLength);
 
 			SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.E, VirtualKeyModifiers.None, unicodeKey: 'e'));
 			await WindowHelper.WaitForIdle();
@@ -2902,7 +2890,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.AreEqual("Hello world", SUT.Text);
 			Assert.AreEqual(1, SUT.SelectionStart);
-			Assert.AreEqual(8, SUT.SelectionLength);
+			Assert.AreEqual(9, SUT.SelectionLength);
 		}
 
 		[TestMethod]
@@ -2916,7 +2904,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(VirtualKey.Delete, VirtualKeyModifiers.None)]
 		[DataRow(VirtualKey.A, VirtualKeyModifiers.Control)]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
-		[RequiresScaling(1f)]
 		public async Task When_Move_Caret_While_Pointer_Held(VirtualKey key, VirtualKeyModifiers modifiers)
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -2941,21 +2928,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
-			var bounds = SUT.GetAbsoluteBounds();
-			mouse.MoveTo(bounds.GetCenter());
+			mouse.MoveTo(GetCaretPoint(SUT, 10));
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(9, SUT.SelectionStart);
+			Assert.AreEqual(10, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
 
-			mouse.MoveBy(-51, 0);
+			mouse.MoveTo(GetCaretPoint(SUT, 1));
 			await WindowHelper.WaitForIdle();
 
 			Assert.AreEqual(1, SUT.SelectionStart);
-			Assert.AreEqual(8, SUT.SelectionLength);
+			Assert.AreEqual(9, SUT.SelectionLength);
 
 			SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, key, modifiers));
 			await WindowHelper.WaitForIdle();
@@ -2963,11 +2949,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.IsFalse(handled);
 			Assert.AreEqual("Hello world", SUT.Text);
 			Assert.AreEqual(1, SUT.SelectionStart);
-			Assert.AreEqual(8, SUT.SelectionLength);
+			Assert.AreEqual(9, SUT.SelectionLength);
 		}
 
 		[TestMethod]
-		[RequiresScaling(1f)]
 		public async Task When_Cut_While_Pointer_Held()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -2989,26 +2974,25 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
-			var bounds = SUT.GetAbsoluteBounds();
-			mouse.MoveTo(bounds.GetCenter());
+			mouse.MoveTo(GetCaretPoint(SUT, 10));
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(9, SUT.SelectionStart);
+			Assert.AreEqual(10, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
 
-			mouse.MoveBy(-51, 0);
+			mouse.MoveTo(GetCaretPoint(SUT, 1));
 			await WindowHelper.WaitForIdle();
 
 			Assert.AreEqual(1, SUT.SelectionStart);
-			Assert.AreEqual(8, SUT.SelectionLength);
+			Assert.AreEqual(9, SUT.SelectionLength);
 
 			SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.X, _platformCtrlKey));
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual("Hld", SUT.Text);
+			Assert.AreEqual("Hd", SUT.Text);
 
 			Assert.AreEqual(1, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
@@ -3017,7 +3001,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitForIdle();
 
 			Assert.AreEqual(1, SUT.SelectionStart);
-			Assert.AreEqual(2, SUT.SelectionLength);
+			Assert.AreEqual(1, SUT.SelectionLength);
 		}
 
 		[TestMethod]
@@ -3063,21 +3047,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
-			var bounds = SUT.GetAbsoluteBounds();
-			mouse.MoveTo(bounds.GetCenter());
+			mouse.MoveTo(GetCaretPoint(SUT, 10));
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(9, SUT.SelectionStart);
+			Assert.AreEqual(10, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
 
-			mouse.MoveBy(-51, 0);
+			mouse.MoveTo(GetCaretPoint(SUT, 1));
 			await WindowHelper.WaitForIdle();
 
 			Assert.AreEqual(1, SUT.SelectionStart);
-			Assert.AreEqual(8, SUT.SelectionLength);
+			Assert.AreEqual(9, SUT.SelectionLength);
 
 			SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.V, _platformCtrlKey));
 			await WindowHelper.WaitForIdle();
@@ -3089,13 +3072,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			mouse.MoveBy(0, -1); // nudge the mouse a bit to recalculate selection, this is the behaviour on WinUI as well
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(2, SUT.SelectionStart);
-			Assert.AreEqual(13, SUT.SelectionLength);
+			Assert.AreEqual(1, SUT.SelectionStart);
+			Assert.AreEqual(14, SUT.SelectionLength);
 		}
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
-		[RequiresScaling(1f)]
 		public async Task When_Escape_While_Pointer_Held()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -3117,21 +3099,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
-			var bounds = SUT.GetAbsoluteBounds();
-			mouse.MoveTo(bounds.GetCenter());
+			mouse.MoveTo(GetCaretPoint(SUT, 10));
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(9, SUT.SelectionStart);
+			Assert.AreEqual(10, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
 
-			mouse.MoveBy(-51, 0);
+			mouse.MoveTo(GetCaretPoint(SUT, 1));
 			await WindowHelper.WaitForIdle();
 
 			Assert.AreEqual(1, SUT.SelectionStart);
-			Assert.AreEqual(8, SUT.SelectionLength);
+			Assert.AreEqual(9, SUT.SelectionLength);
 
 			SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.Escape, VirtualKeyModifiers.None));
 			await WindowHelper.WaitForIdle();
@@ -3140,7 +3121,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitForIdle();
 
 			Assert.AreEqual(1, SUT.SelectionStart);
-			Assert.AreEqual(8, SUT.SelectionLength);
+			Assert.AreEqual(9, SUT.SelectionLength);
 
 			// We're pretty much "not pressed" at all at this point, even if we're technically still holding the mouse
 			// so we can actually type stuff in!
@@ -3148,7 +3129,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.A, VirtualKeyModifiers.None, unicodeKey: 'a'));
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual("Hald", SUT.Text);
+			Assert.AreEqual("Had", SUT.Text);
 			Assert.AreEqual(2, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
 		}
@@ -4218,7 +4199,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit)] // Fails in Skia UIKit CI - https://github.com/unoplatform/uno-private/issues/808
-		[RequiresScaling(1f)]
 		public async Task When_Multiline_Pointer_Tap()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -4241,8 +4221,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
-			var bounds = SUT.GetAbsoluteBounds();
-			mouse.MoveTo(bounds.Location.Offset(145, 50));
+			mouse.MoveTo(GetCaretPoint(SUT, 38));
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();
@@ -4252,14 +4231,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(38, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
 
-			mouse.MoveTo(bounds.GetCenter() - new Point(40, 10));
+			mouse.MoveTo(GetCaretPoint(SUT, 17));
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();
 			mouse.Release();
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(16, SUT.SelectionStart);
+			Assert.AreEqual(17, SUT.SelectionStart);
 			Assert.AreEqual(0, SUT.SelectionLength);
 		}
 
