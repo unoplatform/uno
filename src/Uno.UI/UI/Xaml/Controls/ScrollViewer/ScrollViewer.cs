@@ -1235,6 +1235,17 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
+		// Called internally when a zoom factor change is processed in order to invoke RaiseViewChanging
+		// with the correct offsets.
+		// TODO Uno: no m_targetHorizontalOffset or m_targetVerticalOffset, an animated scroll gives its current offsets.
+		private void NotifyZoomFactorChanging(float targetZoomFactor)
+		{
+			if (targetZoomFactor != ZoomFactor)
+			{
+				RaiseViewChanging(HorizontalOffset, VerticalOffset, targetZoomFactor, HorizontalOffset, VerticalOffset, isInertial: false);
+			}
+		}
+
 		// Presenter to Control, i.e. OnPresenterScrolled
 		internal void OnPresenterScrolled(double horizontalOffset, double verticalOffset, bool isIntermediate)
 		{
@@ -1286,6 +1297,7 @@ namespace Microsoft.UI.Xaml.Controls
 		// Presenter to Control, i.e. OnPresenterZoomed
 		internal void OnPresenterZoomed(float zoomFactor)
 		{
+			NotifyZoomFactorChanging(zoomFactor);
 			ZoomFactor = zoomFactor;
 
 			// Recalculate scrollable dimensions with new zoom factor
