@@ -123,6 +123,7 @@ Here are the supported features:
 | `Svg`                | Renders [SVG](xref:Uno.Features.SVG) with Svg.Skia, through [Uno.WinUI.Svg](https://www.nuget.org/packages/Uno.WinUI.Svg), instead of the managed SVG engine built into Uno Platform. Applies to apps using the Skia renderer, and has no effect on Windows (WinAppSDK), where the OS renders SVG. |
 | `ThemeService`       | Adds the [Uno.Extensions.Core.WinUI package](https://www.nuget.org/packages/Uno.Extensions.Core.WinUI).                                                                                                                                    |
 | `Toolkit`            | Adds support for the [Uno.Toolkit](xref:Toolkit.GettingStarted).                                                                                                                                                                           |
+| `WasmMultithreading` | Enables [WebAssembly multithreading](xref:Uno.Features.WasmMultithreading) (Preview) on the WebAssembly target of an app. Supported on `net10.0-browserwasm` only for now. |
 | `WebGpu`             | Adds the WebGPU rendering backend (`Uno.WinUI.Composition.WebGpu`) and the [WebGPU Canvas](xref:Uno.Controls.WebGpuCanvasElement) on Uno Platform targets. When both `Skia` and `WebGpu` are listed, both backends are referenced, Skia still renders by default, and the app opts into WebGPU on its host builder. Listing `WebGpu` without `Skia` makes the app SkiaSharp-free (see `Skia` above). |
 | `WebView`            | Adds support for the [WebView2 control](xref:Uno.Controls.WebView2). |
 
@@ -377,7 +378,7 @@ When `UnoFeatures` includes `MVUX`, the `Uno.Sdk` also references [`Uno.HotTesti
 
 - It is absent from optimized (Release) builds. Non-optimized builds deploy it with the app. Code that uses its types must only compile in non-optimized builds, for example under `#if DEBUG`, or the Release build fails.
 - It is referenced with `PrivateAssets="all"`, so it does not flow to projects that reference yours, nor into the package of a library packed in Debug. A test project that doesn't use the `MVUX` feature references it directly, at the same version as the app's Uno.Extensions packages.
-- It follows `UnoExtensionsVersion`, and is skipped (`UNOB0028`) when that version is older than the 7.4 builds that first ship it, or is a floating version or a range.
+- It follows `UnoExtensionsVersion`, and is skipped ([UNOB0040](xref:Build.Solution.error-codes#unob0040-an-optional-implicit-package-was-skipped)) when that version is older than the 7.4 builds that first ship it, or is a floating version or a range.
 - Debug and Release restore different packages. Restore the configuration you build before any `--no-restore` build, and if you use `RestoreLockedMode`, give each configuration its own lock file, e.g. `<NuGetLockFilePath>packages.$(Configuration).lock.json</NuGetLockFilePath>`.
 
 To turn off this reference, and the one the `HotTesting` feature adds:

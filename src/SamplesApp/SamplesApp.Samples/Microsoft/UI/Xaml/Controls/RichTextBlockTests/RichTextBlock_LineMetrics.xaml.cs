@@ -1,4 +1,5 @@
-﻿using Microsoft.UI.Xaml;
+﻿using System;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Uno.UI.Samples.Controls;
@@ -14,7 +15,11 @@ public sealed partial class RichTextBlock_LineMetrics : Page
 	public RichTextBlock_LineMetrics()
 	{
 		this.InitializeComponent();
-		Rtb.LayoutUpdated += (s, e) => UpdateReadout();
+		var rtb = Rtb;
+		EventHandler<object> onLayoutUpdated = (s, e) => UpdateReadout();
+		rtb.LayoutUpdated += onLayoutUpdated;
+		// LayoutUpdated keeps firing after this page leaves the tree, when its named fields are gone.
+		Unloaded += (_, _) => rtb.LayoutUpdated -= onLayoutUpdated;
 		UpdateReadout();
 	}
 

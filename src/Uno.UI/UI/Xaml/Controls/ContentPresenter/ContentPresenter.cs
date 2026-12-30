@@ -638,8 +638,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 				pdpTarget = ContentPresenter.ContentTemplateSelectorProperty;
 				global::System.Diagnostics.Debug.Assert(pdpTarget is { });
 				var store = ((DependencyObject)this);
-				if (store.GetCurrentHighestValuePrecedence(pdpTarget) == DependencyPropertyValuePrecedences.DefaultValue &&
-					!store.IsPropertyTemplateBound(pdpTarget))
+				if (CanHookUpToTemplatedParent(pdpTarget))
 				{
 					DependencyProperty pdpSource = ContentControl.ContentTemplateSelectorProperty;
 					global::System.Diagnostics.Debug.Assert(pdpSource is { });
@@ -650,8 +649,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 				pdpTarget = ContentPresenter.ContentTemplateProperty;
 				global::System.Diagnostics.Debug.Assert(pdpTarget is { });
-				if (store.GetCurrentHighestValuePrecedence(pdpTarget) == DependencyPropertyValuePrecedences.DefaultValue &&
-					!store.IsPropertyTemplateBound(pdpTarget))
+				if (CanHookUpToTemplatedParent(pdpTarget))
 				{
 					DependencyProperty pdpSource = ContentControl.ContentTemplateProperty;
 					global::System.Diagnostics.Debug.Assert(pdpSource is { });
@@ -662,8 +660,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 				pdpTarget = ContentPresenter.ContentProperty;
 				global::System.Diagnostics.Debug.Assert(pdpTarget is { });
-				if (store.GetCurrentHighestValuePrecedence(pdpTarget) == DependencyPropertyValuePrecedences.DefaultValue &&
-					!store.IsPropertyTemplateBound(pdpTarget))
+				if (CanHookUpToTemplatedParent(pdpTarget))
 				{
 					DependencyProperty pdpSource = ContentControl.ContentProperty;
 					global::System.Diagnostics.Debug.Assert(pdpSource is { });
@@ -727,11 +724,28 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 	protected virtual void OnContentChanged(object oldValue, object newValue)
 	{
+		DataTemplate resolvedTemplate = null;
+		var isTemplateResolved = false;
+		var contentTemplate = ContentTemplate;
+		var contentTemplateSelector = ContentTemplateSelector;
+
 		if (oldValue is View || newValue is View)
 		{
 			// Make sure not to reuse the previous Content as a ContentTemplateRoot (i.e., in case there's no data template)
 			// If setting Content to a new View, recreate the template
 			ContentTemplateRoot = null;
+		}
+		else if (ContentTemplateRoot is not null)
+		{
+			// WinUI drops the outgoing template child (CContentPresenter::Invalidate) before the new content becomes
+			// the DataContext (CContentPresenter::ApplyTemplate), so the old tree never rebinds to the new content.
+			resolvedTemplate = ResolveContentTemplateOrPendingSelector();
+			isTemplateResolved = true;
+
+			if (!Equals(resolvedTemplate, _dataTemplateUsedLastUpdate))
+			{
+				ContentTemplateRoot = null;
+			}
 		}
 
 		// We need to overrides the local value of DataContext with Content's value here.
@@ -746,7 +760,13 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 		TryRegisterNativeElement(oldValue, newValue);
 
-		SetUpdateTemplate();
+		// The DataContext change runs bindings synchronously, which can change the template inputs or set Content
+		// again, so the template resolved above is only reused if they are unchanged.
+		isTemplateResolved &= ReferenceEquals(Content, newValue)
+			&& ReferenceEquals(ContentTemplate, contentTemplate)
+			&& ReferenceEquals(ContentTemplateSelector, contentTemplateSelector);
+
+		SetUpdateTemplate(resolvedTemplate, isTemplateResolved);
 
 		// The root can be materialized before this Content matches the templated parent's (it is for
 		// ListViewItem/GridViewItem), so the report made when the root changed may have been skipped.
@@ -979,7 +999,10 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		}
 	}
 
-	public void UpdateContentTemplateRoot()
+	public void UpdateContentTemplateRoot() => UpdateContentTemplateRoot(resolvedTemplate: null, isTemplateResolved: false);
+
+	/// <param name="resolvedTemplate">The template already resolved by the caller, so the selector is not run twice.</param>
+	private void UpdateContentTemplateRoot(DataTemplate resolvedTemplate, bool isTemplateResolved)
 	{
 		if (Visibility == Visibility.Collapsed)
 		{
@@ -993,7 +1016,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		}
 
 		//ContentTemplate/ContentTemplateSelector will only be applied to a control with no Template, normally the innermost element
-		var dataTemplate = this.ResolveContentTemplate();
+		var dataTemplate = isTemplateResolved ? resolvedTemplate : ResolveContentTemplateOrPendingSelector();
 
 		// Subscribe to template updates so presenter can refresh when factory changes (when feature is activated)
 		if (TemplateManager.IsDataTemplateDynamicUpdateEnabled)
@@ -1036,6 +1059,43 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 		IsUsingDefaultTemplate = ContentTemplateRoot is ImplicitTextBlock;
 	}
+
+	// The template the presenter applies: its own, else the one its templated parent's selector will provide once hooked up.
+	private DataTemplate ResolveContentTemplateOrPendingSelector()
+		=> this.ResolveContentTemplate() ?? ResolveTemplateFromPendingSelectorHookUp();
+
+	/// <summary>
+	/// The templated parent's ContentTemplateSelector is hooked up during the presenter's first measure pass
+	/// (via ApplyTemplate), but Content can arrive earlier as soon as the control template is materialized.
+	/// Resolve what that hook-up will provide rather than materializing a throwaway ImplicitTextBlock placeholder
+	/// before the first measure.
+	/// Calling the selector speculatively means it runs twice per container (here and once hooked up); fine for cached templates.
+	/// </summary>
+	private DataTemplate ResolveTemplateFromPendingSelectorHookUp()
+	{
+		if (_appliedTemplate
+			|| IsNativeHost
+			|| Content is null
+			|| ContentTemplateSelector is not null
+			|| GetTemplatedParent() is not ContentControl { ContentTemplateSelector: { } selector } templatedParent
+			|| !CanHookUpToTemplatedParent(ContentTemplateSelectorProperty))
+		{
+			return null;
+		}
+
+		// Once hooked up too, the templated parent's ContentTemplate takes precedence over its selector.
+		if (templatedParent.ContentTemplate is not null && CanHookUpToTemplatedParent(ContentTemplateProperty))
+		{
+			return null;
+		}
+
+		return DataTemplateHelper.ResolveTemplate(null, selector, Content, this);
+	}
+
+	// MUX: IsPropertyDefault(pdpTarget) && !IsPropertyTemplateBound(pdpTarget) in CContentPresenter::ApplyTemplate.
+	private bool CanHookUpToTemplatedParent(DependencyProperty property)
+		=> this.GetCurrentHighestValuePrecedence(property) == DependencyPropertyValuePrecedences.DefaultValue
+			&& !this.IsPropertyTemplateBound(property);
 
 	private void SetContentTemplateRootToPlaceholder()
 	{
@@ -1252,9 +1312,18 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	partial void DetachNativeElement(object content);
 
 
-	private void SetUpdateTemplate()
+	internal bool SuppressSetUpdateTemplate { get; set; }
+
+	internal void SetUpdateTemplate() => SetUpdateTemplate(resolvedTemplate: null, isTemplateResolved: false);
+
+	private void SetUpdateTemplate(DataTemplate resolvedTemplate, bool isTemplateResolved)
 	{
-		UpdateContentTemplateRoot();
+		if (SuppressSetUpdateTemplate)
+		{
+			return;
+		}
+
+		UpdateContentTemplateRoot(resolvedTemplate, isTemplateResolved);
 		SetUpdateTemplatePartial();
 	}
 
@@ -1278,6 +1347,20 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	private Rect? _lastArrangeRect;
 
 	internal static bool HasNativeElements() => _nativeHosts.Count > 0;
+
+	/// <summary>The content of the native host whose visual is <paramref name="visual"/>, or null.</summary>
+	internal static object GetNativeHostContent(Visual visual)
+	{
+		foreach (var host in _nativeHosts)
+		{
+			if (host.Visual == visual)
+			{
+				return host.Content;
+			}
+		}
+
+		return null;
+	}
 
 	partial void InitializePlatform()
 	{
@@ -1510,6 +1593,14 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	private void ArrangeNativeElement()
 	{
 		var arrangeRect = this.GetAbsoluteBoundsRect();
+
+		// An element arranged at a non-finite offset (e.g. Canvas.Left = NaN) isn't rendered, and a
+		// NaN frame must not reach the native view (UIKit throws on it).
+		if (!double.IsFinite(arrangeRect.X) || !double.IsFinite(arrangeRect.Y))
+		{
+			return;
+		}
+
 		if (_lastArrangeRect != arrangeRect)
 		{
 			_lastArrangeRect = arrangeRect;

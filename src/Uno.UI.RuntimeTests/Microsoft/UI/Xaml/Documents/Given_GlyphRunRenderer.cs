@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Numerics;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -10,6 +9,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 #if __SKIA__
 using SkiaSharp;
 using Uno.UI.Composition.Drawing;
+using Uno.UI.RuntimeTests.Helpers;
 using Windows.UI.Text;
 #endif
 
@@ -211,14 +211,32 @@ public class Given_GlyphRunRenderer
 			GlyphRunRenderer.ImageTextureCache.Get(session, clone.TextureKey, cloneImage));
 	}
 
-	private static async Task<byte[]> LoadFontData()
+	// New data disposes the original's decoded image, while the cache still hands its texture to the clone.
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25547")]
+	public void When_Inline_Image_Data_Changes_Then_A_Clone_Still_Draws_Its_Texture()
 	{
-		var file = await Windows.Storage.StorageFile.GetFileFromApplicationUriAsync(new Uri("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf"));
-		using var stream = await file.OpenStreamForReadAsync();
-		using MemoryStream buffer = new();
-		await stream.CopyToAsync(buffer);
-		return buffer.ToArray();
+		var encoded = Uno.UI.RuntimeTests.Helpers.TestPngEncoder.CreateSolidPng(4, 4, Microsoft.UI.Colors.Red);
+		Assert.IsTrue(Microsoft.UI.Text.InlineImageState.TryCreate(
+			encoded, 4, 4, 4, Microsoft.UI.Text.VerticalCharacterAlignment.Baseline, null, Microsoft.UI.Text.InlineImageEncoding.Unknown, out var original));
+		var clone = original.Clone();
+
+		using var factory = new SkiaDrawingFactory();
+		using var surface = SKSurface.Create(new SKImageInfo(4, 4, SKColorType.Bgra8888, SKAlphaType.Premul));
+		surface.Canvas.Clear(SKColors.Transparent);
+		var session = new SkiaDrawingSession(surface.Canvas, factory);
+		GlyphRunRenderer.ImageTextureCache.Get(session, original.TextureKey, original.GetDecodedImage()!);
+
+		original.Data = Uno.UI.RuntimeTests.Helpers.TestPngEncoder.CreateSolidPng(4, 4, Microsoft.UI.Colors.Blue);
+
+		session.DrawImage(GlyphRunRenderer.ImageTextureCache.Get(session, clone.TextureKey, clone.GetDecodedImage()!), 0, 0, opacity: 1f);
+		using var pixmap = surface.PeekPixels();
+		Assert.AreEqual(SKColors.Red, pixmap.GetPixelColor(2, 2));
 	}
+
+	private static Task<byte[]> LoadFontData()
+		=> AppPackageAssetHelper.ReadAllBytesAsync("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf");
 
 	// Built with the Skia provider directly: the registered one is not Skia's when the app runs another drawing backend.
 	private static IFont CreateSkiaFont(byte[] data, float fontSize)

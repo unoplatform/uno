@@ -325,12 +325,33 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 			catch (TimeoutException)
 			{
+				// The default HttpClient timeout is 100s, so a stalled connection raises neither event within 30s.
+				// Only fail if the host answers a plain request quickly, which points at the image pipeline.
+				if (!await IsHostResponsive(decoded_url))
+				{
+					Assert.Inconclusive($"The network is too slow or unreachable to load {decoded_url}.");
+				}
+
 				Assert.Fail($"Neither ImageOpened nor ImageFailed was raised within 30s for {decoded_url}.");
 			}
 
 			await TestServices.WindowHelper.WaitFor(() => img.ActualHeight > 0, 3000);
 
 			Assert.IsGreaterThan(0, img.ActualHeight);
+		}
+
+		private static async Task<bool> IsHostResponsive(string url)
+		{
+			try
+			{
+				using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+				using var response = await client.GetAsync(url, System.Net.Http.HttpCompletionOption.ResponseHeadersRead);
+				return response.IsSuccessStatusCode;
+			}
+			catch (Exception)
+			{
+				return false;
+			}
 		}
 
 		[TestMethod]

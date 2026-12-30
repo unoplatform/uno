@@ -79,10 +79,10 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			InitializePartial();
 
-			_items.VectorChanged += OnItemsVectorChanged;
+			_items.VectorChanged += HandleItemsVectorChanged;
 		}
 
-		private void OnItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
+		private protected virtual void HandleItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
 		{
 			OnItemsSourceSingleCollectionChanged(this, e.ToNotifyCollectionChangedEventArgs(), 0);
 			OnItemsChanged(e);
@@ -1113,6 +1113,17 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					var index = args.NewStartingIndex;
 					var container = ItemsPanelRoot.Children[index];
+
+					// Like WinUI, an item that's its own container and already shown at another index throws, before anything is
+					// cleaned up or prepared for its new index.
+					if (args.NewItems[0] is UIElement newElement
+						&& !ReferenceEquals(newElement, container)
+						&& IsItemItsOwnContainer(newElement)
+						&& ItemsPanelRoot.Children.IndexOf(newElement) >= 0)
+					{
+						throw new InvalidOperationException("Element is already the child of another element.");
+					}
+
 					LocalCleanupContainer(container);
 
 					ItemsPanelRoot.Children[index] = (UIElement)LocalCreateContainer(index);
@@ -1306,10 +1317,24 @@ namespace Microsoft.UI.Xaml.Controls
 
 				if (!isOwnContainer)
 				{
-					containerAsContentPresenter.ContentTemplate = ItemTemplate;
-					containerAsContentPresenter.ContentTemplateSelector = ItemTemplateSelector;
+					// WinUI sets Content -> ContentTemplate -> ContentTemplateSelector in PrepareContainerForItemOverrideImpl.
+					// Defer template update until all three properties are set to avoid eagerly materializing and discarding
+					// an ImplicitTextBlock placeholder in the selector-only case.
+					try
+					{
+						containerAsContentPresenter.SuppressSetUpdateTemplate = true;
+						SetContent(containerAsContentPresenter, ContentPresenter.ContentProperty);
+						containerAsContentPresenter.ContentTemplate = ItemTemplate;
+						containerAsContentPresenter.ContentTemplateSelector = ItemTemplateSelector;
+					}
+					finally
+					{
+						// If a setter throws, the exception leaves the container half-prepared anyway; the
+						// template is refreshed by the next property change or prepare, so we don't update it here.
+						containerAsContentPresenter.SuppressSetUpdateTemplate = false;
+					}
 
-					SetContent(containerAsContentPresenter, ContentPresenter.ContentProperty);
+					containerAsContentPresenter.SetUpdateTemplate();
 				}
 			}
 			else if (element is ContentControl containerAsContentControl)

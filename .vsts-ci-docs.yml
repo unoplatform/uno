@@ -24,6 +24,8 @@ pr:
       - release/stable/*
       - feature/*
       - legacy/*
+      # Stacked pull requests target the branch of the pull request below them.
+      - dev/*
   paths:
     include:
       - doc/**
@@ -31,6 +33,15 @@ pr:
     exclude:
       # WinUI port sync reports are not part of the docs
       - build/winui-sync/
+
+schedules:
+  - cron: '0 */6 * * *'
+    displayName: Refresh dev docs
+    branches:
+      include:
+        - master
+    # External docs can change without a commit in this repository.
+    always: true
 
 variables:
   windowsScaledPool: 'Windows2025-20260622-1'

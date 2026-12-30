@@ -170,6 +170,9 @@
     <Project Path="Uno.NUnitTransformTool/Uno.NUnitTransformTool.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
+    <Project Path="Uno.NUnitTransformTool.Tests/Uno.NUnitTransformTool.Tests.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Debug" />
+    </Project>
     <Project Path="Uno.ReferenceImplComparer/Uno.ReferenceImplComparer.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
@@ -199,6 +202,10 @@
       <Build Solution="*|ARM64" Project="false" />
     </Project>
     <Project Path="Uno.WinAppSDKSyncGenerator/Uno.WinAppSDKSyncGenerator.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Release" />
+      <Build Solution="*|ARM64" Project="false" />
+    </Project>
+    <Project Path="Uno.WinAppSDKSyncGenerator.Tests/Uno.WinAppSDKSyncGenerator.Tests.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
       <Build Solution="*|ARM64" Project="false" />
     </Project>

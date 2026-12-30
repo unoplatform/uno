@@ -41,6 +41,7 @@ namespace Uno.UI.RuntimeTests.Tests.AssemblyLoadContext;
 [TestClass]
 [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Types manipulated here have been marked earlier")]
 [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Types manipulated here have been marked earlier")]
+[NeedsDynamicCode]
 public class Given_ResourceResolver_AlcRegistration
 {
 	private TestAssemblyLoadContext? _testAlc;

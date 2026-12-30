@@ -97,6 +97,30 @@ public class Given_MobileAccessibilityEvents_Android
 		return false;
 	}
 
+	// A notification still queued by an earlier test or attempt is announced up to a throttle window later,
+	// so wait for the announcement queue to go quiet before a test that asserts an exact sequence.
+	private static async Task DrainAnnouncementsAsync(XamlRoot root)
+	{
+		var quietPeriod = System.TimeSpan.FromMilliseconds(700);
+		var deadline = System.DateTimeOffset.UtcNow.AddSeconds(5);
+		var lastAnnouncement = System.DateTimeOffset.UtcNow;
+		do
+		{
+			await TestServices.WindowHelper.WaitForIdle();
+			if (GetAndClearEvents(root).Any(e => e.Kind == AccessibilityNativeEventKind.Announcement))
+			{
+				lastAnnouncement = System.DateTimeOffset.UtcNow;
+			}
+			else if (System.DateTimeOffset.UtcNow - lastAnnouncement >= quietPeriod)
+			{
+				return;
+			}
+
+			await Task.Delay(25);
+		}
+		while (System.DateTimeOffset.UtcNow < deadline);
+	}
+
 	private static async Task<string[]> WaitForAnnouncementsAsync(
 		XamlRoot root,
 		int count,
@@ -336,7 +360,7 @@ public class Given_MobileAccessibilityEvents_Android
 		var button = new Button { Content = "Announce all" };
 		await UITestHelper.Load(button);
 		var root = button.XamlRoot!;
-		GetAndClearEvents(root);
+		await DrainAnnouncementsAsync(root);
 		var peer = button.GetOrCreateAutomationPeer()!;
 
 		peer.RaiseNotificationEvent(
@@ -353,7 +377,8 @@ public class Given_MobileAccessibilityEvents_Android
 		var announcements = await WaitForAnnouncementsAsync(root, 2);
 		CollectionAssert.AreEqual(
 			new[] { "First notification", "Second notification" },
-			announcements);
+			announcements,
+			$"Announced: {string.Join(" | ", announcements)}");
 	}
 
 	[TestMethod]
@@ -363,7 +388,7 @@ public class Given_MobileAccessibilityEvents_Android
 		var button = new Button { Content = "Announce recent" };
 		await UITestHelper.Load(button);
 		var root = button.XamlRoot!;
-		GetAndClearEvents(root);
+		await DrainAnnouncementsAsync(root);
 		var peer = button.GetOrCreateAutomationPeer()!;
 
 		peer.RaiseNotificationEvent(
@@ -385,7 +410,8 @@ public class Given_MobileAccessibilityEvents_Android
 		var announcements = await WaitForAnnouncementsAsync(root, 2);
 		CollectionAssert.AreEqual(
 			new[] { "Latest notification", "Independent notification" },
-			announcements);
+			announcements,
+			$"Announced: {string.Join(" | ", announcements)}");
 	}
 
 	[TestMethod]
@@ -395,7 +421,7 @@ public class Given_MobileAccessibilityEvents_Android
 		var button = new Button { Content = "Announce current" };
 		await UITestHelper.Load(button);
 		var root = button.XamlRoot!;
-		GetAndClearEvents(root);
+		await DrainAnnouncementsAsync(root);
 		var peer = button.GetOrCreateAutomationPeer()!;
 
 		peer.RaiseNotificationEvent(
@@ -417,7 +443,8 @@ public class Given_MobileAccessibilityEvents_Android
 		var announcements = await WaitForAnnouncementsAsync(root, 2);
 		CollectionAssert.AreEqual(
 			new[] { "Current notification", "Latest recent notification" },
-			announcements);
+			announcements,
+			$"Announced: {string.Join(" | ", announcements)}");
 	}
 
 	[TestMethod]

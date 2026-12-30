@@ -6,6 +6,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.RuntimeTests.Tests.Windows_Storage.Streams;
 using Windows.Storage;
+using Windows.Storage.Streams;
 
 namespace Uno.UI.RuntimeTests.Tests
 {
@@ -168,6 +169,19 @@ namespace Uno.UI.RuntimeTests.Tests
 			file1.Seek(5);
 
 			Assert.AreNotEqual(file1.Position, file2.Position);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25866")]
+		public async Task When_CloneStream_Then_ContentType_Is_Kept()
+		{
+			var file = await StorageFile.GetFileFromApplicationUriAsync(new Uri("ms-appx:///Assets/ingredient3.png"));
+			using var stream = await file.OpenReadAsync();
+			Assert.AreEqual("image/png", stream.ContentType);
+
+			using var clone = stream.CloneStream();
+
+			Assert.AreEqual("image/png", Assert.IsInstanceOfType<IRandomAccessStreamWithContentType>(clone).ContentType);
 		}
 
 		[TestMethod]
@@ -389,6 +403,45 @@ namespace Uno.UI.RuntimeTests.Tests
 			var bytes1 = (await file1.OpenStreamForReadAsync()).ReadAllBytes();
 			var bytes2 = (await file2.OpenStreamForReadAsync()).ReadAllBytes();
 			Assert.IsTrue(bytes1.SequenceEqual(bytes2));
+		}
+
+		[TestMethod]
+		[DataRow("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/uno-fluentui-assets-runtimetest01.ttf", "uno-fluentui-assets-runtimetest01.ttf")]
+		[DataRow("ms-appx:///Assets/Asset With Spaces.svg", "Asset With Spaces.svg")]
+		[DataRow("ms-appx:///Assets/0_leading_number_asset.png", "0_leading_number_asset.png")]
+		public async Task When_Package_File_Name_Is_Encoded_In_Android_Package(string uri, string expectedName)
+		{
+			var file = await StorageFile.GetFileFromApplicationUriAsync(new Uri(uri));
+
+			Assert.AreEqual(expectedName, file.Name);
+#if HAS_UNO
+			// WinUI's DisplayName is the shell's display name, which may keep the extension.
+			Assert.AreEqual(Path.GetFileNameWithoutExtension(expectedName), file.DisplayName);
+#endif
+			Assert.AreEqual(Path.GetExtension(expectedName), file.FileType);
+			Assert.AreEqual(expectedName, Path.GetFileName(file.Path));
+
+			byte[] content;
+			using (var stream = await file.OpenStreamForReadAsync())
+			{
+				content = stream.ReadAllBytes();
+			}
+
+			Assert.IsTrue(content.Length > 0, "The package file has no content.");
+
+			var folder = await ApplicationData.Current.LocalFolder.CreateFolderAsync(Guid.NewGuid().ToString());
+			try
+			{
+				var copy = await file.CopyAsync(folder);
+				Assert.AreEqual(expectedName, copy.Name);
+
+				using var copyStream = await (await folder.GetFileAsync(expectedName)).OpenStreamForReadAsync();
+				CollectionAssert.AreEqual(content, copyStream.ReadAllBytes());
+			}
+			finally
+			{
+				await folder.DeleteAsync();
+			}
 		}
 
 		[TestMethod]

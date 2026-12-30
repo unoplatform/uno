@@ -425,9 +425,9 @@ partial class ListBox
 	// Uno specific: WinUI's OnItemsChanged only sees the Items vector; this also sees ItemsSource changes.
 	internal override void OnItemsSourceSingleCollectionChanged(object sender, NotifyCollectionChangedEventArgs args, int section)
 	{
-		// Uno specific: a container added already selected (e.g. <ListBoxItem IsSelected="True"/>) has no Selector yet to
+		// Uno specific: a container added or set already selected (e.g. <ListBoxItem IsSelected="True"/>) has no Selector yet to
 		// notify, and preparing it resets IsSelected. WinUI selects it when it's inserted, so it's read before the base runs.
-		var declared = !IsSingleSelection && args.Action == NotifyCollectionChangedAction.Add
+		var declared = !IsSingleSelection && args.Action is NotifyCollectionChangedAction.Add or NotifyCollectionChangedAction.Replace
 			? GetAddedSelectedContainers(args, section)
 			: null;
 

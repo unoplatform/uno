@@ -1,12 +1,14 @@
 // These tests drive the InputPane.OccludedRect setter, which is Uno-internal:
 // on native WinUI the property is read-only (the OS owns the input pane).
 #if HAS_UNO
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Uno.Disposables;
 using Uno.UI.DevTools.Input;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
@@ -275,6 +277,52 @@ public class Given_InputPane
 		}
 	}
 
+	// A test that left the keyboard up hands the next one moved content: the test input helpers must still hit their target.
+	[TestMethod]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	public async Task When_Content_Moved_Above_Occlusion_Then_InputHelper_Tap_Hits_Element()
+	{
+		var textBox = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "field" };
+		var button = new Button { Content = "Tap me", Height = 40 };
+		var clicks = 0;
+		button.Click += (_, _) => clicks++;
+		var root = new Grid
+		{
+			Children =
+			{
+				new StackPanel
+				{
+					VerticalAlignment = VerticalAlignment.Bottom,
+					Children = { button, textBox },
+				},
+			},
+		};
+
+		var inputPane = InputPane.GetForCurrentView();
+		try
+		{
+			await UITestHelper.Load(root);
+			var buttonTopBefore = GetTop(button);
+			Assert.IsTrue(textBox.Focus(FocusState.Programmatic), "TextBox failed to take focus.");
+			await WindowHelper.WaitForIdle();
+
+			var occludedTop = OccludeBelow(inputPane, WindowHeight * 0.6);
+			await WaitForAboveOcclusion(textBox, occludedTop);
+			Assert.IsTrue(GetTop(button) < buttonTopBefore - button.ActualHeight, "Test setup: the content must have moved up by more than the button's height.");
+
+			InputHelper.Tap(button);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(1, clicks, "InputHelper.Tap must hit the button where it is rendered.");
+		}
+		finally
+		{
+			await ClearOcclusion(inputPane);
+		}
+	}
+
 	// The content stays moved while a field higher up takes focus, so the suggestion list has to be placed in window
 	// coordinates: in content coordinates it sees room above that is actually off screen, and opens over the field.
 	[TestMethod]
@@ -305,6 +353,7 @@ public class Given_InputPane
 			await WindowHelper.WaitForIdle();
 
 			var occludedTop = OccludeBelow(inputPane, WindowHeight * 0.6);
+			using var keepOcclusion = KeepOcclusion(inputPane, occludedTop);
 			await WaitForAboveOcclusion(bottomField, occludedTop);
 
 			var textBox = (TextBox)autoSuggestBox.GetTemplateChild("TextBox");
@@ -532,6 +581,44 @@ public class Given_InputPane
 		finally
 		{
 			await ClearOcclusion(inputPane);
+		}
+	}
+
+	// A flyout shown at a point behind the keyboard is placed above it, like WinUI's final nudge into the available area.
+	[TestMethod]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27357")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: the device's keyboard occlusion can replace the simulated one
+	public async Task When_Flyout_Shown_At_Point_Behind_Occlusion_Then_Placed_Above_Occlusion()
+	{
+		var content = new Border { Width = 200, Height = 80 };
+		var flyout = new Flyout
+		{
+			Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
+			Content = content,
+		};
+		var target = new Border();
+
+		var inputPane = InputPane.GetForCurrentView();
+		try
+		{
+			await UITestHelper.Load(target);
+
+			var occludedTop = OccludeBelow(inputPane, WindowHeight / 2);
+			await WindowHelper.WaitForIdle();
+
+			// The point is made relative to the target, to land at 80% of the window's height, behind the keyboard.
+			var targetOrigin = target.TransformToVisual(null).TransformPoint(default);
+			flyout.ShowAt(target, new FlyoutShowOptions { Position = new Point(50 - targetOrigin.X, WindowHeight * 0.8 - targetOrigin.Y) });
+			var presenter = await WaitForFlyoutPresenter(flyout);
+			Assert.IsTrue(presenter.ActualHeight < occludedTop, $"Test setup: the flyout ({presenter.ActualHeight:F1}px) must fit above the keyboard ({occludedTop:F1}).");
+
+			await WaitForFlyoutAboveOcclusion(presenter, occludedTop);
+		}
+		finally
+		{
+			await CloseFlyoutAndClearOcclusion(flyout, inputPane);
 		}
 	}
 
@@ -802,12 +889,13 @@ public class Given_InputPane
 		}
 	}
 
-	// CalendarDatePicker opts out of the presenter resizing (DisablePresenterResizing), like in WinUI.
+	// CalendarDatePicker opts out of the presenter resizing (DisablePresenterResizing), like in WinUI: its presenter is never given a
+	// size. Uno measures it with the area above the keyboard instead (FlyoutBasePopupPanel), so it fits there.
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
-	public async Task When_CalendarDatePicker_Flyout_Does_Not_Fit_Then_Not_Resized()
+	public async Task When_CalendarDatePicker_Flyout_Does_Not_Fit_Then_Measured_With_Area_Not_Resized()
 	{
 		var picker = new CalendarDatePicker { VerticalAlignment = VerticalAlignment.Bottom };
 		var root = new Grid { Padding = new Thickness(16), Children = { picker } };
@@ -817,27 +905,95 @@ public class Given_InputPane
 		{
 			await UITestHelper.Load(root);
 
-			// The calendar is about 350px tall, so on a tall window the area above a keyboard at 30% of the height would still fit it.
+			// The calendar's own height, without a keyboard.
+			var naturalHeight = (await OpenCalendar(picker)).ActualHeight;
+			picker.IsCalendarOpen = false;
+			await WindowHelper.WaitFor(() => FindCalendarPresenter() is null, message: "The calendar flyout did not close.");
+			// A flyout reopened while its close is still pending doesn't open (ShowAtCore).
+			await Task.Delay(500);
+			await WindowHelper.WaitForIdle();
+
 			var occludedTop = OccludeBelow(inputPane, System.Math.Min(WindowHeight * 0.3, 200));
 			await WindowHelper.WaitForIdle();
 
-			picker.IsCalendarOpen = true;
-			FrameworkElement presenter = null;
-			await WindowHelper.WaitFor(
-				() => (presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).Select(p => p.Child).OfType<FlyoutPresenter>().FirstOrDefault()) is { ActualHeight: > 0 },
-				message: "The calendar flyout did not open.");
-			await WindowHelper.WaitForIdle();
-			await WindowHelper.WaitForIdle();
+			var presenter = await OpenCalendar(picker);
 
-			Assert.IsTrue(presenter.ActualHeight > occludedTop, $"Test setup: the calendar ({presenter.ActualHeight:F1}px) must be taller than the area above the keyboard ({occludedTop:F1}).");
-			Assert.AreEqual(DependencyProperty.UnsetValue, presenter.ReadLocalValue(FrameworkElement.HeightProperty), "The calendar flyout presenter must not be given a height.");
-			Assert.AreEqual(DependencyProperty.UnsetValue, presenter.ReadLocalValue(FrameworkElement.WidthProperty), "The calendar flyout presenter must not be given a width.");
+			// The setup: the calendar is taller than the area above the keyboard, so it must shrink to fit there.
+			Assert.IsTrue(occludedTop < naturalHeight, $"Test setup: the area above the keyboard ({occludedTop:F1}) must be shorter than the calendar ({naturalHeight:F1}px).");
+			Assert.IsTrue(presenter.ActualHeight <= occludedTop + 1, $"The calendar ({presenter.ActualHeight:F1}px) should fit the area above the keyboard ({occludedTop:F1}).");
+			// FlyoutBase::Open sets the presenter's Width and Height to NaN; a resized presenter would have a size instead.
+			Assert.IsTrue(double.IsNaN(presenter.Height), $"The calendar flyout presenter must not be given a height ({presenter.Height}).");
+			Assert.IsTrue(double.IsNaN(presenter.Width), $"The calendar flyout presenter must not be given a width ({presenter.Width}).");
 		}
 		finally
 		{
 			picker.IsCalendarOpen = false;
 			VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).ToList().ForEach(p => p.IsOpen = false);
 			await ClearOcclusion(inputPane);
+		}
+
+		static async Task<FrameworkElement> OpenCalendar(CalendarDatePicker picker)
+		{
+			picker.IsCalendarOpen = true;
+			FrameworkElement presenter = null;
+			await WindowHelper.WaitFor(() => (presenter = FindCalendarPresenter()) is { ActualHeight: > 0 }, message: "The calendar flyout did not open.");
+			await WindowHelper.WaitForIdle();
+			await WindowHelper.WaitForIdle();
+			return presenter;
+		}
+
+		static FrameworkElement FindCalendarPresenter()
+			=> VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).Select(p => p.Child).OfType<FlyoutPresenter>().FirstOrDefault();
+	}
+
+	// Unlike the tests above, this one raises the real soft keyboard. The occluded area runs to the window's bottom:
+	// edge-to-edge puts the navigation bar, under the keyboard, inside the window on every API level.
+	[TestMethod]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
+	public async Task When_Soft_Keyboard_Shown_Then_OccludedRect_Ends_At_Window_Bottom()
+	{
+		var textBox = new TextBox { PlaceholderText = "soft keyboard" };
+
+		// Taken from Showing: the keyboard of an emulator can hide again on its own right after it showed.
+		Rect? shownRect = null;
+		void OnShowing(InputPane sender, InputPaneVisibilityEventArgs args) => shownRect ??= args.OccludedRect;
+
+		var inputPane = InputPane.GetForCurrentView();
+		inputPane.Showing += OnShowing;
+		try
+		{
+			await UITestHelper.Load(textBox);
+			Assert.IsTrue(textBox.Focus(FocusState.Programmatic), "TextBox failed to take focus.");
+
+			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			while (shownRect is null && stopwatch.ElapsedMilliseconds < 5000)
+			{
+				await Task.Delay(100);
+			}
+
+			if (shownRect is not { } rect)
+			{
+				Assert.Inconclusive("No soft keyboard showed, as with a hardware keyboard attached.");
+				return;
+			}
+
+			Assert.AreEqual(WindowHeight, rect.Bottom, 1, $"The keyboard rect ({rect}) does not end at the window's bottom.");
+		}
+		finally
+		{
+			inputPane.Showing -= OnShowing;
+			inputPane.TryHide();
+
+			// Doesn't throw, so a keyboard slow to hide can't replace the test's own outcome.
+			var hideStopwatch = System.Diagnostics.Stopwatch.StartNew();
+			while (inputPane.Visible && hideStopwatch.ElapsedMilliseconds < 5000)
+			{
+				await Task.Delay(100);
+			}
+
+			WindowHelper.WindowContent = null;
 		}
 	}
 
@@ -1005,6 +1161,31 @@ public class Given_InputPane
 		{
 			WindowHelper.WindowContent = null;
 		}
+	}
+
+	// On a device, the keyboard reports its own occlusion whenever a field takes focus (on iOS the input assistant bar
+	// alone is enough), and that report can land after the simulated one was set. Put the simulated rect back each time.
+	private static IDisposable KeepOcclusion(InputPane inputPane, double occludedTop)
+	{
+		var size = WindowHelper.XamlRoot.Size;
+		var simulated = new Rect(0, occludedTop, size.Width, size.Height - occludedTop);
+
+		void Restore(InputPane sender, InputPaneVisibilityEventArgs args)
+		{
+			if (sender.OccludedRect != simulated)
+			{
+				sender.OccludedRect = simulated;
+			}
+		}
+
+		inputPane.Showing += Restore;
+		inputPane.Hiding += Restore;
+
+		return Disposable.Create(() =>
+		{
+			inputPane.Showing -= Restore;
+			inputPane.Hiding -= Restore;
+		});
 	}
 
 	// On iOS, moving the first responder swaps the suppressed field's empty input view, and UIKit reports that

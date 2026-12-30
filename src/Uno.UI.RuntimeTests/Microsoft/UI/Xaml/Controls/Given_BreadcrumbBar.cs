@@ -41,13 +41,14 @@ public class Given_BreadcrumbBar
 			var ellipsisItem = (BreadcrumbBarItem)repeater!.TryGetElement(0);
 			var ellipsisButton = ellipsisItem.FindFirstDescendant<Button>("PART_ItemButton");
 			((IInvokeProvider)new ButtonAutomationPeer(ellipsisButton).GetPattern(PatternInterface.Invoke)).Invoke();
-			await TestServices.WindowHelper.WaitForIdle();
 
-			var presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot)
-				.Select(p => p.Child as FlyoutPresenter ?? p.Child.FindFirstDescendant<FlyoutPresenter>())
-				.FirstOrDefault(p => p is not null);
-
-			Assert.IsNotNull(presenter);
+			FlyoutPresenter presenter = null;
+			await TestServices.WindowHelper.WaitFor(
+				() => (presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot)
+					.Select(p => p.Child as FlyoutPresenter ?? p.Child.FindFirstDescendant<FlyoutPresenter>())
+					.FirstOrDefault(p => p is not null)) is not null,
+				timeoutMS: 5000,
+				message: "The ellipsis flyout did not open.");
 			// BreadcrumbBarEllipsisFlyoutPresenterBackground aliases AcrylicBackgroundFillColorDefaultBrush,
 			// which only XamlControlsResources defines.
 			Assert.IsInstanceOfType(presenter.Background, typeof(AcrylicBrush));

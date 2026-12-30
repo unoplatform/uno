@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Shapes;
 using Microsoft.UI.Xaml.Media;
@@ -672,6 +673,478 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			public Style Style { get; set; }
 
 			protected override Style SelectStyleCore(object item, DependencyObject container) => Style;
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25444")]
+		public async Task When_ItemTemplateSelector_Only_Then_Selector_Sees_Items()
+		{
+			var selector = new RecordingItemTemplateSelector
+			{
+				Template = (DataTemplate)XamlReader.Load(
+					"""
+					<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>
+						<Border Height="20" Width="100" />
+					</DataTemplate>
+					"""),
+			};
+
+			var source = new[] { "a", "b", "c" };
+			var SUT = new ItemsControl
+			{
+				ItemTemplateSelector = selector,
+				ItemsSource = source,
+			};
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+
+				foreach (var item in source)
+				{
+					ContentPresenter container = null;
+					await WindowHelper.WaitFor(() => (container = SUT.ContainerFromItem(item) as ContentPresenter) != null);
+					await WindowHelper.WaitFor(() => VisualTreeHelper.GetChildrenCount(container) > 0);
+					Assert.IsInstanceOfType(VisualTreeHelper.GetChild(container, 0), typeof(Border), $"Item '{item}' should use the selected template.");
+				}
+
+				Assert.AreEqual(0, selector.NullItemCalls, "The selector should never receive a null item.");
+				CollectionAssert.AreEquivalent(source, selector.Items.Distinct().ToArray());
+#if HAS_UNO
+				Assert.AreEqual(0, selector.DefaultTemplateCalls, "The selector should not run while the container shows an ImplicitTextBlock placeholder.");
+#endif
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		private class RecordingItemTemplateSelector : DataTemplateSelector
+		{
+			public DataTemplate Template { get; set; }
+
+			public int NullItemCalls { get; private set; }
+
+			public int DefaultTemplateCalls { get; private set; }
+
+			public List<object> Items { get; } = new();
+
+			protected override DataTemplate SelectTemplateCore(object item, DependencyObject container)
+			{
+				if (item is null)
+				{
+					NullItemCalls++;
+					return null;
+				}
+
+#if HAS_UNO
+				if (container is ContentPresenter { IsUsingDefaultTemplate: true })
+				{
+					DefaultTemplateCalls++;
+				}
+#endif
+
+				Items.Add(item);
+				return Template;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Items_Indexer_Set_Then_Container_Updated(bool useListView)
+		{
+			var SUT = useListView ? new ListView() : new ItemsControl();
+			SUT.Items.Add("a");
+			SUT.Items.Add("b");
+			SUT.Items.Add("c");
+
+			var changes = new List<string>();
+			SUT.Items.VectorChanged += (_, e) => changes.Add($"{e.CollectionChange}@{e.Index}");
+
+			object ContentAt(int index) => SUT.ContainerFromIndex(index) switch
+			{
+				ContentControl control => control.Content,
+				ContentPresenter presenter => presenter.Content,
+				var other => other,
+			};
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(2) is not null, timeoutMS: 5000, message: "Expected the containers to be realized.");
+
+				var first = SUT.ContainerFromIndex(0);
+				var last = SUT.ContainerFromIndex(2);
+
+				// A plain ItemsControl has no automation peer.
+				var peer = useListView ? FrameworkElementAutomationPeer.CreatePeerForElement(SUT) : null;
+				object[] PeerItems() => peer.GetChildren().OfType<ItemAutomationPeer>().Select(p => p.Item).ToArray();
+				if (peer is not null)
+				{
+					CollectionAssert.AreEqual(new object[] { "a", "b", "c" }, PeerItems());
+				}
+
+				SUT.Items[1] = "x";
+				await WindowHelper.WaitForIdle();
+
+				CollectionAssert.AreEqual(new[] { "ItemChanged@1" }, changes);
+				CollectionAssert.AreEqual(new object[] { "a", "x", "c" }, SUT.Items.ToArray());
+
+				// WinUI's ListView fills the replaced container on a later layout pass.
+				await WindowHelper.WaitFor(() => Equals(ContentAt(1), "x"), timeoutMS: 5000, message: "Expected the container at 1 to show the new item.");
+				Assert.AreEqual(1, SUT.IndexFromContainer(SUT.ContainerFromItem("x")));
+				Assert.IsNull(SUT.ContainerFromItem("b"));
+
+				// Only the replaced item's container changes.
+				Assert.AreSame(first, SUT.ContainerFromIndex(0));
+				Assert.AreSame(last, SUT.ContainerFromIndex(2));
+
+				// The replaced item's automation peer is dropped.
+				if (peer is not null)
+				{
+					CollectionAssert.AreEqual(new object[] { "a", "x", "c" }, PeerItems());
+				}
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(false)]
+		[DataRow(true)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI throws: the element is already a child.
+		public async Task When_Items_Indexer_Set_Same_UIElement_Then_Stays_Attached(bool useListView)
+		{
+			var SUT = useListView ? new ListView() : new ItemsControl();
+			var first = new Button { Content = "first" };
+			SUT.Items.Add(first);
+			SUT.Items.Add(new Button { Content = "second" });
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is not null, message: "Expected the containers to be realized.");
+
+				SUT.Items[0] = first;
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsNotNull(VisualTreeHelper.GetParent(first), "The element should stay in the visual tree.");
+				Assert.IsTrue(first.IsLoaded);
+				Assert.AreEqual(0, SUT.IndexFromContainer(SUT.ContainerFromItem(first)));
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_Items_Indexer_Set_On_Selected_Item_Then_Selection_Cleared()
+		{
+			var SUT = new ListView();
+			SUT.Items.Add("a");
+			SUT.Items.Add("b");
+			SUT.Items.Add("c");
+			SUT.SelectedIndex = 1;
+
+			var removed = new List<object>();
+			var added = new List<object>();
+			SUT.SelectionChanged += (_, e) =>
+			{
+				removed.AddRange(e.RemovedItems);
+				added.AddRange(e.AddedItems);
+			};
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(2) is not null, message: "Expected the containers to be realized.");
+
+				SUT.Items[1] = "x";
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(-1, SUT.SelectedIndex);
+				Assert.IsNull(SUT.SelectedItem);
+				CollectionAssert.AreEqual(new object[] { "b" }, removed);
+				Assert.IsEmpty(added);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(0)]
+		[DataRow(1)]
+		public async Task When_Items_Indexer_Set_With_Selected_ListViewItem_Then_It_Is_Selected(int index)
+		{
+			var SUT = new ListView();
+			var a = new ListViewItem { Content = "a" };
+			var b = new ListViewItem { Content = "b" };
+			SUT.Items.Add(a);
+			SUT.Items.Add(b);
+			SUT.SelectedIndex = 0;
+
+			var changes = new List<string>();
+			SUT.SelectionChanged += (_, e) => changes.Add($"-[{string.Join(",", e.RemovedItems.Cast<ContentControl>().Select(i => i.Content))}]+[{string.Join(",", e.AddedItems.Cast<ContentControl>().Select(i => i.Content))}]");
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => b.IsLoaded, message: "Expected the containers to be loaded.");
+
+				var replaced = (ListViewItem)SUT.Items[index];
+				var x = new ListViewItem { Content = "x", IsSelected = true };
+				SUT.Items[index] = x;
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(index, SUT.SelectedIndex);
+				Assert.AreSame(x, SUT.SelectedItem);
+				Assert.IsTrue(x.IsSelected);
+				Assert.AreEqual("-[a]+[x]", string.Join(" ", changes));
+
+				await WindowHelper.WaitFor(() => x.IsLoaded, timeoutMS: 5000, message: "Expected the new item to be shown.");
+				Assert.IsFalse(replaced.IsLoaded, "The replaced item should leave the visual tree.");
+				CollectionAssert.DoesNotContain(SUT.ItemsPanelRoot.Children.ToArray(), replaced);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(true, true)]
+		[DataRow(false, true)]
+		[DataRow(true, false)]
+		public async Task When_Items_Indexer_Set_Own_Container_Then_ListView_Shows_It(bool oldIsContainer, bool newIsContainer)
+		{
+			var SUT = new ListView();
+			var old = oldIsContainer ? (object)new ListViewItem { Content = "b" } : "b";
+			SUT.Items.Add("a");
+			SUT.Items.Add(old);
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is FrameworkElement { IsLoaded: true }, message: "Expected the containers to be loaded.");
+
+				var x = newIsContainer ? (object)new ListViewItem { Content = "x" } : "x";
+				SUT.Items[1] = x;
+				await WindowHelper.WaitForIdle();
+
+				await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is ListViewItem { IsLoaded: true, Content: "x" }, timeoutMS: 5000, message: "Expected the new item to be shown.");
+				var container = (ListViewItem)SUT.ContainerFromIndex(1);
+				if (newIsContainer)
+				{
+					Assert.AreSame(x, container);
+				}
+
+				if (oldIsContainer)
+				{
+					Assert.AreNotSame(old, container);
+					Assert.AreEqual("b", ((ListViewItem)old).Content, "The replaced item must not be reused for the new one.");
+					Assert.IsFalse(((ListViewItem)old).IsLoaded, "The replaced item should leave the visual tree.");
+					CollectionAssert.DoesNotContain(SUT.ItemsPanelRoot.Children.ToArray(), old);
+				}
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(ListViewSelectionMode.Multiple, "b,c", "c", "-[b]")]
+		[DataRow(ListViewSelectionMode.Multiple, "a,b", "a", "-[b]")]
+		[DataRow(ListViewSelectionMode.Extended, "b,c", "c", "-[b]")]
+		[DataRow(ListViewSelectionMode.Extended, "a,b", "a", "-[b]")]
+		public async Task When_Items_Indexer_Set_On_Multi_Selection_Then_Only_Replaced_Unselected(ListViewSelectionMode mode, string selectedBefore, string selectedAfter, string events)
+		{
+			var SUT = new ListView { SelectionMode = mode };
+			SUT.Items.Add("a");
+			SUT.Items.Add("b");
+			SUT.Items.Add("c");
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(2) is not null, message: "Expected the containers to be realized.");
+
+				foreach (var item in selectedBefore.Split(','))
+				{
+					SUT.SelectedItems.Add(item);
+				}
+				await WindowHelper.WaitForIdle();
+
+				var changes = new List<string>();
+				SUT.SelectionChanged += (_, e) => changes.Add($"-[{string.Join(",", e.RemovedItems)}]" + (e.AddedItems.Count > 0 ? $"+[{string.Join(",", e.AddedItems)}]" : ""));
+
+				SUT.Items[1] = "x";
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(selectedAfter, string.Join(",", SUT.SelectedItems));
+				Assert.AreEqual(events, string.Join(" ", changes));
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(SelectionMode.Single, "x", "-[a]+[x]")]
+		[DataRow(SelectionMode.Multiple, "a,x", "+[x]")]
+		[DataRow(SelectionMode.Extended, "a,x", "+[x]")]
+		public async Task When_ListBox_Items_Indexer_Set_With_Selected_ListBoxItem_Then_It_Is_Selected(SelectionMode mode, string selectedAfter, string events)
+		{
+			var SUT = new ListBox { SelectionMode = mode };
+			SUT.Items.Add(new ListBoxItem { Content = "a", IsSelected = true });
+			SUT.Items.Add(new ListBoxItem { Content = "b" });
+
+			string Names(System.Collections.IEnumerable items) => string.Join(",", items.Cast<ContentControl>().Select(i => i.Content));
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual("a", Names(SUT.SelectedItems));
+
+				var changes = new List<string>();
+				SUT.SelectionChanged += (_, e) => changes.Add((e.RemovedItems.Count > 0 ? $"-[{Names(e.RemovedItems)}]" : "") + $"+[{Names(e.AddedItems)}]");
+
+				var x = new ListBoxItem { Content = "x", IsSelected = true };
+				SUT.Items[1] = x;
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(selectedAfter, Names(SUT.SelectedItems));
+				Assert.IsTrue(x.IsSelected);
+				Assert.AreEqual(events, string.Join(" ", changes));
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_Items_Indexer_Set_UIElement_From_Other_Index_Then_Throws()
+		{
+			var SUT = new ItemsControl();
+			var buttons = new[] { new Button { Content = "b0" }, new Button { Content = "b1" }, new Button { Content = "b2" } };
+			foreach (var button in buttons)
+			{
+				SUT.Items.Add(button);
+			}
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => buttons.All(b => b.IsLoaded), message: "Expected the buttons to be loaded.");
+
+				var threw = false;
+				try
+				{
+					SUT.Items[0] = SUT.Items[1];
+				}
+				// Uno throws InvalidOperationException, WinUI a COMException (E_NER_INVALID_OPERATION).
+				catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
+				{
+					threw = true;
+				}
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsTrue(threw, "WinUI throws: the element is already a child.");
+				CollectionAssert.AreEqual(buttons, SUT.Items.ToArray());
+				CollectionAssert.AreEqual(buttons, SUT.ItemsPanelRoot.Children.ToArray());
+				Assert.IsTrue(buttons.All(b => b.IsLoaded && VisualTreeHelper.GetParent(b) == SUT.ItemsPanelRoot));
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_ItemsSource_Has_Selected_ListViewItem_Then_IsSelected_Is_Reset()
+		{
+			var a = new ListViewItem { Content = "a" };
+			var b = new ListViewItem { Content = "b", IsSelected = true };
+			var SUT = new ListView { ItemsSource = new[] { a, b } };
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => b.IsLoaded, message: "Expected the containers to be loaded.");
+				await WindowHelper.WaitForIdle();
+
+				// Only an item added to Items is selected by its own IsSelected.
+				Assert.AreEqual(-1, SUT.SelectedIndex);
+				Assert.IsFalse(b.IsSelected);
+				Assert.IsFalse(a.IsSelected);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Items_Indexer_Set_Other_UIElement_Then_Old_Detached(bool useListView)
+		{
+			var SUT = useListView ? new ListView() : new ItemsControl();
+			var oldButton = new Button { Content = "old" };
+			SUT.Items.Add(oldButton);
+			SUT.Items.Add(new Button { Content = "second" });
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is not null, message: "Expected the containers to be realized.");
+
+				var newButton = new Button { Content = "new" };
+				SUT.Items[0] = newButton;
+				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => newButton.IsLoaded, message: "Expected the new element to be loaded.");
+
+				Assert.IsNull(VisualTreeHelper.GetParent(oldButton), "The replaced element should leave the visual tree.");
+				Assert.IsFalse(oldButton.IsLoaded);
+				Assert.IsNull(SUT.ContainerFromItem(oldButton));
+				Assert.AreEqual(0, SUT.IndexFromContainer(SUT.ContainerFromItem(newButton)));
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
 		}
 	}
 
