@@ -32,6 +32,57 @@ namespace Uno.UI.RuntimeTests.Tests
 		}
 
 		[TestMethod]
+		public async Task When_WriteTextAsyncNoEncoding_Then_NoByteOrderMark()
+		{
+			StorageFile targetFile = null;
+			try
+			{
+				targetFile = await ApplicationData.Current.LocalFolder.CreateFileAsync(GenerateRandomFileName(), CreationCollisionOption.ReplaceExisting);
+				await FileIO.WriteTextAsync(targetFile, "{}");
+
+				CollectionAssert.AreEqual(new byte[] { 0x7B, 0x7D }, File.ReadAllBytes(targetFile.Path));
+			}
+			finally
+			{
+				DeleteFile(targetFile);
+			}
+		}
+
+		[TestMethod]
+		public async Task When_AppendTextAsyncToEmptyFile_Then_NoByteOrderMark()
+		{
+			StorageFile targetFile = null;
+			try
+			{
+				targetFile = await ApplicationData.Current.LocalFolder.CreateFileAsync(GenerateRandomFileName(), CreationCollisionOption.ReplaceExisting);
+				await FileIO.AppendTextAsync(targetFile, "{}");
+
+				CollectionAssert.AreEqual(new byte[] { 0x7B, 0x7D }, File.ReadAllBytes(targetFile.Path));
+			}
+			finally
+			{
+				DeleteFile(targetFile);
+			}
+		}
+
+		[TestMethod]
+		public async Task When_WriteTextAsyncWithUtf8Encoding_Then_ByteOrderMark()
+		{
+			StorageFile targetFile = null;
+			try
+			{
+				targetFile = await ApplicationData.Current.LocalFolder.CreateFileAsync(GenerateRandomFileName(), CreationCollisionOption.ReplaceExisting);
+				await FileIO.WriteTextAsync(targetFile, "{}", Windows.Storage.Streams.UnicodeEncoding.Utf8);
+
+				CollectionAssert.AreEqual(new byte[] { 0xEF, 0xBB, 0xBF, 0x7B, 0x7D }, File.ReadAllBytes(targetFile.Path));
+			}
+			finally
+			{
+				DeleteFile(targetFile);
+			}
+		}
+
+		[TestMethod]
 		public async Task When_WriteLinesAsyncNoEncoding()
 		{
 			StorageFile targetFile = null;
