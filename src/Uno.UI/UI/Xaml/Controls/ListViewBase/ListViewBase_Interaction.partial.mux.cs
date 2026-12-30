@@ -1395,7 +1395,7 @@ partial class ListViewBase
 						action,
 						GetLastFocusedGroupIndex(), /*sourceFocusedIndex*/
 						Controls.ElementType.GroupHeader,
-						(groupIndex, /*type*/ _) => IsGroupItemFocusable(GetGroupHeaderMapping()!, groupIndex),
+						(groupIndex, /*type*/ _) => IsGroupItemFocusable(this, groupIndex),
 						!FocusHelper.IsGamepadNavigationDirection(originalKey), /*allowWrap*/
 						unchecked((uint)-1), /*itemIndexHintForHeaderNavigation*/
 						out newGroupIndex,
@@ -1780,7 +1780,7 @@ partial class ListViewBase
 					action,
 					sourceGroupIndex, /*sourceFocusedIndex*/
 					Controls.ElementType.GroupHeader,
-					(groupIndex, /*type*/ _) => IsGroupItemFocusable(GetGroupHeaderMapping()!, groupIndex),
+					(groupIndex, /*type*/ _) => IsGroupItemFocusable(this, groupIndex),
 					!FocusHelper.IsGamepadNavigationDirection(originalKey), /*allowWrap*/
 					unchecked((uint)-1), /*itemIndexHintForHeaderNavigation*/
 					out newGroupIndex,
@@ -2427,7 +2427,7 @@ partial class ListViewBase
 			do
 			{
 				newGroupIndex += indexDeltaPerStep;
-				isTargetFocusable = IsGroupItemFocusable(GetGroupHeaderMapping()!, (uint)newGroupIndex);
+				isTargetFocusable = IsGroupItemFocusable(this, (uint)newGroupIndex);
 			}
 			while (!isTargetFocusable && newGroupIndex > 0 && newGroupIndex < groupCount - 1);
 

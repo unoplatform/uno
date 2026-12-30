@@ -28,7 +28,8 @@ public partial class ItemsStackPanel : ModernCollectionBasePanel, IOrientedPanel
 		set => SetValue(CacheLengthProperty, Boxer.Box(value));
 	}
 
-	public static DependencyProperty ItemsUpdatingScrollModeProperty { get; } =
+	// Internal: the IDL has no static member for it.
+	internal static DependencyProperty ItemsUpdatingScrollModeProperty { get; } =
 		DependencyProperty.Register(
 			nameof(ItemsUpdatingScrollMode),
 			typeof(ItemsUpdatingScrollMode),

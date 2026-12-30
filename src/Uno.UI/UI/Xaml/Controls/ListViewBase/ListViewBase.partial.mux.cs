@@ -1170,7 +1170,7 @@ partial class ListViewBase
 		bool pIsCandidateTabStopOverridden = false;
 		DependencyObject? ppNewTabStop = null;
 
-		bool isAncestor = pFocusedElement is not null && this.IsAncestorOf(pFocusedElement);
+		bool isAncestor = IsSameOrAncestorOf(this, pFocusedElement);
 
 		if (!isAncestor)
 		{
@@ -2586,7 +2586,7 @@ partial class ListViewBase
 			bool isFocusMovingOntoItemOrGroupHeader = (newFocusedParentElementType == ElementType.Item || newFocusedParentElementType == ElementType.GroupHeader || newFocusedParentElementType == ElementType.ItemOrGroupHeader);
 
 			bool isAncestor = false;
-			isAncestor = oldFocusedElement is not null && this.IsAncestorOf(oldFocusedElement);
+			isAncestor = IsSameOrAncestorOf(this, oldFocusedElement);
 			bool isFocusComingFromOutside = !isAncestor;
 
 			// If the old element is a child of this ListViewBase element, then see if it's a child
@@ -2627,7 +2627,7 @@ partial class ListViewBase
 						ScrollIntoViewAlignment.Default);
 
 					var focusIndexContainer = ContainerFromIndex(focusIndex);
-					isAncestor = newFocusedElement is not null && focusIndexContainer.IsAncestorOf(newFocusedElement);
+					isAncestor = IsSameOrAncestorOf(focusIndexContainer, newFocusedElement);
 
 					// When isAncestor is True, focus is about to move to a child of focusIndexContainer. No need to alter this imminent focus change.
 					// In particular, setting focus to the container instead of its child would break the tab order when Shift-Tabbing into the ListViewBase.

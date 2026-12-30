@@ -98,7 +98,7 @@ public partial class ListViewBase
 
 						// If, for some reason, we can't serialize (e.g. the serialization key is ...or empty, there is
 						// no way to tell the difference in WinRT), the backup plan is to return a no-op buffer.
-						if (serializationData.serializationKey is null)
+						if (string.IsNullOrEmpty(serializationData.serializationKey))
 						{
 							serializationData.elementType = ElementType.Other;
 							serializationData.viewportOffset = 0;

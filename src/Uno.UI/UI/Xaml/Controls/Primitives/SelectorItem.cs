@@ -106,19 +106,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		internal override UIElement VisualParent => Selector ?? base.VisualParent;
 
-		private bool IsItemClickEnabled
-		{
-			get
-			{
-				if (!(Selector is ListViewBase listViewBase))
-				{
-					return true;
-				}
-
-				return listViewBase.IsItemClickEnabled || listViewBase.SelectionMode != ListViewSelectionMode.None;
-			}
-		}
-
 		private protected override void OnIsEnabledChanged(IsEnabledChangedEventArgs e)
 		{
 			UpdateDisabledStates(useTransitions: IsLoaded);
@@ -420,7 +407,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		protected override void OnPointerPressed(PointerRoutedEventArgs e)
 		{
 			if (ShouldHandlePressed
-				&& IsItemClickEnabled
 				&& e.GetCurrentPoint(null) is { Properties.IsLeftButtonPressed: true } point)
 			{
 				// Note: We do allow PointerCaptureResult.AlreadyCaptured as if element has been flagged as CanDrag

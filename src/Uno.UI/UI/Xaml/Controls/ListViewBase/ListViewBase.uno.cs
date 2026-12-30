@@ -38,6 +38,10 @@ partial class ListViewBase
 		return Disposable.Create(() => m_currentInputModifiers = previous);
 	}
 
+	// WinUI's DependencyObject::IsAncestorOf starts its walk at the element itself, Uno's extension at its parent.
+	private static bool IsSameOrAncestorOf(DependencyObject ancestor, DependencyObject? element)
+		=> element is not null && (ReferenceEquals(ancestor, element) || ancestor.IsAncestorOf(element));
+
 	private protected override bool ForwardsItemsSourceChangesToOnItemsChanged => true;
 
 	// WinUI raises OnItemsChanged for ItemsSource changes too, because Items mirrors the source. Uno only does for

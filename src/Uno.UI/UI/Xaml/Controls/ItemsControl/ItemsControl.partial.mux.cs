@@ -19,7 +19,7 @@ using Windows.Foundation.Collections;
 
 namespace Microsoft.UI.Xaml.Controls;
 
-partial class ItemsControl : IGeneratorHost
+partial class ItemsControl : IGeneratorHost, IGroupHeaderMapping
 {
 	private protected ICustomGeneratorItemsHost CustomItemsHost =>
 #if HAS_UNO // TODO Uno: VirtualizingStackPanel only generates its containers when it has a scroll owner, see #26974.
@@ -687,6 +687,18 @@ partial class ItemsControl : IGeneratorHost
 		// TODO Uno: the legacy ItemContainerGenerator.ContainerFromGroupIndex path is not ported.
 		return null;
 	}
+
+	#region IGroupHeaderMapping
+	object IGroupHeaderMapping.GroupFromHeader(DependencyObject header) => GroupFromHeader(header);
+
+	DependencyObject IGroupHeaderMapping.HeaderFromGroup(object group) => HeaderFromGroup(group);
+
+	int IGroupHeaderMapping.IndexFromHeader(DependencyObject header, bool excludeHiddenEmptyGroups) => IndexFromHeader(header, excludeHiddenEmptyGroups);
+
+	DependencyObject IGroupHeaderMapping.HeaderFromIndex(int index) => HeaderFromIndex(index);
+
+	DependencyObject IGroupHeaderMapping.GroupHeaderContainerFromItemContainer(DependencyObject itemContainer) => GroupHeaderContainerFromItemContainer(itemContainer);
+	#endregion
 
 	#region IContainerRecyclingContext
 	private DataTemplateSelectorRecyclingContext DataSelectorRecyclingContext => m_dataSelectorRecyclingContext ??= new(this);
