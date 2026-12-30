@@ -61,6 +61,14 @@ internal sealed class BlockStackParsedText : IParsedText, ITextLayoutReader
 	// every block's glyphs into one set of runs per page chunk and font.
 	public void Draw(UIElement owner, in Visual.PaintingSession session, (int index, CompositionBrush brush, float thickness)? caret,
 		IEnumerable<TextHighlighter> highlighters, (int startIndex, int length)? compositionRange, int firstLine = 0, int lineCount = int.MaxValue)
+		=> Draw(owner, session, caret, highlighters, compositionRange, firstLine, lineCount, TextDrawLayers.All);
+
+	/// <summary>
+	/// Draws the layers <paramref name="drawn"/> of the lines [<paramref name="firstLine"/>, <paramref name="firstLine"/> +
+	/// <paramref name="lineCount"/>), as the draw of every layer draws them: a band of the text draws its layers this way.
+	/// </summary>
+	internal void Draw(UIElement owner, in Visual.PaintingSession session, (int index, CompositionBrush brush, float thickness)? caret,
+		IEnumerable<TextHighlighter> highlighters, (int startIndex, int length)? compositionRange, int firstLine, int lineCount, TextDrawLayers drawn)
 	{
 		var endLine = (int)Math.Min((long)Math.Max(0, firstLine) + Math.Max(0, lineCount), _table.LineCount);
 		var firstBlock = firstLine <= 0 ? 0 : _table.FindLine(firstLine);
@@ -78,9 +86,10 @@ internal sealed class BlockStackParsedText : IParsedText, ITextLayoutReader
 				highlighters = buffers.Highlighters;
 			}
 
-			foreach (var pass in _passes)
+			foreach (var allOfPass in _passes)
 			{
-				for (var i = firstBlock; i < _table.Count; i++)
+				var pass = allOfPass & drawn;
+				for (var i = firstBlock; pass != 0 && i < _table.Count; i++)
 				{
 					ref readonly var entry = ref _table.Entries[i];
 					if (entry.FirstLine >= endLine)
@@ -97,11 +106,11 @@ internal sealed class BlockStackParsedText : IParsedText, ITextLayoutReader
 					}
 
 					var localComposition = LocalRange(compositionRange, entry.Start, entry.End);
-					var layers = pass switch
+					var layers = allOfPass switch
 					{
 						TextDrawLayers.Fills | TextDrawLayers.Glyphs => highContrast || (block.ContentLayers & TextDrawLayers.Fills) != 0 || Intersects(highlighters, entry.Start, entry.End)
 							? pass
-							: TextDrawLayers.Glyphs,
+							: pass & TextDrawLayers.Glyphs,
 						TextDrawLayers.Decorations => (block.ContentLayers & TextDrawLayers.Decorations) != 0 ? pass : 0,
 						TextDrawLayers.Top => (block.ContentLayers & TextDrawLayers.Top) != 0 || localComposition is not null ? pass : 0,
 						_ => i == caretBlock ? pass : 0,
@@ -119,7 +128,7 @@ internal sealed class BlockStackParsedText : IParsedText, ITextLayoutReader
 					layout.DrawLayers(owner, session, whole ? null : lines, (float)entry.Top, localCaret, highlighters, localComposition, layers, pageLine: entry.FirstLine, highlightOffset: entry.Start, buffers);
 				}
 
-				if (pass == TextDrawLayers.Decorations)
+				if (allOfPass == TextDrawLayers.Decorations && (drawn & TextDrawLayers.Glyphs) != 0)
 				{
 					UnicodeText.FlushGlyphs(session.Session, buffers);
 				}
@@ -129,6 +138,36 @@ internal sealed class BlockStackParsedText : IParsedText, ITextLayoutReader
 		{
 			UnicodeText.ReturnDrawBuffers(buffers);
 		}
+	}
+
+	/// <summary>
+	/// What the lines [<paramref name="firstLine"/>, <paramref name="endLine"/>) paint, in the text's coordinates (see
+	/// <see cref="UnicodeText.GetLinesContent"/>): read from the blocks' lines, which each block computes once per layout.
+	/// </summary>
+	internal (Rect bounds, TextDrawLayers layers) GetLinesContent(int firstLine, int endLine)
+	{
+		double top = double.MaxValue, bottom = double.MinValue, left = 0, right = 0;
+		TextDrawLayers layers = 0;
+		for (var i = firstLine <= 0 ? 0 : _table.FindLine(firstLine); i < _table.Count; i++)
+		{
+			ref readonly var entry = ref _table.Entries[i];
+			if (entry.FirstLine >= endLine)
+			{
+				break;
+			}
+
+			var block = entry.Block!;
+			var to = Math.Min(block.LineCount, endLine - entry.FirstLine);
+			for (var line = Math.Max(0, firstLine - entry.FirstLine); line < to; line++)
+			{
+				var (bounds, lineLayers) = block.GetLineContent(line);
+				(top, bottom) = (Math.Min(top, bounds.Top + entry.Top), Math.Max(bottom, bounds.Bottom + entry.Top));
+				(left, right) = (Math.Min(left, bounds.Left), Math.Max(right, bounds.Right));
+				layers |= lineLayers;
+			}
+		}
+
+		return (top > bottom ? default : new Rect(new Point(left, top), new Point(right, bottom)), layers);
 	}
 
 	public bool HasSpellCheckSquiggles

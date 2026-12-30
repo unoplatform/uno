@@ -708,7 +708,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void InvalidateImeRender()
 		{
-			_textBoxView?.DisplayBlock.InvalidateInlines(false);
+			_textBoxView?.DisplayBlock.InvalidateComposition();
 			ImeSessionCoordinator.UpdateSession(this, ImeSessionUpdate.CandidateWindowAlignment);
 		}
 
