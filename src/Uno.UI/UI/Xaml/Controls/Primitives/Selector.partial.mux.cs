@@ -2902,13 +2902,13 @@ partial class Selector
 				animate = spModernPanel is not null;
 			}
 
+#if !HAS_UNO // TODO Uno: WinUI animates through DirectManipulation (ScrollViewer::ProcessInputMessage), so the scroll isn't animated here.
 			if (animate)
 			{
-#if !HAS_UNO // TODO Uno: ScrollViewer has no ScrollInDirection.
 				m_tpScrollViewer.ScrollInDirection(key, true /*animate*/);
-#endif
 			}
 			else
+#endif
 			{
 				GetItemsHostOrientations(out var physicalOrientation, out _ /*pLogicalOrientation*/);
 				var isVertical = physicalOrientation == Orientation.Vertical;
@@ -2973,9 +2973,7 @@ partial class Selector
 						}
 						break;
 					default:
-#if !HAS_UNO // TODO Uno: ScrollViewer has no ScrollInDirection.
-						m_tpScrollViewer.ScrollInDirection(key, false /*animate*/);
-#endif
+						m_tpScrollViewer.ScrollInDirection(key);
 						break;
 				}
 			}
