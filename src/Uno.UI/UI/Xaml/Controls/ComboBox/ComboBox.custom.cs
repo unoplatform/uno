@@ -377,48 +377,6 @@ public partial class ComboBox : Selector
 		}
 	}
 
-	internal bool TryHandleKeyDown(KeyRoutedEventArgs args)
-	{
-		if (!IsEnabled)
-		{
-			return false;
-		}
-
-		var nModifierKeys = CoreImports.Input_GetKeyboardModifiers();
-
-		// Editable and Alt key are handled in ported code.
-		if (IsEditable || 0 != (nModifierKeys & VirtualKeyModifiers.Menu))
-		{
-			return false;
-		}
-
-		// While the drop-down is open, Up/Down are handled by the ported PopupKeyDown.
-		if (IsDropDownOpen)
-		{
-			return false;
-		}
-
-		if (args.Key == VirtualKey.Down)
-		{
-			if (IsIndexValid(SelectedIndex + 1))
-			{
-				SelectedIndex = SelectedIndex + 1;
-				return true;
-			}
-		}
-		else if (args.Key == VirtualKey.Up)
-		{
-			if (IsIndexValid(SelectedIndex - 1))
-			{
-				SelectedIndex = SelectedIndex - 1;
-				return true;
-			}
-		}
-		return false;
-	}
-
-	private bool IsIndexValid(int index) => index >= 0 && index < NumberOfItems;
-
 	/// <summary>
 	/// Stretches the opened Popup horizontally, and uses the VerticalAlignment
 	/// of the first child for positioning.
