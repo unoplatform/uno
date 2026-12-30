@@ -222,6 +222,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void OnPostKeyDownSkia(KeyRoutedEventArgs args)
 		{
+			// Gamepad directions move focus, they do not move the caret, as in WinUI.
+			if (FocusHelper.IsGamepadNavigationDirection(args.OriginalKey))
+			{
+				return;
+			}
+
 			if (_textBoxView is null || FocusState == FocusState.Unfocused)
 			{
 				InvalidatePendingInteractiveLineFeed();
