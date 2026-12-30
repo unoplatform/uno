@@ -585,7 +585,9 @@ public class Given_Theme_Materialization
 			Assert.AreEqual(ControlStrongStrokeLight, AppliedStrokeColor(toggle),
 				"PointerOver applied stroke color should be the Light theme color after entering the state.");
 
+			// The state's animation also plays without transitions and keeps its progress, so it may still have to reach its end.
 			island.RequestedTheme = ElementTheme.Dark;
+			await WindowHelper.WaitFor(() => AppliedStrokeColor(toggle) == ControlStrongStrokeDark, message: "The Dark stroke should be applied.");
 			await WindowHelper.WaitForIdle();
 			Assert.AreEqual(ControlStrongStrokeDark, AppliedStrokeColor(toggle),
 				"After switching the island to Dark, the applied PointerOver stroke color must re-apply to the "
@@ -593,6 +595,7 @@ public class Given_Theme_Materialization
 
 			// Round-trip back to Light — the re-apply must be bidirectional and not accumulate.
 			island.RequestedTheme = ElementTheme.Light;
+			await WindowHelper.WaitFor(() => AppliedStrokeColor(toggle) == ControlStrongStrokeLight, message: "The Light stroke should be applied again.");
 			await WindowHelper.WaitForIdle();
 			Assert.AreEqual(ControlStrongStrokeLight, AppliedStrokeColor(toggle),
 				"Switching the island back to Light must re-apply the Light color.");
