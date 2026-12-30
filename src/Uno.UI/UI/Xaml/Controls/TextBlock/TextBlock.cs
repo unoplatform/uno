@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Uno.Disposables;
 using Uno.Extensions;
@@ -1538,14 +1537,6 @@ namespace Microsoft.UI.Xaml.Controls
 			/*IsEnabled() &&*/ (IsTextSelectionEnabled || IsTabStop || FocusProperties.GetCaretBrowsingModeEnable()) &&
 			AreAllAncestorsVisible();
 
-		[SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Used only by some platforms")]
-		private bool IsTextTrimmable =>
-			TextTrimming != TextTrimming.None ||
-			MaxLines != 0;
-
-		[SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Used only by some platforms")]
-		partial void UpdateIsTextTrimmed();
-
 		// The way this works in WinUI is by the MarkInheritedPropertyDirty call in CFrameworkElement::NotifyThemeChangedForInheritedProperties
 		// There is a special handling for Foreground specifically there.
 		void IThemeChangeAware.OnThemeChanged() => OnForegroundChanged();
@@ -1559,7 +1550,6 @@ namespace Microsoft.UI.Xaml.Controls
 		private Action? _selectionHighlightColorChanged;
 		private IDisposable? _selectionHighlightBrushChangedSubscription;
 		private readonly VirtualKeyModifiers _platformCtrlKey = Uno.UI.Helpers.DeviceTargetHelper.PlatformCommandModifier;
-		private Size _lastInlinesArrangeWithPadding;
 		private readonly Dictionary<TextHighlighter, IDisposable> _textHighlighterDisposables = new();
 
 		private protected override ContainerVisual CreateElementVisual() => new TextVisual(Compositor.GetSharedCompositor(), this);
@@ -1905,7 +1895,21 @@ namespace Microsoft.UI.Xaml.Controls
 				layoutSize.Width = lastWidth;
 			}
 
+			// The kept recording may be cut at the arranged width (CutMayDependOnArrangedWidth), and this measure forgets the
+			// width it was cut by: a new layout that draws like the old one doesn't repaint, and the next arrange sees only the
+			// new widths.
+			if (CutMayDependOnArrangedWidth() && availableSizeWithoutPadding.Width != _textLayoutWidth)
+			{
+				Visual.Compositor.InvalidateRender(Visual);
+			}
+
 			ParsedText = ParseText(layoutSize, out var desiredSize);
+			if (TextTrimming == TextTrimming.Clip)
+			{
+				// MUX Reference ParagraphNode.cpp, ParagraphNode::MeasureCore: a trimmed block asks for no more than the
+				// constraint, or FrameworkElement would arrange it at its whole width and it couldn't clip to its slot.
+				desiredSize.Width = Math.Min(desiredSize.Width, availableSizeWithoutPadding.Width);
+			}
 			_textLayoutWidth = availableSizeWithoutPadding.Width;
 			_textLayoutVersion++;
 
@@ -2056,12 +2060,11 @@ namespace Microsoft.UI.Xaml.Controls
 			// require a re-parse, the ParseText call during the measure pass will catch it. There are no changes that
 			// would require a re-parse that would invalidate arrange but not measure, except TextAlignment, which we explicitly check.
 			// A size change only counts in a dimension the layout used: a single left-aligned line is arranged at any height.
-			var arrangedSize = _lastParsedTextCreationValues.outSize;
 			var sizeChanged = _lastParsedTextCreationValues.availableSize != availableSizeWithoutPadding
 				&& !ParsedText.IsLayoutValidFor(availableSizeWithoutPadding);
 			if (_lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
 			{
-				ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
+				ParsedText = ParseText(availableSizeWithoutPadding, out _);
 			}
 			else if (sizeChanged)
 			{
@@ -2088,18 +2091,50 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 				else
 				{
-					ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
+					ParsedText = ParseText(availableSizeWithoutPadding, out _);
 				}
 			}
 
-			_lastInlinesArrangeWithPadding = arrangedSize.Add(padding);
-
 			var result = base.ArrangeOverride(finalSize);
-			UpdateIsTextTrimmed();
+			IsTextTrimmed = TextRules.IsTrimmed(ParsedText, TextTrimming, availableSizeWithoutPadding.Width, this);
 			// Long text is recorded in bands, laid out here, outside the render walk.
 			TextBandHost.Update(this, (TextVisual)Visual, ParsedText, padding, result.Width, IsTextMirrored);
 
 			return result;
+		}
+
+		/// <summary>Whether a <c>Clip</c> line is wider than the text area, <paramref name="textWidth"/> wide.</summary>
+		// The layout is never wider than its measured width, so a block that fits reads nothing more.
+		internal bool CutsLine(double textWidth)
+			=> _lastParsedTextCreationValues.outSize.Width > textWidth
+				&& TextTrimming == TextTrimming.Clip
+				&& TextRules.ClipCutsLine(ParsedText, textWidth, this);
+
+		/// <summary>Whether an arrange at another width may change where the drawing cuts the line (<see cref="CutsLine"/>).</summary>
+		// A block is arranged at least at its desired width, the line's or the measure's if narrower: a line cut at an earlier
+		// arranged width is wider than the measure's width, and one cut at the new width is wider than that.
+		internal bool CutMayDependOnArrangedWidth()
+			=> TextTrimming == TextTrimming.Clip
+				&& _lastParsedTextCreationValues.outSize.Width > Math.Min(_textLayoutWidth, LayoutView.ContentWidth);
+
+		/// <summary>
+		/// Clips the drawing at the end of the text area, for a cut line (<see cref="CutsLine"/>). The session draws in the
+		/// engine's coordinates (<see cref="TextLayoutView.PushContentTransform"/>), <paramref name="textWidth"/> wide.
+		/// </summary>
+		internal void PushCutClip(Uno.UI.Composition.Drawing.IDrawingSession session, double textWidth)
+		{
+			// MUX Reference ParagraphNode.cpp, ParagraphNode::TrimLineIfNecessary: WinUI collapses a cut line at the
+			// paragraph's width, at its end only. The lines are drawn whole here, so the drawing is clipped at that end,
+			// and nowhere else: the element, padding included, stays as it is for hit-testing and its own clip. The clip is
+			// the whole block's, so a fitting line's overhang past the end is cut too.
+			// Far reaches past any glyph's overhang; vertically the clip spans the layout's height (bands draw at the
+			// text's own y), so no line of a long text falls outside it.
+			const double Far = 1_000_000;
+			var top = -Far;
+			var height = _lastParsedTextCreationValues.outSize.Height + 2 * Far;
+			session.ClipRect(ParsedText.IsBaseDirectionRightToLeft
+				? new Rect(0, top, Far, height)
+				: new Rect(-Far, top, Far + textWidth, height));
 		}
 
 		internal bool RenderSelection
@@ -2153,7 +2188,12 @@ namespace Microsoft.UI.Xaml.Controls
 #if DEBUG
 			RichTextPagePainter.CheckCompositionMirrors(this, new TextFlowMirror(RenderSize.Width, IsTextMirrored));
 #endif
-			LayoutView.PushContentTransform(session.Session);
+			var view = LayoutView;
+			view.PushContentTransform(session.Session);
+			if (CutsLine(view.ContentWidth))
+			{
+				PushCutClip(session.Session, view.ContentWidth);
+			}
 			DrawText(session, 0, int.MaxValue, TextDrawLayers.All);
 			session.Session.Restore();
 			DrawingFinished?.Invoke(this, EventArgs.Empty);
@@ -2586,15 +2626,6 @@ namespace Microsoft.UI.Xaml.Controls
 			return text[start..end];
 		}
 		#endregion
-
-		partial void UpdateIsTextTrimmed()
-		{
-			// A cut line that is kept is clipped, not trimmed, so a text taller than its slot isn't trimmed then.
-			IsTextTrimmed = IsTextTrimmable && (
-				_lastInlinesArrangeWithPadding.Width > DesiredSize.Width ||
-				(!TextRules.KeepsCutLine(TextTrimming) && _lastInlinesArrangeWithPadding.Height > DesiredSize.Height)
-			);
-		}
 
 		/// <summary>
 		/// Returns a mask that represents the alpha channel of the text as a CompositionBrush.
