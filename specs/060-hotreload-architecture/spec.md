@@ -367,6 +367,8 @@ stateDiagram-v2
     Ready --> Ready: edits, one operation at a time
     Ready --> Reconnecting: socket lost
     Reconnecting --> Configuring: client reconnects, new scope, new workspace
+    Reconnecting --> Disconnected: dev-server not reachable
+    Disconnected --> Reconnecting: next send, at least 5 s after the last attempt
     Ready --> Closed: app exits, or silent for 2.1 x keep-alive
     Closed --> [*]: scope and workspace disposed
 ```
@@ -392,6 +394,17 @@ stateDiagram-v2
     the previous result is still returned. The previous connection's receive loop is not stopped on a reconnect, so a
     result frame it still holds could complete the new wait. `Initialize()` creates a new `HotReloadAgent` each time
     without disposing the previous one.
+- **A lost connection is reported once, by `RemoteControlClient`** ([#27694](https://github.com/unoplatform/uno/issues/27694)).
+  - The client notices the loss, and tries to reconnect, only when something is sent. The 30 s keep-alive ping
+    guarantees a send.
+  - **Invariant: `Connected` means there is an open transport.** A failed reconnect returns a `Connection` with no
+    transport. It is reported as `Disconnected`: Hot Design and the App MCP client register again on `Connected`, so
+    a wrong `Connected` makes them send messages that are all refused.
+  - One warning when an established connection is lost, one information line when it is back. Failed attempts in
+    between log nothing new. An app that never connected gets the startup error only.
+  - A refused send is logged at Debug with the message name, and still raises `SendMessageFailed`.
+  - Both lines are written by the reconnect itself. Only one reconnect runs at a time, so senders waiting on it
+    cannot log twice.
 - At most 5 live workspaces (`HotReload:MaxConcurrentWorkspaces`, [#24240](https://github.com/unoplatform/uno/pull/24240)).
   To free memory the server disposes the workspace and keeps the socket: closing it makes the client retry in a loop.
 - Update requests that arrive while the workspace is `Initializing` are queued (30 s TTL); after `Failed` they fail

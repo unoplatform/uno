@@ -377,9 +377,7 @@ public partial class RemoteControlClient : IRemoteControlClient, IAsyncDisposabl
 	/// Gets the minimum interval between re-connection attempts.
 	/// </summary>
 	/// <remarks>This applies only if a connection has been established once and has been lost by then.</remarks>
-	public TimeSpan ConnectionRetryInterval { get; } = TimeSpan.FromMilliseconds(_connectionRetryInterval);
-
-	private const int _connectionRetryInterval = 5_000;
+	public TimeSpan ConnectionRetryInterval { get; internal set; } = TimeSpan.FromSeconds(5);
 
 	private readonly StatusSink _status;
 	private static readonly TimeSpan _keepAliveInterval = KeepAliveMessage.Interval;
@@ -577,9 +575,9 @@ public partial class RemoteControlClient : IRemoteControlClient, IAsyncDisposabl
 	{
 		var connectionTask = _connection;
 		var connection = await connectionTask;
-		if (connection is { } && (!connection.IsConnected || connection.Transport is null) && connection.Since.ElapsedMilliseconds >= _connectionRetryInterval)
+		if (connection is { } && (!connection.IsConnected || connection.Transport is null) && connection.Since.Elapsed >= ConnectionRetryInterval)
 		{
-			// We have a transport (and uri) but we lost the connection, try to reconnect (only if more than 5 sec since last attempt)
+			// We have a transport (and uri) but we lost the connection, try to reconnect (only if the retry interval has elapsed since the last attempt)
 			lock (_connectionGate)
 			{
 				_status.Report(ConnectionState.Reconnecting);
