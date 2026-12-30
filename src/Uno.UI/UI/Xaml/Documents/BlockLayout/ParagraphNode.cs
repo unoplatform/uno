@@ -323,6 +323,17 @@ internal sealed partial class ParagraphNode : BlockNode, IEmbeddedElementHost
 		{
 			gravity = (TextGravity)(gravity | TextGravity.LineBackward);
 		}
+		// Uno: past the content of a line that ends in a line break (its visual end, and the caret after its last character),
+		// the text line here hits the position before the break, where WinUI's hits the one after it, which the test above
+		// marks (microsoft/microsoft-ui-xaml#13245).
+		else if (pTextLine.NewlineLength > 0
+			&& lineMetrics.Length > pTextLine.NewlineLength
+			&& characterIndex >= lineMetrics.FirstCharIndex + lineMetrics.Length - pTextLine.NewlineLength
+			&& characterDistance > pTextLine.GetDistanceFromCharacterHit(new CharacterHit((int)characterIndex, 0))
+			&& characterDistance > pTextLine.Width)
+		{
+			gravity = (TextGravity)(gravity | TextGravity.LineBackward);
+		}
 
 		return textPosition;
 	}

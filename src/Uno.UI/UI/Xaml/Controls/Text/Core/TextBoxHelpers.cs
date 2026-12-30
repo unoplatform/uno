@@ -226,6 +226,9 @@ internal static class TextBoxHelpers
 
 		MUX_ASSERT(forwardFindBoundaryType != FindBoundaryType.Backward);
 
+		// Uno: microsoft/microsoft-ui-xaml#13258's fix for #13245, not yet in WinUI.
+		MoveToWordBeforeNewline(pTextContainer, tagConversion, ref hitPosition);
+
 		if (!GetAdjacentWordSelectionBoundaryPosition(
 			pTextContainer,
 			hitPosition,
@@ -276,6 +279,41 @@ internal static class TextBoxHelpers
 
 	//------------------------------------------------------------------------
 	//
+	//  Method:   MoveToWordBeforeNewline
+	//
+	//  Synopsis:
+	//      On the latter half of a word's last character, the hit position is the
+	//  one after that character. When the character read there is a newline (a
+	//  line break, or an inline element boundary or the end of the text read as a
+	//  tag), the forward word search from it ends after that newline, and the word
+	//  selection would hold the newline alone. Move such a position back into the
+	//  word, so the word ending there is selected, as on the character's first half.
+	//
+	//------------------------------------------------------------------------
+	private static void MoveToWordBeforeNewline(
+		ITextContainer pTextContainer,
+		TagConversion tagConversion,
+		ref TextPosition pPosition)
+	{
+		CTextContainerWrapper backend = new(pTextContainer, tagConversion);
+
+		if (pPosition.GetOffset(out var offset)
+			&& offset > 0
+			&& CSelectionWordBreaker.IsXamlNewline(backend.GetCharacter(offset)))
+		{
+			char previous = backend.GetCharacter(offset - 1);
+
+			if (!CSelectionWordBreaker.IsXamlNewline(previous) && !CSelectionWordBreaker.IsXamlWhitespace(previous)
+				&& pPosition.GetPreviousInsertionPosition(out var found, out var previousPosition)
+				&& found)
+			{
+				pPosition = previousPosition;
+			}
+		}
+	}
+
+	//------------------------------------------------------------------------
+	//
 	//  Method:   GetClosestNonWhitespaceWordBoundary
 	//
 	//  Synopsis:
@@ -305,9 +343,27 @@ internal static class TextBoxHelpers
 		MUX_ASSERT(leftOffset <= hitOffset);
 		MUX_ASSERT(hitOffset <= rightOffset);
 
-		pClosestPosition = ((hitOffset - leftOffset) <= (rightOffset - hitOffset)) ? leftNonWhitespace : rightNonWhitespace;
+		// Uno: the word on the hit's own line wins over a closer one across a line break (microsoft/microsoft-ui-xaml#13245).
+		var leftCrossesNewline = ContainsNewline(backend, leftOffset + 1, hitOffset);
+		var rightCrossesNewline = ContainsNewline(backend, hitOffset, rightOffset);
+		pClosestPosition = leftCrossesNewline != rightCrossesNewline
+			? (rightCrossesNewline ? leftNonWhitespace : rightNonWhitespace)
+			: ((hitOffset - leftOffset) <= (rightOffset - hitOffset)) ? leftNonWhitespace : rightNonWhitespace;
 
 		return true;
+	}
+
+	private static bool ContainsNewline(CTextContainerWrapper backend, uint start, uint end)
+	{
+		for (var offset = start; offset < end; offset++)
+		{
+			if (CSelectionWordBreaker.IsXamlNewline(backend.GetCharacter(offset)))
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	//------------------------------------------------------------------------

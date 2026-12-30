@@ -58,15 +58,14 @@ internal static class CSelectionWordBreaker
 	private static bool IsXamlPunctuationOrSymbol(char character)
 		=> char.IsPunctuation(character) || char.IsSymbol(character);
 
-	// MUX Reference text.cpp (IsXamlWhitespace/IsXamlNewline). Ported here as private helpers because
-	// the SelectionWordBreaker port is scoped to this file and these are the only callers it needs.
-	private static bool IsXamlWhitespace(char character)
+	// MUX Reference text.cpp (IsXamlWhitespace/IsXamlNewline).
+	internal static bool IsXamlWhitespace(char character)
 		=> character == UNICODE_SPACE
 			|| character == UNICODE_CHARACTER_TABULATION
 			|| character == UNICODE_FORM_FEED
 			|| character == UNICODE_CARRIAGE_RETURN;
 
-	private static bool IsXamlNewline(char character)
+	internal static bool IsXamlNewline(char character)
 		=> character == '\u000A'  // LF
 			|| character == '\u000B'  // VT
 			|| character == '\u000C'  // FF
@@ -522,11 +521,20 @@ internal static class CSelectionWordBreaker
 			{
 				// Move navigator to first non-whitespace character
 				// Newlines are considered word breaks
+				bool skippedWhitespace = false;
 				while (fMoved
 					   && !IsXamlNewline(navigator.GetCharacter())
 					   && IsXamlWhitespace(navigator.GetCharacter()))
 				{
 					fMoved = navigator.MovePrevious();    // Could hit BOL and return FALSE
+					skippedWhitespace = true;
+				}
+
+				// Uno: whitespace after a line break starts after the break, so a double-click there selects the whitespace
+				// alone, not the break (microsoft/microsoft-ui-xaml#13245).
+				if (fMoved && skippedWhitespace && IsXamlNewline(navigator.GetCharacter()))
+				{
+					navigator.MoveNext();
 				}
 
 				if (fMoved

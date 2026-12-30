@@ -47,6 +47,20 @@ partial class RichTextBlockOverflow
 		PointerCaptureLost += OnPointerCanceledForLinks;
 		Tapped += OnOverflowTapped;
 		DoubleTapped += OnOverflowDoubleTapped;
+
+		// A drag that ends with no release passed to the manager ends its press; for handled events too, as the master's.
+		var pressEnded = new PointerEventHandler(OnPressEndedWithoutRelease);
+		AddHandler(PointerCanceledEvent, pressEnded, handledEventsToo: true);
+		AddHandler(PointerCaptureLostEvent, pressEnded, handledEventsToo: true);
+	}
+
+	// CRichTextBlockOverflow::OnHolding: the master's selection manager takes the column's hold.
+	private protected override void OnHoldingClassHandler(HoldingRoutedEventArgs args)
+	{
+		if (SelectionManagerForInput is { } manager)
+		{
+			manager.OnHolding(this, args, _pTextView!);
+		}
 	}
 
 	// CRichTextBlockOverflow::OnPointerPressed/Moved/Released feed the master's TextSelectionManager. Like the
@@ -118,6 +132,14 @@ partial class RichTextBlockOverflow
 
 	private void OnPointerExitedForLinks(object sender, PointerRoutedEventArgs e)
 		=> HyperlinkOver = null;
+
+	private void OnPressEndedWithoutRelease(object sender, PointerRoutedEventArgs e)
+	{
+		if (SelectionManagerForInput is { } manager && manager.IsPressedBy(e.Pointer.PointerId))
+		{
+			manager.OnPressEndedWithoutRelease();
+		}
+	}
 
 	private void OnPointerCanceledForLinks(object sender, PointerRoutedEventArgs e)
 	{
