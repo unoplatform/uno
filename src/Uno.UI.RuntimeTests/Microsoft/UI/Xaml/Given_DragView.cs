@@ -190,5 +190,18 @@ public class Given_DragView
 			Assert.IsFalse(dragRoot.IsActiveInVisualTree);
 		}
 	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28085")]
+	public async Task When_Content_Is_Wide_Then_DragView_Shows_All_Of_It()
+	{
+		WriteableBitmap bitmap = new(400, 40);
+		DragView view = new(new DragUI(PointerDeviceType.Mouse) { Content = bitmap });
+
+		await UITestHelper.Load(view);
+
+		Assert.AreEqual(400, view.ActualWidth, 1);
+	}
 #endif
 }
