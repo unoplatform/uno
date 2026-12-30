@@ -219,6 +219,39 @@ namespace Uno.UI.RuntimeTests.Tests.Uno_Helpers
 			wrapper.RemoveHandler(FirstSubscriber);
 			Assert.AreEqual(2, onLastCounter);
 		}
+
+		[TestMethod]
+		public void When_Two_Wrappers_Share_Resource_IsActive()
+		{
+			void Subscriber(object sender, EventArgs e)
+			{
+			}
+
+			// Same pattern as PowerManager: two events use one native subscription,
+			// which must end only when neither of them is active.
+			var sharedLock = new object();
+			var isStarted = false;
+			StartStopDelegateWrapper<EventHandler<EventArgs>> first = null;
+			StartStopDelegateWrapper<EventHandler<EventArgs>> second = null;
+
+			void Stop()
+			{
+				if (!first.IsActive && !second.IsActive)
+				{
+					isStarted = false;
+				}
+			}
+
+			first = new(() => isStarted = true, Stop, sharedLock);
+			second = new(() => isStarted = true, Stop, sharedLock);
+
+			first.AddHandler(Subscriber);
+			second.AddHandler(Subscriber);
+			first.RemoveHandler(Subscriber);
+			Assert.IsTrue(isStarted);
+			second.RemoveHandler(Subscriber);
+			Assert.IsFalse(isStarted);
+		}
 	}
 }
 #endif
