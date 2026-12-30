@@ -386,7 +386,7 @@ internal class FrameBufferKeyboardInputSource : IUnoKeyboardInputSource
 			KEY_RIGHTMETA => VirtualKey.RightWindows,
 			KEY_COMPOSE => VirtualKey.None,
 
-			KEY_STOP => VirtualKey.None,  /* AC Stop */
+			KEY_STOP => VirtualKey.Stop,  /* AC Stop */
 			KEY_AGAIN => VirtualKey.None,
 			KEY_PROPS => VirtualKey.None, /* AC Properties */
 			KEY_UNDO => VirtualKey.None,  /* AC Undo */
@@ -414,7 +414,7 @@ internal class FrameBufferKeyboardInputSource : IUnoKeyboardInputSource
 			KEY_ROTATE_DISPLAY => VirtualKey.None,    /* Display orientation for e.g. tablets */
 			KEY_CYCLEWINDOWS => VirtualKey.None,
 			KEY_MAIL => VirtualKey.None,
-			KEY_BOOKMARKS => VirtualKey.None, /* AC Bookmarks */
+			KEY_BOOKMARKS => VirtualKey.Favorites, /* AC Bookmarks */
 			KEY_COMPUTER => VirtualKey.None,
 			KEY_BACK => VirtualKey.GoBack,  /* AC Back */
 			KEY_FORWARD => VirtualKey.GoForward,   /* AC Forward */
@@ -472,7 +472,7 @@ internal class FrameBufferKeyboardInputSource : IUnoKeyboardInputSource
 			KEY_QUESTION => VirtualKey.None,
 			KEY_EMAIL => VirtualKey.None,
 			KEY_CHAT => VirtualKey.None,
-			KEY_SEARCH => VirtualKey.None,
+			KEY_SEARCH => VirtualKey.Search,
 			KEY_CONNECT => VirtualKey.None,
 			KEY_FINANCE => VirtualKey.None,   /* AL Checkbook/Finance */
 			KEY_SPORT => VirtualKey.None,

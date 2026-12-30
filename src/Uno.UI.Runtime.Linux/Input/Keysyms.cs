@@ -2129,6 +2129,24 @@ namespace Uno.UI.Runtime.Linux
 		Sinh_lu2 = 0x1000ddf /* U+0DDF SINHALA GAYANUKITTA */,
 		Sinh_ruu2 = 0x1000df2 /* U+0DF2 SINHALA DIGA GAETTA-PILLA */,
 		Sinh_luu2 = 0x1000df3 /* U+0DF3 SINHALA DIGA GAYANUKITTA */,
-		Sinh_kunddaliya = 0x1000df4 /* U+0DF4 SINHALA KUNDDALIYA */
+		Sinh_kunddaliya = 0x1000df4 /* U+0DF4 SINHALA KUNDDALIYA */,
+
+		// XF86 keysyms, not in the Avalonia list above.
+		XF86AudioLowerVolume = 0x1008ff11,
+		XF86AudioMute = 0x1008ff12,
+		XF86AudioRaiseVolume = 0x1008ff13,
+		XF86AudioPlay = 0x1008ff14,
+		XF86AudioStop = 0x1008ff15,
+		XF86AudioPrev = 0x1008ff16,
+		XF86AudioNext = 0x1008ff17,
+		XF86HomePage = 0x1008ff18,
+		XF86Search = 0x1008ff1b,
+		XF86Back = 0x1008ff26,
+		XF86Forward = 0x1008ff27,
+		XF86Stop = 0x1008ff28,
+		XF86Refresh = 0x1008ff29,
+		XF86Sleep = 0x1008ff2f,
+		XF86Favorites = 0x1008ff30,
+		XF86Reload = 0x1008ff73
 	}
 }

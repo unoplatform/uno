@@ -205,6 +205,23 @@ internal static class LinuxKeyMap
 		{ Keysym.XK_8, VirtualKey.Number8 },
 		{ Keysym.XK_9, VirtualKey.Number9 },
 		{ Keysym.XK_0, VirtualKey.Number0 },
+		{ Keysym.KP_Begin, VirtualKey.Clear },
+		{ Keysym.XF86Back, VirtualKey.GoBack },
+		{ Keysym.XF86Forward, VirtualKey.GoForward },
+		{ Keysym.XF86Refresh, VirtualKey.Refresh },
+		{ Keysym.XF86Reload, VirtualKey.Refresh },
+		{ Keysym.XF86Stop, VirtualKey.Stop },
+		{ Keysym.XF86Search, VirtualKey.Search },
+		{ Keysym.XF86Favorites, VirtualKey.Favorites },
+		{ Keysym.XF86HomePage, VirtualKey.GoHome },
+		{ Keysym.XF86Sleep, VirtualKey.Sleep },
+		{ Keysym.XF86AudioMute, VirtualKeyHelper.VolumeMute },
+		{ Keysym.XF86AudioLowerVolume, VirtualKeyHelper.VolumeDown },
+		{ Keysym.XF86AudioRaiseVolume, VirtualKeyHelper.VolumeUp },
+		{ Keysym.XF86AudioNext, VirtualKeyHelper.MediaNextTrack },
+		{ Keysym.XF86AudioPrev, VirtualKeyHelper.MediaPrevTrack },
+		{ Keysym.XF86AudioStop, VirtualKeyHelper.MediaStop },
+		{ Keysym.XF86AudioPlay, VirtualKeyHelper.MediaPlayPause },
 	};
 
 	public static VirtualKey FromKeysym(uint keysym)
