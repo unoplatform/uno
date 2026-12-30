@@ -451,7 +451,7 @@ public class Given_ListViewBaseItem
 #endif
 	[DataRow(7, false)]
 	[DataRow(9, true)]
-	public async Task When_Mouse_Moves_Then_Drag_Starts_Past_Twice_SM_CXDRAG(int distanceAt100, bool expectDrag)
+	public async Task When_Mouse_Moves_Then_Drag_Starts_Past_Twice_SM_CXDRAG(int distance, bool expectDrag)
 	{
 		var (list, item, _) = await Setup();
 		list.CanDragItems = true;
@@ -462,14 +462,13 @@ public class Given_ListViewBaseItem
 		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Pointer injection not available");
 		using var mouse = injector.GetMouse();
 
-		// ListViewBaseItem::IsOutsideDragRectangle: more than SM_CXDRAG (4 px at 100%) x 2. Only Windows scales it with the DPI.
-		var scale = OperatingSystem.IsWindows() ? list.XamlRoot!.RasterizationScale : 1.0;
+		// ListViewBaseItem::IsOutsideDragRectangle: more than SM_CXDRAG (4) x 2, in DIPs at any display scale.
 		var from = Center(item);
 		mouse.Press(from);
 		await WindowHelper.WaitForIdle();
 		try
 		{
-			mouse.MoveTo(new Point(from.X + Math.Round(distanceAt100 * scale), from.Y), 1);
+			mouse.MoveTo(new Point(from.X + distance, from.Y), 1);
 			await WindowHelper.WaitForIdle();
 			Assert.AreEqual(expectDrag ? 1 : 0, starts);
 
