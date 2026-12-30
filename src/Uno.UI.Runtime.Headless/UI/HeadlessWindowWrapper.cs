@@ -54,13 +54,20 @@ internal sealed class HeadlessWindowWrapper : NativeWindowWrapperBase, IXamlRoot
 
 		_renderer = new HeadlessRenderer(this, init.Context, init.Renderer);
 
-		// Registered once the renderer exists: it asks this wrapper for any frame requested before it existed.
-		// Registered before the bounds: publishing them raises XamlRoot.Changed, whose handlers resolve the
-		// window's DisplayInformation through this registration.
+		// Registered after the renderer and every field the XamlRoot.Changed handlers read, and before the bounds:
+		// publishing them raises XamlRoot.Changed, whose handlers resolve DisplayInformation through this registration.
 		XamlRootMap.Register(xamlRoot, this);
 
 		// The XamlRoot is already associated (base ctor), so bounds can be published synchronously.
-		ApplySize();
+		try
+		{
+			ApplySize();
+		}
+		catch
+		{
+			TearDown();
+			throw;
+		}
 	}
 
 	public override object? NativeWindow => null;
@@ -100,7 +107,7 @@ internal sealed class HeadlessWindowWrapper : NativeWindowWrapperBase, IXamlRoot
 
 	/// <summary>
 	/// Unregisters the window from <see cref="XamlRootMap"/> and stops/disposes its renderer (joining the
-	/// render thread). Called on window close and on host shutdown. Unregistering first ensures no further
+	/// render thread). Called on window close, on host shutdown and when construction fails. Unregistering first ensures no further
 	/// invalidation is routed to this wrapper; the renderer additionally ignores late invalidations.
 	/// </summary>
 	internal void TearDown()
