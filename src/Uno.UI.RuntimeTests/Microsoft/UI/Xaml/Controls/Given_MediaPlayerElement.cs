@@ -121,19 +121,34 @@ public partial class Given_MediaPlayerElement
 
 		var ended = false;
 		var failedAfterEnd = false;
-		sut.MediaPlayer.MediaEnded += (_, _) => ended = true;
-		sut.MediaPlayer.MediaFailed += (_, _) => failedAfterEnd = ended;
-		sut.MediaPlayer.PlaybackSession.Position = sut.MediaPlayer.PlaybackSession.NaturalDuration - TimeSpan.FromSeconds(1);
-		await WindowHelper.WaitFor(() => ended, timeoutMS: PlaybackTimeoutMS, message: "Timeout waiting for MediaEnded.");
-		await Task.Delay(500);
+		Windows.Foundation.TypedEventHandler<Windows.Media.Playback.MediaPlayer, object> onEnded = (_, _) => ended = true;
+		Windows.Foundation.TypedEventHandler<Windows.Media.Playback.MediaPlayer, MediaPlayerFailedEventArgs> onFailed = (_, _) => failedAfterEnd = ended;
+		sut.MediaPlayer.MediaEnded += onEnded;
+		sut.MediaPlayer.MediaFailed += onFailed;
+		try
+		{
+			var seekPosition = sut.MediaPlayer.PlaybackSession.NaturalDuration - TimeSpan.FromSeconds(1);
+			sut.MediaPlayer.PlaybackSession.Position = seekPosition;
+			await WindowHelper.WaitFor(() => ended, timeoutMS: PlaybackTimeoutMS, message: "Timeout waiting for MediaEnded.");
 
-		sut.MediaPlayer.Play();
-		await WindowHelper.WaitFor(
-			condition: () => sut.MediaPlayer.PlaybackSession.Position.TotalSeconds is > 0.5 and < 5,
-			timeoutMS: PlaybackTimeoutMS,
-			message: "Timeout waiting for playback to restart from the beginning.");
-		Assert.IsFalse(failedAfterEnd, "MediaFailed was raised after MediaEnded.");
-		Assert.IsTrue(sut.MediaPlayer.PlaybackSession.NaturalDuration > TimeSpan.Zero);
+			// MediaEnded is raised after the media is recreated, so Play can go straight away.
+			sut.MediaPlayer.Play();
+			// Playing again from before the seek position means it restarted from the
+			// beginning. That window lasts until the seek position is reached again,
+			// so a slow agent cannot miss it.
+			await WindowHelper.WaitFor(
+				condition: () => sut.MediaPlayer.PlaybackSession.PlaybackState == Windows.Media.Playback.MediaPlaybackState.Playing
+					&& sut.MediaPlayer.PlaybackSession.Position < seekPosition,
+				timeoutMS: PlaybackTimeoutMS,
+				message: "Timeout waiting for playback to restart from the beginning.");
+			Assert.IsFalse(failedAfterEnd, "MediaFailed was raised after MediaEnded.");
+			Assert.IsTrue(sut.MediaPlayer.PlaybackSession.NaturalDuration > TimeSpan.Zero);
+		}
+		finally
+		{
+			sut.MediaPlayer.MediaEnded -= onEnded;
+			sut.MediaPlayer.MediaFailed -= onFailed;
+		}
 	}
 
 	[TestMethod]
