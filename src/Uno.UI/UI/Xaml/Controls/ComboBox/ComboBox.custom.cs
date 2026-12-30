@@ -4,7 +4,6 @@
 #nullable enable
 
 using System;
-using DirectUI;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
