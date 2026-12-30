@@ -525,6 +525,8 @@ public class Given_TabView
 
 		await UITestHelper.Load(new Grid { Children = { tabs } });
 
+		// The list of tabs takes the whole width: no space is kept for the hidden
+		// add button. WinUI measures 699.6 with 4 tabs and 698 with 12 (see the issue).
 		Assert.AreEqual(700, tabs.FindFirstDescendant<ListView>().ActualWidth, 3);
 	}
 
