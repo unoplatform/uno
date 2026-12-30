@@ -554,6 +554,25 @@ public class Given_TabView
 	}
 
 	[TestMethod]
+	[DataRow(4)]
+	[DataRow(12)] // more than fit
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28168")]
+	public async Task When_TabView_Has_No_Add_Button(int count)
+	{
+		var tabs = new TabView { Width = 700, IsAddTabButtonVisible = false };
+		for (var i = 0; i < count; i++)
+		{
+			tabs.TabItems.Add(new TabViewItem { Header = $"Tab {i}" });
+		}
+
+		await UITestHelper.Load(new Grid { Children = { tabs } });
+
+		// The list of tabs takes the whole width: no space is kept for the hidden
+		// add button. WinUI measures 699.6 with 4 tabs and 698 with 12 (see the issue).
+		Assert.AreEqual(700, tabs.FindFirstDescendant<ListView>().ActualWidth, 3);
+	}
+
+	[TestMethod]
 	public async Task When_AddingTab_While_Binding()
 	{
 		var SUT = new TabView();
