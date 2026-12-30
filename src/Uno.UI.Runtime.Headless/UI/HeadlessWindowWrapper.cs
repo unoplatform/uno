@@ -54,11 +54,13 @@ internal sealed class HeadlessWindowWrapper : NativeWindowWrapperBase, IXamlRoot
 
 		_renderer = new HeadlessRenderer(this, init.Context, init.Renderer);
 
+		// Registered once the renderer exists: it asks this wrapper for any frame requested before it existed.
+		// Registered before the bounds: publishing them raises XamlRoot.Changed, whose handlers resolve the
+		// window's DisplayInformation through this registration.
+		XamlRootMap.Register(xamlRoot, this);
+
 		// The XamlRoot is already associated (base ctor), so bounds can be published synchronously.
 		ApplySize();
-
-		// Registered last: it asks this wrapper for any frame requested before it existed, which needs the renderer.
-		XamlRootMap.Register(xamlRoot, this);
 	}
 
 	public override object? NativeWindow => null;
