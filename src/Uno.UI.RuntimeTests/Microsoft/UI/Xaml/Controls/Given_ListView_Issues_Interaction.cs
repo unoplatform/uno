@@ -507,6 +507,26 @@ public class Given_ListView_Issues_Interaction
 	}
 #endif
 
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_Focus_Moves_To_Selected_Container_Then_GettingFocus_Not_Handled()
+	{
+		Button before = new() { Content = "Before" };
+		ListView list = new() { Height = 200, ItemsSource = Enumerable.Range(0, 5).ToList(), SelectedIndex = 0 };
+		StackPanel root = new() { Children = { before, list } };
+		await UITestHelper.Load(root, x => x.IsLoaded && list.ContainerFromIndex(0) is not null);
+		before.Focus(FocusState.Keyboard);
+		await WindowHelper.WaitForIdle();
+		List<bool> handled = new();
+		root.AddHandler(UIElement.GettingFocusEvent, new TypedEventHandler<UIElement, GettingFocusEventArgs>((_, e) => handled.Add(e.Handled)), handledEventsToo: true);
+
+		Assert.IsTrue(FocusManager.TryMoveFocus(FocusNavigationDirection.Next, new FindNextElementOptions { SearchRoot = root.XamlRoot!.Content }));
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreSame(list.ContainerFromIndex(0), FocusManager.GetFocusedElement(root.XamlRoot!));
+		CollectionAssert.AreEqual(new[] { false }, handled);
+	}
+
 	private sealed class RangeCollection : ObservableCollection<string>
 	{
 		public RangeCollection(IEnumerable<string> items) : base(items)

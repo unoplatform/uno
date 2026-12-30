@@ -177,6 +177,7 @@ public class Given_ListView_Transitions
 	{
 		var (list, items, panel) = await LoadList(Transitions(new AddDeleteThemeTransition()));
 		var removed = (UIElement)list.ContainerFromIndex(1);
+		var item = items[1];
 
 		items.RemoveAt(1);
 		if (delayMs > 0)
@@ -186,7 +187,7 @@ public class Given_ListView_Transitions
 			Assert.AreSame(panel.Visual, removed.Visual.Parent, "The delete should still be running");
 		}
 
-		items.Insert(3, "Item 1");
+		items.Insert(3, item);
 		await WindowHelper.WaitForIdle();
 		await Task.Delay(AnimationsDone);
 

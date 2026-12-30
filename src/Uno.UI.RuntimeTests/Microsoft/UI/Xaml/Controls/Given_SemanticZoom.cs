@@ -608,9 +608,12 @@ public partial class Given_SemanticZoom
 
 	[TestMethod]
 	[PlatformSensitive]
-	public async Task When_ZoomedOutGroupClicked_ZoomsInScrolledToGroup()
+	[DataRow(ListViewSelectionMode.Single)]
+	[DataRow(ListViewSelectionMode.None)]
+	public async Task When_ZoomedOutGroupClicked_ZoomsInScrolledToGroup(ListViewSelectionMode selectionMode)
 	{
 		var (sut, zoomedInView, zoomedOutView, groups) = CreateGroupedSemanticZoom(groupCount: 10, itemsPerGroup: 8, height: 300);
+		zoomedOutView.SelectionMode = selectionMode;
 		var recorder = new ViewChangeRecorder(sut);
 
 		try
