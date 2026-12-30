@@ -15,6 +15,7 @@ namespace Windows.Storage;
 internal class DataTypeSerializer
 {
 	private const char Separator = ':';
+	private const string EmptyRect = "Empty.";
 
 	public readonly static Type[] SupportedTypes = new[]
 	{
@@ -83,6 +84,24 @@ internal class DataTypeSerializer
 			// The default format stops at the second.
 			serializedValue = dateTimeOffset.ToString("o", CultureInfo.InvariantCulture);
 		}
+		// Stored forms of their own: the ToString() of these types follows WinUI, which can change it.
+		else if (value is Foundation.Point point)
+		{
+			serializedValue = FormatNumbers(point.X, point.Y);
+		}
+		else if (value is Foundation.Size size)
+		{
+			serializedValue = FormatNumbers(size.Width, size.Height);
+		}
+		else if (value is Foundation.Rect rect)
+		{
+			serializedValue = rect.IsEmpty ? EmptyRect : FormatNumbers(rect.X, rect.Y, rect.Width, rect.Height);
+		}
+		else if (value is Uri uri)
+		{
+			// ToString() unescapes, which loses a trailing "%20".
+			serializedValue = uri.IsAbsoluteUri ? uri.AbsoluteUri : uri.OriginalString;
+		}
 		else
 		{
 			serializedValue = Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
@@ -141,7 +160,8 @@ internal class DataTypeSerializer
 			}
 			else if (dataType == typeof(Foundation.Point))
 			{
-				var parts = ParseNumbers(valueField, 2);
+				// Up to 6.x, a point was stored as "[1, 2]".
+				var parts = ParseNumbers(valueField.Trim('[', ']'), 2);
 				return new Foundation.Point(parts[0], parts[1]);
 			}
 			else if (dataType == typeof(Foundation.Size))
@@ -151,17 +171,20 @@ internal class DataTypeSerializer
 			}
 			else if (dataType == typeof(Foundation.Rect))
 			{
-				if (valueField == "Empty.")
+				if (valueField == EmptyRect)
 				{
 					return Foundation.Rect.Empty;
 				}
 
 				var parts = ParseNumbers(valueField, 4);
-				return new Foundation.Rect(parts[0], parts[1], parts[2], parts[3]);
+
+				// The constructor rejects the negative size of Rect.Empty, which was stored as numbers up to 5.0.
+				return new Foundation.Rect { X = parts[0], Y = parts[1], Width = parts[2], Height = parts[3] };
 			}
 			else if (dataType == typeof(Uri))
 			{
-				return new Uri(valueField, UriKind.RelativeOrAbsolute);
+				// On Unix, "/path" would otherwise be read as an absolute file path.
+				return new Uri(valueField, valueField.StartsWith('/') ? UriKind.Relative : UriKind.RelativeOrAbsolute);
 			}
 			else
 			{
@@ -177,6 +200,18 @@ internal class DataTypeSerializer
 
 			return null;
 		}
+	}
+
+	private static string FormatNumbers(params ReadOnlySpan<double> numbers)
+	{
+		var parts = new string[numbers.Length];
+
+		for (var i = 0; i < parts.Length; i++)
+		{
+			parts[i] = numbers[i].ToString(CultureInfo.InvariantCulture);
+		}
+
+		return string.Join(',', parts);
 	}
 
 	private static double[] ParseNumbers(string value, int count)
