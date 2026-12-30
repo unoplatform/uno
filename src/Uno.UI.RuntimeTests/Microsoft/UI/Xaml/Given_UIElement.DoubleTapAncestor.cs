@@ -526,6 +526,99 @@ public class Given_UIElement_DoubleTapAncestor
 		Assert.AreEqual("text item tree", actual, $"Log: {actual}");
 	}
 
+	// WinUI tracks the gestures on the element under the press, whatever captures the pointer (PointerInputProcessor::ProcessPointerInput).
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow(PointerDeviceType.Mouse)]
+	[DataRow(PointerDeviceType.Touch)]
+	public async Task When_Ancestor_Captures_The_Press_Then_Child_Gets_Its_Gestures(PointerDeviceType type)
+	{
+		var (child, above, log) = CreateCapturingAncestor();
+		await UITestHelper.Load(above);
+
+		await DoubleTap(type, child);
+
+		// Only the capturing element gets the releases.
+		Assert.AreEqual(
+			"above.Released child.Tapped above.Tapped child.DoubleTapped above.DoubleTapped above.Released",
+			string.Join(" ", log));
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_Ancestor_Captures_The_Press_Then_Child_Gets_RightTapped()
+	{
+		var (child, above, log) = CreateCapturingAncestor();
+		await UITestHelper.Load(above);
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+		using var mouse = injector.GetMouse();
+		mouse.MoveTo(child.GetAbsoluteCenter());
+		mouse.PressRight();
+		mouse.ReleaseRight();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual("above.Released child.RightTapped above.RightTapped", string.Join(" ", log));
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_Ancestor_Captures_The_Press_And_Pointer_Moves_Away_Then_No_Tapped()
+	{
+		var (child, above, log) = CreateCapturingAncestor();
+		await UITestHelper.Load(above);
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+		using var mouse = injector.GetMouse();
+		var center = child.GetAbsoluteCenter();
+		mouse.Press(center);
+		mouse.MoveTo(new Point(center.X + 60, center.Y));
+		mouse.Release();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual("above.Released", string.Join(" ", log));
+	}
+
+	private static (FrameworkElement Child, FrameworkElement Above, List<string> Log) CreateCapturingAncestor()
+	{
+		var log = new List<string>();
+		var child = new Border { Width = 50, Height = 30, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+		var above = new Grid { Width = 200, Height = 100, Background = new SolidColorBrush(Microsoft.UI.Colors.Green), Children = { child } };
+		foreach (var (element, name) in new[] { ((FrameworkElement)child, "child"), (above, "above") })
+		{
+			element.PointerReleased += (_, _) => log.Add($"{name}.Released");
+			element.Tapped += (_, _) => log.Add($"{name}.Tapped");
+			element.DoubleTapped += (_, _) => log.Add($"{name}.DoubleTapped");
+			element.RightTapped += (_, _) => log.Add($"{name}.RightTapped");
+		}
+
+		above.PointerPressed += (_, e) => Assert.IsTrue(above.CapturePointer(e.Pointer));
+		return (child, above, log);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Element_In_Item_Clicked_Then_Gets_Tapped(bool canDragItems)
+	{
+		var listView = new ListView { Width = 200, CanDragItems = canDragItems, ItemsSource = new[] { "One", "Two" } };
+		await UITestHelper.Load(listView);
+
+		var item = (ListViewItem)listView.ContainerFromIndex(1);
+		var text = FindDescendant<TextBlock>(item, t => t.Text == "Two");
+		Assert.IsNotNull(text);
+		var log = new List<string>();
+		text.Tapped += (_, _) => log.Add("text");
+		item.Tapped += (_, _) => log.Add("item");
+		listView.Tapped += (_, _) => log.Add("list");
+
+		await Tap(PointerDeviceType.Mouse, text, count: 1);
+
+		Assert.AreEqual("text item list", string.Join(" ", log));
+		Assert.AreEqual(1, listView.SelectedIndex);
+	}
+
 	// The first click removes the pressed element during its release, so its former ancestors never see that release and keep their gesture
 	// for the pointer. The next click, far from the first, is a plain tap for every element.
 	[TestMethod]
