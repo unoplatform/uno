@@ -1483,7 +1483,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 	internal bool IsNativeElementAttached => _nativeElementAttached;
 
-	private UIElement FindNativeElementFocusTarget()
+	internal UIElement FindNativeElementFocusTarget()
 	{
 		for (var parent = VisualTreeHelper.GetParent(this); parent is not null; parent = VisualTreeHelper.GetParent(parent))
 		{
