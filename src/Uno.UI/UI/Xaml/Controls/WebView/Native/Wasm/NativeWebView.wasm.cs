@@ -128,10 +128,7 @@ internal partial class NativeWebView : ICleanableNativeWebView, ISupportsClose
 			return "";
 		}
 
-		var result = NativeMethods.ExecuteScript(_elementId, script);
-
-		// String needs to be wrapped in quotes to match Windows behavior
-		return $"\"{result?.Replace("\"", "\\\"")}\"";
+		return NativeMethods.ExecuteScript(_elementId, script);
 	}
 
 	public Task<string?> InvokeScriptAsync(string script, string[]? arguments, CancellationToken token) =>

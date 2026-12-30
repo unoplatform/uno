@@ -75,6 +75,9 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	private UIElement? _focusSearchRoot;
 	private DirectUI.FocusController? _focusController;
 	private bool _suppressDeparture;
+	// Set by MirrorFocusToBrowser. It only suppresses focus echoes the browser raises synchronously inside
+	// FocusSemanticElement; a deferred focus event (e.g. while the document is inactive) still reaches OnFocus.
+	private bool _mirroringFocusToBrowser;
 	internal ModalFocusScope? ActiveModalScope { get; set; }
 	private readonly List<VirtualizedSemanticRegion> _virtualizedRegions = new();
 	private readonly List<WeakReference<UIElement>> _reAddsAfterComposition = new();
@@ -90,14 +93,12 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	/// </summary>
 	private bool IsRealizedVirtualizedItem(IntPtr handle)
 	{
-		foreach (var region in _virtualizedRegions)
+		if (FindRegionOfRealizedItem(handle) is not null)
 		{
-			if (region.ContainsRealizedHandle(handle))
-			{
-				return true;
-			}
+			return true;
 		}
 
+		// Open dropdowns own their items too, but aren't positioned or hidden through FindRegionOfRealizedItem.
 		foreach (var region in _comboBoxListBoxes.Values)
 		{
 			if (region.ContainsRealizedHandle(handle))
@@ -434,6 +435,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			return;
 		}
 
+		if (_onChildAddedDepth == 0 && TryHandShownListItemToRegion(parent, child))
+		{
+			return;
+		}
+
 		// AddChild also fires while a subtree is still detached (XAML builds bottom-up) and for live parents under
 		// a Collapsed ancestor. A node emitted then hangs off the semantic root with zero geometry; attaching the
 		// subtree root, or showing the ancestor, replays every descendant through the recursion below instead.
@@ -745,6 +751,87 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	/// </summary>
 	private static string GetVirtualizedItemRole(UIElement container) => container is GridView ? "row" : "option";
 
+	private VirtualizedSemanticRegion? FindRegionOfRealizedItem(IntPtr handle)
+	{
+		foreach (var region in _virtualizedRegions)
+		{
+			if (region.ContainsRealizedHandle(handle))
+			{
+				return region;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Showing a Collapsed container of a virtualized list is reported as an add, with no ElementPrepared or
+	/// ContainerContentChanging to follow: its region takes the item, and it is positioned and shown.
+	/// </summary>
+	/// <param name="parent">The panel the child was reported added to.</param>
+	/// <param name="child">The element that was shown or added.</param>
+	/// <returns>Whether <paramref name="child"/> is a container of a registered virtualized list.</returns>
+	private bool TryHandShownListItemToRegion(UIElement parent, UIElement child)
+	{
+		// On Skia a container added to its panel is loaded on the next tick, so a loaded add is a Visibility change.
+		if (!child.IsLoaded
+			|| !(parent is ItemsRepeater || child is SelectorItem)
+			|| !parent.IsActiveInVisualTree
+			|| IsUnderCollapsedElement(parent))
+		{
+			return false;
+		}
+
+		try
+		{
+			if (!TryUpdateVirtualizedItemMembership(child))
+			{
+				return false;
+			}
+
+			var positioned = TryPositionVirtualizedItem(child);
+			if (this.Log().IsEnabled(LogLevel.Trace))
+			{
+				this.Log().Trace($"[A11y] OnChildAdded: shown {child.GetType().Name} handle={child.Visual.Handle} updated in its region, {(positioned ? "realized" : "not realized")}");
+			}
+		}
+		catch (Exception ex)
+		{
+			if (this.Log().IsEnabled(LogLevel.Error))
+			{
+				this.Log().Error($"[A11y] OnChildAdded failed for shown {child.GetType().Name}: {ex.Message}", ex);
+			}
+		}
+
+		return true;
+	}
+
+	/// <summary>
+	/// Positions the node of an item owned by a virtualized region relative to the container node it is nested in,
+	/// never with its transform to the root.
+	/// </summary>
+	/// <param name="item">The element whose offset, size or visibility changed.</param>
+	/// <returns>Whether <paramref name="item"/> is owned by a region.</returns>
+	private bool TryPositionVirtualizedItem(UIElement item)
+	{
+		var handle = item.Visual.Handle;
+		if (FindRegionOfRealizedItem(handle) is not { } region)
+		{
+			return false;
+		}
+
+		if (FindUIElementByHandle(item, region.ContainerHandle) is { } container)
+		{
+			region.UpdateItemPositioning(handle, GetRectInSemanticParent(item, container));
+		}
+		else if (this.Log().IsEnabled(LogLevel.Trace))
+		{
+			this.Log().Trace($"[A11y] Realized item {item.GetType().Name} handle={handle} is not under its container {region.ContainerHandle}; not positioned");
+		}
+
+		return true;
+	}
+
 	/// <summary>
 	/// Emits a single realized virtualized item into its region — shared by the live
 	/// ElementPrepared/ContainerContentChanging handlers and the build-time backfill.
@@ -860,7 +947,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		{
 			void OnOpened(ContentDialog s, ContentDialogOpenedEventArgs e)
 			{
-				if (!IsAccessibilityEnabled)
+				// Opened is queued, so it can arrive after Closed (hidden in the same tick as ShowAsync): no scope then.
+				if (!IsAccessibilityEnabled || !dialog._popup.IsOpen)
 				{
 					return;
 				}
@@ -909,6 +997,19 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 					if (_liveRegionManager is { } lrm)
 					{
 						lrm.ActiveModalHandle = parentScope?.ModalHandle ?? IntPtr.Zero;
+					}
+				}
+				else
+				{
+					// A dialog below the topmost one closed first: take its scope out of the chain, or its trap outlives it.
+					for (var scope = ActiveModalScope; scope.ParentScope is { } parent; scope = parent)
+					{
+						if (parent.ModalHandle == dialog.Visual.Handle)
+						{
+							scope.ReplaceParentScope(parent.ParentScope);
+							parent.Deactivate();
+							break;
+						}
 					}
 				}
 			}
@@ -984,7 +1085,14 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 			if (isHidden)
 			{
-				NativeMethods.HideSemanticElement(containerVisual.Handle);
+				if (FindRegionOfRealizedItem(containerVisual.Handle) is { } itemRegion)
+				{
+					itemRegion.HideItem(containerVisual.Handle);
+				}
+				else
+				{
+					NativeMethods.HideSemanticElement(containerVisual.Handle);
+				}
 			}
 			else if (containerVisual.Owner?.Target is UIElement changedElement)
 			{
@@ -1009,6 +1117,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				if (changedElement is IScrollPortGeometry)
 				{
 					UpdateNativeScrollOffsets(changedElement);
+				}
+
+				if (containerVisual.Owner?.Target is UIElement item && TryPositionVirtualizedItem(item))
+				{
+					return;
 				}
 
 				// T058: a previously-Collapsed element pruned at build/add time has no semantic node; now
@@ -1711,7 +1824,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 	/// <summary>
 	/// Called when text is input in a text box.
-	/// Routes to the IValueProvider.SetValue() method on the automation peer.
+	/// Routes RichEditBox, TextBox and PasswordBox input to their own accessibility input, and other controls to the
+	/// IValueProvider.SetValue() method on the automation peer.
 	/// </summary>
 	[JSExport]
 	public static void OnTextInput(
@@ -1742,36 +1856,41 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				return;
 			}
 
-			// The text box core tracks a directed selection (anchor, caret); the browser reports an
-			// ordered range plus its direction.
-			if (selectionIsBackward)
+			if (owner is ITextBoxHost { Core: { } core })
 			{
-				(selectionStart, selectionEnd) = (selectionEnd, selectionStart);
-			}
+				// The text box core tracks a directed selection (anchor, caret); the browser reports an
+				// ordered range plus its direction.
+				if (selectionIsBackward)
+				{
+					(selectionStart, selectionEnd) = (selectionEnd, selectionStart);
+				}
 
-			var core = (owner as ITextBoxHost)?.Core;
-			if (core is not null)
-			{
 				if (core.IsPassword && replacementStart >= 0)
 				{
 					value = ApplyPasswordTextEdit(core.Text, value, replacementStart, replacementLength, ref selectionStart, ref selectionEnd);
 				}
 
 				NormalizeTextSelection(value ?? string.Empty, core.IsPassword, ref selectionStart, ref selectionEnd);
-				core.SetPendingSelection(selectionStart, selectionEnd - selectionStart);
+
+				// The browser's input events are typing, IME, dictation or autocorrect: user input, not a value set from code.
+				var applied = core.ApplyAccessibilityTextInput(value, Math.Min(selectionStart, selectionEnd), Math.Max(selectionStart, selectionEnd));
+				if (applied && selectionStart > selectionEnd)
+				{
+					// The input above applies an ordered range, so restore the backward direction.
+					NormalizeTextSelection(core.Text, core.IsPassword, ref selectionStart, ref selectionEnd);
+					core.SelectInternal(selectionStart, selectionEnd - selectionStart);
+				}
+
+				// The semantic element may show a refused, masked or re-aligned edit differently from the TextBox.
+				@this.SyncTextBoxValueAndSelection(core);
+				@this.FlushReAddsAfterComposition();
+				return;
 			}
 
 			var peer = owner.GetOrCreateAutomationPeer();
 			if (peer?.GetPattern(PatternInterface.Value) is IValueProvider valueProvider)
 			{
 				valueProvider.SetValue(value);
-				if (core is not null)
-				{
-					// Match the native-input path even when SetValue did not change the text.
-					NormalizeTextSelection(core.Text, core.IsPassword, ref selectionStart, ref selectionEnd);
-					core.SelectInternal(selectionStart, selectionEnd - selectionStart);
-					@this.SyncTextBoxValueAndSelection(core);
-				}
 			}
 		}
 
@@ -1956,6 +2075,13 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			if (owner is ITextBoxHost)
 			{
 				BrowserInvisibleTextBoxViewExtension.DetachNativeInputPreservingFocus();
+			}
+
+			// The browser raises focus synchronously while XAML focus is being mirrored to the DOM: that echo is not
+			// a new focus change, and re-applying it as FocusState.Keyboard drew keyboard focus visuals after pointer input.
+			if (instance._mirroringFocusToBrowser)
+			{
+				return;
 			}
 
 			if (instance._focusSynchronizer is { } synchronizer)
@@ -3702,7 +3828,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 					// An option of an open dropdown never takes DOM focus: the focus synchronizer keeps it on the head.
 					if (HasSemanticElement(focusElement.Visual.Handle) && !IsDropDownOption(focusElement))
 					{
-						NativeMethods.FocusSemanticElement(focusElement.Visual.Handle);
+						MirrorFocusToBrowser(focusElement.Visual.Handle);
 						mirroredFocusElement = focusElement;
 					}
 				}
@@ -3800,7 +3926,25 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	{
 		if (HasSemanticElement(handle))
 		{
+			MirrorFocusToBrowser(handle);
+		}
+	}
+
+	/// <summary>
+	/// Moves browser focus to the semantic element of an element XAML already focused, without the browser's
+	/// synchronous focus event coming back through <see cref="OnFocus"/> as a new focus change.
+	/// </summary>
+	private void MirrorFocusToBrowser(IntPtr handle)
+	{
+		var wasMirroring = _mirroringFocusToBrowser;
+		_mirroringFocusToBrowser = true;
+		try
+		{
 			NativeMethods.FocusSemanticElement(handle);
+		}
+		finally
+		{
+			_mirroringFocusToBrowser = wasMirroring;
 		}
 	}
 
@@ -3873,7 +4017,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		// Re-creating (or moving) the nodes drops browser focus while XAML focus is unchanged, so no GotFocus restores it.
 		if (restoreFocus && ResolveToSemanticHandle(focused!) is var newFocusHandle && newFocusHandle != IntPtr.Zero)
 		{
-			NativeMethods.FocusSemanticElement(newFocusHandle);
+			MirrorFocusToBrowser(newFocusHandle);
 		}
 	}
 

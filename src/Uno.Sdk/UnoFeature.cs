@@ -136,4 +136,7 @@ public enum UnoFeature
 	AndroidWear,
 
 	HotTesting,
+
+	[UnoArea(UnoArea.Core)]
+	WasmMultithreading,
 }

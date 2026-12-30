@@ -17,6 +17,8 @@ steps:
     $isPr = $env:BUILD_REASON -eq 'PullRequest'
     $target = if ($isPr) { $env:SYSTEM_PULLREQUEST_TARGETBRANCH } else { $env:BUILD_SOURCEBRANCH }
     if (-not $target.StartsWith('refs/')) { $target = "refs/heads/$target" }
+    # The dev/* branch below a stacked PR has no builds of its own to compare with.
+    if ($isPr -and $target -like 'refs/heads/dev/*') { $target = 'refs/heads/master' }
 
     # A PR build checks out the merge commit: its first parent is the target-branch commit, whose build is the best baseline.
     $targetCommit = ''

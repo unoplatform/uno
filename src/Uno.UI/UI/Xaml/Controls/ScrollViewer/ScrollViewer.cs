@@ -311,7 +311,14 @@ namespace Microsoft.UI.Xaml.Controls
 				typeof(ScrollViewer),
 				new FrameworkPropertyMetadata(
 					ZoomMode.Disabled,
-					propertyChangedCallback: (o, e) => ((ScrollViewer)o).OnZoomModeChanged((ZoomMode)e.NewValue)
+					propertyChangedCallback: (o, e) =>
+					{
+						// Attached property: it can also be set on other elements, e.g. SemanticZoom's template.
+						if (o is ScrollViewer scrollViewer)
+						{
+							scrollViewer.OnZoomModeChanged((ZoomMode)e.NewValue);
+						}
+					}
 				)
 			);
 
@@ -979,6 +986,12 @@ namespace Microsoft.UI.Xaml.Controls
 			OnBringIntoViewOnFocusChangeChangedPartial(BringIntoViewOnFocusChange);
 
 			PrepareScrollIndicator();
+
+			// MUX Reference ScrollViewer_Partial.cpp, OnApplyTemplate, tag winui3/release/2.7.2, commit 1b5b1a0cc
+			if (m_ignoreSemanticZoomNavigationInput)
+			{
+				RegisterAsSemanticZoomHost();
+			}
 		}
 
 		partial void OnApplyTemplatePartial();
@@ -1436,6 +1449,16 @@ namespace Microsoft.UI.Xaml.Controls
 			=> HandleVerticalScroll(ScrollEventType.Last);
 
 		/// <summary>
+		/// The offsets a requested view is compared with: the target of an animated ChangeView that hasn't moved the view yet,
+		/// otherwise the current offsets. As in WinUI, whose ScrollViewer::ChangeViewInternal compares with the pending
+		/// m_targetChangeView* offsets until RaiseViewChanging resets them, on the animation's first frame.
+		/// </summary>
+		internal (double horizontal, double vertical) GetChangeViewReferenceOffsets()
+			=> _presenter is ScrollContentPresenter presenter && presenter.TryGetPendingScrollTarget(out var horizontal, out var vertical)
+				? (horizontal, vertical)
+				: (HorizontalOffset, VerticalOffset);
+
+		/// <summary>
 		/// Causes the ScrollViewer to load a new view into the viewport using the specified offsets and zoom factor, and optionally disables scrolling animation.
 		/// </summary>
 		/// <param name="horizontalOffset">A value between 0 and ScrollableWidth that specifies the distance the content should be scrolled horizontally.</param>
@@ -1460,14 +1483,29 @@ namespace Microsoft.UI.Xaml.Controls
 				this.Log().LogDebug($"ChangeView(horizontalOffset={horizontalOffset}, verticalOffset={verticalOffset}, zoomFactor={zoomFactor}, disableAnimation={disableAnimation})");
 			}
 
+			if (horizontalOffset == null && verticalOffset == null && zoomFactor == null)
+			{
+				return true; // nothing to do
+			}
+
+			var (referenceHorizontalOffset, referenceVerticalOffset) = GetChangeViewReferenceOffsets();
+			var verticalOffsetChanged = verticalOffset != null && verticalOffset != referenceVerticalOffset;
+			var horizontalOffsetChanged = horizontalOffset != null && horizontalOffset != referenceHorizontalOffset;
+			var zoomFactorChanged = zoomFactor != null && zoomFactor != ZoomFactor;
+
+			var runs = verticalOffsetChanged || horizontalOffsetChanged || zoomFactorChanged;
+
 			// Capture the caller's offset intent so the post-layout recompute can preserve it across
-			// realization-driven extent fluctuations. The recompute (RecomputeOffsetsFromIntent) clamps
+			// realization-driven extent fluctuations. A dropped request still re-arms it on a settled viewer (a request
+			// for the current offset resets an older intent), but not while a scroll is in flight: once that scroll
+			// ended, the recompute would jump to the dropped request's offset (WinUI's ChangeViewInternal leaves a
+			// no-op request before it sets anything). The recompute (RecomputeOffsetsFromIntent) clamps
 			// the intent to the current ScrollableHeight without overwriting the intent itself, mirroring
 			// WinUI's m_Offset.Y vs m_ComputedOffset.Y separation in ScrollContentPresenter
 			// (ScrollContentPresenter_Partial.cpp:902 SetVerticalOffsetPrivate vs :3170 CoerceOffsets).
 			// Intent is only updated when this is an external/programmatic ChangeView; internal calls
 			// (TrimOverscroll, the recompute itself) set _isInternalOffsetAdjustment to suppress this.
-			if (!_isInternalOffsetAdjustment)
+			if (!_isInternalOffsetAdjustment && (runs || _presenter is not ScrollContentPresenter { IsScrollAnimationInProgress: true }))
 			{
 				if (horizontalOffset is double hh)
 				{
@@ -1479,28 +1517,13 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 			}
 
-			if (horizontalOffset == null && verticalOffset == null && zoomFactor == null)
-			{
-				return true; // nothing to do
-			}
-
-			var verticalOffsetChanged = verticalOffset != null && verticalOffset != VerticalOffset;
-			var horizontalOffsetChanged = horizontalOffset != null && horizontalOffset != HorizontalOffset;
-			var zoomFactorChanged = zoomFactor != null && zoomFactor != ZoomFactor;
-
-			if (verticalOffsetChanged || horizontalOffsetChanged || zoomFactorChanged)
-			{
-				return ChangeViewCore(
+			return runs
+				&& ChangeViewCore(
 					horizontalOffset,
 					verticalOffset,
 					zoomFactor,
 					disableAnimation,
 					shouldSnap: true);
-			}
-			else
-			{
-				return false;
-			}
 		}
 
 		// Tracks the caller-requested offset (the user's intent) separately from VerticalOffset/
@@ -1794,8 +1817,18 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
+			// MUX Reference ScrollViewer_Partial.cpp, OnKeyDown, tag winui3/release/2.7.2, commit 1b5b1a0cc
+			if (m_ignoreSemanticZoomNavigationInput && m_inSemanticZoomAnimation)
+			{
+				// we'll just ignore all keyboard input while an animation is occurring
+				// since DM will send out completed events if we don't.
+				return;
+			}
+
 			// Handle Ctrl+Plus/Minus for zoom
-			if (ZoomMode == ZoomMode.Enabled)
+			// MUX Reference ScrollViewer_Partial.cpp, OnKeyDown: Ctrl+Plus/Minus zoom input is left to the SemanticZoom
+			// (GetKeyboardMessageZoomAction / m_ignoreSemanticZoomNavigationInput).
+			if (ZoomMode == ZoomMode.Enabled && !m_ignoreSemanticZoomNavigationInput)
 			{
 				var isCtrlDown = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) & CoreVirtualKeyStates.Down) == CoreVirtualKeyStates.Down;
 				if (isCtrlDown)

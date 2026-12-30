@@ -513,7 +513,14 @@ public class Given_ScrollViewer_Zoom
 
 			sut.ChangeView(null, null, zoomFactor, disableAnimation: true);
 			await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - zoomFactor) < 0.01f);
-			await TestServices.WindowHelper.WaitForIdle();
+
+			// WinUI only invalidates the presenter's measure when ZoomFactor changes; the extent follows on the
+			// next layout pass, which the idle queue can beat.
+			var expectedExtent = 400 * zoomFactor;
+			await TestServices.WindowHelper.WaitFor(
+				() => Math.Abs(sut.ExtentWidth - expectedExtent) <= 1 && Math.Abs(sut.ExtentHeight - expectedExtent) <= 1,
+				timeoutMS: 3000,
+				message: $"Extent did not scale to {expectedExtent} for ZoomFactor {zoomFactor}");
 
 			Assert.AreEqual(400 * zoomFactor, sut.ExtentWidth, 1, "ExtentWidth should be the zoomed content width");
 			Assert.AreEqual(400 * zoomFactor, sut.ExtentHeight, 1, "ExtentHeight should be the zoomed content height");

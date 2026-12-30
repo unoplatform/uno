@@ -981,6 +981,8 @@ public class Given_BindingExpression
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/7174")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21402")]
+	// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_XBind_TwoWay_Enum_Converter_Receives_Declared_Types()
 	{
 		var root = new When_XBind_TwoWay_Enum_Converter();
@@ -998,6 +1000,8 @@ public class Given_BindingExpression
 	[TestMethod]
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21402")]
+	// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_XBind_TwoWay_Nullable_Enum_Converter_Receives_Declared_Types()
 	{
 		var root = new When_XBind_TwoWay_Enum_Converter();

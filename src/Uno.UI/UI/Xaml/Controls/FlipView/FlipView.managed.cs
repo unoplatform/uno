@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Text;
 using System.Linq;
 using Uno.Extensions;
@@ -856,42 +857,39 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-#if false
-		// TODO: This should override a base class method!
-		void NotifyOfSourceChanged(IObservableVector<DependencyObject> pSender, IVectorChangedEventArgs e)
+		// Uno specific: stands in for WinUI's NotifyOfSourceChanged override. WinUI also skips the animation for the other
+		// changes; here those keep going through OnItemsChanged only, so that inserts and removes animate as before.
+		internal override void OnItemsSourceSingleCollectionChanged(object sender, NotifyCollectionChangedEventArgs args, int section)
 		{
-			CollectionChange action = CollectionChange.Reset;
-			int nSelectedIndex = 0;
-			int nPreviousSelectedIndex = 0;
+			if (args.Action != NotifyCollectionChangedAction.Replace)
+			{
+				base.OnItemsSourceSingleCollectionChanged(sender, args, section);
+				return;
+			}
 
 			// If we animate due to change in items, we may end up showing a wrong index due to entering and leaving items.
 			// So we skip animations for index changes resulting from source changes.
 			m_skipAnimationOnce = true;
 
-			nPreviousSelectedIndex = SelectedIndex;
-			if (nPreviousSelectedIndex < 0)
+			try
 			{
-				nPreviousSelectedIndex = 0;
-			}
+				var previousSelectedIndex = Math.Max(SelectedIndex, 0);
 
-			//FlipViewGenerated.NotifyOfSourceChanged(pSender, e);
+				base.OnItemsSourceSingleCollectionChanged(sender, args, section);
 
-			action = e.CollectionChange;
-			if (action == CollectionChange.ItemChanged)
-			{
-				nSelectedIndex = SelectedIndex;
-				if (nSelectedIndex < 0)
+				if (SelectedIndex < 0)
 				{
-					// Reset selected index to 0 if nothing is selected.
-					SelectedIndex = nPreviousSelectedIndex;
+					// The base clears the selection when the selected item is replaced.
+					SelectedIndex = previousSelectedIndex;
 				}
 
 				SetOffsetToSelectedIndex();
 			}
-
-			m_skipAnimationOnce = false;
+			finally
+			{
+				m_skipAnimationOnce = false;
+			}
 		}
-#endif
 
 		// Sets vertical/horizontal offset corresponding to the selected item.
 		// If the panel inside is a virtualizing panel selected index is used since virtualizing panels use item based scrolling

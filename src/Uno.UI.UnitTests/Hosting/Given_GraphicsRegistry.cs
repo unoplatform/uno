@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.Composition.Drawing;
+using Uno.UI.Composition.Skia;
 
 namespace Uno.UI.Tests.Hosting;
 
@@ -69,6 +70,19 @@ public class Given_GraphicsRegistry
 		Assert.IsEmpty(requested);
 	}
 
+	[TestMethod]
+	public async Task When_Negotiated_Then_Renderer_Is_Described_By_Its_Context()
+	{
+		GraphicsDescription description = new(GraphicsContextKind.Software, Adapter: "Test adapter");
+		GraphicsRegistry.Register(new[] { SkiaBackend.CreateGraphicsProvider(GraphicsContextKind.Vulkan, GraphicsContextKind.Software) });
+		GraphicsRegistry.ContextFactory = kind => Task.FromResult<ISwapChain?>(
+			kind == GraphicsContextKind.Software ? new FakeSwapChain(description) : null);
+
+		var initialization = await GraphicsRegistry.InitializeAsync();
+
+		Assert.AreEqual(description, GraphicsRegistry.GetDescription(initialization.Renderer));
+	}
+
 	// Declines every kind, so negotiation walks all candidates and then reports that none initialized.
 	private static async Task<List<GraphicsContextKind>> NegotiateAndRecordRequestedKinds()
 	{
@@ -82,6 +96,19 @@ public class Given_GraphicsRegistry
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>(GraphicsRegistry.InitializeAsync);
 
 		return requested;
+	}
+
+	private sealed class FakeSwapChain(GraphicsDescription description) : ISwapChain
+	{
+		public GraphicsContextKind Kind => description.Kind;
+
+		public GraphicsDescription Description => description;
+
+		public IRenderTarget? AcquireRenderTarget(int width, int height) => null;
+
+		public void Present(Windows.Foundation.Rect[]? damage) { }
+
+		public void Dispose() { }
 	}
 
 	private sealed class FakeProvider(params GraphicsContextKind[] kinds) : IGraphicsProvider

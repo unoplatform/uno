@@ -147,7 +147,7 @@ public partial class ContainerVisual : Visual
 	}
 
 	/// <remarks>This does NOT take the clipping into account.</remarks>
-	internal virtual bool HitTest(Point relativeLocation) => new Rect(0, 0, Size.X, Size.Y).Contains(relativeLocation);
+	internal virtual bool HitTest(Point relativeLocation) => new Rect(0, 0, EffectiveSize.X, EffectiveSize.Y).Contains(relativeLocation);
 
 	internal Rect? GetArrangeClipPathInElementCoordinateSpace() => GetArrangeClip(out _, out _);
 
@@ -260,23 +260,6 @@ public partial class ContainerVisual : Visual
 		return baseClip is null
 			? arrangeClip
 			: IntersectOwned(baseClip, arrangeClip);
-	}
-
-	internal override bool SetMatrixDirtyFromAncestor()
-	{
-		if (base.SetMatrixDirtyFromAncestor())
-		{
-			// We use InnerList to avoid boxing the enumerator.
-			// Currently, VisualCollection.GetEnumerator returns IEnumerator<Visual> instead of a concrete struct type to match WinUI API surface.
-			foreach (var child in Children.InnerList)
-			{
-				child.SetMatrixDirtyFromAncestor();
-			}
-
-			return true;
-		}
-
-		return false;
 	}
 
 	internal override int GetSubTreeVisualCount()
