@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Windows.Foundation.Collections;
 using Windows.Storage;
@@ -103,7 +104,7 @@ public class Given_ApplicationDataContainer
 			(ulong)ulong.MinValue,
 
 			new Windows.Foundation.Size(0, 0),
-			// Windows.Foundation.Size.Empty, // Not supported yet
+			Windows.Foundation.Size.Empty,
 			new Windows.Foundation.Size(42, 43),
 
 			TimeSpan.FromSeconds(42),
@@ -114,6 +115,7 @@ public class Given_ApplicationDataContainer
 
 			new Windows.Foundation.Rect(0, 0, 0, 0),
 			new Windows.Foundation.Rect(1, 2, 3, 4),
+			Windows.Foundation.Rect.Empty,
 
 			// new Uri("http://www.microsoft.com"), // Not supported yet
 		};
@@ -126,6 +128,40 @@ public class Given_ApplicationDataContainer
 			SUT.Values[propertyName] = values[i];
 
 			Assert.AreEqual(values[i], SUT.Values[propertyName]);
+		}
+	}
+
+	[TestMethod]
+	[DataRow("en-US")]
+	[DataRow("de-DE")]
+	public void When_Foundation_Values_Then_Culture_Is_Ignored(string culture)
+	{
+		var values = new object[]
+		{
+			new Windows.Foundation.Point(1.5, -2.25),
+			new Windows.Foundation.Size(1.5, 2.25),
+			Windows.Foundation.Size.Empty,
+			new Windows.Foundation.Rect(1.5, -2.25, 3.5, 4.75),
+			Windows.Foundation.Rect.Empty,
+		};
+
+		var SUT = ApplicationData.Current.LocalSettings;
+		var previousCulture = CultureInfo.CurrentCulture;
+
+		try
+		{
+			for (int i = 0; i < values.Length; i++)
+			{
+				CultureInfo.CurrentCulture = new CultureInfo(culture);
+				SUT.Values[$"Prop{i}"] = values[i];
+
+				CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+				Assert.AreEqual(values[i], SUT.Values[$"Prop{i}"]);
+			}
+		}
+		finally
+		{
+			CultureInfo.CurrentCulture = previousCulture;
 		}
 	}
 

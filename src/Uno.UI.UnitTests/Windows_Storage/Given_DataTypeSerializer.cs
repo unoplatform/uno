@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Text;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Windows.Storage;
@@ -172,7 +173,9 @@ public class Given_DataTypeSerializer
 			new Windows.Foundation.Rect(1.5, -2, 3, 4.25),
 			Windows.Foundation.Rect.Empty,
 			new Uri("https://platform.uno/docs?a=b:c"),
+			new Uri("https://platform.uno/a%20b/trailing%20"),
 			new Uri("relative/path", UriKind.Relative),
+			new Uri("/rooted/path", UriKind.Relative),
 		];
 
 		foreach (var value in values)
@@ -182,14 +185,71 @@ public class Given_DataTypeSerializer
 	}
 
 	[TestMethod]
-	public void When_Foundation_Value_Was_Written_By_A_Previous_Version()
+	[DataRow("en-US")]
+	[DataRow("de-DE")]
+	public void When_Foundation_Value_Has_A_Fixed_Stored_Form(string culture)
 	{
-		// What Serialize has always written for these types, which could not be read back.
-		Assert.AreEqual(new Windows.Foundation.Point(1.5, 2), DataTypeSerializer.Deserialize("Windows.Foundation.Point:1.5,2"));
-		Assert.AreEqual(new Windows.Foundation.Size(3, 4.5), DataTypeSerializer.Deserialize("Windows.Foundation.Size:3,4.5"));
-		Assert.AreEqual(new Windows.Foundation.Rect(1, 2, 3, 4), DataTypeSerializer.Deserialize("Windows.Foundation.Rect:1,2,3,4"));
-		Assert.AreEqual(Windows.Foundation.Rect.Empty, DataTypeSerializer.Deserialize("Windows.Foundation.Rect:Empty."));
-		Assert.AreEqual(new Uri("http://www.microsoft.com"), DataTypeSerializer.Deserialize("System.Uri:http://www.microsoft.com/"));
+		// The text is persisted, so it must follow neither ToString() nor the current culture.
+		(object Value, string Stored)[] cases =
+		[
+			(new Windows.Foundation.Point(1.5, -2.25), "Windows.Foundation.Point:1.5,-2.25"),
+			(new Windows.Foundation.Size(1.5, 2), "Windows.Foundation.Size:1.5,2"),
+			(Windows.Foundation.Size.Empty, "Windows.Foundation.Size:-Infinity,-Infinity"),
+			(new Windows.Foundation.Rect(1.5, -2, 3, 4.25), "Windows.Foundation.Rect:1.5,-2,3,4.25"),
+			(Windows.Foundation.Rect.Empty, "Windows.Foundation.Rect:Empty."),
+		];
+
+		WithCulture(culture, () =>
+		{
+			foreach (var (value, stored) in cases)
+			{
+				Assert.AreEqual(stored, DataTypeSerializer.Serialize(value));
+				Assert.AreEqual(value, DataTypeSerializer.Deserialize(stored), stored);
+			}
+		});
+	}
+
+	[TestMethod]
+	[DataRow("en-US")]
+	[DataRow("de-DE")]
+	public void When_Foundation_Value_Was_Written_By_A_Previous_Version(string culture)
+	{
+		(string Stored, object Value)[] cases =
+		[
+			("Windows.Foundation.Point:1.5,2", new Windows.Foundation.Point(1.5, 2)),
+			// Up to 6.x
+			("Windows.Foundation.Point:[1.5, 2]", new Windows.Foundation.Point(1.5, 2)),
+			("Windows.Foundation.Size:3,4.5", new Windows.Foundation.Size(3, 4.5)),
+			("Windows.Foundation.Size:-Infinity,-Infinity", Windows.Foundation.Size.Empty),
+			("Windows.Foundation.Rect:1,2,3,4.5", new Windows.Foundation.Rect(1, 2, 3, 4.5)),
+			("Windows.Foundation.Rect:Empty.", Windows.Foundation.Rect.Empty),
+			// Up to 5.0
+			("Windows.Foundation.Rect:Infinity,Infinity,-Infinity,-Infinity", Windows.Foundation.Rect.Empty),
+			("System.Uri:http://www.microsoft.com/", new Uri("http://www.microsoft.com")),
+		];
+
+		WithCulture(culture, () =>
+		{
+			foreach (var (stored, value) in cases)
+			{
+				Assert.AreEqual(value, DataTypeSerializer.Deserialize(stored), stored);
+			}
+		});
+	}
+
+	private static void WithCulture(string culture, Action action)
+	{
+		var previousCulture = CultureInfo.CurrentCulture;
+
+		try
+		{
+			CultureInfo.CurrentCulture = new CultureInfo(culture);
+			action();
+		}
+		finally
+		{
+			CultureInfo.CurrentCulture = previousCulture;
+		}
 	}
 
 	[TestMethod]
