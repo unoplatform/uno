@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-// MUX Reference BringIntoViewHandler.cpp (dxaml/xcp/core/input), tag winui3/release/2.5.1
+// MUX Reference BringIntoViewHandler.cpp (dxaml/xcp/core/input), tag winui3/release/2.7.2
 
 #nullable enable
 

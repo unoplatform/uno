@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-// MUX Reference GroupStyleSelector_Partial.h, tag winui3/release/2.5.1, commit ba3a8d59e6d
+// MUX Reference GroupStyleSelector_Partial.h, tag winui3/release/2.7.2, commit 1b5b1a0ccc0
 
 #nullable enable
 
