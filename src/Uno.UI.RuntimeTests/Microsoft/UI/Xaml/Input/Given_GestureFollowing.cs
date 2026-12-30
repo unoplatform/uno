@@ -341,6 +341,78 @@ public class Given_GestureFollowing
 	}
 
 	[TestMethod]
+	public async Task When_Ancestor_DoubleTapped_Across_Children_Then_Hold_On_Second_Reports_RightTapped()
+	{
+		var doubleTapped = 0;
+		var rightTapped = 0;
+		var clicks = 0;
+		var following = new List<GestureModes>();
+		var first = new Button { Content = "First", Width = 150, Height = 60 };
+		var second = new Button { Content = "Second", Width = 150, Height = 60 };
+		second.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) => following.Add(e.GestureFollowing)), handledEventsToo: true);
+		second.RightTapped += (_, e) =>
+		{
+			rightTapped++;
+			e.Handled = true;
+		};
+		second.Click += (_, _) => clicks++;
+		var host = new StackPanel { Orientation = Orientation.Horizontal, Children = { first, second } };
+		host.DoubleTapped += (_, _) => doubleTapped++;
+
+		using var cleanup = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(host);
+
+		// On both sides of the edge the buttons share, within the multi-tap range of each other.
+		var bounds = second.GetAbsoluteBounds();
+		var y = bounds.Y + bounds.Height / 2;
+
+		using var finger = Injector.GetFinger();
+		finger.Press(new Point(bounds.X - 3, y));
+		finger.Release();
+		finger.Press(new Point(bounds.X + 3, y));
+		finger.MoveTo(new Point(bounds.X + 3, y), steps: 0, stepOffsetInMilliseconds: 1000);
+		finger.Release();
+		await TestServices.WindowHelper.WaitForIdle();
+		Assert.AreEqual(1, doubleTapped, "The two presses are a double tap for the ancestor.");
+		CollectionAssert.AreEqual(new[] { GestureModes.RightTapped }, following, string.Join(", ", following));
+		Assert.AreEqual(1, rightTapped);
+		Assert.AreEqual(0, clicks, "A handled RightTapped suppresses the click.");
+	}
+
+	[TestMethod]
+	public async Task When_Child_Tapped_Then_Parent_Held_Then_Release_Reports_RightTapped()
+	{
+		var doubleTapped = 0;
+		var rightTapped = 0;
+		var following = new List<GestureModes>();
+		var child = new Border { Width = 50, Height = 60, Background = new SolidColorBrush(Microsoft.UI.Colors.Red), HorizontalAlignment = HorizontalAlignment.Left };
+		var parent = new Grid { Width = 150, Height = 60, Background = new SolidColorBrush(Microsoft.UI.Colors.Green), Children = { child } };
+		parent.DoubleTapped += (_, _) => doubleTapped++;
+		parent.PointerReleased += (_, e) => following.Add(e.GestureFollowing);
+		var host = new Border { Child = parent };
+		host.RightTapped += (_, _) => rightTapped++;
+
+		using var cleanup = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(host);
+
+		var bounds = child.GetAbsoluteBounds();
+		var y = bounds.Y + bounds.Height / 2;
+
+		using var finger = Injector.GetFinger();
+		finger.Press(new Point(bounds.Right - 3, y));
+		finger.Release();
+		finger.Press(new Point(bounds.Right + 3, y));
+		finger.MoveTo(new Point(bounds.Right + 3, y), steps: 0, stepOffsetInMilliseconds: 1000);
+		finger.Release();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		// The parent double taps across two elements, which leaves the hold of the pressed one pending.
+		Assert.AreEqual(1, doubleTapped);
+		CollectionAssert.AreEqual(new[] { GestureModes.None, GestureModes.RightTapped }, following, string.Join(", ", following));
+		Assert.AreEqual(1, rightTapped);
+	}
+
+	[TestMethod]
 	public async Task When_Hold_Hyperlink_Then_RightTapped_Not_Raised_On_The_TextBlock()
 	{
 		var events = new List<string>();
