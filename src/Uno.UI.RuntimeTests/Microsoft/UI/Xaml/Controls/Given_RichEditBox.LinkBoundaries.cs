@@ -48,6 +48,21 @@ public partial class Given_RichEditBox
 	public async Task When_Whole_Link_Is_Replaced_Then_Only_Typing_Keeps_It(bool typed, string expectedMap)
 		=> Assert.AreEqual(expectedMap, await ReplaceInLinkedText(3, 7, typed));
 
+	// Only the new text is checked. WinUI removes the whole link here, Uno keeps the rest of it: https://github.com/unoplatform/uno/issues/27942
+	[TestMethod]
+	[DataRow(2, 5, DisplayName = "Into the link")]
+	[DataRow(5, 9, DisplayName = "Out of the link")]
+	[DataRow(2, 8, DisplayName = "Over the whole link")]
+	public async Task When_Text_Across_Link_Edge_Is_Replaced_Then_New_Text_Not_Linked(int start, int end)
+	{
+		foreach (var typed in new[] { true, false })
+		{
+			var map = await ReplaceInLinkedText(start, end, typed);
+			Assert.Contains("x", map, $"typed: {typed}");
+			Assert.DoesNotContain("[x]", map, $"typed: {typed}");
+		}
+	}
+
 	private static async Task<string> ReplaceInLinkedText(int start, int end, bool typed)
 	{
 		var (sut, _) = await LoadLinkedRichEditBox("Hi link world");
