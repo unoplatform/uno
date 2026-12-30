@@ -1051,12 +1051,9 @@ partial class ListViewBaseItem
 		double dx = Math.Abs(testPoint.X - dragRectangleCenter.X);
 		double dy = Math.Abs(testPoint.Y - dragRectangleCenter.Y);
 
-		// TODO Uno: GetSystemMetrics is Win32-only. It returns the 4 px default in physical pixels of the system DPI,
-		// which WinUI compares with DIPs: scale it the same way on Windows. Elsewhere there is no such metric, and a
-		// phone's scale of 3 would turn the box into 24 DIPs.
-		var scale = OperatingSystem.IsWindows() ? XamlRoot?.RasterizationScale ?? 1.0 : 1.0;
-		double maxDx = SM_CXDRAG * scale;
-		double maxDy = SM_CYDRAG * scale;
+		// TODO Uno: GetSystemMetrics is Win32-only. This metric doesn't scale with the DPI, and WinUI compares it with DIPs.
+		double maxDx = SM_CXDRAG;
+		double maxDy = SM_CYDRAG;
 
 		maxDx *= LISTVIEWBASEITEM_MOUSE_DRAG_THRESHOLD_MULTIPLIER;
 		maxDy *= LISTVIEWBASEITEM_MOUSE_DRAG_THRESHOLD_MULTIPLIER;
