@@ -47,6 +47,15 @@ namespace Microsoft.UI.Xaml
 
 		private readonly static FrameworkPropertiesForTypeDictionary _getInheritedPropertiesForType = new FrameworkPropertiesForTypeDictionary();
 
+		private static int _nameLookupVersion;
+		private static int _clearedNameLookupVersion;
+
+		/// <summary>
+		/// Changes when a name starts to resolve to another property. A registration can run on any thread, so it doesn't
+		/// clear the caches of name lookups itself: each cache compares this value before it is used.
+		/// </summary>
+		internal static int NameLookupVersion => Volatile.Read(ref _nameLookupVersion);
+
 		/// <summary>
 		/// Removes all entries from DependencyProperty-related static caches whose Type keys
 		/// belong to non-default (collectible) AssemblyLoadContexts.
@@ -391,6 +400,8 @@ namespace Microsoft.UI.Xaml
 				throw new InvalidOperationException("The dependency property system should not be accessed from non UI thread.");
 			}
 
+			ClearOutdatedNameLookups();
+
 			_searchPropertyCacheEntry.Update(type, name);
 
 			if (!_getPropertyCache.TryGetValue(_searchPropertyCacheEntry, out var result))
@@ -460,6 +471,8 @@ namespace Microsoft.UI.Xaml
 		/// <returns>An array of Dependency Properties.</returns>
 		internal static DependencyProperty[] GetInheritedPropertiesForType(Type type)
 		{
+			ClearOutdatedNameLookups();
+
 			DependencyProperty[] result = null;
 
 			if (!_getInheritedPropertiesForType.TryGetValue(type, out result))
@@ -485,7 +498,7 @@ namespace Microsoft.UI.Xaml
 
 			if (_registry.Register(ownerType, name, newProperty))
 			{
-				ResetNameLookups();
+				Interlocked.Increment(ref _nameLookupVersion);
 			}
 			else
 			{
@@ -495,20 +508,16 @@ namespace Microsoft.UI.Xaml
 			return newProperty;
 		}
 
-		// A replaced property can be cached under derived types, attached paths and binding accessors.
-		private static void ResetNameLookups()
+		// A replaced property can be cached under derived types. Clearing here, on the thread that uses the caches,
+		// also drops an old property that a lookup cached while another thread replaced it.
+		private static void ClearOutdatedNameLookups()
 		{
-			_getPropertyCache.Clear();
-			_getInheritedPropertiesForType.Clear();
-
-			// The binding caches belong to the UI thread, but a registration can run on any thread.
-			if (NativeDispatcher.Main.HasThreadAccess)
+			var version = NameLookupVersion;
+			if (_clearedNameLookupVersion != version)
 			{
-				BindingPropertyHelper.ClearCaches();
-			}
-			else
-			{
-				NativeDispatcher.Main.Enqueue(BindingPropertyHelper.ClearCaches, NativeDispatcherPriority.High);
+				_clearedNameLookupVersion = version;
+				_getPropertyCache.Clear();
+				_getInheritedPropertiesForType.Clear();
 			}
 		}
 
