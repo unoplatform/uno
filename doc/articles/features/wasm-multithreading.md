@@ -14,7 +14,13 @@ By default, a WebAssembly app runs all of its managed code on the browser's main
 > [!IMPORTANT]
 > Multithreading is supported on `net10.0-browserwasm` only for now. It does not work on `net11.0-browserwasm` at this time.
 
-Add the `WasmMultithreading` [Uno Feature](xref:Uno.Features.Uno.Sdk#uno-platform-features) to the app's project:
+To create a new app with multithreading enabled, pass the `--wasm-multi-threading` option to the [`unoapp` template](xref:Uno.GetStarted.dotnet-new):
+
+```bash
+dotnet new unoapp -o MyApp --wasm-multi-threading
+```
+
+In an existing app, add the `WasmMultithreading` [Uno Feature](xref:Uno.Features.Uno.Sdk#uno-platform-features) to the app's project:
 
 ```xml
 <UnoFeatures>

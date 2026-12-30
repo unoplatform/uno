@@ -1,6 +1,9 @@
 ﻿#nullable enable
 
+using System;
 using System.Numerics;
+
+using static Microsoft.UI.Composition.SubPropertyHelpers;
 
 namespace Microsoft.UI.Composition;
 
@@ -97,5 +100,85 @@ public partial class RectangleClip : CompositionClip
 	{
 		get => _bottomLeftRadius;
 		set => SetProperty(ref _bottomLeftRadius, value);
+	}
+
+	internal override object GetAnimatableProperty(string propertyName, string subPropertyName)
+	{
+		if (propertyName.Equals(nameof(Left), StringComparison.OrdinalIgnoreCase))
+		{
+			return Left;
+		}
+		else if (propertyName.Equals(nameof(Top), StringComparison.OrdinalIgnoreCase))
+		{
+			return Top;
+		}
+		else if (propertyName.Equals(nameof(Right), StringComparison.OrdinalIgnoreCase))
+		{
+			return Right;
+		}
+		else if (propertyName.Equals(nameof(Bottom), StringComparison.OrdinalIgnoreCase))
+		{
+			return Bottom;
+		}
+		else if (propertyName.Equals(nameof(TopLeftRadius), StringComparison.OrdinalIgnoreCase))
+		{
+			return GetVector2(subPropertyName, TopLeftRadius);
+		}
+		else if (propertyName.Equals(nameof(TopRightRadius), StringComparison.OrdinalIgnoreCase))
+		{
+			return GetVector2(subPropertyName, TopRightRadius);
+		}
+		else if (propertyName.Equals(nameof(BottomRightRadius), StringComparison.OrdinalIgnoreCase))
+		{
+			return GetVector2(subPropertyName, BottomRightRadius);
+		}
+		else if (propertyName.Equals(nameof(BottomLeftRadius), StringComparison.OrdinalIgnoreCase))
+		{
+			return GetVector2(subPropertyName, BottomLeftRadius);
+		}
+		else
+		{
+			return base.GetAnimatableProperty(propertyName, subPropertyName);
+		}
+	}
+
+	private protected override void SetAnimatableProperty(ReadOnlySpan<char> propertyName, ReadOnlySpan<char> subPropertyName, object? propertyValue)
+	{
+		if (propertyName.Equals(nameof(Left), StringComparison.OrdinalIgnoreCase))
+		{
+			Left = ValidateValue<float>(propertyValue);
+		}
+		else if (propertyName.Equals(nameof(Top), StringComparison.OrdinalIgnoreCase))
+		{
+			Top = ValidateValue<float>(propertyValue);
+		}
+		else if (propertyName.Equals(nameof(Right), StringComparison.OrdinalIgnoreCase))
+		{
+			Right = ValidateValue<float>(propertyValue);
+		}
+		else if (propertyName.Equals(nameof(Bottom), StringComparison.OrdinalIgnoreCase))
+		{
+			Bottom = ValidateValue<float>(propertyValue);
+		}
+		else if (propertyName.Equals(nameof(TopLeftRadius), StringComparison.OrdinalIgnoreCase))
+		{
+			TopLeftRadius = UpdateVector2(subPropertyName, TopLeftRadius, propertyValue);
+		}
+		else if (propertyName.Equals(nameof(TopRightRadius), StringComparison.OrdinalIgnoreCase))
+		{
+			TopRightRadius = UpdateVector2(subPropertyName, TopRightRadius, propertyValue);
+		}
+		else if (propertyName.Equals(nameof(BottomRightRadius), StringComparison.OrdinalIgnoreCase))
+		{
+			BottomRightRadius = UpdateVector2(subPropertyName, BottomRightRadius, propertyValue);
+		}
+		else if (propertyName.Equals(nameof(BottomLeftRadius), StringComparison.OrdinalIgnoreCase))
+		{
+			BottomLeftRadius = UpdateVector2(subPropertyName, BottomLeftRadius, propertyValue);
+		}
+		else
+		{
+			base.SetAnimatableProperty(propertyName, subPropertyName, propertyValue);
+		}
 	}
 }

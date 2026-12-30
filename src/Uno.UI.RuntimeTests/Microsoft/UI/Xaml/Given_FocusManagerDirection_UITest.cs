@@ -9,6 +9,8 @@ using static Private.Infrastructure.TestServices;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 
 [TestClass]
+// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public class Given_FocusManagerDirection_UITest
 {
 	// 3x3 grid of TextBoxes, mirroring FocusManager_FocusDirection sample layout.

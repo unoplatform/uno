@@ -79,10 +79,10 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			InitializePartial();
 
-			_items.VectorChanged += OnItemsVectorChanged;
+			_items.VectorChanged += HandleItemsVectorChanged;
 		}
 
-		private void OnItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
+		private protected virtual void HandleItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
 		{
 			OnItemsSourceSingleCollectionChanged(this, e.ToNotifyCollectionChangedEventArgs(), 0);
 			OnItemsChanged(e);
@@ -1049,6 +1049,20 @@ namespace Microsoft.UI.Xaml.Controls
 			object LocalCreateContainer(int index)
 			{
 				var container = GetContainerForIndex(index);
+				if (container is UIElement element && element.GetParentElement() is { } parent && !ReferenceEquals(parent, ItemsPanelRoot))
+				{
+					// Uno specific: an item that is its own container already lives in another panel. WinUI's layout fails here
+					// (measured); Uno logs it and gives the item an empty container, so that the other items are still shown.
+					if (this.Log().IsEnabled(LogLevel.Error))
+					{
+						this.Log().LogError($"Failed to show the item at index {index}: it is already the child of another element.");
+					}
+
+					container = new ContentPresenter();
+					container.SetValue(IndexForItemContainerProperty, Boxer.Box(index));
+					return container;
+				}
+
 				PrepareContainerForIndex(container, index);
 				return container;
 			}
@@ -1113,9 +1127,22 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					var index = args.NewStartingIndex;
 					var container = ItemsPanelRoot.Children[index];
+
+					// Like WinUI, an item that's its own container and already shown at another index throws, before anything is
+					// cleaned up or prepared for its new index.
+					if (args.NewItems[0] is UIElement newElement
+						&& !ReferenceEquals(newElement, container)
+						&& IsItemItsOwnContainer(newElement)
+						&& ItemsPanelRoot.Children.IndexOf(newElement) >= 0)
+					{
+						throw new InvalidOperationException("Element is already the child of another element.");
+					}
+
 					LocalCleanupContainer(container);
 
-					ItemsPanelRoot.Children[index] = (UIElement)LocalCreateContainer(index);
+					// Not the indexer: it rejects an item that is its own container being set to itself.
+					ItemsPanelRoot.Children.RemoveAt(index);
+					ItemsPanelRoot.Children.Insert(index, (UIElement)LocalCreateContainer(index));
 					RequestLayoutPartial();
 					return;
 				}

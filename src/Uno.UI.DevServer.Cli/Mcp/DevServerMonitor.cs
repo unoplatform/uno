@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
@@ -87,6 +88,34 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 	/// </summary>
 	public bool HostRespondedNoMcp { get; private set; }
 
+	/// <summary>
+	/// Set when the personal access token stops the monitor: a devserver for the solution runs with another sign-in
+	/// (it is neither reused nor duplicated), or the project's host is too old for tokens.
+	/// </summary>
+	public ValidationIssue? TokenIssue { get; private set; }
+
+	/// <summary>The one place <see cref="TokenIssue"/> is set; it is cleared only when monitoring restarts.</summary>
+	private void ReportTokenIssue(ValidationIssue issue)
+	{
+		_logger.LogError("{Message}", issue.Message);
+		TokenIssue = issue;
+	}
+
+	/// <summary>The add-in entry points discovery resolved; null when it couldn't, and the host would find them itself.</summary>
+	internal static IEnumerable<string>? ResolvedAddIns(DiscoveryInfo? discovery)
+		=> discovery is null || discovery.PackagesJsonPath is null || discovery.AddInDiscoveryFailed
+			? null
+			: discovery.AddIns.Select(a => a.EntryPointDll);
+
+	/// <summary>The devserver registered on <paramref name="port"/> under another sign-in, unless it is <paramref name="ownProcessId"/>.</summary>
+	private static AmbientRegistry.DevServerRegistration? SignedInOtherwiseOnPort(AmbientRegistry ambient, int port, int? ownProcessId)
+		=> port > 0 && ambient.GetActiveDevServerForPort(port) is { } existing && existing.ProcessId != ownProcessId && HasAnotherSignIn(existing)
+			? existing
+			: null;
+
+	private static bool HasAnotherSignIn([NotNullWhen(true)] AmbientRegistry.DevServerRegistration? existing)
+		=> existing is not null && !PlatformToken.IsSameSignIn(existing.CredentialFingerprint);
+
 	internal void StartMonitoring(string currentDirectory, int port, List<string> forwardedArgs,
 		WorkspaceResolution? workspaceResolution = null)
 	{
@@ -148,6 +177,7 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 		_adoptedServerPid = null;
 		HostRespondedNoMcp = false;
 		SolutionNotFound = false;
+		TokenIssue = null;
 	}
 
 	private async Task RunMonitor(CancellationToken ct)
@@ -250,6 +280,13 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 							await StartProcess(hostPath, port, _currentDirectory, solution, ct, enableMajorRollForward: discovery.HostRequiresMajorRollForward);
 						LogTimeline("start-process.complete", monitorCycleStopwatch.ElapsedMilliseconds,
 							$"success={success};port={effectivePort}");
+						if (!success && TokenIssue is not null)
+						{
+							// Retrying can't change another devserver's sign-in or the host's version.
+							ServerFailed?.Invoke();
+							break;
+						}
+
 						if (!success)
 						{
 							retryCount++;
@@ -292,8 +329,13 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 						if (readinessResult == MonitorDecisions.ReadinessProbeResult.ProcessExited
 							&& !string.IsNullOrWhiteSpace(solution))
 						{
-							var fallbackAmbient = new AmbientRegistry(_logger);
-							var existing = fallbackAmbient.GetActiveDevServerForPath(solution);
+							var existing = new AmbientRegistry(_logger).GetActiveDevServerForPath(solution);
+							if (HasAnotherSignIn(existing))
+							{
+								// Not adopted: the next start reports it.
+								existing = null;
+							}
+
 							if (MonitorDecisions.ShouldAttemptAmbientFallback(
 								readinessResult, solution, existing?.Port, effectivePort))
 							{
@@ -393,6 +435,23 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 
 						// Update remoteEndpoint in case effectivePort changed via AmbientRegistry fallback
 						remoteEndpoint = $"http://localhost:{effectivePort}/mcp";
+
+						// Ours exited (it could not bind the port), so whatever answered the probe is not our devserver.
+						if (_serverProcess is { HasExited: true })
+						{
+							_logger.LogWarning("The devserver exited while another process answered on port {Port}; not using it.", effectivePort);
+							ServerFailed?.Invoke();
+							break;
+						}
+
+						// A host signed in otherwise that took the port while ours started may have answered the probe.
+						if (SignedInOtherwiseOnPort(new AmbientRegistry(_logger), effectivePort, _serverProcess?.Id ?? _adoptedServerPid) is { } onPort)
+						{
+							ReportTokenIssue(HostTokenSupport.SignInMismatchIssue(PlatformToken.SignInMismatchMessage(onPort.ProcessId, onPort.Port)));
+							TerminateServerProcess();
+							ServerFailed?.Invoke();
+							break;
+						}
 
 						_logger.LogTrace("DevServerMonitor detected ready server at {Endpoint}; raising ServerStarted",
 							remoteEndpoint);
@@ -679,6 +738,12 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 		if (!string.IsNullOrWhiteSpace(solution))
 		{
 			var existing = ambient.GetActiveDevServerForPath(solution);
+			if (HasAnotherSignIn(existing))
+			{
+				ReportTokenIssue(HostTokenSupport.SignInMismatchIssue(PlatformToken.SignInMismatchMessage(existing.ProcessId, existing.Port)));
+				return (false, 0);
+			}
+
 			if (existing is not null)
 			{
 				_logger.LogInformation(
@@ -689,6 +754,23 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 				_adoptedServerPid = existing.ProcessId;
 				return (true, existing.Port);
 			}
+		}
+
+		// Another solution's devserver already on the port would answer the readiness probe in place of ours.
+		if (SignedInOtherwiseOnPort(ambient, port, ownProcessId: null) is { } onPort)
+		{
+			ReportTokenIssue(HostTokenSupport.SignInMismatchIssue(PlatformToken.SignInMismatchMessage(onPort.ProcessId, onPort.Port)));
+			return (false, 0);
+		}
+
+		// Checked after reuse, as the CLI's start does: a devserver signed in otherwise is reported first.
+		var addInsValue = ResolvedAddIns(_lastDiscoveryInfo) is { } resolved
+			? string.Join(";", resolved.Distinct(StringComparer.OrdinalIgnoreCase))
+			: null;
+		if (HostTokenSupport.Refusal(hostPath, HostTokenSupport.SplitAddIns(HostTokenSupport.EffectiveAddIns(addInsValue, _forwardedArgs)), _logger) is { } refusal)
+		{
+			ReportTokenIssue(HostTokenSupport.TooOldIssue(refusal));
+			return (false, 0);
 		}
 
 		// Write .csproj.user files for Hot Reload port sync
@@ -721,21 +803,12 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 			args.Add(solution);
 		}
 
-		// Use add-ins from the discovery info (already resolved in RunMonitor)
-		try
+		// The add-ins checked above, from the discovery info (already resolved in RunMonitor); an empty list is kept.
+		if (addInsValue is not null)
 		{
-			if (_lastDiscoveryInfo?.AddIns is { Count: > 0 } addIns)
-			{
-				var addInsValue = string.Join(";",
-					addIns.Select(a => a.EntryPointDll).Distinct(StringComparer.OrdinalIgnoreCase));
-				args.Add("--addins");
-				args.Add(addInsValue);
-				_logger.LogDebug("Resolved {Count} add-in(s) for server process", addIns.Count);
-			}
-		}
-		catch (Exception ex)
-		{
-			_logger.LogWarning(ex, "Add-in resolution failed, server will use MSBuild fallback");
+			args.Add("--addins");
+			args.Add(addInsValue.Length == 0 ? StartCommandHandler.SafeModeAddInsValue : addInsValue);
+			_logger.LogDebug("Resolved add-in(s) for server process: {AddIns}", addInsValue);
 		}
 
 		args.AddRange(_forwardedArgs);
@@ -745,6 +818,7 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 		// the AI agent — and steals incoming JSON-RPC messages, causing random hangs.
 		var startInfo =
 			DevServerProcessHelper.CreateDotnetProcessStartInfo(hostPath, args, workingDirectory, redirectOutput: true, redirectInput: true, enableMajorRollForward: enableMajorRollForward);
+		PlatformToken.HandOn(startInfo);
 
 		_logger.LogDebug("Starting server process: {File} {Args}", startInfo.FileName,
 			startInfo.Arguments);

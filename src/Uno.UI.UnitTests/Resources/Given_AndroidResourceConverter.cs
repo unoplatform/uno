@@ -80,6 +80,22 @@ namespace Uno.UI.Tests.Resources
 		}
 
 		[TestMethod]
+		[DataRow(@"logo.png", @"logo.png")]
+		[DataRow(@"Assets/Fonts/my-font.ttf", @"Assets/Fonts/my-font.ttf")]
+		[DataRow(@"Assets/My Font.ttf", @"Assets/My Font.ttf")]
+		[DataRow(@"Assets/logo.dark.png", @"Assets/logo.dark.png")]
+		[DataRow(@"Assets/1-intro.mp3", @"Assets/1-intro.mp3")]
+		[DataRow(@"Uno.UI.RuntimeTests/Assets/My Fonts/a.ttf", @"Uno_UI_RuntimeTests/Assets/My_Fonts/a.ttf")]
+		[DataRow(@"1-media/v1.9/a-b.png", @"__1_media/v1.9/a-b.png")]
+		[DataRow(@"Assets//a-b.png", @"Assets/a-b.png")]
+		[DataRow(@"../../a-b.png", @"__/__/a-b.png")]
+		[DataRow(@"Assets/", @"Assets/")]
+		public void When_EncodeResourceFolders(string input, string expected)
+		{
+			Assert.AreEqual(expected, AndroidResourceNameEncoder.EncodeResourceFolders(input));
+		}
+
+		[TestMethod]
 		[DataRow(@"logo.png", @"Assets\logo.png")]
 		[DataRow(@"test\logo.png", @"Assets\test\logo.png")]
 		[DataRow(@"test\logo-1.png", @"Assets\test\logo_1.png")]

@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using Uno.Foundation.Logging;
 using Uno.UI.Composition.Drawing;
 using Uno.UI.Runtime.Vulkan;
 
@@ -31,6 +32,7 @@ internal sealed class AndroidVulkanGraphicsContext : ISwapChain, IVulkanDeviceCo
 	}
 
 	public GraphicsContextKind Kind => GraphicsContextKind.Vulkan;
+	public GraphicsDescription Description => new(Kind, Adapter: _vk.GetDeviceInfo().DeviceName);
 
 	// The Vulkan render image keeps the previous frame's pixels, so the compositor can repaint only the damaged
 	// region — unless the image was recreated since the last present. SurfaceChanged does that on rotation, and it
@@ -76,7 +78,13 @@ internal sealed class AndroidVulkanGraphicsContext : ISwapChain, IVulkanDeviceCo
 			return;
 		}
 
-		_vk.BlitAndPresent();
+		// A skipped present leaves the frame in the render image, which the next successful present blits in full,
+		// so the only thing to do here is report it.
+		if (!_vk.BlitAndPresent() && this.Log().IsEnabled(LogLevel.Debug))
+		{
+			this.Log().Debug("AndroidVulkanGraphicsContext: frame was not presented (swapchain acquire or present failed)");
+		}
+
 		_frameLock.Dispose();
 		_frameLock = null;
 	}
