@@ -42,8 +42,9 @@ public static class WindowHelper
 	/// <remarks>Call it from the UI thread.</remarks>
 	/// <param name="window">Window.</param>
 	/// <returns>
-	/// The description, or null while the window has no renderer: before it is created, after it is closed, and on
-	/// Android until its rendering surface is ready.
+	/// The description, or null while the window has no renderer: before it is created, and on Android until its
+	/// rendering surface is ready. It is also null after the window is closed, except on platforms with a single
+	/// window that can be shown again (Android, WebAssembly and the Linux framebuffer), which may keep the renderer.
 	/// </returns>
 	public static GraphicsDescription? GetGraphicsDescription(this Window window)
 	{
