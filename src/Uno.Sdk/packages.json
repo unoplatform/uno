@@ -85,7 +85,7 @@
 	},
 	{
 		"group": "settings",
-		"version": "2.1.1",
+		"version": "2.1.13",
 		"packages": [
 			"Uno.Settings.DevServer"
 		],
