@@ -1338,6 +1338,28 @@ namespace Microsoft.UI.Xaml
 			return handledInManaged;
 		}
 
+		/// <summary>
+		/// Completes the gestures of the pressed elements below the element that captured the pointer, which is the one that gets the release.
+		/// </summary>
+		/// <remarks>
+		/// WinUI tracks the gestures on the element under the press, whatever captures the pointer
+		/// (cf. CInputServices::AddPointerIdToInteractionElement and ProcessInteractionPointerMessages).
+		/// </remarks>
+		internal static void ProcessGesturesOnCapturedRelease(UIElement pressedLeaf, PointerCapture capture, PointerRoutedEventArgs args)
+		{
+			// From the leaf up, like the bubbling of a release, so an element doesn't raise a gesture that one of its descendants raises.
+			for (var element = pressedLeaf; element is not null && element != capture.ExplicitTarget; element = element.GetManagedBubblingParent())
+			{
+				if (element.IsGestureRecognizerCreated
+					&& element.IsInLiveTree
+					&& !capture.IsTarget(element, PointerCaptureKind.Any)) // The implicit targets get the release.
+				{
+					element.UpdateRaisedGestureEventsFlag(args);
+					element.GestureRecognizer.ProcessUpEvent(args.GetCurrentPoint(element), isRelevant: true);
+				}
+			}
+		}
+
 		internal bool OnPointerExited(PointerRoutedEventArgs args, BubblingContext ctx = default)
 		{
 			var handledInManaged = false;

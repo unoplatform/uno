@@ -1139,6 +1139,12 @@ internal partial class InputManager
 						Trace($"[Explicit capture] raising event {evt.Name} (args: {routedArgs.GetHashCode():X8}) to capture target [{explicitTarget.GetDebugName()}]");
 					}
 
+					if (evt == Released && _pressedElements.TryGetValue(routedArgs.Pointer, out var pressedLeaf))
+					{
+						// As on WinUI, the capture redirects the pointer events only, not the gestures.
+						UIElement.ProcessGesturesOnCapturedRelease(pressedLeaf, capture, routedArgs);
+					}
+
 					evt.Invoke(explicitTarget, routedArgs, BubblingContext.Bubble);
 
 					foreach (var target in targets)
