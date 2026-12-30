@@ -20,6 +20,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 [PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 public class Given_PasswordBoxSemanticEditing
 {
+#if HAS_UNO
+	[TestCleanup]
+	public void DisableAccessibilityAfterTest() => DisableAccessibility();
+#endif
+
 	[TestMethod]
 	[DataRow(false)]
 	[DataRow(true)]
