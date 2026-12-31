@@ -71,7 +71,7 @@ is not picked up until it is added to the list. Strings paths are always folders
 A file Uno keeps as a **verbatim copy** of an upstream file (Uno.UI's `Generic.xaml` is WinUI's
 `generic.xaml`) is listed under `mirror` as `{ "upstream": …, "uno": … }` (`seed-area.ps1 -Mirror
 'upstream path=uno path'`). The sync replaces it with upstream's version: no agent, no port. The Uno
-file keeps its `MUX Reference` line, BOM and line endings; everything else is upstream's. A mirrored
+file keeps its `MUX Reference` line (which ends with `, 1:1 mirror copy`), BOM and line endings; everything else is upstream's. A mirrored
 file may sit inside an upstream source folder (a MUX control's verbatim theme XAML in
 `controls/dev/<Name>`): detection and the agent's diff leave it out, so it is never ported twice. An area made
 only of mirrors needs no `upstream.sources`. Its other Uno files (for `Generic.xaml`, the overlay that
@@ -106,6 +106,31 @@ the changes in between are never synced.
 Once an area is tracked, its `MUX Reference` headers name only the upstream file(s), with no tag or
 commit: the area's `baseline` is the one record of the version, and syncs keep it current.
 `Remove-MuxReferenceVersion` drops the versions; the port agent is told not to add them back.
+
+## Port status
+
+Ported `.cs` sources carry a status below their `MUX Reference` line: how much of the upstream file is
+ported, and how the port differs from WinUI. `/winui-port` (section 2.2.1) defines the format.
+
+```csharp
+// MUX Reference Foo.cpp
+// Port status: 97% complete (40 members: 36 exact, 2 adapted, 2 partial)
+// Uno differences:
+// - ...
+```
+
+`/winui-sync-onboard` fills it in from its line-by-line review, and the port agent keeps it current in the
+files it changes. A file without a status has not been assessed. Mirrored files say `1:1 mirror copy` on
+their `MUX Reference` line instead, if they have one.
+
+```pwsh
+./build/winui-sync/check-port-status.ps1                              # one row per area
+./build/winui-sync/check-port-status.ps1 -AreaFilter treeview -Detailed   # and one per file
+```
+
+The script fails when a status cannot be read, when its numbers do not add up, or when a mirror's header
+does not say it is one. It cannot tell whether the counts are right; only a comparison with upstream can.
+The workflow prints the table in its run summary and warns about broken headers without stopping the sync.
 
 ## Running it by hand
 
