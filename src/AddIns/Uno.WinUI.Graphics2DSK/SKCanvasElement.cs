@@ -146,6 +146,8 @@ public abstract partial class SKCanvasElement : Grid
 		if (_island is null && ApiExtensibility.CreateInstance<IGLIsland>(new SkiaGLIslandRenderer(this), out var island))
 		{
 			_island = island;
+			// The island only draws: presses belong to this element, as on a backend with an SKCanvas.
+			island.Element.IsHitTestVisible = false;
 			Children.Add(island.Element);
 			// The fallback was reached from a paint that already returned; re-invalidate so the visual repaints now
 			// that the island is a child (otherwise the island — and thus the drawing — never composites).
