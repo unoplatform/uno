@@ -209,15 +209,18 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 			}
 
 			var memberName = propertyName + "Property";
-			var property = GetAllStaticProperties(propertyOwner)
-				.FirstOrDefault(p => p.Name == memberName && p.PropertyType == typeof(DependencyProperty));
-			var result = property?.GetValue(null) as DependencyProperty;
-			if (result is null)
-			{
-				var field = GetAllStaticFields(propertyOwner)
-					.FirstOrDefault(p => p.Name == memberName && p.FieldType == typeof(DependencyProperty));
-				result = field?.GetValue(null) as DependencyProperty;
-			}
+			var properties = GetAllStaticProperties(propertyOwner)
+				.Where(p => p.Name == memberName && p.PropertyType == typeof(DependencyProperty))
+				.ToArray();
+			var fields = GetAllStaticFields(propertyOwner)
+				.Where(f => f.Name == memberName && f.FieldType == typeof(DependencyProperty))
+				.ToArray();
+
+			// Public members win, so an internal property on a base type can't hide a public field on a derived type.
+			var result = (properties.FirstOrDefault(p => p.GetMethod?.IsPublic == true)?.GetValue(null)
+				?? fields.FirstOrDefault(f => f.IsPublic)?.GetValue(null)
+				?? properties.FirstOrDefault()?.GetValue(null)
+				?? fields.FirstOrDefault()?.GetValue(null)) as DependencyProperty;
 
 			if (result is not null)
 			{
