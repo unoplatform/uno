@@ -1,0 +1,77 @@
+﻿<Page
+    x:Class="UITests.Windows_UI_Input.PointersTests.MousePointer"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+    mc:Ignorable="d">
+
+    <Grid
+        Padding="16"
+        ColumnSpacing="12"
+        RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="260" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <TextBlock
+            Grid.ColumnSpan="2"
+            Text="Move, click with each button, press several buttons at once, right-click and scroll over the left area. Scroll the right area with the wheel, Shift+wheel and Ctrl+wheel. Hover each tile to check its cursor."
+            TextWrapping="Wrap" />
+
+        <Border
+            x:Name="Surface"
+            Grid.Row="1"
+            Padding="8"
+            Background="{ThemeResource SystemControlBackgroundBaseLowBrush}">
+            <TextBlock
+                x:Name="SurfaceState"
+                Text="Move the pointer here"
+                TextWrapping="Wrap" />
+        </Border>
+
+        <ScrollViewer
+            x:Name="Scroller"
+            Grid.Row="1"
+            Grid.Column="1"
+            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollMode="Enabled"
+            ZoomMode="Enabled">
+            <ItemsRepeater x:Name="ScrollItems">
+                <DataTemplate x:DataType="x:String">
+                    <Button
+                        Width="1200"
+                        Margin="2"
+                        HorizontalContentAlignment="Left"
+                        Content="{x:Bind}" />
+                </DataTemplate>
+            </ItemsRepeater>
+        </ScrollViewer>
+
+        <ItemsControl
+            x:Name="Cursors"
+            Grid.Row="2"
+            Grid.ColumnSpan="2">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <VariableSizedWrapGrid
+                        ItemHeight="52"
+                        ItemWidth="188"
+                        Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+        </ItemsControl>
+
+        <ScrollViewer Grid.Row="3" Grid.ColumnSpan="2">
+            <TextBlock x:Name="EventLog" TextWrapping="Wrap" />
+        </ScrollViewer>
+    </Grid>
+</Page>
