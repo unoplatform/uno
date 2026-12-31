@@ -68,8 +68,9 @@ public class Given_ApplicationLanguages
 		}
 	}
 
+#if HAS_UNO
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28178")]
 	public void When_Culture_Picked_In_Async_Method_Then_It_Stays()
 	{
@@ -136,4 +137,5 @@ public class Given_ApplicationLanguages
 			CultureInfo.DefaultThreadCurrentUICulture = threadUICulture;
 		}
 	}
+#endif
 }
