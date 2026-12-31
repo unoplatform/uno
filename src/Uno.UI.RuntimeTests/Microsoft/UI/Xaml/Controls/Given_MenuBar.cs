@@ -51,15 +51,15 @@ public class Given_MenuBar
 		await KeyboardHelper.Right();
 		await WindowHelper.WaitForIdle();
 
-		Assert.AreEqual(items[2], FocusManager.GetFocusedElement(WindowHelper.XamlRoot));
 		Assert.IsFalse(IsFlyoutOpen(items[0]));
 		Assert.IsFalse(IsFlyoutOpen(items[1]));
+		Assert.IsTrue(IsFlyoutOpen(items[2]), "The next enabled item's flyout should open and stay open.");
+		Assert.IsInstanceOfType<MenuFlyoutItem>(FocusManager.GetFocusedElement(WindowHelper.XamlRoot));
 	}
 
 	[TestMethod]
 	// KeyboardHelper is a no-op on WinAppSDK
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
-	[Ignore("https://github.com/unoplatform/uno/issues/26654: the deferred Closed callback in FlyoutBase.RemoveFromOpenFlyouts hides the newly opened flyout.")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26654")]
 	public async Task When_Flyout_Open_And_Right_Arrow_Then_Next_Flyout_Opens()
 	{

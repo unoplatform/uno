@@ -1097,15 +1097,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				closing4 True True True True True True True True True True False
 				closing5 True True True True True True True True True True False
 				closed1 False False False False False 
+				closed2 False False False False False 
 				closing3 False False False False False  False
 				closing4 False False False False False  False
 				closing5 False False False False False  False
-				closed2 False False False False False 
+				closed3 False False False False False 
 				closing4 False False False False False  False
 				closing5 False False False False False  False
-				closed3 False False False False False 
-				closing5 False False False False False  False
 				closed4 False False False False False 
+				closing5 False False False False False  False
 				closed5 False False False False False 
 
 				""";
@@ -2685,6 +2685,77 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 #endif
+		[TestMethod]
+		[DataRow("Click")]
+		[DataRow("Click, enqueued")]
+		[DataRow("Closed")]
+		public async Task When_Menu_Opens_Flyout_Then_Flyout_Stays_Open(string when)
+		{
+			var button = new Button { Content = "Button" };
+			var flyout = new Flyout { Content = new TextBlock { Text = "Flyout" } };
+			var item = new MenuFlyoutItem { Text = "Rename" };
+			var menu = new MenuFlyout { Items = { item } };
+			await UITestHelper.Load(button);
+
+			if (when == "Click")
+			{
+				item.Click += (_, _) => flyout.ShowAt(button);
+			}
+			else if (when == "Closed")
+			{
+				menu.Closed += (_, _) => flyout.ShowAt(button);
+			}
+			else
+			{
+				item.Click += (_, _) => button.DispatcherQueue.TryEnqueue(() => flyout.ShowAt(button));
+			}
+
+			menu.ShowAt(button);
+			await Task.Delay(500);
+			((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(item)).Invoke();
+			await Task.Delay(700);
+
+			try
+			{
+				Assert.IsFalse(menu.IsOpen);
+				Assert.IsTrue(flyout.IsOpen);
+			}
+			finally
+			{
+				flyout.Hide();
+			}
+		}
+
+		[TestMethod]
+		public async Task When_Flyout_Hidden_Then_Flyout_Opened_Inside_It_Closes_Too()
+		{
+			var button = new Button { Content = "Button" };
+			var inner = new Button { Content = "Inner" };
+			var outer = new Flyout { Content = inner };
+			var child = new Flyout { Content = new TextBlock { Text = "Child" } };
+			await UITestHelper.Load(button);
+
+			outer.ShowAt(button);
+			await TestServices.WindowHelper.WaitForIdle();
+			child.ShowAt(inner);
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.IsTrue(outer.IsOpen);
+			Assert.IsTrue(child.IsOpen);
+
+			try
+			{
+				outer.Hide();
+				await TestServices.WindowHelper.WaitForIdle();
+
+				Assert.IsFalse(outer.IsOpen);
+				Assert.IsFalse(child.IsOpen);
+			}
+			finally
+			{
+				child.Hide();
+				outer.Hide();
+			}
+		}
 	}
 
 	public partial class MyMenuFlyout : MenuFlyout
