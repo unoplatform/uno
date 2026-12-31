@@ -7,14 +7,14 @@ using Uno.UI.RuntimeTests;
 
 namespace SamplesApp.Tests;
 
+// Only the WinUI head merges XamlControlsResources in App.xaml, so the toggle must leave them alone (#25306).
 [TestClass]
 [RunsOnUIThread]
-
-// Only the WinUI head merges XamlControlsResources in App.xaml, so the toggle must leave them alone (#25306).
 [PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSDK)]
 public class Given_ShellFluentStyles
 {
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25306")]
 	public void When_UseFluentStyles_Changes_On_WinUI_MergedDictionaries_Are_Not_Modified()
 	{
 		var vm = SampleChooserViewModel.Instance;
