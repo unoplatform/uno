@@ -26,14 +26,45 @@ public class Given_InputInjector_FrameId
 				CreateTouch(InjectedInputPointerOptions.PointerUp),
 			});
 
-			var ids = target.UpdatedFrameIds;
-			Assert.AreEqual(3, ids.Count);
-			var isAdvancing = ids[0] > 0 && ids[1] > ids[0] && ids[2] > ids[1];
-			Assert.IsTrue(isAdvancing, $"FrameIds {string.Join(", ", ids)} must be non-zero and strictly increasing");
+			AssertFrameIdsAdvance(target.UpdatedFrameIds);
 			Assert.IsTrue(target.Timestamps.TrueForAll(t => t == target.Timestamps[0]), "Frames must keep the same timestamp");
 		});
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26163")]
+	public void When_Pen_Frames_Injected_Then_FrameId_Advances_And_Is_Non_Zero()
+		=> InputInjectorTestThread.Run(() =>
+		{
+			var target = new RecordingTarget();
+			InputInjector.SetTargetForCurrentThread(target);
+			var injector = InputInjector.TryCreate();
+			Assert.IsNotNull(injector);
+
+			injector!.InjectPenInput(CreatePen(InjectedInputPointerOptions.PointerDown | InjectedInputPointerOptions.InContact));
+			injector.InjectPenInput(CreatePen(InjectedInputPointerOptions.InContact));
+			injector.InjectPenInput(CreatePen(InjectedInputPointerOptions.PointerUp));
+
+			AssertFrameIdsAdvance(target.UpdatedFrameIds);
+		});
+
+	private static void AssertFrameIdsAdvance(List<uint> ids)
+	{
+		Assert.AreEqual(3, ids.Count);
+		var isAdvancing = ids[0] > 0 && ids[1] > ids[0] && ids[2] > ids[1];
+		Assert.IsTrue(isAdvancing, $"FrameIds {string.Join(", ", ids)} must be non-zero and strictly increasing");
+	}
+
 	private static InjectedInputTouchInfo CreateTouch(InjectedInputPointerOptions options)
+		=> new()
+		{
+			PointerInfo = new()
+			{
+				PointerId = 1,
+				PointerOptions = options,
+			},
+		};
+
+	private static InjectedInputPenInfo CreatePen(InjectedInputPointerOptions options)
 		=> new()
 		{
 			PointerInfo = new()
