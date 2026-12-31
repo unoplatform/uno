@@ -158,10 +158,4 @@ partial class RichTextBlock : ILinkedTextContainer
 		_isBreakValid = false;
 		RichTextBlockOverflow.InvalidateAllOverflowContent(_pOverflowTarget, clearCachedLinks);
 	}
-
-	internal void InvalidateOverflowChainContentMeasure()
-	{
-		_isBreakValid = false;
-		RichTextBlockOverflow.InvalidateAllOverflowContentMeasure(_pOverflowTarget);
-	}
 }
