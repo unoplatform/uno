@@ -2,11 +2,9 @@ trigger:
   branches:
     include:
       - master
-      - servicing/*
       - release/beta/*
       - release/stable/*
       - feature/*
-      - legacy/*
   paths:
     include:
       - doc/**
@@ -19,13 +17,9 @@ pr:
   branches:
     include:
       - master
-      - servicing/*
       - release/beta/*
       - release/stable/*
       - feature/*
-      - legacy/*
-      # Stacked pull requests target the branch of the pull request below them.
-      - dev/*
   paths:
     include:
       - doc/**

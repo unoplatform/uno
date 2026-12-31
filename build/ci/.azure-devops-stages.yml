@@ -156,8 +156,8 @@ stages:
 ##
 # A servicing/* branch continues a previous version line after master has moved on
 # to a newer one, so it publishes dev packages the same way master does. The same
-# pattern is added to the CI triggers, the dev-feed push step and version.json's
-# publicReleaseRefSpec.
+# pattern is added to the dev-feed push step and version.json's publicReleaseRefSpec.
+# It is not in the CI triggers, so its builds are queued manually.
 # Nightly and manual master builds rebuild a commit its push build already published, under the
 # same version. A manual master build publishes only when queued with forcePublishDev.
 - stage: Publish_Dev
