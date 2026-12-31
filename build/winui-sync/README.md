@@ -107,6 +107,24 @@ Once an area is tracked, its `MUX Reference` headers name only the upstream file
 commit: the area's `baseline` is the one record of the version, and syncs keep it current.
 `Remove-MuxReferenceVersion` drops the versions; the port agent is told not to add them back.
 
+## Checking a port against its source
+
+The weekly sync only sees what changes upstream after an area's baseline. Code that was never ported stays
+invisible to it. `compare-port.ps1` compares the whole area instead:
+
+```pwsh
+./build/winui-sync/compare-port.ps1 -Id tabview -UpstreamRepo <clone> > tabview.md
+```
+
+The report lists, per upstream file, how many methods have the same logic, differ (with or without a Uno
+marker), are compiled out, or are missing, followed by each of those methods with its location on both
+sides. It ends with the amount of Uno-specific code per Uno file.
+
+It reads text rather than syntax trees: it matches methods by type and name, then compares the number of
+branches, loops and conditions and the numbers used. A harmless rewrite can show up as *differs*, and a wrong
+call or a changed order does not show up at all. Use it to decide what to read first. The onboarding skill
+runs it before its line-by-line review.
+
 ## Running it by hand
 
 *Actions → WinUI Port Sync → Run workflow*:
