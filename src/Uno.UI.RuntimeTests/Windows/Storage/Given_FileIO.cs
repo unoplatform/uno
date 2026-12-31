@@ -408,72 +408,49 @@ namespace Uno.UI.RuntimeTests.Tests
 		[TestMethod]
 		public async Task When_ReadTextAsync_InvalidUtf8_Then_Throws()
 		{
-			IStorageFile sourceFile = null;
-			try
-			{
-				var fileName = GenerateRandomFileName();
-				// "café" in Windows-1252, which is not valid UTF-8.
-				File.WriteAllBytes(Path.Combine(ApplicationData.Current.LocalFolder.Path, fileName), new byte[] { 0x63, 0x61, 0x66, 0xE9 });
-				sourceFile = await ApplicationData.Current.LocalFolder.GetFileAsync(fileName);
-
-				try
-				{
-					await FileIO.ReadTextAsync(sourceFile);
-					Assert.Fail("Expected an exception for invalid UTF-8");
-				}
-				catch (Exception ex) when (ex is DecoderFallbackException or COMException)
-				{
-				}
-			}
-			finally
-			{
-				DeleteFile(sourceFile);
-			}
+			// "café" in Windows-1252, which is not valid UTF-8.
+			await AssertInvalidUtf8ThrowsAsync(
+				new byte[] { 0x63, 0x61, 0x66, 0xE9 },
+				async file => { await FileIO.ReadTextAsync(file); });
 		}
 
 		[TestMethod]
 		public async Task When_ReadTextAsyncWithUtf8Encoding_InvalidUtf8AfterBom_Then_Throws()
 		{
-			IStorageFile sourceFile = null;
-			try
-			{
-				var fileName = GenerateRandomFileName();
-				File.WriteAllBytes(Path.Combine(ApplicationData.Current.LocalFolder.Path, fileName), new byte[] { 0xEF, 0xBB, 0xBF, 0x63, 0x61, 0x66, 0xE9 });
-				sourceFile = await ApplicationData.Current.LocalFolder.GetFileAsync(fileName);
-
-				try
-				{
-					await FileIO.ReadTextAsync(sourceFile, Windows.Storage.Streams.UnicodeEncoding.Utf8);
-					Assert.Fail("Expected an exception for invalid UTF-8");
-				}
-				catch (Exception ex) when (ex is DecoderFallbackException or COMException)
-				{
-				}
-			}
-			finally
-			{
-				DeleteFile(sourceFile);
-			}
+			await AssertInvalidUtf8ThrowsAsync(
+				new byte[] { 0xEF, 0xBB, 0xBF, 0x63, 0x61, 0x66, 0xE9 },
+				async file => { await FileIO.ReadTextAsync(file, Windows.Storage.Streams.UnicodeEncoding.Utf8); });
 		}
 
 		[TestMethod]
 		public async Task When_ReadLinesAsync_InvalidUtf8_Then_Throws()
 		{
+			await AssertInvalidUtf8ThrowsAsync(
+				new byte[] { 0x63, 0x61, 0x66, 0xE9 },
+				async file => { await FileIO.ReadLinesAsync(file); });
+		}
+
+		private async Task AssertInvalidUtf8ThrowsAsync(byte[] bytes, Func<IStorageFile, Task> read)
+		{
 			IStorageFile sourceFile = null;
 			try
 			{
 				var fileName = GenerateRandomFileName();
-				File.WriteAllBytes(Path.Combine(ApplicationData.Current.LocalFolder.Path, fileName), new byte[] { 0x63, 0x61, 0x66, 0xE9 });
+				File.WriteAllBytes(Path.Combine(ApplicationData.Current.LocalFolder.Path, fileName), bytes);
 				sourceFile = await ApplicationData.Current.LocalFolder.GetFileAsync(fileName);
 
 				try
 				{
-					await FileIO.ReadLinesAsync(sourceFile);
-					Assert.Fail("Expected an exception for invalid UTF-8");
+					await read(sourceFile);
 				}
 				catch (Exception ex) when (ex is DecoderFallbackException or COMException)
 				{
+					// Accept either exception type until the WinAppSDK head
+					// confirms which one WinUI throws for invalid UTF-8.
+					return;
 				}
+
+				Assert.Fail("Expected an exception for invalid UTF-8");
 			}
 			finally
 			{
