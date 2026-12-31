@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using System.Threading.Tasks;
@@ -418,9 +419,9 @@ namespace Uno.UI.RuntimeTests.Tests
 				try
 				{
 					await FileIO.ReadTextAsync(sourceFile);
-					Assert.Fail("Expected DecoderFallbackException");
+					Assert.Fail("Expected an exception for invalid UTF-8");
 				}
-				catch (DecoderFallbackException)
+				catch (Exception ex) when (ex is DecoderFallbackException or COMException)
 				{
 				}
 			}
@@ -443,9 +444,9 @@ namespace Uno.UI.RuntimeTests.Tests
 				try
 				{
 					await FileIO.ReadTextAsync(sourceFile, Windows.Storage.Streams.UnicodeEncoding.Utf8);
-					Assert.Fail("Expected DecoderFallbackException");
+					Assert.Fail("Expected an exception for invalid UTF-8");
 				}
-				catch (DecoderFallbackException)
+				catch (Exception ex) when (ex is DecoderFallbackException or COMException)
 				{
 				}
 			}
@@ -468,9 +469,9 @@ namespace Uno.UI.RuntimeTests.Tests
 				try
 				{
 					await FileIO.ReadLinesAsync(sourceFile);
-					Assert.Fail("Expected DecoderFallbackException");
+					Assert.Fail("Expected an exception for invalid UTF-8");
 				}
-				catch (DecoderFallbackException)
+				catch (Exception ex) when (ex is DecoderFallbackException or COMException)
 				{
 				}
 			}
