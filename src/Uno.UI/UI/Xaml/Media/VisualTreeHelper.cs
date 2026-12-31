@@ -283,7 +283,7 @@ namespace Microsoft.UI.Xaml.Media
 		}
 
 		private static COMException UnexpectedParentException()
-			=> (COMException)Marshal.GetExceptionForHR(unchecked((int)0x8000FFFF));
+			=> new COMException("Catastrophic failure", unchecked((int)0x8000FFFF));
 
 		/// <summary>
 		/// The lenient parent lookup used internally (logical parent, visual parent fallback, popup panel skip),
