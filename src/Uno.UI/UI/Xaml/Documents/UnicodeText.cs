@@ -3261,7 +3261,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	internal int LineCount => _lines.Count;
 
-	internal readonly record struct ClusterForTests(int Start, int End, bool RightToLeft, float X, float Width, ushort[] Glyphs);
+	internal readonly record struct ClusterForTests(int Start, int End, bool RightToLeft, float X, float Width, ushort[] Glyphs, FontDetails FontDetails);
 
 	internal readonly record struct LineForTests(int Start, int End, float Width, float WidthWithoutTrailingSpaces, float Height, float Baseline, bool HasEllipsis, ClusterForTests[] Clusters);
 
@@ -3283,7 +3283,7 @@ internal readonly partial struct UnicodeText : IParsedText
 					break;
 				}
 			}
-			clusters.Add(new(node.Value.start, node.Value.end, node.Value.rtl, x, node.Value.width, glyphs.ToArray()));
+			clusters.Add(new(node.Value.start, node.Value.end, node.Value.rtl, x, node.Value.width, glyphs.ToArray(), node.Value.fontDetails));
 			x += node.Value.width;
 			if (node == line.clusterLast)
 			{
