@@ -685,6 +685,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		{
 			var textBox = new TextBox { AcceptsReturn = acceptsReturn, Text = "Hello" };
 
+			using var _ = SimulateAndroidBrowser(false);
 			await UITestHelper.Load(textBox);
 			textBox.GetOrCreateAutomationPeer();
 
@@ -693,6 +694,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			await UITestHelper.WaitForIdle();
 
 			Assert.AreEqual("off", GetSemanticAttribute(textBox, "autocomplete"));
+			Assert.IsFalse(SemanticElementHasAttribute(textBox, "name"));
 		}
 
 		/// <summary>
@@ -735,6 +737,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		public async Task When_TextBox_Has_InputScope_Then_Dom_Input_Has_Autofill_Token(InputScopeNameValue scope, bool isTextPredictionEnabled, bool acceptsReturn, string expected)
 		{
 			var textBox = new TextBox { InputScope = CreateInputScope(scope), IsTextPredictionEnabled = isTextPredictionEnabled, AcceptsReturn = acceptsReturn };
+			using var _ = SimulateAndroidBrowser(false);
 			await LoadWithSemanticElement(textBox);
 
 			AssertAutofill(textBox, expected);
@@ -772,6 +775,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		public async Task When_TextBox_InputScope_Changes_Then_Dom_Input_Autofill_Is_Updated()
 		{
 			var textBox = new TextBox();
+			using var _ = SimulateAndroidBrowser(false);
 			await LoadWithSemanticElement(textBox);
 			AssertAutofill(textBox, "off");
 

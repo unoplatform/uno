@@ -30,12 +30,14 @@ public partial class Given_TextBox
 		var inputScope = new InputScope();
 		inputScope.Names.Add(new InputScopeName(scope));
 		var SUT = new TextBox { Width = 200, AcceptsReturn = acceptsReturn, IsTextPredictionEnabled = isTextPredictionEnabled, InputScope = inputScope };
+		using var _ = SimulateAndroidBrowser(false);
 		await UITestHelper.Load(SUT);
 
 		SUT.Focus(FocusState.Programmatic);
 		await TestServices.WindowHelper.WaitForIdle();
 
 		Assert.AreEqual("off", await GetHiddenInputAttribute("autocomplete", expectPassword: false));
+		Assert.AreEqual("<none>", await GetHiddenInputAttribute("name", expectPassword: false));
 		Assert.AreEqual(isTextPredictionEnabled ? "on" : "off", await GetHiddenInputAttribute("autocorrect", expectPassword: false));
 	}
 
@@ -48,6 +50,7 @@ public partial class Given_TextBox
 		var password = new PasswordBox { Width = 200 };
 		var second = new TextBox { Width = 200, IsTextPredictionEnabled = false };
 		var panel = new StackPanel { Children = { first, password, second } };
+		using var _ = SimulateAndroidBrowser(false);
 		await UITestHelper.Load(panel);
 
 		first.Focus(FocusState.Programmatic);
@@ -86,6 +89,7 @@ public partial class Given_TextBox
 			"ComboBox" => new ComboBox { Width = 200, IsEditable = true, ItemsSource = new[] { "One", "Two" } },
 			_ => new RichEditBox { Width = 200 },
 		};
+		using var _ = SimulateAndroidBrowser(false);
 		await UITestHelper.Load(SUT);
 
 		SUT.Focus(FocusState.Programmatic);

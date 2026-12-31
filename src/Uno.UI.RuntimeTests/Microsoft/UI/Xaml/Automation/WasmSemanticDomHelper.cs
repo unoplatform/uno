@@ -48,11 +48,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		}
 
 		/// <summary>
-		/// Makes the runtime treat the browser as one on Android until the result is disposed.
+		/// Makes the runtime treat the browser as one on Android, or as one that isn't, until the result is disposed.
 		/// </summary>
-		public static IDisposable SimulateAndroidBrowser()
+		public static IDisposable SimulateAndroidBrowser(bool isAndroid = true)
 		{
-			var previous = InvokeBrowserJs("(function(){const h=globalThis.Uno.UI.Runtime.BrowserInputHelper;const p=h.isAndroid;h.isAndroid=true;return String(p);})()");
+			var previous = InvokeBrowserJs($"(function(){{const h=globalThis.Uno.UI.Runtime.BrowserInputHelper;const p=h.isAndroid;h.isAndroid={(isAndroid ? "true" : "false")};return String(p);}})()");
 			return Disposable.Create(() => InvokeBrowserJs($"(function(){{globalThis.Uno.UI.Runtime.BrowserInputHelper.isAndroid={previous};return '';}})()"));
 		}
 
