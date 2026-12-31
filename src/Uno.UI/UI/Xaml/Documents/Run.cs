@@ -53,7 +53,7 @@ namespace Microsoft.UI.Xaml.Documents
 		protected override void OnForegroundChanged()
 		{
 			base.OnForegroundChanged();
-			InvalidateInlinesForFormatChange();
+			InvalidateInlinesForForegroundChange();
 		}
 
 		protected override void OnFontFamilyChanged()
@@ -224,6 +224,16 @@ namespace Microsoft.UI.Xaml.Documents
 				new FrameworkPropertyMetadata(default(FlowDirection), FrameworkPropertyMetadataOptions.Inherits, (DependencyObject dO, DependencyPropertyChangedEventArgs args) => ((Run)dO).OnFlowDirectionChanged()));
 
 		private void OnFlowDirectionChanged() => InvalidateInlinesForFormatChange();
+
+		/// <summary>Set by a control that lays out runs of its own and sets their direction (RichEditBox, math).</summary>
+		internal bool OwnerSetsFlowDirection { get; set; }
+
+		/// <summary>
+		/// Whether the app set FlowDirection on this run, rather than it being inherited: WinUI then marks the run's
+		/// direction even when it is the control's (ParagraphTextSource::GetDirectionalControl).
+		/// </summary>
+		internal bool HasExplicitFlowDirection
+			=> !OwnerSetsFlowDirection && !IsPropertyDefaultByIndex(KnownPropertyIndex.Run_FlowDirection);
 
 		private static (int CodePoint, int Length) GetCodePoint(ReadOnlySpan<char> text, int i)
 		{

@@ -62,8 +62,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private bool m_isPresenterHeightResized;
 		private Size m_presenterSizeBeforeResize;
 		private Size? m_lastPresenterRectSize;
-		private (Size PlacementSize, Size PresenterRectSize)? m_pendingPlacement;
-		private Control m_pendingPlacementPresenter;
 		private bool m_allowPresenterResizing = true;
 
 		internal bool IsTargetPositionSet => m_isTargetPositionSet;
@@ -97,6 +95,25 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private protected bool WasOpenedByTouch => m_inputDeviceTypeUsedToOpen == InputDeviceType.Touch;
 
 		internal FlyoutPlacementMode EffectivePlacement => m_hasPlacementOverride ? m_placementOverride : Placement;
+
+		/// <summary>
+		/// Gets the effective placement for the given flow direction: the side the flyout opens on is reversed for right-to-left,
+		/// while edge alignments (the AlignedLeft/AlignedRight suffixes) stay physical, matching WinUI's GetEffectivePlacementMode
+		/// which only mirrors the major placement.
+		/// </summary>
+		internal FlyoutPlacementMode GetEffectivePlacement(FlowDirection flowDirection)
+			=> flowDirection is FlowDirection.RightToLeft ? MirrorPlacement(EffectivePlacement) : EffectivePlacement;
+
+		private static FlyoutPlacementMode MirrorPlacement(FlyoutPlacementMode placement) => placement switch
+		{
+			FlyoutPlacementMode.Left => FlyoutPlacementMode.Right,
+			FlyoutPlacementMode.Right => FlyoutPlacementMode.Left,
+			FlyoutPlacementMode.LeftEdgeAlignedTop => FlyoutPlacementMode.RightEdgeAlignedTop,
+			FlyoutPlacementMode.LeftEdgeAlignedBottom => FlyoutPlacementMode.RightEdgeAlignedBottom,
+			FlyoutPlacementMode.RightEdgeAlignedTop => FlyoutPlacementMode.LeftEdgeAlignedTop,
+			FlyoutPlacementMode.RightEdgeAlignedBottom => FlyoutPlacementMode.LeftEdgeAlignedBottom,
+			_ => placement,
+		};
 
 		protected FlyoutBase()
 		{
@@ -624,7 +641,9 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				}
 			}
 
-			_popup.DesiredPlacement = EffectivePlacement switch
+			// Placements are expressed relative to the target's flow direction, so horizontal ones are reversed for right-to-left targets
+			// (WinUI: GetEffectivePlacementMode). The popup panel positions the popup in left-to-right window coordinates.
+			_popup.DesiredPlacement = GetEffectivePlacement(placementTarget?.FlowDirection ?? FlowDirection.LeftToRight) switch
 			{
 				FlyoutPlacementMode.Top => PopupPlacementMode.Top,
 				FlyoutPlacementMode.Bottom => PopupPlacementMode.Bottom,
@@ -651,8 +670,35 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			SetPopupLightDismissBehavior();
 
-			// Reset forced resizing of width/height to get content's auto dimensions.
 			ResetPresenterSize();
+
+			// MUX Reference FlyoutBase_partial.cpp, tag winui3/release/2.4.0, commit e8442d07a
+			// FlyoutBase::Open. Only FlyoutBasePopupPanel measures the presenter with an infinite size and sizes it to its place
+			// (OnPresenterPlaced), so only its presenters get Open's sizes.
+			// TODO Uno: the date and time picker flyouts keep the plain PopupPanel, which measures with the window's size rather than
+			// an infinite one (CPopupRoot::MeasureOverride), and doesn't size the presenter to its place. Their LoopingSelectors would
+			// fill it, so their presenters keep their own size and the Width of their style, where WinUI's are NaN: placed, they come
+			// out at their MinWidth (the same value); Full, at the area's width.
+			if (GetPresenter() is { } presenter && _popup?.PopupPanel is FlyoutBasePopupPanel)
+			{
+				if (EffectivePlacement == FlyoutPlacementMode.Full && CanResizePresenter)
+				{
+					// In full mode we don't need to measure the presenter's size to determine placement.
+					// By default Popup will give it infinite size, which we don't want for perf reasons.
+					// The actual size will be set after the popup is loaded. For now we'll just set size to 1.
+					presenter.Width = 1;
+					presenter.Height = 1;
+					m_isPresenterWidthResized = true;
+					m_isPresenterHeightResized = true;
+					m_presenterSizeBeforeResize = new Size(1, 1);
+				}
+				else
+				{
+					// Reset forced resizing of width/height to get content's auto dimensions.
+					presenter.Width = double.NaN;
+					presenter.Height = double.NaN;
+				}
+			}
 
 			try
 			{
@@ -1222,7 +1268,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// </summary>
 		internal void NotifyInputPaneStateChange(bool isInputPaneVisible)
 		{
-			if (!isInputPaneVisible)
+			// A full presenter keeps its size: it's placed again in the new area (FlyoutBase::NotifyInputPaneStateChange).
+			if (!isInputPaneVisible && EffectivePlacement != FlyoutPlacementMode.Full)
 			{
 				// The presenter's size was reduced by us to fit it on screen.
 				// Now that the IHM is going away, let it size itself again.
@@ -1230,16 +1277,23 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			}
 
 			// Uno places the presenter when its popup panel arranges, which resizes it again if needed (OnPresenterPlaced).
+			// A presenter that can't be resized is measured with the area above the pane (FlyoutBasePopupPanel), so measure it again.
+			if (!m_allowPresenterResizing)
+			{
+				_popup?.PopupPanel?.InvalidateMeasure();
+			}
+
 			_popup?.PopupPanel?.InvalidateArrange();
 		}
 
 		/// <summary>
-		/// Whether the presenter can be shrunk to fit next to its target, as WinUI's ResizeToFit does.
+		/// Whether the presenter is sized to its place, as WinUI's PerformPlacement does: shrunk to fit next to its target
+		/// (ResizeToFit), or given the area of a full flyout.
 		/// </summary>
 		/// <remarks>
-		/// Uno leaves out the flyouts shown at a point and the full ones: their popup panel places them from their own size.
+		/// Uno leaves out the flyouts shown at a point: their popup panel places them from their own size.
 		/// </remarks>
-		internal bool CanResizePresenter => m_allowPresenterResizing && !m_isTargetPositionSet && EffectivePlacement != FlyoutPlacementMode.Full;
+		internal bool CanResizePresenter => m_allowPresenterResizing && !m_isTargetPositionSet;
 
 		/// <summary>
 		/// The size the presenter is placed from: its size before being shrunk on each axis it was shrunk on, so it keeps the
@@ -1250,10 +1304,15 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			m_isPresenterHeightResized ? m_presenterSizeBeforeResize.Height : desiredSize.Height);
 
 		/// <summary>
-		/// Called once the popup panel placed the presenter. When that place doesn't match the presenter's size, the presenter
-		/// is sized to it after the layout pass, as WinUI does in PerformPlacement when the presenter, its target or the input
-		/// pane change.
+		/// Called once the popup panel placed the presenter, before it arranges it. When that place doesn't match the presenter's
+		/// size, the presenter is sized to it, as WinUI does in PerformPlacement when the presenter, its target or the input pane
+		/// change.
 		/// </summary>
+		/// <remarks>
+		/// WinUI sizes the presenter in its SizeChanged handler. Uno updates effective viewports while it arranges, so it sizes the
+		/// presenter before arranging it: arranged first at the unconstrained size it was measured at, the presenter would let a
+		/// virtualizing panel in it realize all its items, which doesn't happen on WinUI.
+		/// </remarks>
 		internal void OnPresenterPlaced(Size placementSize, Size presenterRectSize, Size desiredSize)
 		{
 			if (!CanResizePresenter || AreClose(presenterRectSize, desiredSize))
@@ -1277,29 +1336,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				return;
 			}
 
-			m_pendingPlacement = (placementSize, presenterRectSize);
-
-			if (m_pendingPlacementPresenter is null && GetPresenter() is { } presenter)
-			{
-				m_pendingPlacementPresenter = presenter;
-				presenter.LayoutUpdated += OnPresenterLayoutUpdated;
-			}
-		}
-
-		private void OnPresenterLayoutUpdated(object sender, object args)
-		{
-			// LayoutUpdated has no sender, as in WinUI: unsubscribe from the presenter it was added to, which may since have been replaced.
-			if (m_pendingPlacementPresenter is { } presenter)
-			{
-				presenter.LayoutUpdated -= OnPresenterLayoutUpdated;
-				m_pendingPlacementPresenter = null;
-			}
-
-			if (m_pendingPlacement is { } pendingPlacement)
-			{
-				m_pendingPlacement = null;
-				PerformPlacement(pendingPlacement.PlacementSize, pendingPlacement.PresenterRectSize);
-			}
+			PerformPlacement(placementSize, presenterRectSize);
 		}
 
 		// MUX Reference FlyoutBase_partial.cpp (PerformPlacement), commit b9fa30e549de859f15fb84f153cc6136b981d10a: only the
@@ -1337,7 +1374,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				{
 					if (wasResized)
 					{
-						presenter.ClearValue(property);
+						presenter.SetValue(property, double.NaN);
 					}
 
 					return false;
@@ -1357,25 +1394,25 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			if (GetPresenter() is { } presenter)
 			{
-				// Uno clears the forced size instead of setting NaN, so a FlyoutPresenterStyle Width or Height still applies.
+				// As WinUI, the presenter's own size is NaN, whatever its style sets (FlyoutBase::Open).
 				if (m_isPresenterWidthResized)
 				{
-					presenter.ClearValue(FrameworkElement.WidthProperty);
+					presenter.Width = double.NaN;
 				}
 
 				if (m_isPresenterHeightResized)
 				{
-					presenter.ClearValue(FrameworkElement.HeightProperty);
+					presenter.Height = double.NaN;
 				}
 			}
 
 			m_isPresenterWidthResized = false;
 			m_isPresenterHeightResized = false;
 			m_lastPresenterRectSize = null;
-			m_pendingPlacement = null;
 		}
 
-		private static bool AreClose(double value1, double value2) => Math.Abs(value1 - value2) < 0.5;
+		// As WinUI's PerformPlacement, which compares the presenter's size with its place exactly.
+		private static bool AreClose(double value1, double value2) => value1 == value2;
 
 		private static bool AreClose(Size size1, Size size2) => AreClose(size1.Width, size2.Width) && AreClose(size1.Height, size2.Height);
 
@@ -1403,9 +1440,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			double verticalOffset = 0.0;
 			double maxWidth = double.NaN;
 			double maxHeight = double.NaN;
-			FrameworkElement spPopupAsFE;
-			FlowDirection flowDirection = FlowDirection.LeftToRight;
-			//FlowDirection targetFlowDirection = FlowDirection.LeftToRight;
 			bool isMenuFlyout = this is MenuFlyout;
 			bool preferTopPlacement = false;
 
@@ -1415,6 +1449,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			horizontalOffset = m_targetPoint.X;
 			verticalOffset = m_targetPoint.Y;
 
+			FlowDirection flowDirection = _popup.FlowDirection;
+			bool isRightToLeft = flowDirection is FlowDirection.RightToLeft;
 			FlyoutPlacementMode placementMode = EffectivePlacement;
 
 			// We want to preserve existing MenuFlyout behavior - it will continue to ignore the Placement property.
@@ -1459,6 +1495,14 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				}
 			}
 
+			if (isRightToLeft && !m_isPositionedForDateTimePicker)
+			{
+				// Uno: WinUI positions a right-to-left popup by its top-right corner, so the offset computed above (with the placement
+				// not mirrored) is the presenter's right edge there. Uno works in left-to-right window coordinates, so convert it to the
+				// left edge. A menu thus opens towards the left of its point.
+				horizontalOffset -= presenterSize.Width;
+			}
+
 			preferTopPlacement = (m_inputDeviceTypeUsedToOpen == InputDeviceType.Touch) && isMenuFlyout;
 			//bool useHandednessPlacement = (m_inputDeviceTypeUsedToOpen == DirectUI.InputDeviceType.Pen) && isMenuFlyout;
 			//var useHandednessPlacement = false; // Uno TODO
@@ -1492,14 +1536,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			//			horizontalOffset = m_exclusionRect.X + m_exclusionRect.Width;
 			//			break;
 			//	}
-			//}
-
-			spPopupAsFE = _popup;
-			//flowDirection = (spPopupAsFE.FlowDirection);
-			//if (m_isPositionedAtPoint)
-			//{
-			//	targetFlowDirection = (m_tpPlacementTarget.FlowDirection);
-			//	Debug.Assert(flowDirection == targetFlowDirection);
 			//}
 
 			//bool isRTL = (flowDirection == xaml.FlowDirection_RightToLeft);
@@ -1618,55 +1654,31 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				//(m_tpPresenter as Control.put_MaxHeight(
 				//	double.IsNaN(maxHeight) ? availableWindowRect.Height : Math.Min(maxHeight, availableWindowRect.Height)));
 
-				if (flowDirection == FlowDirection.LeftToRight)
+				// Adjust the target position if the current target is out of the Xaml window bounds
+				if (horizontalOffset + presenterSize.Width > availableWindowRect.X + availableWindowRect.Width)
 				{
-					// Adjust the target position if the current target is out of the Xaml window bounds
-					if (horizontalOffset + presenterSize.Width > availableWindowRect.X + availableWindowRect.Width)
+					if (m_isPositionedAtPoint)
 					{
-						if (m_isPositionedAtPoint)
-						{
-							// Update the target horizontal position if the target is out of the available rect
-							horizontalOffset -= Math.Min(presenterSize.Width, horizontalOffset);
-						}
-						else
-						{
-							// Used for date and time picker flyouts
-							horizontalOffset = availableWindowRect.X + availableWindowRect.Width - presenterSize.Width;
-							horizontalOffset = Math.Max(availableWindowRect.X, horizontalOffset);
-						}
+						// Update the target horizontal position if the target is out of the available rect
+						horizontalOffset -= Math.Min(presenterSize.Width, horizontalOffset);
+					}
+					else
+					{
+						// Used for date and time picker flyouts
+						horizontalOffset = availableWindowRect.X + availableWindowRect.Width - presenterSize.Width;
 					}
 				}
-				else
+				else if (isRightToLeft && horizontalOffset < availableWindowRect.X)
 				{
-					// Adjust the target position if the current target is out of the Xaml window bounds
-					if (horizontalOffset - presenterSize.Width < availableWindowRect.X)
+					if (m_isPositionedAtPoint)
 					{
-						if (m_isPositionedAtPoint)
-						{
-							// Update the target horizontal position if the target is out of the available rect
-							horizontalOffset += Math.Min(presenterSize.Width, (availableWindowRect.Width + availableWindowRect.X - horizontalOffset));
-						}
-						else
-						{
-							// Used for date and time picker flyouts
-							horizontalOffset = presenterSize.Width + availableWindowRect.X;
-							horizontalOffset = Math.Min(availableWindowRect.Width + availableWindowRect.X, horizontalOffset);
-						}
+						// Like WinUI's non-windowed branch, only right-to-left opens towards the other side of the point when the
+						// presenter doesn't fit on its left. Left-to-right is clamped below.
+						horizontalOffset += Math.Min(presenterSize.Width, availableWindowRect.X + availableWindowRect.Width - (horizontalOffset + presenterSize.Width));
 					}
 				}
 
-				//// If we couldn't actually fit to the left, flip back to show right.
-				//if (shiftLeftForRightHandedness)
-				//{
-				//	if (!isRTL && horizontalOffset < availableWindowRect.X)
-				//	{
-				//		horizontalOffset += presenterSize.Width;
-				//	}
-				//	else if (isRTL && horizontalOffset + presenterSize.Width >= availableWindowRect.Width)
-				//	{
-				//		horizontalOffset -= presenterSize.Width;
-				//	}
-				//}
+				horizontalOffset = Math.Max(availableWindowRect.X, horizontalOffset);
 
 				// If opening up would cause the flyout to get clipped, we fall back to opening down:
 				if (preferTopPlacement && verticalOffset < availableWindowRect.Y)
@@ -1704,28 +1716,14 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			// Now we'll nudge the popup into view, as long as it fits in the available area
 			if (presenterSize.Width <= availableWindowRect.Width)
 			{
-				// In RTL, the horizontal offset represents the top-right corner instead of the top-left corner
-				if (flowDirection == FlowDirection.RightToLeft)
+				// Uno: unlike WinUI, the offset is the left edge in right-to-left too.
+				if (horizontalOffset < availableWindowRect.X)
 				{
-					if (horizontalOffset - presenterSize.Width < availableWindowRect.X)
-					{
-						horizontalOffset = availableWindowRect.X + presenterSize.Width;
-					}
-					else if (horizontalOffset > availableWindowRect.X + availableWindowRect.Width)
-					{
-						horizontalOffset = availableWindowRect.X + availableWindowRect.Width;
-					}
+					horizontalOffset = availableWindowRect.X;
 				}
-				else
+				else if (horizontalOffset + presenterSize.Width > availableWindowRect.X + availableWindowRect.Width)
 				{
-					if (horizontalOffset < availableWindowRect.X)
-					{
-						horizontalOffset = availableWindowRect.X;
-					}
-					else if (horizontalOffset + presenterSize.Width > availableWindowRect.X + availableWindowRect.Width)
-					{
-						horizontalOffset = availableWindowRect.X + availableWindowRect.Width - presenterSize.Width;
-					}
+					horizontalOffset = availableWindowRect.X + availableWindowRect.Width - presenterSize.Width;
 				}
 			}
 
@@ -1741,9 +1739,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				}
 			}
 
-			double leftMostEdge = (flowDirection == FlowDirection.LeftToRight) ? horizontalOffset : horizontalOffset - presenterSize.Width;
-
-			presenterRect.X = leftMostEdge;
+			presenterRect.X = horizontalOffset;
 			presenterRect.Y = verticalOffset;
 			presenterRect.Width = presenterSize.Width;
 			presenterRect.Height = presenterSize.Height;
