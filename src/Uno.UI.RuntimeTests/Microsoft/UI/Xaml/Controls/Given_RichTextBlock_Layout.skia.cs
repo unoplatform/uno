@@ -174,9 +174,14 @@ public class Given_RichTextBlock_Layout
 			Assert.AreEqual((uint)(resumed.Info.End - 3), resumed.Length, "The overflow should count only the characters after the master's");
 			Assert.AreEqual(overflow.ContentStart!.Offset, overflow.GetPositionFromPoint(new Point(0, 5))!.Offset, "A hit on the ligature's start should be at the overflow's start");
 
-			await WindowHelper.WaitForIdle();
+			// The invalidation goes through the thread pool before it reaches the dispatcher, so an idle dispatcher may not have it yet.
+			await WindowHelper.WaitFor(
+				() => !master.IsMeasureDirtyOrMeasureDirtyPath
+					&& !overflow.IsMeasureDirtyOrMeasureDirtyPath
+					&& GetRecordedLines(master.GetPageNode()!)[^1].Line.Info.End % 2 == 0,
+				timeoutMS: 5000,
+				message: "The master should break between ligatures once the font is there");
 			var last = GetRecordedLines(master.GetPageNode()!)[^1].Line.Info;
-			Assert.AreEqual(0, last.End % 2, "The master should break between ligatures once the font is there");
 			Assert.AreEqual(last.End, GetRecordedLines(overflow.GetPageNode()!)[0].Line.Info.Start, "The overflow should continue where the master breaks");
 		}
 		finally
