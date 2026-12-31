@@ -18,6 +18,7 @@ Indentation is **tabs** (see `.editorconfig`), braces always, `new_line_before_o
   ```
   Keep the `// MUX Reference <file>, tag <tag>, commit <hash>` line accurate — it pins the upstream source. **Uno-native** code omits both the MS copyright and the MUX line.
   **Exception:** in an area tracked by the WinUI port sync (`build/winui-sync/areas/`), the header names only the upstream file (`// MUX Reference AnimatedIcon.properties.cpp`), with no tag or commit: the area's `baseline` records the version.
+  Below the MUX line, a ported source file can carry a `// Port status: …` line and an `// Uno differences:` list (how complete the port is, and how it differs from WinUI). The format and the counting rules are in the `/winui-port` skill, section 2.2.1. When you change a ported member in a file that has a status, update it; never estimate one.
 - Don't add a `_Mux` suffix to ported members — use the natural WinUI name. (See the `/winui-port` skill for the full porting rules.)
 
 ## Idioms
@@ -34,7 +35,7 @@ Indentation is **tabs** (see `.editorconfig`), braces always, `new_line_before_o
 - **Keep them short — a line or two. Never a wall of text:** no paragraph-length blocks, no line-by-line narration of what a method does. A comment growing long usually means the code needs a better name or to be split, not a longer comment.
 - **Don't narrate code removal or change history** — no "removed X", "used to do Y", "no longer needed". A comment states the present reason a line exists; git carries the history. (Rare exception: a genuinely useful note about why something is intentionally *absent*.)
 - **Longer comments are allowed only when:** the user explicitly asks for them; you're **porting from WinUI/MUX** and the upstream source carries explanatory comments (keep those verbatim — fidelity to the original is the point, see the `/winui-port` skill); or a genuinely subtle invariant/algorithm can't be conveyed in a line or two. When in doubt, shorter.
-- A `// MUX Reference …` attribution line (above) is not a history comment — keep it.
+- A `// MUX Reference …` attribution line and the port status block below it (above) are not history comments or walls of text — keep them.
 - A `// TODO Uno:` (or `// UNO TODO`) marker, and the `#if HAS_UNO` gate around it, records a deliberate, un-ported divergence from WinUI — not a history comment, so the rule above never justifies deleting one. When touching the surrounding code, check upstream: if it's now genuinely 1:1 with WinUI, drop the marker and match verbatim; if the gap is real, leave it.
 
 ## Conditional symbols

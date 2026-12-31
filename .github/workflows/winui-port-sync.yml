@@ -91,6 +91,12 @@ jobs:
         shell: pwsh
         run: ./build/winui-sync/tests/run.ps1
 
+      # A table in the run summary. A broken header is a warning, not a reason to skip the sync.
+      - name: Port status
+        shell: pwsh
+        continue-on-error: true
+        run: ./build/winui-sync/check-port-status.ps1
+
       - name: Detect
         id: detect
         shell: pwsh
@@ -205,6 +211,16 @@ jobs:
             --max-budget-usd 3
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git -C .winui-upstream diff:*),Bash(git -C .winui-upstream show:*),Bash(git -C .winui-upstream log:*),Bash(dotnet build src/Uno.UI/Uno.UI.csproj -p:UnoTargetFrameworkOverride=net10.0 -v:q -nologo),Bash(dotnet build src/Uno.UI.RuntimeTests/Uno.UI.RuntimeTests.Generic.csproj -p:UnoTargetFrameworkOverride=net10.0 -v:q -nologo)"
             --disallowedTools "Edit(**/*.csproj),Edit(**/*.proj),Edit(**/*.shproj),Edit(**/*.projitems),Edit(**/*.props),Edit(**/*.targets),Edit(**/*.tasks),Edit(**/*.sln),Edit(**/*.slnf),Edit(**/*.slnx),Edit(**/*.rsp),Edit(**/Directory.*),Edit(**/global.json),Edit(**/NuGet.config),Edit(**/nuget.config),Edit(**/.editorconfig),Edit(**/.globalconfig),Edit(.github/**),Edit(.claude/**),Edit(build/**),Read(//proc/**)"
+
+      - name: Check port status headers
+        if: steps.agent.outcome == 'success'
+        shell: pwsh
+        continue-on-error: true
+        run: >
+          & "$env:RUNNER_TEMP/tools/check-port-status.ps1"
+          -AreaFilter $env:AREA_ID
+          -Detailed
+          -UnoRoot $env:GITHUB_WORKSPACE
 
       - name: Collect result
         if: always()

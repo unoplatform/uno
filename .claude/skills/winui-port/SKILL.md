@@ -130,13 +130,53 @@ Or with commit hash:
 // MUX Reference <SourceFile.cpp>, commit 9d6fb15c0
 ```
 
+#### 2.2.1. Port Status
+
+Directly below its `MUX Reference` line(s), a ported source file says how completely it is ported and how it differs from WinUI:
+
+```csharp
+// MUX Reference ControlName_Partial.cpp
+// Port status: 74% complete (155 members: 98 exact, 15 adapted, 6 partial, 36 missing)
+// Uno differences:
+// - Constructor, destructor: listeners are hooked on Loaded and revoked on Unloaded.
+// - [workaround] OnApplyTemplate: reads the flyout from PART_LayoutRoot's resources. Remove when #1234 is fixed.
+// - [partial] Popup layout (6 members): no windowed popups.
+// - [missing] Carousel panel (36 members).
+```
+
+**The numbers come from a member-by-member comparison with the upstream file, never from an estimate.** If you did not compare the whole file, do not write a status: a missing status means "not assessed", which is honest; a guessed one hides bugs.
+
+Count each upstream member once, in the Uno file that holds it (or, when it is missing, should hold it). Members are the functions of a `.cpp`; the fields, constants and inline functions of a header; the property and event registrations of a `.properties.cpp`; the members and enum values of an `.idl`. Overloads count separately. Leave out members that mean nothing in Uno (telemetry, `RuntimeProfiler`, COM plumbing).
+
+| Kind | Meaning |
+|---|---|
+| exact | Same behavior, statement by statement. C# syntax, `SerialDisposable` revokers and similar mechanical conversions are still exact. |
+| adapted | All of the member's behavior is there, but a part is done differently for Uno. |
+| partial | Some of the member's behavior is not ported. |
+| missing | Not ported, commented out, or a stub. |
+
+- **Percentage** = (exact + adapted + half of partial) / all members, rounded down. Leave kinds with a count of 0 out of the brackets.
+- **`Uno differences:`** is required unless every member is exact. One line per difference, naming the member(s); group related ones and aim for at most 8 lines. A tag, when there is one, comes first. Say what differs; the full reason stays in the marker comment next to the code.
+  - `[workaround]`: temporary. Say what has to happen before it can go, when known.
+  - `[partial]` and `[missing]`: at least one line each when their count is not 0.
+  - No tag: a lasting difference between C#/Uno Platform and WinUI.
+  - Members that exist only in Uno are listed as `Uno only` and are not counted.
+- A difference that is not marked in the code (see 2.8 and 2.10) is a bug to fix, not an `adapted` member.
+- A file that only declares the type (`ControlName.cs`) says `// Port status: declaration only`.
+- **No status** on `.uno.cs` files, tests, samples, and XAML.
+- **Verbatim copies** that the WinUI port sync replaces (`mirror` in `build/winui-sync/areas/`) say so on the `MUX Reference` line itself, which is the only line the sync keeps: `<!-- MUX Reference src\controls\dev\TreeView\TreeView.xaml, 1:1 mirror copy -->`. A mirrored file without a header stays without one.
+
+**Snippet or incremental ports:** when the file already has a status, update its counts and differences for the members you touched. When it has none, add one only if you compare the whole file.
+
+In an area tracked by the sync, `./build/winui-sync/check-port-status.ps1 -AreaFilter <id> -Detailed` checks the arithmetic and lists every file.
+
 #### 2.3. File Layout Rules
 
 **MANDATORY**: Every ported C++ source pair (`ControlName.h` + `ControlName.cpp`) **MUST** be broken down into separate partial-class files. A single monolithic `.cs` file containing both field declarations and method implementations is **never acceptable** — even for small or simple types. The required split is:
 
 | File | Content |
 |------|---------|
-| `ControlName.cs` | **Declaration only** — `public partial class ControlName : BaseType { }` with the MUX reference header, XML doc `<summary>`, and nothing else |
+| `ControlName.cs` | **Declaration only** — `public partial class ControlName : BaseType { }` with the MUX reference header, `// Port status: declaration only`, XML doc `<summary>`, and nothing else |
 | `ControlName.h.mux.cs` | **From the C++ header** — private fields, constants, inline method bodies. Omit this file only if the header has zero fields and zero inline method bodies |
 | `ControlName.mux.cs` | **From the C++ implementation** — all method bodies, in the same order as the `.cpp` file |
 | `ControlName.partial.h.mux.cs` | **From `_Partial.h`** — fields and inline methods from the partial header. Only when `ControlName_Partial.h` exists. **Must be a separate file** — do not merge into `ControlName.h.mux.cs` |
@@ -535,8 +575,9 @@ Produce a detailed summary containing:
    - Potential leaks
    - Unported sections
    - Composition API workarounds
-9. **Potential issues**: Anything that may need manual attention
-10. **Next steps**: Recommended actions (build, test, review specific TODOs)
+9. **Port status**: One table row per ported file: percentage, exact/adapted/partial/missing counts, and its Uno differences (see 2.2.1)
+10. **Potential issues**: Anything that may need manual attention
+11. **Next steps**: Recommended actions (build, test, review specific TODOs)
 
 ---
 

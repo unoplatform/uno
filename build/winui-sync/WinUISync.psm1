@@ -1301,4 +1301,101 @@ function Publish-SyncArea {
 
 #endregion
 
+#region port status headers
+
+$script:PortStatusPattern = '^\s*//\s*Port status:\s*(.*?)\s*$'
+$script:MirrorMarker = '1:1 mirror copy'
+
+# Reads the port status at the top of a ported .cs file. The format is defined in
+# .claude/skills/winui-port/SKILL.md. Kind is 'assessed', 'declaration', 'not assessed' (a port without
+# a status) or 'none' (not a port).
+function Read-PortStatusHeader {
+	param([Parameter(Mandatory)][string]$Path, [int]$HeaderLines = 60)
+	$lines = [string[]]((ConvertFrom-FileBytes ([System.IO.File]::ReadAllBytes($Path))).Text.Replace("`r`n", "`n") -split "`n" | Select-Object -First $HeaderLines)
+	# Some headers sit below a generated banner or the usings. An indented line that far down only cites upstream.
+	$isPort = (Find-MuxReferenceLine -Lines $lines) -ge 0 -or @($lines -match '^//\s*MUX Reference').Count -gt 0
+	$found = @(0..($lines.Count - 1) | Where-Object { $lines[$_] -match $script:PortStatusPattern })
+	$errors = [System.Collections.Generic.List[string]]::new()
+	$result = [pscustomobject]@{
+		Path = $Path; Kind = $(if ($isPort) { 'not assessed' } else { 'none' })
+		Percent = $null; Total = 0; Exact = 0; Adapted = 0; Partial = 0; Missing = 0; Errors = $errors
+	}
+	if ($found.Count -eq 0) { return $result }
+	if (-not $isPort) { $errors.Add('has a port status but no MUX Reference header') }
+	if ($found.Count -gt 1) { $errors.Add('has more than one port status'); return $result }
+
+	$status = [regex]::Match($lines[$found[0]], $script:PortStatusPattern).Groups[1].Value
+	if ($status -eq 'declaration only') { $result.Kind = 'declaration'; return $result }
+	$match = [regex]::Match($status, '^(\d+)% complete \((\d+) members?: (\d+ (?:exact|adapted|partial|missing)(?:, \d+ (?:exact|adapted|partial|missing))*)\)$')
+	if (-not $match.Success -or [int]$match.Groups[2].Value -eq 0) { $errors.Add("port status cannot be read: '$status'"); return $result }
+
+	$result.Kind = 'assessed'
+	$result.Percent = [int]$match.Groups[1].Value
+	$result.Total = [int]$match.Groups[2].Value
+	foreach ($part in $match.Groups[3].Value -split ', ') {
+		$count, $name = $part -split ' '
+		$result.$name += [int]$count
+	}
+	$sum = $result.Exact + $result.Adapted + $result.Partial + $result.Missing
+	if ($sum -ne $result.Total) { $errors.Add("port status says $($result.Total) members, but its counts add up to $sum"); return $result }
+	$percent = Get-PortPercent $result
+	if ($percent -ne $result.Percent) { $errors.Add("port status says $($result.Percent)%, but its counts give $percent%") }
+
+	# The comment lines right below the status.
+	$notes = @(for ($i = $found[0] + 1; $i -lt $lines.Count -and $lines[$i] -match '^\s*//'; $i++) { $lines[$i] })
+	$hasNotes = @($notes -match '^\s*//\s*Uno differences:').Count -gt 0 -and @($notes -match '^\s*//\s*- ').Count -gt 0
+	if ($result.Exact -lt $sum -and -not $hasNotes) { $errors.Add("members differ from WinUI, but no 'Uno differences:' list says how") }
+	foreach ($name in 'partial', 'missing') {
+		if ($hasNotes -and $result.$name -gt 0 -and @($notes -match "^\s*//\s*- \[$name\]").Count -eq 0) { $errors.Add("has $name members, but no '- [$name]' line") }
+	}
+	$result
+}
+
+# How complete a port is: a partial member counts half. Rounded down, so 100 always means nothing is missing.
+function Get-PortPercent {
+	param([Parameter(Mandatory)]$Counts)
+	$total = $Counts.Exact + $Counts.Adapted + $Counts.Partial + $Counts.Missing
+	if ($total -eq 0) { return $null }
+	[int][math]::Floor((2 * ($Counts.Exact + $Counts.Adapted) + $Counts.Partial) * 100 / (2 * $total))
+}
+
+# Adds up the port status of an area's ported .cs sources and checks the headers of its mirrored files.
+function Get-AreaPortStatus {
+	param([Parameter(Mandatory)]$Area, [Parameter(Mandatory)][string]$UnoRoot)
+	$errors = [System.Collections.Generic.List[string]]::new()
+	$mirrored = @((Get-AreaMirror $Area) | ForEach-Object { $_.uno })
+	$isMarked = {
+		param($file)
+		$lines = [string[]](Get-Content -LiteralPath $file -TotalCount 15)
+		$index = if ($lines) { Find-MuxReferenceLine -Lines $lines } else { -1 }
+		if ($index -lt 0) { return $null }
+		$lines[$index].Contains($script:MirrorMarker)
+	}
+	foreach ($uno in $mirrored) {
+		$path = Join-Path $UnoRoot $uno
+		if ((Test-Path -LiteralPath $path) -and (& $isMarked $path) -eq $false) { $errors.Add("${uno}: mirrored by the sync, so its MUX Reference line should end with ', $script:MirrorMarker'") }
+	}
+
+	$roots = @($Area.uno.sources | ForEach-Object { Join-Path $UnoRoot $_ } | Where-Object { Test-Path -LiteralPath $_ })
+	$files = @(if ($roots) { Get-ChildItem -LiteralPath $roots -Recurse -File -Include *.cs, *.xaml | Sort-Object FullName -Unique })
+	$details = @(foreach ($file in $files) {
+			$relative = [System.IO.Path]::GetRelativePath($UnoRoot, $file.FullName).Replace('\', '/')
+			if ($mirrored -notcontains $relative -and (& $isMarked $file.FullName)) { $errors.Add("${relative}: says '$script:MirrorMarker', but is not listed under the area's mirror") }
+			if ($file.Extension -ne '.cs') { continue }
+			$status = Read-PortStatusHeader $file.FullName
+			$status.Path = $relative
+			foreach ($e in $status.Errors) { $errors.Add("${relative}: $e") }
+			if ($status.Kind -ne 'none') { $status }
+		})
+	$result = [pscustomobject]@{
+		Id = $Area.id; Files = $details.Count; Assessed = @($details | Where-Object Kind -NE 'not assessed').Count
+		Percent = $null; Total = 0; Exact = 0; Adapted = 0; Partial = 0; Missing = 0; Details = $details; Errors = $errors
+	}
+	foreach ($d in $details) { foreach ($name in 'Total', 'Exact', 'Adapted', 'Partial', 'Missing') { $result.$name += $d.$name } }
+	$result.Percent = Get-PortPercent $result
+	$result
+}
+
+#endregion
+
 Export-ModuleMember -Function *-*

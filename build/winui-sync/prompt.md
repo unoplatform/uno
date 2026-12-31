@@ -39,7 +39,12 @@ line of history, so do not rely on it to find changes.
 6. `MUX Reference` headers in this area name only the upstream file(s): the area's baseline records
    the version. Do not add a `tag ...` or `commit ...` to a header; remove one where you find it in a
    file you change. A new Uno file gets a header naming its upstream file.
-7. Tests: port upstream test changes into the Uno test paths above, following how the existing
+7. `Port status` headers (`/winui-port` section 2.2.1) stay true. In every file you change that has
+   one, update the counts, the percentage and the `Uno differences` for the members you touched. When
+   you skip a change, the member it belongs to becomes partial or missing in that file, with a line
+   that says so. A new Uno source file you port completely gets a status. Do not add one to an existing
+   file that has none: it needs a comparison of the whole file, which is not part of this task.
+8. Tests: port upstream test changes into the Uno test paths above, following how the existing
    tests there were ported. Do not run tests.
 
 ## What to port, what to leave
