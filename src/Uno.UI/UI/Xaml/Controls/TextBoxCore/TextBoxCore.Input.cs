@@ -471,6 +471,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	{
 		TextBoxView?.UpdateProperties();
 		ImeSessionCoordinator.UpdateSession(this, ImeSessionUpdate.InputScope);
+		Uno.Helpers.UIElementAccessibilityHelper.NotifyTextControlStateChanged(Owner);
 	}
 
 	partial void OnAcceptsReturnChangedPartial(bool newValue)
@@ -493,6 +494,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	{
 		TextBoxView?.UpdateProperties();
 		ImeSessionCoordinator.UpdateSession(this, ImeSessionUpdate.TextPrediction);
+		Uno.Helpers.UIElementAccessibilityHelper.NotifyTextControlStateChanged(Owner);
 	}
 
 	partial void OnMaxLengthChangedPartial(int newValue) => TextBoxView?.UpdateMaxLength();
