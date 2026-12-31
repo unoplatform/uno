@@ -24,7 +24,7 @@ User inputs are usually propagated using `RoutedEvents`. See Uno's [routed event
 | `PointerMoved`                | Yes     | Yes              | Yes     | Yes          | [Documentation](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.uielement.pointermoved) |
 | `PointerPressed`              | Yes     | Yes              | Yes     | Yes          | [Documentation](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.uielement.pointerpressed) |
 | `PointerReleased`             | Yes     | Yes              | Yes     | Yes          | [Documentation](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.uielement.pointerreleased) |
-| `PointerWheelChanged`         | No      | No               | Yes     | Yes          | [Documentation](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.uielement.pointerwheelchanged) |
+| `PointerWheelChanged`         | No      | Yes              | Yes     | Yes          | [Documentation](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.uielement.pointerwheelchanged) |
 | **_manipulation events_**
 | `ManipulationStarting`        | Yes     | Yes              | Yes     | Yes          | [Documentation](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.uielement.manipulationstarting) |
 | `ManipulationStarted`         | Yes     | Yes              | Yes     | Yes          | [Documentation](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.uielement.manipulationstarted) |
@@ -137,14 +137,23 @@ but Uno does not rely on native `[got|lost]pointercapture` events.
 
 ### iPadOS mouse support
 
-To differentiate between mouse and touch device type for pointer events, include the following in your app's `Info.plist`:
+A mouse or a trackpad connected to an iPad works like on the desktop targets:
+
+* The mouse is reported with `PointerDeviceType.Mouse`, and always with the same pointer ID.
+* Moving the mouse without pressing a button raises `PointerEntered`, `PointerMoved` and `PointerExited`.
+* The left, right, middle, back and forward buttons are reported in `PointerPointProperties`. A right click (or a two-finger click on a trackpad) raises `RightTapped` and opens the `ContextFlyout`.
+* The wheel and two-finger scrolling raise `PointerWheelChanged`. iPadOS turns Shift + wheel into a horizontal scroll before the app receives it.
+* `KeyModifiers` is set from the connected keyboard, with Command as `VirtualKeyModifiers.Windows` and Option as `VirtualKeyModifiers.Menu`.
+* The pointer follows the cursor of the element below it, see [Using pointer cursors](xref:Uno.Features.Cursors).
+
+This requires the following in your app's `Info.plist`, which the Uno Platform templates already include:
 
 ```xml
   <key>UIApplicationSupportsIndirectInputEvents</key>
   <true/>
 ```
 
-Without this key, the current version of iPadOS reports mouse interaction as normal touch.
+Without this key, iPadOS reports mouse clicks as normal touches.
 
 ## Manipulation Events
 
