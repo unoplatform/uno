@@ -318,21 +318,24 @@ public class Given_McpUpstreamClient
 
 	[TestMethod]
 	[Description("Demonstrates the bug: fire-and-forget on an async callback returns before the body completes")]
-	public void Bug3_FireAndForget_DoesNotCompleteCallback()
+	public async Task Bug3_FireAndForget_DoesNotCompleteCallback()
 	{
 		var completed = false;
+		TaskCompletionSource gate = new();
 		Func<Task> asyncCallback = async () =>
 		{
-			await Task.Yield();
+			await gate.Task;
 			completed = true;
 		};
 
-#pragma warning disable VSTHRD110 // Observe the awaitable result
-		asyncCallback.Invoke(); // fire-and-forget — the bug
-#pragma warning restore VSTHRD110
+		var pending = asyncCallback.Invoke(); // not awaited — the bug
 
 		// The callback has not yet completed because we didn't await
 		completed.Should().BeFalse("fire-and-forget does not await the async body");
+
+		gate.SetResult();
+		await pending;
+		completed.Should().BeTrue("the callback completes once its own work does");
 	}
 
 	// -------------------------------------------------------------------
