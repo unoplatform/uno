@@ -144,9 +144,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void InvalidateBlockContent()
 		{
-			// Clear selection, since content has changed selection start/end may no longer be valid.
-			ClearSelectionOnContentChangedPartial();
-
 			// Delete the cached collection of focusable children on any content change.
 			// It gets repopulated on the next usage.
 			_focusableChildrenCollection = null;
@@ -162,6 +159,10 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			InvalidateRichTextBlock();
+
+			// Clear selection, since content has changed selection start/end may no longer be valid. After the invalidation, as in
+			// WinUI: before it, the view would format the new text against the old lines.
+			ClearSelectionOnContentChangedPartial();
 		}
 
 		partial void ClearSelectionOnContentChangedPartial();
@@ -270,7 +271,7 @@ namespace Microsoft.UI.Xaml.Controls
 			else if (that.IsTextSelectionEnabled && SupportsSelection(e))
 			{
 				var point = e.GetCurrentPoint(that);
-				var index = that.GetCharacterIndexAtPoint(point.Position, true);
+				var index = that.GetCharacterIndexAtPoint(point.Position);
 				that._selectionOnPointerPressed = that.Selection;
 				if (index >= 0)
 				{
@@ -379,7 +380,7 @@ namespace Microsoft.UI.Xaml.Controls
 			if (that._isPressed && that.IsTextSelectionEnabled && SupportsSelection(e))
 			{
 				var point = e.GetCurrentPoint(that);
-				var index = that.GetCharacterIndexAtPoint(point.Position, true);
+				var index = that.GetCharacterIndexAtPoint(point.Position);
 				if (index >= 0)
 				{
 					that.Selection = that.Selection with { end = index };
@@ -608,10 +609,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		private Hyperlink? FindHyperlinkAt(PointerRoutedEventArgs e)
-		{
-			return FindHyperlinkAtSkia(e);
-		}
+		private Hyperlink? FindHyperlinkAt(PointerRoutedEventArgs e) => HitTestLink(e.GetCurrentPoint(this).Position);
 
 		#endregion
 
@@ -651,10 +649,7 @@ namespace Microsoft.UI.Xaml.Controls
 		/// <summary>
 		/// Gets the character index at the given point, searching across all paragraphs.
 		/// </summary>
-		private int GetCharacterIndexAtPoint(Point point, bool extended = false)
-		{
-			return GetCharacterIndexAtPointSkia(point, extended);
-		}
+		private int GetCharacterIndexAtPoint(Point point) => GetCharacterIndexAtPointCore(point);
 
 		/// <summary>
 		/// Copies the current selection to the clipboard.
