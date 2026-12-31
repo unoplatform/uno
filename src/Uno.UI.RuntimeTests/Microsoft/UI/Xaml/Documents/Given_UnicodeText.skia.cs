@@ -201,6 +201,9 @@ public class Given_UnicodeText
 	}
 
 	// Each code unit's font, from the clusters of the TextBlock's layout.
+	// The test reads private members by reflection; keep them when the app is trimmed (NativeAOT).
+	[System.Diagnostics.CodeAnalysis.DynamicDependency(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicFields, typeof(UnicodeText))]
+	[System.Diagnostics.CodeAnalysis.DynamicDependency(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All, "Microsoft.UI.Xaml.Documents.UnicodeText+Cluster", "Uno.UI")]
 	private static object?[] ClusterFonts(TextBlock textBlock)
 	{
 		var text = (UnicodeText)textBlock.ParsedText;
