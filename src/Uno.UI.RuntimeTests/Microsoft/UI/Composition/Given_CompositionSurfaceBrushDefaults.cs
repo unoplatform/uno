@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Numerics;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Controls;
@@ -50,6 +51,22 @@ public class Given_CompositionSurfaceBrushDefaults
 		using var resetWindowContent = UITestHelper.ResetWindowContent();
 		var compositor = await GetCompositorAsync();
 		Assert.AreEqual(CompositionBitmapInterpolationMode.Linear, compositor.CreateSurfaceBrush().BitmapInterpolationMode);
+	}
+
+	[TestMethod]
+	// Nothing decodes in the background when there is a single thread.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
+	public async Task When_Image_Decoded_Before_Subscribing_Then_LoadCompleted_Is_Raised()
+	{
+		using var stream = new MemoryStream(TestPngEncoder.CreateSolidPng(8, 8, Microsoft.UI.Colors.Red)).AsRandomAccessStream();
+		var loaded = new TaskCompletionSource<LoadedImageSourceLoadStatus>();
+		var surface = LoadedImageSurface.StartLoadFromStream(stream);
+
+		// Decoding happens in the background: block the UI thread until it's done.
+		Thread.Sleep(500);
+		surface.LoadCompleted += (_, e) => loaded.TrySetResult(e.Status);
+
+		Assert.AreEqual(LoadedImageSourceLoadStatus.Success, await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5)));
 	}
 
 	// A 80x40 red image in a 40x40 sprite: Uniform scales it down to 40x20 and the 0.5 ratio centers it vertically,

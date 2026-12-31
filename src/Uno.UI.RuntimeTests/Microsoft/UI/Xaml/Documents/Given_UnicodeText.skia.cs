@@ -2,7 +2,6 @@
 #nullable enable
 
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
@@ -125,7 +124,7 @@ public class Given_UnicodeText
 		await UITestHelper.Load(textBlock, x => x.IsLoaded);
 
 		var textFont = ClusterFonts(textBlock)[1];
-		Assert.IsFalse(((FontDetails)textFont!).FontHandle.ContainsGlyph(codepoint), $"Precondition: the text's font lacks U+{codepoint:X4}");
+		Assert.IsFalse(textFont!.FontHandle.ContainsGlyph(codepoint), $"Precondition: the text's font lacks U+{codepoint:X4}");
 
 		var fallback = SkiaSharp.SKFontManager.Default.MatchCharacter(codepoint);
 		if (fallback is null)
@@ -201,21 +200,18 @@ public class Given_UnicodeText
 	}
 
 	// Each code unit's font, from the clusters of the TextBlock's layout.
-	private static object?[] ClusterFonts(TextBlock textBlock)
+	private static FontDetails?[] ClusterFonts(TextBlock textBlock)
 	{
 		var text = (UnicodeText)textBlock.ParsedText;
-		var flags = BindingFlags.NonPublic | BindingFlags.Instance;
-		var clusters = (System.Collections.IEnumerable)typeof(UnicodeText).GetField("_clustersInLogicalOrder", flags)!.GetValue(text)!;
-		var fonts = new object?[textBlock.Text.Length];
-		foreach (var node in clusters)
+		var fonts = new FontDetails?[textBlock.Text.Length];
+		for (var line = 0; line < text.LineCount; line++)
 		{
-			var cluster = node.GetType().GetProperty("Value")!.GetValue(node)!;
-			var start = (int)cluster.GetType().GetProperty("start")!.GetValue(cluster)!;
-			var end = (int)cluster.GetType().GetProperty("end")!.GetValue(cluster)!;
-			var font = cluster.GetType().GetProperty("fontDetails")!.GetValue(cluster);
-			for (var i = start; i < end; i++)
+			foreach (var cluster in text.GetLineForTests(line).Clusters)
 			{
-				fonts[i] = font;
+				for (var i = cluster.Start; i < cluster.End; i++)
+				{
+					fonts[i] = cluster.FontDetails;
+				}
 			}
 		}
 

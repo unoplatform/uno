@@ -7,7 +7,9 @@ using Microsoft.UI.Xaml.Controls;
 using System.Linq;
 using Microsoft.Web.WebView2.Core;
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Uno.UI.Helpers;
@@ -117,6 +119,34 @@ public class Given_WebView2
 		{
 			TestServices.WindowHelper.WindowContent = null;
 		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
+	[NativeAotCondition(RuntimeTestPlatforms.Win32, "the test reads private fields through reflection")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27780")]
+	public async Task When_Collected_Then_Browser_Is_Not_Released_Before_Its_Window()
+	{
+		var (hwnd, controller) = await LoadAndUnloadWin32WebView2();
+
+		for (var i = 0; i < 50 && controller.IsAlive; i++)
+		{
+			// The UI thread is blocked here, so it can't destroy the window while the finalizers run.
+			var finalized = Task.Run(() =>
+			{
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
+			}).Wait(TimeSpan.FromSeconds(20));
+
+			Assert.IsTrue(finalized, "The finalizers should not wait for the UI thread.");
+			Assert.IsTrue(
+				controller.IsAlive || !IsWindow(hwnd),
+				"The browser should stay alive until the UI thread closes it, or it can crash while it starts.");
+
+			await Task.Delay(50);
+		}
+
+		Assert.IsFalse(controller.IsAlive, "The browser should be released once its window is destroyed.");
 	}
 
 	[TestMethod]
@@ -926,6 +956,40 @@ public class Given_WebView2
 			await TestServices.WindowHelper.WaitForIdle();
 		}
 	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static async Task<(nint Hwnd, WeakReference Controller)> LoadAndUnloadWin32WebView2()
+	{
+		// A cold browser start on CI has taken 20-55s.
+		using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+		var webView = new WebView2 { Width = 200, Height = 200 };
+
+		try
+		{
+			await UITestHelper.Load(webView);
+			await webView.EnsureCoreWebView2Async().AsTask().WaitAsync(deadline.Token);
+
+			var root = (ContentPresenter)VisualTreeHelper.GetChild(webView, 0);
+			var nativeWebView = GetPrivateField(webView.CoreWebView2, "_nativeWebView");
+			return (((Win32NativeWindow)root.Content).Hwnd, new WeakReference(GetPrivateField(nativeWebView, "_controller")));
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+			await TestServices.WindowHelper.WaitForIdle();
+		}
+	}
+
+	private static object GetPrivateField(object instance, string name)
+	{
+		var value = instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(instance);
+		Assert.IsNotNull(value, $"{instance.GetType().Name}.{name} should be set.");
+		return value;
+	}
+
+	[DllImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool IsWindow(nint hwnd);
 
 	private static async Task AssertCollected(WeakReference reference, string message)
 	{
