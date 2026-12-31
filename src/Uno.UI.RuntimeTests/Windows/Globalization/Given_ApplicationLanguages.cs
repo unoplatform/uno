@@ -69,6 +69,7 @@ public class Given_ApplicationLanguages
 	}
 
 #if HAS_UNO
+	// Wasm is excluded because this test starts a Thread, which Wasm does not support.
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28178")]
