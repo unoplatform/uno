@@ -1834,6 +1834,37 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				flyout?.Hide();
 			}
 		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_Light_Dismissed_With_Flyout_Opened_Inside_It_Then_Both_Close()
+		{
+			var button = new Button { Content = "Button" };
+			var inner = new Button { Content = "Inner" };
+			var outer = new Flyout { Content = inner };
+			var child = new Flyout { Content = new TextBlock { Text = "Child" } };
+			await UITestHelper.Load(button);
+
+			try
+			{
+				outer.ShowAt(button);
+				await TestServices.WindowHelper.WaitForLoaded(inner);
+				child.ShowAt(inner);
+				await TestServices.WindowHelper.WaitFor(() => child.IsOpen);
+
+				button.XamlRoot.VisualTree.PopupRoot.CloseLightDismissablePopups();
+				await TestServices.WindowHelper.WaitForIdle();
+
+				Assert.IsFalse(outer.IsOpen);
+				Assert.IsFalse(child.IsOpen);
+				Assert.AreEqual(0, VisualTreeHelper.GetOpenPopupsForXamlRoot(button.XamlRoot).Count);
+			}
+			finally
+			{
+				child.Hide();
+				outer.Hide();
+			}
+		}
 #endif
 
 		// MUX Reference FlyoutBase_partial.cpp, tag winui3/release/2.4.0, commit e8442d07a
@@ -2685,6 +2716,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 #endif
+
 		[TestMethod]
 		[DataRow("Click")]
 		[DataRow("Click, enqueued")]
@@ -2711,13 +2743,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 
 			menu.ShowAt(button);
-			await Task.Delay(500);
+			await TestServices.WindowHelper.WaitFor(() => menu.IsOpen);
+			await TestServices.WindowHelper.WaitForIdle();
 			((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(item)).Invoke();
-			await Task.Delay(700);
+			await TestServices.WindowHelper.WaitFor(() => !menu.IsOpen);
+			await TestServices.WindowHelper.WaitForIdle();
 
 			try
 			{
-				Assert.IsFalse(menu.IsOpen);
 				Assert.IsTrue(flyout.IsOpen);
 			}
 			finally

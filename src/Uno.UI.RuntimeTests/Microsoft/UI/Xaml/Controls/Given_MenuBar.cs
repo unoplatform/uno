@@ -54,7 +54,7 @@ public class Given_MenuBar
 		Assert.IsFalse(IsFlyoutOpen(items[0]));
 		Assert.IsFalse(IsFlyoutOpen(items[1]));
 		Assert.IsTrue(IsFlyoutOpen(items[2]), "The next enabled item's flyout should open and stay open.");
-		Assert.IsInstanceOfType<MenuFlyoutItem>(FocusManager.GetFocusedElement(WindowHelper.XamlRoot));
+		Assert.AreEqual(items[2].Items[0], FocusManager.GetFocusedElement(WindowHelper.XamlRoot), "Focus should be on the first item of the opened menu.");
 	}
 
 	[TestMethod]

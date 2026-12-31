@@ -516,9 +516,18 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		private void HideChildFlyouts()
 		{
-			foreach (var flyout in _openFlyouts.Where(f => f != this && f.IsPlacedInside(this)).ToArray())
+			if (_openFlyouts.Count == 0 || (_openFlyouts.Count == 1 && _openFlyouts[0] == this))
 			{
-				flyout.Hide(canCancel: true);
+				return;
+			}
+
+			// Hide changes _openFlyouts, and this flyout is already out of it when called from the Closed callback
+			foreach (var flyout in _openFlyouts.ToArray())
+			{
+				if (flyout != this && flyout.IsPlacedInside(this))
+				{
+					flyout.Hide(canCancel: true);
+				}
 			}
 		}
 
