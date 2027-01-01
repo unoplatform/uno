@@ -35,10 +35,12 @@ namespace Uno.UI.Runtime {
 			var rect = document.documentElement.getBoundingClientRect();
 			var width = rect.width;
 			var height = rect.height;
-			// Whole pixels, as the canvas stores them: re-assigning an unchanged size still clears the preserved buffer.
-			var w = Math.floor(width * scale);
-			var h = Math.floor(height * scale);
+			// Whole device pixels, as the canvas stores them: assigning a size clears the preserved buffer, even an unchanged one.
+			var w = BrowserRenderer.toDevicePixels(width * scale);
+			var h = BrowserRenderer.toDevicePixels(height * scale);
 
+			if (this.canvas.width !== w || this.canvas.height !== h)
+				WebGlBrowserRenderer.contentsLost = true;
 			if (this.canvas.width !== w)
 				this.canvas.width = w;
 			if (this.canvas.height !== h)
@@ -48,6 +50,12 @@ namespace Uno.UI.Runtime {
 			// blank and will cause a flickering effect when you drag the window's border to resize.
 			// See also https://github.com/unoplatform/uno-private/issues/902.
 			BrowserRenderer.invalidate(this);
+		}
+
+		// Half to even, like the Math.Round that sizes the compositor's target: a canvas one pixel off would be resampled or cut.
+		private static toDevicePixels(value: number): number {
+			const rounded = Math.round(value);
+			return rounded - value === 0.5 && rounded % 2 !== 0 ? rounded - 1 : rounded;
 		}
 
 		static invalidate(instance: BrowserRenderer) {

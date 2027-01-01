@@ -3,8 +3,9 @@ namespace Uno.UI.Runtime {
 		private readonly canvas: HTMLCanvasElement;
 		private readonly anyGL: any;
 		private readonly glCtx: any;
-		private lastWidth = -1;
-		private lastHeight = -1;
+
+		/** Set when the canvas is resized, which clears its drawing buffer even if the resize is undone before the next frame. */
+		public static contentsLost = true;
 
 		constructor(canvas: HTMLCanvasElement) {
 			this.canvas = canvas;
@@ -57,15 +58,13 @@ namespace Uno.UI.Runtime {
 			instance.anyGL.makeContextCurrent(instance.glCtx);
 		}
 
-		/** False when the drawing buffer lost the previous frame: resizing the canvas or losing the context clears it. */
+		/** False when the drawing buffer lost the previous frame. Resets that state, so call it once per frame. */
 		public static isContentPreserved(instance: WebGlBrowserRenderer): boolean {
-			const canvas = instance.canvas;
-			const unchanged = canvas.width === instance.lastWidth && canvas.height === instance.lastHeight;
-			instance.lastWidth = canvas.width;
-			instance.lastHeight = canvas.height;
+			const preserved = !WebGlBrowserRenderer.contentsLost;
+			WebGlBrowserRenderer.contentsLost = false;
 
 			const gl = instance.anyGL.getContext(instance.glCtx)?.GLctx;
-			return unchanged && !!gl && !gl.isContextLost();
+			return preserved && !!gl && !gl.isContextLost();
 		}
 	}
 }

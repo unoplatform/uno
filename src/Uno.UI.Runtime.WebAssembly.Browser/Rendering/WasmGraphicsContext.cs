@@ -24,7 +24,7 @@ internal sealed class WasmGLGraphicsContext : ISwapChain, IGLDeviceContext
 	public Func<string, nint> GetProcAddress => global::Uno.UI.Runtime.WebAssembly.Browser.Graphics.WasmGLFunctions.GetProcAddress;
 
 	// The canvas is created with a preserved drawing buffer, so the previous frame survives the browser's present —
-	// except on a frame after the canvas was resized, which clears it.
+	// except on a frame after the canvas was resized, which clears it. Settled by AcquireRenderTarget for its frame.
 	public bool PreservesContents => _contentsPreserved;
 
 	private bool _contentsPreserved;
