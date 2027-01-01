@@ -1,0 +1,16 @@
+<UserControl x:Class="Uno.UI.Tests.Windows_UI_Xaml_Markup.XUidTests.Controls.When_XUid_Resource_Missing_In_Current_Language"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+	<StackPanel>
+		<Button x:Uid="When_XUid_Resource_Only_In_Fr"
+				x:Name="button"
+				x:FieldModifier="public" />
+
+		<Button x:Uid="When_XUid_Resource_Only_In_Fr_Literal"
+				x:Name="buttonWithLiteral"
+				x:FieldModifier="public"
+				Width="100" />
+	</StackPanel>
+
+</UserControl>

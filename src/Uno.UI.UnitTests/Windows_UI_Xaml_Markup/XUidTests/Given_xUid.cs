@@ -46,6 +46,15 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Markup.XUidTests
 		}
 
 		[TestMethod]
+		public void When_Resource_Missing_In_Current_Language()
+		{
+			var SUT = new When_XUid_Resource_Missing_In_Current_Language();
+
+			Assert.IsTrue(double.IsNaN(SUT.button.Width));
+			Assert.AreEqual(100, SUT.buttonWithLiteral.Width);
+		}
+
+		[TestMethod]
 		public void When_AttachedProperty_And_Conversion()
 		{
 			var SUT = new When_XUid_And_AttachedProperty_And_Conversion();

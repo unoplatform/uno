@@ -123,4 +123,10 @@
   <data name="Given_ResourceLoader.When_LocalizedResource" xml:space="preserve">
     <value>Text in 'fr'</value>
   </data>
+  <data name="When_XUid_Resource_Only_In_Fr.Width" xml:space="preserve">
+    <value>200</value>
+  </data>
+  <data name="When_XUid_Resource_Only_In_Fr_Literal.Width" xml:space="preserve">
+    <value>200</value>
+  </data>
 </root>
