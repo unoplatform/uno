@@ -175,6 +175,7 @@ public class Given_BackgroundSizing
 	private const int BlendedBorderTolerance = 20;
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Border_InnerBorderEdge_Background_Not_Under_Border()
 	{
 		var border = new Border
@@ -206,6 +207,7 @@ public class Given_BackgroundSizing
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Border_OuterBorderEdge_Background_Under_Border()
 	{
 		var border = new Border
@@ -237,6 +239,7 @@ public class Given_BackgroundSizing
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_ContentPresenter_OuterBorderEdge_Visual()
 	{
 		var cp = new ContentPresenter
@@ -268,6 +271,7 @@ public class Given_BackgroundSizing
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Grid_BackgroundSizing_OuterBorderEdge_Visual()
 	{
 		var grid = new Grid
@@ -299,6 +303,7 @@ public class Given_BackgroundSizing
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Border_BackgroundSizing_With_CornerRadius()
 	{
 		var border = new Border
@@ -336,6 +341,7 @@ public class Given_BackgroundSizing
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Border_BackgroundSizing_Dynamic_Change_Visual()
 	{
 		var border = new Border
@@ -375,6 +381,51 @@ public class Given_BackgroundSizing
 		// The semi-transparent red border blends with the green background,
 		// producing a pixel with a meaningful green component: ~(255, 128, 127, 0).
 		ImageAssert.HasColorAt(screenshotAfter, 5, 50, Color.FromArgb(255, 128, 127, 0), tolerance: BlendedBorderTolerance);
+	}
+
+	[TestMethod]
+	[PlatformSensitive]
+	[DataRow(BackgroundSizing.InnerBorderEdge)]
+	[DataRow(BackgroundSizing.OuterBorderEdge)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/7192")]
+	public async Task When_ToggleButton_With_CornerRadius_And_Border_Visual(BackgroundSizing backgroundSizing)
+	{
+		var toggleButton = new ToggleButton
+		{
+			Width = 100,
+			Height = 100,
+			Background = new SolidColorBrush(Microsoft.UI.Colors.Lime),
+			BorderBrush = new SolidColorBrush(Color.FromArgb(128, 255, 0, 0)),
+			BorderThickness = new Thickness(20),
+			CornerRadius = new CornerRadius(30),
+			BackgroundSizing = backgroundSizing
+		};
+
+		var root = new Grid
+		{
+			Width = 100,
+			Height = 100,
+			Background = new SolidColorBrush(Microsoft.UI.Colors.Blue),
+			Children = { toggleButton }
+		};
+
+		await UITestHelper.Load(root);
+
+		// The template fades the background in for 83ms.
+		await Task.Delay(250);
+
+		var screenshot = await UITestHelper.ScreenShot(root);
+
+		// The border blends with the parent's blue, or with the green background extending under it.
+		var expectedBorder = backgroundSizing == BackgroundSizing.InnerBorderEdge
+			? Color.FromArgb(255, 128, 0, 127)
+			: Color.FromArgb(255, 128, 127, 0);
+		ImageAssert.HasColorAt(screenshot, 10, 50, expectedBorder, tolerance: BlendedBorderTolerance);
+		ImageAssert.HasColorAt(screenshot, 50, 10, expectedBorder, tolerance: BlendedBorderTolerance);
+
+		// The corner is rounded, so the parent shows outside of it.
+		ImageAssert.HasColorAt(screenshot, 3, 3, Microsoft.UI.Colors.Blue, tolerance: 5);
+		ImageAssert.HasColorAt(screenshot, 50, 50, Microsoft.UI.Colors.Lime, tolerance: 5);
 	}
 #endif
 
