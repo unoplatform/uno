@@ -159,6 +159,56 @@ public class Given_Xuid
 	}
 
 	[TestMethod]
+	public async Task When_Xuid_In_Multiple_Languages()
+	{
+		var xamlFile = new XamlFile("MainPage.xaml", """
+			<Page
+				x:Class="TestRepro.MainPage"
+				xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+				xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+				<HyperlinkButton x:Uid="Link" />
+			</Page>
+			""");
+
+		const string resources = """
+			<?xml version="1.0" encoding="utf-8"?>
+			<root>
+			  <data name="Link.NavigateUri" xml:space="preserve">
+			    <value>https://platform.uno/</value>
+			  </data>
+			  <data name="Link.Content" xml:space="preserve">
+			    <value>SomeValue</value>
+			  </data>
+			</root>
+			""";
+
+		var test = new Verify.Test([xamlFile], [new ResourceFile("en", "Resources.resw", resources), new ResourceFile("fr", "Resources.resw", resources)])
+		{
+			TestState =
+			{
+				Sources =
+				{
+					"""
+					using Microsoft.UI.Xaml.Controls;
+
+					namespace TestRepro;
+					public sealed partial class MainPage : Page
+					{
+						public MainPage()
+						{
+							this.InitializeComponent();
+						}
+					}
+					"""
+				}
+			},
+			ReferenceAssemblies = _Dotnet.CurrentAndroid.WithUnoPackage(),
+		}.AddGeneratedSources();
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
 	public async Task When_Xuid_With_Dots()
 	{
 		var xamlFile = new XamlFile("MainPage.xaml", """
