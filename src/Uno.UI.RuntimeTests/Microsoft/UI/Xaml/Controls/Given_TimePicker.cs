@@ -15,6 +15,7 @@ using Microsoft.UI.Xaml.Tests.Common;
 using MUXControlsTestApp.Utilities;
 using Private.Infrastructure;
 using SamplesApp.UITests;
+using Uno.Disposables;
 using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.RuntimeTests.MUX.Helpers;
@@ -568,21 +569,93 @@ currentItemCount, $"Should have visible items during fast scrolling at position 
 		}
 
 		[TestMethod]
-		public async Task When_In_RightToLeft_Parent_LayoutRoot_Follows_Language()
+		[DataRow("en-US", false)]
+		[DataRow("ar-SA", true)]
+		[DataRow("he-IL", true)]
+		public async Task When_Language_Changes_LayoutRoot_Follows_Language_Not_Parent(string language, bool isRightToLeft)
 		{
-			var timePicker = new TimePicker();
-			var root = new Grid
+			using var _ = UseLanguage(language, isRightToLeft);
+			var timePicker = new TimePicker
 			{
-				FlowDirection = FlowDirection.RightToLeft,
-				Children = { timePicker },
+				ClockIdentifier = Windows.Globalization.ClockIdentifiers.TwelveHour,
+				SelectedTime = new TimeSpan(10, 30, 0),
 			};
-			await UITestHelper.Load(root);
+			var parentDirection = isRightToLeft ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+			await UITestHelper.Load(new Grid { FlowDirection = parentDirection, Children = { timePicker } });
 
-			var isLanguageRightToLeft = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft;
 			var layoutRoot = (FrameworkElement)VisualTreeUtils.FindVisualChildByName(timePicker, "LayoutRoot");
 
-			Assert.AreEqual(FlowDirection.RightToLeft, timePicker.FlowDirection);
-			Assert.AreEqual(isLanguageRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, layoutRoot.FlowDirection);
+			Assert.AreEqual(parentDirection, timePicker.FlowDirection);
+			Assert.AreEqual(isRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, layoutRoot.FlowDirection);
+			AssertFieldOrder(
+				(FrameworkElement)VisualTreeUtils.FindVisualChildByName(timePicker, "HourTextBlock"),
+				(FrameworkElement)VisualTreeUtils.FindVisualChildByName(timePicker, "MinuteTextBlock"),
+				(FrameworkElement)VisualTreeUtils.FindVisualChildByName(timePicker, "PeriodTextBlock"),
+				isRightToLeft);
+		}
+
+		[TestMethod]
+		[DataRow("en-US", false)]
+		[DataRow("ar-SA", true)]
+		[DataRow("he-IL", true)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // The open flyout presenter is not found in CI
+		public async Task When_Flyout_Opened_Order_Follows_Language(string language, bool isRightToLeft)
+		{
+			using var _ = UseLanguage(language, isRightToLeft);
+			var timePicker = new TimePicker { ClockIdentifier = Windows.Globalization.ClockIdentifiers.TwelveHour };
+#if HAS_UNO
+			timePicker.UseNativeStyle = false;
+#endif
+			await UITestHelper.Load(timePicker);
+			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
+
+			try
+			{
+				var presenter = await DateTimePickerHelper.GetOpenTimePickerFlyoutPresenter();
+				var contentPanel = (FrameworkElement)VisualTreeUtils.FindVisualChildByName(presenter, "ContentPanel");
+				var (hour, minute, period) = await DateTimePickerHelper.GetHourMinutePeriodLoopingSelectorsFromOpenFlyout();
+
+				Assert.AreEqual(isRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, contentPanel.FlowDirection);
+				AssertFieldOrder(hour, minute, period, isRightToLeft);
+			}
+			finally
+			{
+				await ControlHelper.ClickFlyoutCloseButton(timePicker, false /* isAccept */);
+				await TestServices.WindowHelper.WaitForIdle();
+			}
+		}
+
+		private static IDisposable UseLanguage(string language, bool isRightToLeft)
+		{
+			if (CultureInfo.GetCultureInfo(language).TextInfo.IsRightToLeft != isRightToLeft)
+			{
+				Assert.Inconclusive($"This platform has no culture data for {language}.");
+			}
+
+			var previousLanguage = Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride;
+			Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = language;
+			return Disposable.Create(() => Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = previousLanguage);
+		}
+
+		// The time reads left to right in every language. Only the period moves to its other side.
+		private static void AssertFieldOrder(FrameworkElement hour, FrameworkElement minute, FrameworkElement period, bool isRightToLeft)
+		{
+			var hourX = GetCenterX(hour);
+			var minuteX = GetCenterX(minute);
+			var periodX = GetCenterX(period);
+
+			Assert.IsLessThan(minuteX, hourX, "The hour should be left of the minute");
+			if (isRightToLeft)
+			{
+				Assert.IsLessThan(hourX, periodX, "The period should be left of the hour");
+			}
+			else
+			{
+				Assert.IsGreaterThan(minuteX, periodX, "The period should be right of the minute");
+			}
+
+			static double GetCenterX(FrameworkElement element)
+				=> element.TransformToVisual(null).TransformPoint(new(element.ActualWidth / 2, 0)).X;
 		}
 
 		[TestMethod]
