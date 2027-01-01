@@ -178,15 +178,16 @@ internal static class EffectGraphParser
 
 			case EffectType.ColorMatrixEffect:
 				{
-					// D2D ColorMatrix is a 5×4 (column-major) float[20]; re-order to the 4×5 row-major layout the neutral
-					// colour-matrix node uses (rows R,G,B,A; last column = bias). Matches the current Skia realization.
+					// D2D multiplies a row vector by the matrix, so M12 is how much input red goes into output
+					// green. The neutral node wants one row per output channel, so transpose the 4x4 part;
+					// the offset row (M51 to M54) becomes the last column as is.
 					var m = (float[])Prop("ColorMatrix");
 					return new ColorMatrixEffectNode(Src(0), new[]
 					{
-					m[0],  m[1],  m[2],  m[3],  m[16],
-					m[4],  m[5],  m[6],  m[7],  m[17],
-					m[8],  m[9],  m[10], m[11], m[18],
-					m[12], m[13], m[14], m[15], m[19],
+					m[0], m[4], m[8],  m[12], m[16],
+					m[1], m[5], m[9],  m[13], m[17],
+					m[2], m[6], m[10], m[14], m[18],
+					m[3], m[7], m[11], m[15], m[19],
 				});
 				}
 
