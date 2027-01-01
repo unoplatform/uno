@@ -436,7 +436,11 @@ internal partial class Mouse : IInjectedPointer, IDisposable
 	private static (int X, int Y, double Scale) GetClientOrigin()
 	{
 		POINT origin = new();
-		ClientToScreen(WinRT.Interop.WindowNative.GetWindowHandle(TestServices_WindowHelper_CurrentTestWindow), ref origin);
+		if (!ClientToScreen(WinRT.Interop.WindowNative.GetWindowHandle(TestServices_WindowHelper_CurrentTestWindow), ref origin))
+		{
+			throw new InvalidOperationException("Failed to get the screen position of the test window.");
+		}
+
 		var scale = TestServices_WindowHelper_CurrentTestWindow?.Content?.XamlRoot?.RasterizationScale ?? 1;
 
 		return (origin.X, origin.Y, scale);

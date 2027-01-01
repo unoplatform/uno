@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using Uno.Foundation.Logging;
 using Windows.Devices.Input;
 using Windows.Foundation;
 using Windows.System;
@@ -101,10 +102,14 @@ public partial class InjectedInputMouseInfo
 				// (65535,65535) is the bottom-right corner. Uno has no portable notion of monitors/virtual
 				// desktop wired into pointer injection, so - unlike real Windows, where VirtualDesk switches
 				// between the primary monitor and the full virtual desktop - the normalized space always maps
-				// onto the current root visual's bounds.
+				// onto the bounds of the injection root.
 				if (bounds.Width > 0 && bounds.Height > 0)
 				{
 					position = new Point(DeltaX / 65535.0 * bounds.Width, DeltaY / 65535.0 * bounds.Height);
+				}
+				else if (this.Log().IsEnabled(LogLevel.Warning))
+				{
+					this.Log().Warn("Ignoring an absolute mouse move: the injection root has no size yet.");
 				}
 			}
 			else

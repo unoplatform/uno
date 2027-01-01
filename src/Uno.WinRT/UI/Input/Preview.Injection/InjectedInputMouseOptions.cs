@@ -41,7 +41,8 @@ public enum InjectedInputMouseOptions : uint
 	VirtualDesk = 16384,
 
 	/// <remarks>
-	/// On Uno, the "display surface" normalized coordinates map onto is the current XamlRoot's bounds -
+	/// On Uno, the "display surface" normalized coordinates map onto is the current XamlRoot's bounds
+	/// (or those of the element an injector is scoped to) -
 	/// there is no cross-platform notion of screen/monitor resolution independent of the app window - and
 	/// this mapping is unaffected by <see cref="VirtualDesk"/>.
 	/// </remarks>

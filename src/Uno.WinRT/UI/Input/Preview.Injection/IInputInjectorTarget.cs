@@ -34,5 +34,6 @@ internal interface IInputInjectorTarget
 	/// Gets the bounds, in the same coordinate space as injected <see cref="PointerEventArgs"/> positions,
 	/// used to resolve <see cref="InjectedInputMouseOptions.Absolute"/> normalized coordinates.
 	/// </summary>
-	Size GetInjectionBounds();
+	/// <param name="relativeRoot">The root of a scoped injector, whose positions are relative to that element.</param>
+	Size GetInjectionBounds(object? relativeRoot);
 }

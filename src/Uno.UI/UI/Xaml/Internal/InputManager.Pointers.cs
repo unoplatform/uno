@@ -47,7 +47,8 @@ partial class InputManager
 	void IInputInjectorTarget.InjectPointerRemoved(PointerEventArgs args) => InjectPointerRemoved(args);
 	partial void InjectPointerRemoved(PointerEventArgs args);
 
-	Size IInputInjectorTarget.GetInjectionBounds() => ContentRoot.XamlRoot?.Size ?? default;
+	Size IInputInjectorTarget.GetInjectionBounds(object? relativeRoot)
+		=> relativeRoot is UIElement root ? root.RenderSize : ContentRoot.XamlRoot?.Size ?? default;
 
 	#endregion
 
