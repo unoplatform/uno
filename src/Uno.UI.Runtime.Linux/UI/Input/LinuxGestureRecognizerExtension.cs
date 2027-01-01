@@ -109,8 +109,6 @@ internal sealed class LinuxGestureRecognizerExtension : IGestureRecognizerExtens
 				}
 			}
 		}
-
-		_doubleClickMilliseconds = DefaultDoubleClickMilliseconds;
 	}
 
 	// GNOME stores an integer, while KDE returns the raw text of its configuration file.
