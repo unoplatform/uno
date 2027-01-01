@@ -1217,6 +1217,56 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			});
 		}
 
+		[TestMethod]
+		[RequiresFullWindow]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_ScrollViewer_Starts_Low_In_Window_Then_Suggestions_Fit_Window()
+		{
+			var SUT = new AutoSuggestBox
+			{
+				ItemsSource = Enumerable.Range(0, 30).Select(i => $"Suggestion {i}").ToList(),
+				MaxSuggestionListHeight = 2000,
+			};
+
+			// Close to the top of its ScrollViewer, but in the lower part of the window.
+			var scrollViewer = new ScrollViewer
+			{
+				Margin = new Thickness(0, WindowHelper.XamlRoot.Size.Height * 0.6, 0, 0),
+				Content = new StackPanel { Children = { SUT, new Border { Height = 2000 } } },
+			};
+
+			try
+			{
+				await UITestHelper.Load(scrollViewer);
+				SUT.Focus(FocusState.Programmatic);
+				SUT.IsSuggestionListOpen = true;
+
+				FrameworkElement list = null;
+				await WindowHelper.WaitFor(() =>
+				{
+					list = VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot).FirstOrDefault()?.Child as FrameworkElement;
+					return list?.ActualHeight > 100;
+				}, message: "The suggestion list did not open with its items.");
+				await WindowHelper.WaitForIdle();
+
+				var listTop = list.TransformToVisual(null).TransformPoint(default).Y;
+				var listBottom = listTop + list.ActualHeight;
+				var boxTop = SUT.TransformToVisual(null).TransformPoint(default).Y;
+				Assert.IsTrue(listTop >= -0.5, $"The suggestion list (top {listTop:F1}) starts above the window.");
+				Assert.IsTrue(
+					listBottom <= WindowHelper.XamlRoot.Size.Height + 0.5,
+					$"The suggestion list (bottom {listBottom:F1}) ends below the window ({WindowHelper.XamlRoot.Size.Height:F1}).");
+				Assert.IsTrue(listTop < boxTop, $"The suggestion list (top {listTop:F1}) should open above the field (top {boxTop:F1}), where there is more room.");
+			}
+			finally
+			{
+				SUT.IsSuggestionListOpen = false;
+				WindowHelper.WindowContent = null;
+				await WindowHelper.WaitForIdle();
+			}
+		}
+
 		private async Task When_Popup_Position(VerticalAlignment verticalAlignment, Action<AutoSuggestBox, Popup> assert)
 		{
 			var SUT = new AutoSuggestBox();

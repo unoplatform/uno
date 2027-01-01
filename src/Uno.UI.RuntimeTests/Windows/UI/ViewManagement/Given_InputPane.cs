@@ -326,24 +326,23 @@ public class Given_InputPane
 	// The content stays moved while a field higher up takes focus, so the suggestion list has to be placed in window
 	// coordinates: in content coordinates it sees room above that is actually off screen, and opens over the field.
 	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
-	public async Task When_AutoSuggestBox_In_Moved_Content_Then_Suggestions_Fit_Visible_Area()
+	public async Task When_AutoSuggestBox_In_Moved_Content_Then_Suggestions_Fit_Visible_Area(bool inScrollViewer)
 	{
 		var autoSuggestBox = new AutoSuggestBox { MaxSuggestionListHeight = 2000 };
 		var bottomField = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "bottom" };
-		var root = new Grid
+		var fields = new StackPanel
 		{
-			Children =
-			{
-				new StackPanel
-				{
-					VerticalAlignment = VerticalAlignment.Bottom,
-					Children = { autoSuggestBox, new Border { Height = 260 }, bottomField },
-				},
-			},
+			VerticalAlignment = VerticalAlignment.Bottom,
+			Children = { autoSuggestBox, new Border { Height = 260 }, bottomField },
 		};
+		FrameworkElement root = inScrollViewer
+			? new ScrollViewer { Content = new Grid { Children = { fields } } }
+			: new Grid { Children = { fields } };
 
 		var inputPane = InputPane.GetForCurrentView();
 		try
@@ -368,9 +367,11 @@ public class Given_InputPane
 			await WindowHelper.WaitFor(() => popup.IsOpen && popup.Child is FrameworkElement { ActualHeight: > 100 }, message: "The suggestion list did not open with its items.");
 			await WindowHelper.WaitForIdle();
 
+			// Like in WinUI, the list is aligned to the text area and overlaps the border of the TextBox.
+			var textArea = (FrameworkElement)textBox.GetTemplateChild("ContentElement");
 			var list = (FrameworkElement)popup.Child;
-			var coversField = GetBottom(list) > GetTop(textBox) + 0.5 && GetTop(list) < GetBottom(textBox) - 0.5;
-			Assert.IsFalse(coversField, $"The suggestion list ({GetTop(list):F1}-{GetBottom(list):F1}) covers the field being typed in ({GetTop(textBox):F1}-{GetBottom(textBox):F1}).");
+			var coversField = GetBottom(list) > GetTop(textArea) + 0.5 && GetTop(list) < GetBottom(textArea) - 0.5;
+			Assert.IsFalse(coversField, $"The suggestion list ({GetTop(list):F1}-{GetBottom(list):F1}) covers the field being typed in ({GetTop(textArea):F1}-{GetBottom(textArea):F1}).");
 			Assert.IsTrue(GetTop(list) >= -0.5, $"The suggestion list (top {GetTop(list):F1}) was placed above the top of the window.");
 			Assert.IsTrue(GetBottom(list) <= occludedTop + 0.5, $"The suggestion list (bottom {GetBottom(list):F1}) was placed behind the keyboard ({occludedTop:F1}).");
 		}
