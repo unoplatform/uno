@@ -16,12 +16,6 @@ namespace Uno.UI.Composition.Drawing;
 /// </summary>
 internal sealed class SkiaFontProvider : IFontProvider
 {
-	// Standard OpenType variation axes that map to the WinUI font properties.
-	private static readonly SKFourByteTag WeightAxis = SKFourByteTag.Parse("wght");
-	private static readonly SKFourByteTag WidthAxis = SKFourByteTag.Parse("wdth");
-	private static readonly SKFourByteTag ItalicAxis = SKFourByteTag.Parse("ital");
-	private static readonly SKFourByteTag SlantAxis = SKFourByteTag.Parse("slnt");
-
 	// Upper bound on the number of faces probed in a font collection; guards against a malformed file
 	// (or a backend that doesn't return null past the last face) causing an unbounded loop.
 	private const int MaxFontCollectionFaces = 256;
@@ -335,32 +329,8 @@ internal sealed class SkiaFontProvider : IFontProvider
 			List<SKFontVariationPositionCoordinate>? coordinates = null;
 			foreach (var axis in axes)
 			{
-				float target;
-				if (axis.Tag == WeightAxis)
-				{
-					target = weight.Weight;
-				}
-				else if (axis.Tag == WidthAxis)
-				{
-					target = stretch.ToVariableFontWidth();
-				}
-				else if (axis.Tag == ItalicAxis)
-				{
-					target = style == FontStyle.Italic ? 1f : 0f;
-				}
-				else if (axis.Tag == SlantAxis)
-				{
-					// The slnt axis is the slant in counter-clockwise degrees; italic/oblique fonts slant the
-					// other way, so a typical oblique sits around -10° (clamped to what the font allows).
-					target = style is FontStyle.Italic or FontStyle.Oblique ? -10f : 0f;
-				}
-				else
-				{
-					continue; // Leave any other axis (e.g. opsz) at its default.
-				}
-
-				target = Math.Clamp(target, Math.Min(axis.Min, axis.Max), Math.Max(axis.Min, axis.Max));
-				if (Math.Abs(target - axis.Default) < 0.01f)
+				var target = VariableFontAxes.GetPosition(axis.Tag, axis.Min, axis.Default, axis.Max, weight, stretch, style);
+				if (target == axis.Default)
 				{
 					continue; // Already at the default for this axis.
 				}
@@ -440,18 +410,5 @@ internal static class SkiaFontStyleExtensions
 		FontStretch.ExtraExpanded => SKFontStyleWidth.ExtraExpanded,
 		FontStretch.UltraExpanded => SKFontStyleWidth.UltraExpanded,
 		_ => SKFontStyleWidth.Normal,
-	};
-
-	public static float ToVariableFontWidth(this FontStretch stretch) => stretch switch
-	{
-		FontStretch.UltraCondensed => 50f,
-		FontStretch.ExtraCondensed => 62.5f,
-		FontStretch.Condensed => 75f,
-		FontStretch.SemiCondensed => 87.5f,
-		FontStretch.SemiExpanded => 112.5f,
-		FontStretch.Expanded => 125f,
-		FontStretch.ExtraExpanded => 150f,
-		FontStretch.UltraExpanded => 200f,
-		_ => 100f, // Normal / Undefined
 	};
 }

@@ -15,10 +15,6 @@ internal sealed partial class ManagedFont
 {
 	private const uint FvarTable = 0x66766172;
 	private const uint GvarTable = 0x67766172;
-	private const uint WeightAxis = 0x77676874; // 'wght'
-	private const uint WidthAxis = 0x77647468;  // 'wdth'
-	private const uint ItalicAxis = 0x6974616C; // 'ital'
-	private const uint SlantAxis = 0x736C6E74;  // 'slnt'
 
 	private HbVariation[]? _variations;
 
@@ -77,31 +73,10 @@ internal sealed partial class ManagedFont
 		{
 			var axis = axes + i * axisSize;
 			var tag = U32(_data, axis);
-			float target;
-			switch (tag)
-			{
-				case WeightAxis:
-					target = weight.Weight;
-					break;
-				case WidthAxis:
-					target = ToVariableFontWidth(stretch);
-					break;
-				case ItalicAxis:
-					target = style == FontStyle.Italic ? 1f : 0f;
-					break;
-				case SlantAxis:
-					// Counter-clockwise degrees, so a typical oblique sits around -10.
-					target = style is FontStyle.Italic or FontStyle.Oblique ? -10f : 0f;
-					break;
-				default:
-					continue;
-			}
-
 			var min = Fixed(axis + 4);
 			var defaultValue = Fixed(axis + 8);
-			var max = Fixed(axis + 12);
-			target = Math.Clamp(target, Math.Min(min, max), Math.Max(min, max));
-			if (Math.Abs(target - defaultValue) >= 0.01f)
+			var target = VariableFontAxes.GetPosition(tag, min, defaultValue, Fixed(axis + 12), weight, stretch, style);
+			if (target != defaultValue)
 			{
 				(variations ??= new()).Add(new HbVariation { Tag = tag, Value = target });
 			}
@@ -122,19 +97,6 @@ internal sealed partial class ManagedFont
 	}
 
 	private float Fixed(int offset) => (int)U32(_data, offset) / 65536f;
-
-	private static float ToVariableFontWidth(FontStretch stretch) => stretch switch
-	{
-		FontStretch.UltraCondensed => 50f,
-		FontStretch.ExtraCondensed => 62.5f,
-		FontStretch.Condensed => 75f,
-		FontStretch.SemiCondensed => 87.5f,
-		FontStretch.SemiExpanded => 112.5f,
-		FontStretch.Expanded => 125f,
-		FontStretch.ExtraExpanded => 150f,
-		FontStretch.UltraExpanded => 200f,
-		_ => 100f,
-	};
 
 	private static int FindTable(byte[] data, int sfntOffset, uint tag)
 	{
