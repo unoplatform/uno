@@ -23,6 +23,8 @@ public class Given_UnoSdkAndroidMaterial
 	[DataRow("""<style name="Fab" parent="Widget.MaterialComponents.FloatingActionButton" />""")]
 	[DataRow("""<com.google.android.material.button.MaterialButton />""")]
 	[DataRow("""<style name="Tabs" parent="Widget.Design.TabLayout" />""")]
+	[DataRow("""<style name="Input" parent="ThemeOverlay.Design.TextInputEditText" />""")]
+	[DataRow("""<style name="Tab" parent="TextAppearance.Design.Tab" />""")]
 	public void When_Resources_Use_Material_Then_Material_Is_Referenced(string resource)
 		=> Evaluate(resource).Should().Contain(Material);
 
@@ -39,6 +41,19 @@ public class Given_UnoSdkAndroidMaterial
 		=> Evaluate("""<style name="AppTheme" parent="@android:style/Theme.Material.Light" />""").Should().NotContain(Material);
 
 	[TestMethod]
+	public void When_An_App_Style_Only_Has_Material_In_Its_Name_Then_Material_Is_Not_Referenced()
+		=> Evaluate("""<style name="MyMaterialish" parent="Theme.AppCompat.Light.NoActionBar" />""").Should().NotContain(Material);
+
+	[TestMethod]
+	public void When_There_Is_No_Xml_Resource_And_No_Manifest_Then_Material_Is_Not_Referenced()
+		=> Evaluate(resource: null).Should().Contain("Xamarin.AndroidX.AppCompat").And.NotContain(Material);
+
+	[TestMethod]
+	public void When_The_Project_References_Material_Itself_Then_It_Is_Not_Referenced_Twice()
+		=> Evaluate("""<style name="AppTheme" parent="Theme.Material3.DayNight" />""", packageReference: $"""<PackageReference Include="{Material}" Version="1.12.0.5" />""")
+			.Should().ContainSingle(package => package == Material);
+
+	[TestMethod]
 	public void When_A_Resource_File_Is_Missing_Then_Material_Is_Not_Referenced()
 		=> Evaluate(AppCompatTheme, layout: ("Missing.xml", null)).Should().NotContain(Material);
 
@@ -50,12 +65,16 @@ public class Given_UnoSdkAndroidMaterial
 	public void When_Building_An_Android_Head_Then_SwipeRefreshLayout_Is_Not_Referenced()
 		=> Evaluate(AppCompatTheme).Should().NotContain("Xamarin.AndroidX.SwipeRefreshLayout");
 
-	private static string[] Evaluate(string resource, string outputType = "Exe", (string Name, string? Content)? layout = null, string? manifest = null)
+	private static string[] Evaluate(string? resource, string outputType = "Exe", (string Name, string? Content)? layout = null, string? manifest = null, string? packageReference = null)
 	{
 		var directory = Directory.CreateTempSubdirectory("uno-sdk-android-material-").FullName;
 		try
 		{
-			File.WriteAllText(Path.Join(directory, "Styles.xml"), $"<resources>{resource}</resources>");
+			if (resource is not null)
+			{
+				File.WriteAllText(Path.Join(directory, "Styles.xml"), $"<resources>{resource}</resources>");
+			}
+
 			File.WriteAllText(Path.Join(directory, "icon.png"), "not xml");
 			if (layout?.Content is { } layoutContent)
 			{
@@ -70,28 +89,29 @@ public class Given_UnoSdkAndroidMaterial
 			var projectPath = Path.Join(directory, "Project.proj");
 			File.WriteAllText(projectPath, $"""
 				<Project>
+					{string.Concat(BuiltUnoSdk.UsingTasks())}
 					<PropertyGroup>
 						<TargetFramework>{BuiltUnoSdk.TargetFramework("netX-android")}</TargetFramework>
 						<OutputType>{outputType}</OutputType>
 						<UnoSingleProject>true</UnoSingleProject>
 						<AndroidManifest>AndroidManifest.xml</AndroidManifest>
+						<IntermediateOutputPath>obj/</IntermediateOutputPath>
 					</PropertyGroup>
 					<ItemGroup>
-						<AndroidResource Include="Styles.xml;icon.png;{layout?.Name}" />
+						<AndroidResource Include="{(resource is null ? null : "Styles.xml;")}icon.png;{layout?.Name}" />
+						{packageReference}
 					</ItemGroup>
 					<Import Project="{RepositoryPaths.Get("src", "Uno.Sdk", "targets", "Uno.Common.targets")}" />
-					<!-- Runs the hooks on the real target's name without loading the packaged SDK task assembly. -->
-					<Target Name="UnoImplicitPackages" />
 				</Project>
 				""");
 
 			// From the repository root, so its global.json picks the SDK.
 			var result = DotnetMSBuild.Run(RepositoryPaths.Root,
-				[projectPath, "-t:UnoImplicitPackages", "-getItem:_UnoProjectSystemPackageReference"]);
+				[projectPath, "-t:UnoImplicitPackages", "-getItem:PackageReference"]);
 			result.ExitCode.Should().Be(0, result.Output);
 
 			using var json = JsonDocument.Parse(result.StandardOutput);
-			return json.RootElement.GetProperty("Items").GetProperty("_UnoProjectSystemPackageReference")
+			return json.RootElement.GetProperty("Items").GetProperty("PackageReference")
 				.EnumerateArray()
 				.Select(item => item.GetProperty("Identity").GetString()!)
 				.ToArray();
