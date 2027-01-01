@@ -22,7 +22,10 @@ internal readonly partial struct UnicodeText
 	/// shaped glyphs and clusters. A layout keeps the one it was made from, so that the next layout at another size only
 	/// breaks the lines again.
 	/// </summary>
-	/// <remarks>Read-only once created: each layout copies the clusters, and shares everything else.</remarks>
+	/// <remarks>
+	/// Read-only once created, except for the brushes (<see cref="UpdateForeground"/>): each layout copies the clusters, and
+	/// shares everything else.
+	/// </remarks>
 	private sealed class ShapedText
 	{
 		// What Create read, compared on reuse: a false miss only shapes again, a false hit would draw stale glyphs.
@@ -170,6 +173,18 @@ internal readonly partial struct UnicodeText
 			}
 
 			return _lineOpportunityBreaks;
+		}
+
+		/// <summary>
+		/// Records the brush a run took in place (see <see cref="UpdateForegrounds"/>). Otherwise an inline that gets its
+		/// first brush back would match runs that still hold the other one.
+		/// </summary>
+		internal void UpdateForeground(int inlineIndex, Brush? foreground)
+		{
+			if (_inlineStates is { } states && inlineIndex < states.Length)
+			{
+				states[inlineIndex] = states[inlineIndex] with { Foreground = foreground };
+			}
 		}
 
 		private bool Matches(Inline[] inlines, FlowDirection flowDirection, FlowDirection? paragraphDirection)
