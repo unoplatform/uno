@@ -422,12 +422,11 @@ namespace Uno.UI.Tests.Windows_UI_Input
 		{
 			const ulong OverrideDelayMicroseconds = 100 * MicrosecondsPerMillisecond;
 
-			// Register throws on a duplicate key, so clear any leftover registration from an interrupted run.
+			// Register keeps the first registration, so remove a leftover from an interrupted run to install this stub.
 			Uno.Foundation.Extensibility.ApiExtensibility.Unregister<IGestureRecognizerExtension>();
 			Uno.Foundation.Extensibility.ApiExtensibility.Register(
 				typeof(IGestureRecognizerExtension),
 				_ => new StubGestureRecognizerExtension(OverrideDelayMicroseconds));
-			GestureRecognizer.ResetCacheForTests();
 
 			try
 			{
@@ -454,7 +453,26 @@ namespace Uno.UI.Tests.Windows_UI_Input
 			finally
 			{
 				Uno.Foundation.Extensibility.ApiExtensibility.Unregister<IGestureRecognizerExtension>();
-				GestureRecognizer.ResetCacheForTests();
+			}
+		}
+
+		[TestMethod]
+		public void MultiTapMaxDelay_Falls_Back_To_Default()
+		{
+			Uno.Foundation.Extensibility.ApiExtensibility.Unregister<IGestureRecognizerExtension>();
+			GestureRecognizer.ResolvedMultiTapMaxDelayMicroseconds.Should().Be(GestureRecognizer.MultiTapMaxDelayMicroseconds);
+
+			Uno.Foundation.Extensibility.ApiExtensibility.Register(
+				typeof(IGestureRecognizerExtension),
+				_ => new StubGestureRecognizerExtension(null));
+
+			try
+			{
+				GestureRecognizer.ResolvedMultiTapMaxDelayMicroseconds.Should().Be(GestureRecognizer.MultiTapMaxDelayMicroseconds);
+			}
+			finally
+			{
+				Uno.Foundation.Extensibility.ApiExtensibility.Unregister<IGestureRecognizerExtension>();
 			}
 		}
 
