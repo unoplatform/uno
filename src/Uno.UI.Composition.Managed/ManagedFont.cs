@@ -1,15 +1,13 @@
 ﻿#nullable enable
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using Windows.UI;
 using HbFont = HarfBuzzSharp.Font;
-using HbFace = HarfBuzzSharp.Face;
 using HbBuffer = HarfBuzzSharp.Buffer;
-using HbBlob = HarfBuzzSharp.Blob;
 
 namespace Uno.UI.Composition.Drawing;
 
@@ -31,6 +29,7 @@ internal sealed partial class ManagedFont : IFont
 	// HarfBuzz shapes in font-design units at this fixed scale; Shape() converts the output back to pixels.
 	private const int ShapeScale = 512;
 
+	private readonly ManagedFontFace _face;
 	private readonly byte[] _data;
 	private readonly float _pixelSize;
 	private readonly int _unitsPerEm;
@@ -62,20 +61,17 @@ internal sealed partial class ManagedFont : IFont
 	private readonly int? _strikeoutPosition;
 	private readonly int? _strikeoutThickness;
 
-	// Offset of the sfnt table directory within _data (past the ttc header for a collection), so table bytes
-	// can be served on demand (GetFontTable) for the shaper face.
-	private readonly int _sfntOffset;
-
 	// 'name' table offset (0 = absent); family name parsed lazily.
 	private readonly int _name;
 	private string? _familyName;
 
-	private ManagedFont(byte[] data, float pixelSize, int unitsPerEm, int numGlyphs, int glyf, int loca, bool longLoca, CffTable? cff, ColrTable? colr, Color[]? palette,
+	private ManagedFont(ManagedFontFace face, float pixelSize, int unitsPerEm, int numGlyphs, int glyf, int loca, bool longLoca, CffTable? cff, ColrTable? colr, Color[]? palette,
 		CmapTable? cmap, int hmtx, int numHMetrics, int ascent, int descent, int lineGap, int capHeight, int? underlinePosition, int? underlineThickness,
-		int? strikeoutPosition, int? strikeoutThickness, int sfntOffset, int name)
+		int? strikeoutPosition, int? strikeoutThickness, int name)
 	{
 		_name = name;
-		_data = data;
+		_face = face;
+		_data = face.Data;
 		_pixelSize = pixelSize;
 		_unitsPerEm = unitsPerEm;
 		_numGlyphs = numGlyphs;
@@ -96,7 +92,6 @@ internal sealed partial class ManagedFont : IFont
 		_underlineThickness = underlineThickness;
 		_strikeoutPosition = strikeoutPosition;
 		_strikeoutThickness = strikeoutThickness;
-		_sfntOffset = sfntOffset;
 	}
 
 	private float Scale => _pixelSize / _unitsPerEm;
@@ -109,8 +104,8 @@ internal sealed partial class ManagedFont : IFont
 
 	public float GetGlyphAdvance(ushort glyph) => GetAdvance(glyph);
 
-	/// <summary>The glyph's horizontal advance in font units (hmtx; glyphs past numHMetrics reuse the last advance).</summary>
-	public int GetAdvanceWidth(ushort glyph)
+	// The advance of the default instance in font units (hmtx; glyphs past numHMetrics reuse the last advance).
+	private int GetAdvanceWidth(ushort glyph)
 	{
 		if (_hmtx == 0 || _numHMetrics == 0) { return 0; }
 		var i = glyph < _numHMetrics ? glyph : _numHMetrics - 1;
@@ -203,7 +198,7 @@ internal sealed partial class ManagedFont : IFont
 
 	public bool TryGetTable(uint tag, [NotNullWhen(true)] out byte[]? data)
 	{
-		data = ReadTable(tag);
+		data = ManagedFontFace.ReadTable(_data, _face.SfntOffset, tag);
 		return data is { Length: > 0 };
 	}
 
@@ -241,32 +236,13 @@ internal sealed partial class ManagedFont : IFont
 	{
 		if (_hbFont is null)
 		{
-			var face = new HbFace((_, tag) => CreateTableBlob((uint)tag));
-			face.UnitsPerEm = _unitsPerEm;
-			var font = new HbFont(face);
+			var font = new HbFont(_face.GetHarfBuzzFace(_unitsPerEm));
 			font.SetScale(ShapeScale, ShapeScale);
 			font.SetFunctionsOpenType();
-			if (_variations is not null)
-			{
-				font.SetVariations(_variations);
-			}
-
 			_hbFont = font;
 		}
 
 		return _hbFont;
-	}
-
-	private HbBlob? CreateTableBlob(uint tag)
-	{
-		var bytes = ReadTable(tag);
-		if (bytes is not { Length: > 0 })
-		{
-			return null;
-		}
-
-		var handle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-		return new HbBlob(handle.AddrOfPinnedObject(), bytes.Length, HarfBuzzSharp.MemoryMode.ReadOnly, handle.Free);
 	}
 
 	// Reads the family name from the 'name' table. Prefers the typographic family (nameID 16) over the legacy
@@ -354,48 +330,21 @@ internal sealed partial class ManagedFont : IFont
 		return new string(chars);
 	}
 
-	/// <summary>Returns the bytes of the sfnt table with the given tag, or null if absent (feeds the HarfBuzz face).</summary>
-	private byte[]? ReadTable(uint tag)
-	{
-		var numTables = U16(_data, _sfntOffset + 4);
-		var dir = _sfntOffset + 12;
-		for (var i = 0; i < numTables; i++, dir += 16)
-		{
-			if (U32(_data, dir) == tag)
-			{
-				var offset = (int)U32(_data, dir + 8);
-				var length = (int)U32(_data, dir + 12);
-				if (offset < 0 || length < 0 || offset + length > _data.Length)
-				{
-					return null;
-				}
-
-				var bytes = new byte[length];
-				Array.Copy(_data, offset, bytes, 0, length);
-				return bytes;
-			}
-		}
-
-		return null;
-	}
-
 	/// <summary>
 	/// Parses <paramref name="data"/> (a full sfnt or TrueType collection) into a managed font. Returns false when the
 	/// font carries neither a supported outline format (<c>glyf</c> or <c>CFF </c>) nor the tables needed to read them,
 	/// so callers can fall back to another backend.
 	/// </summary>
 	public static bool TryCreate(byte[] data, int ttcIndex, float pixelSize, out ManagedFont font)
+		=> TryCreate(new ManagedFontFace(data, ttcIndex), pixelSize, out font);
+
+	private static bool TryCreate(ManagedFontFace face, float pixelSize, out ManagedFont font)
 	{
+		var data = face.Data;
 		font = null!;
 		try
 		{
-			var baseOffset = 0;
-			if (data.Length >= 16 && U32(data, 0) == 0x74746366) // 'ttcf'
-			{
-				var count = (int)U32(data, 8);
-				baseOffset = (int)U32(data, 12 + (ttcIndex >= 0 && ttcIndex < count ? ttcIndex : 0) * 4);
-			}
-
+			var baseOffset = face.SfntOffset;
 			var numTables = U16(data, baseOffset + 4);
 			int glyf = 0, loca = 0, head = 0, maxp = 0, cff = 0, colr = 0, cpal = 0, cmap = 0, hmtx = 0, hhea = 0, os2 = 0, post = 0, name = 0;
 			var dir = baseOffset + 12;
@@ -526,9 +475,9 @@ internal sealed partial class ManagedFont : IFont
 				}
 			}
 
-			font = new ManagedFont(data, pixelSize, unitsPerEm, numGlyphs, glyf, loca, longLoca, cffTable, colrTable, palette,
+			font = new ManagedFont(face, pixelSize, unitsPerEm, numGlyphs, glyf, loca, longLoca, cffTable, colrTable, palette,
 				cmapTable, hmtx, numHMetrics, ascent, descent, lineGap, capHeight, underlinePosition, underlineThickness,
-				strikeoutPosition, strikeoutThickness, baseOffset, name);
+				strikeoutPosition, strikeoutThickness, name);
 			return true;
 		}
 		catch
@@ -1074,6 +1023,9 @@ internal sealed partial class ManagedFont : IFont
 
 	private float F2Dot14(int offset) => S16(_data, offset) / 16384f;
 
+	internal static int U16(ReadOnlySpan<byte> d, int o) => BinaryPrimitives.ReadUInt16BigEndian(d[o..]);
+	internal static short S16(ReadOnlySpan<byte> d, int o) => BinaryPrimitives.ReadInt16BigEndian(d[o..]);
+	internal static uint U32(ReadOnlySpan<byte> d, int o) => BinaryPrimitives.ReadUInt32BigEndian(d[o..]);
 	internal static int U16(byte[] d, int o) => (d[o] << 8) | d[o + 1];
 	internal static short S16(byte[] d, int o) => (short)U16(d, o);
 	internal static uint U32(byte[] d, int o) => ((uint)d[o] << 24) | ((uint)d[o + 1] << 16) | ((uint)d[o + 2] << 8) | d[o + 3];
