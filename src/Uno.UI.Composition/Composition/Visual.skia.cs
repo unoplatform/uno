@@ -97,6 +97,9 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	private bool _shadowSubtreeChangedThisFrame;
 	private int _framesSinceSubtreeNotChanged;
 
+	// The present scale this visual's recordings were made for: brush content they hold is rasterized for it.
+	private float _recordedPresentScale;
+
 	// Raised when this visual's own Clip/LayoutClip changes, and carried down the render walk so
 	// descendants report damage for the region the clip revealed or hid. Cleared once consumed by Render.
 	private bool _clipChangedSincePaint;
@@ -802,6 +805,14 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		var clipChanged = ancestorClipChanged || _clipChangedSincePaint;
 		_clipChangedSincePaint = false;
 
+		if (_recordedPresentScale != CompositionBrush.PresentScale)
+		{
+			_recordedPresentScale = CompositionBrush.PresentScale;
+			_flags |= VisualFlags.PaintDirty;
+			_childrenContent?.Dispose();
+			_childrenContent = null;
+		}
+
 		if ((_flags & VisualFlags.ChildrenSKPictureInvalid) == 0)
 		{
 			_framesSinceSubtreeNotChanged++;
@@ -848,6 +859,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 					|| RequiresRepaintOnEveryFrame
 					|| _shadowFallbackOpacity != session.Opacity)
 				{
+					using var recordingScale = CompositionBrush.EnterRecording();
 					var recording = CreateRecording(parentSession.Session.Factory);
 					_factory.CreateInstance(this, recording, session.Opacity, session.Damage, out var childSession);
 					using (childSession)
@@ -928,6 +940,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 				{
 					visual._flags &= ~VisualFlags.PaintDirty;
 
+					using var recordingScale = CompositionBrush.EnterRecording();
 					var recording = CreateRecording(session.Session.Factory);
 					_factory.CreateInstance(visual, recording, session.Opacity, session.Damage, out var recorderSession);
 					using (recorderSession)
@@ -999,6 +1012,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			}
 			else
 			{
+				using var recordingScale = CompositionBrush.EnterRecording();
 				var recording = CreateRecording(session.Session.Factory);
 				_factory.CreateInstance(visual, recording, session.Opacity, session.Damage, out var childSession);
 				using (childSession)

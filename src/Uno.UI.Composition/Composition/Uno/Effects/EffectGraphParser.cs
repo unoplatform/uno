@@ -92,6 +92,7 @@ internal static class EffectGraphParser
 
 		var texture = factory.RenderOffscreen(width, height, session =>
 		{
+			using var _ = CompositionBrush.EnterOffscreenSession();
 			session.Scale(effective.X, effective.Y);
 
 			// The source paints in region-space; translate so the region's origin maps to the offscreen origin.

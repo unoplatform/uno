@@ -42,6 +42,7 @@ namespace Microsoft.UI.Composition
 			Source.PrepareForOffscreenRasterization(session.Factory, sourceBounds, scale);
 			using var texture = session.Factory.RenderOffscreen(pixelWidth, pixelHeight, s =>
 			{
+				using var _ = EnterOffscreenSession();
 				s.Scale(scale.X, scale.Y);
 				Source.TryPaint(s, opacity, sourceBounds);
 			});

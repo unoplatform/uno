@@ -246,6 +246,19 @@ public partial class CompositionTarget
 	private Size _xamlRootBounds;
 	// only set and read under _xamlRootBoundsGate
 	private float _xamlRootRasterizationScale;
+
+	/// <summary>The display scale this window's frames are presented at.</summary>
+	internal float PresentScale
+	{
+		get
+		{
+			lock (_xamlRootBoundsGate)
+			{
+				return _xamlRootRasterizationScale;
+			}
+		}
+	}
+
 	// only set and read on the UI thread
 	private List<Visual> _nativeVisualsInZOrder = new();
 
@@ -363,6 +376,8 @@ public partial class CompositionTarget
 		var nativeElementRegions = CollectNativeElementRegions ? new List<(Visual Visual, IGeometry Region)>() : null;
 		try
 		{
+			// The present applies the display scale after recording, so the recording never carries it.
+			using var presentScale = CompositionBrush.SetPresentScale(PresentScale);
 			(path, nativeVisualsInZOrder) = FrameRenderHelper.RecordFrame(
 				recording,
 				(float)bounds.Width,
@@ -405,11 +420,7 @@ public partial class CompositionTarget
 
 		// Snapped with the scale the present path will apply. If the scale changes before the frame is presented,
 		// that present sees `resized` and skips the damage clip entirely, so a stale value here cannot be used.
-		float damageScale;
-		lock (_xamlRootBoundsGate)
-		{
-			damageScale = _xamlRootRasterizationScale;
-		}
+		var damageScale = PresentScale;
 		var previousFrame = default((FrameHold frame, IGeometry nativeElementClipPath, Rect[]? damage)?);
 		lock (_frameGate)
 		{
