@@ -167,10 +167,12 @@ public class Given_BrowserPointerInputSource
 					/* y */ 0d,
 					/* ctrl */ false,
 					/* shift */ false,
+					/* alt */ false,
+					/* meta */ false,
 					/* buttons */ 0,
 					/* buttonUpdate */ 0,
 					/* pressure */ 0.5d,
-					/* wheelDeltaX */ 0d,
+					wheelDeltaX,
 					wheelDeltaY,
 					/* hasRelatedTarget */ false,
 				});
