@@ -219,9 +219,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0xFF, 0x00), (styled.Background as SolidColorBrush)?.Color, "Re-entering resolves against the new ancestors");
 		}
 
+		// Differs from WinUI, whose Enter returns early because the element keeps its own theme and which has no
+		// Loading pass (depends.cpp, CDependencyObject::EnterImpl). Uno resolves the reference at Loading instead.
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
-		// Uno re-resolves at Loading here; WinUI's Enter returns early as the element keeps its own theme.
 		public async Task When_Element_With_Own_Theme_Moves_Under_Overriding_Ancestor()
 		{
 			var root = (Grid)Microsoft.UI.Xaml.Markup.XamlReader.Load(
@@ -279,6 +280,74 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			Assert.AreEqual(Color.FromArgb(0xFF, 0x80, 0x00, 0x00), (styled.Background as SolidColorBrush)?.Color);
 
 			((StackPanel)root.FindName("Plain")).Children.Remove(styled);
+			((StackPanel)root.FindName("Overriding")).Children.Add(styled);
+			await WindowHelper.WaitFor(() => styled.IsLoaded);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0x80, 0x00), (styled.Background as SolidColorBrush)?.Color);
+		}
+
+		// Differs from WinUI, whose Enter returns early because the element keeps its own theme and which has no
+		// Loading pass (depends.cpp, CDependencyObject::EnterImpl). Uno resolves the reference at Loading instead.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_Element_With_Own_Theme_First_Enters_Under_Overriding_Ancestor()
+		{
+			var root = (Grid)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+				"""
+				<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+				      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+				      RequestedTheme="Light">
+					<Grid.Resources>
+						<ResourceDictionary>
+							<ResourceDictionary.ThemeDictionaries>
+								<ResourceDictionary x:Key="Light">
+									<SolidColorBrush x:Key="ProbeBrush" Color="#FFFF0000" />
+								</ResourceDictionary>
+								<ResourceDictionary x:Key="Dark">
+									<SolidColorBrush x:Key="ProbeBrush" Color="#FF800000" />
+								</ResourceDictionary>
+							</ResourceDictionary.ThemeDictionaries>
+							<Style x:Key="ProbeStyle" TargetType="Border">
+								<Setter Property="Background" Value="{ThemeResource ProbeBrush}" />
+							</Style>
+						</ResourceDictionary>
+					</Grid.Resources>
+					<StackPanel x:Name="Overriding" Width="100" Height="100">
+						<StackPanel.Resources>
+							<ResourceDictionary>
+								<ResourceDictionary.ThemeDictionaries>
+									<ResourceDictionary x:Key="Light">
+										<SolidColorBrush x:Key="ProbeBrush" Color="#FF00FF00" />
+									</ResourceDictionary>
+									<ResourceDictionary x:Key="Dark">
+										<SolidColorBrush x:Key="ProbeBrush" Color="#FF008000" />
+									</ResourceDictionary>
+								</ResourceDictionary.ThemeDictionaries>
+							</ResourceDictionary>
+						</StackPanel.Resources>
+					</StackPanel>
+				</Grid>
+				""");
+
+			WindowHelper.WindowContent = root;
+			await WindowHelper.WaitForLoaded(root);
+
+			// A theme walk establishes the parent theme that Enter compares.
+			root.RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Dark;
+			await WindowHelper.WaitForIdle();
+			root.RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Light;
+			await WindowHelper.WaitForIdle();
+
+			// Already Dark before it enters, so the theme block has nothing to walk. A Border has no default style
+			// whose references would be registered at Enter and trigger the Loading pass anyway.
+			var styled = new Border
+			{
+				Width = 20,
+				Height = 20,
+				RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Dark,
+				Style = (Microsoft.UI.Xaml.Style)root.Resources["ProbeStyle"],
+			};
 			((StackPanel)root.FindName("Overriding")).Children.Add(styled);
 			await WindowHelper.WaitFor(() => styled.IsLoaded);
 			await WindowHelper.WaitForIdle();
