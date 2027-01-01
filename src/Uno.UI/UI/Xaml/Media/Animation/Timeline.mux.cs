@@ -188,7 +188,7 @@ partial class Timeline
 		// Check external references
 		if (hasExternalReferencesTracking)
 		{
-			CheckHasNoExternalRefs(ref pHasNoExternalReferences);
+			CheckHasNoExternalRefs(expirationTime, ref pHasNoExternalReferences);
 		}
 	}
 
@@ -235,12 +235,15 @@ partial class Timeline
 	}
 
 	// Encapsulates the lifetime checks for active Timelines.
-	private void CheckHasNoExternalRefs(ref bool pbHasNoExternalReferences)
+	private void CheckHasNoExternalRefs(in OptionalDouble expirationTime, ref bool pbHasNoExternalReferences)
 	{
 		// TODO Uno: WinUI removes a timeline from the time manager once nothing but the time manager references it
 		// (counting references, and ignoring Completed handlers of timelines that run forever). Uno can't count
-		// references, so the time manager keeps it until it stops.
-		pbHasNoExternalReferences = false;
+		// references, so the time manager keeps it until it stops, or until it runs forever without any target left.
+		if (GetRootTimingParent() == this)
+		{
+			pbHasNoExternalReferences = !expirationTime.m_fHasValue && HasLostAllTargets();
+		}
 	}
 
 	// Resolve target name and target property

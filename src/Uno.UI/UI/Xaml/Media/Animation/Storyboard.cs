@@ -18,4 +18,16 @@ namespace Microsoft.UI.Xaml.Media.Animation;
 [ContentProperty(Name = nameof(Children))]
 public sealed partial class Storyboard : Timeline
 {
+	internal override bool HasLostAllTargets()
+	{
+		foreach (var child in Children.Items)
+		{
+			if (!child.HasLostAllTargets())
+			{
+				return false;
+			}
+		}
+
+		return Children.Count > 0;
+	}
 }

@@ -42,6 +42,11 @@ partial class Timeline : IThemeChangeAware
 		=> m_targetObjectWeakRef is not null && m_targetObjectWeakRef.TryGetTarget(out var target) ? target : null;
 
 	/// <summary>
+	/// Whether the objects this timeline animated were all collected, so that it can't change anything anymore.
+	/// </summary>
+	internal virtual bool HasLostAllTargets() => IsAnimation() && GetResolvedTargetObject() is null;
+
+	/// <summary>
 	/// CCoreServices::ParsePropertyPath: walks a property path ("(UIElement.RenderTransform).(CompositeTransform.TranslateX)")
 	/// down to the object and the property it ends on.
 	/// </summary>
