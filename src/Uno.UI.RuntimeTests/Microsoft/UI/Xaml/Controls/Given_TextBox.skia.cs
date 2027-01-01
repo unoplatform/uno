@@ -6408,9 +6408,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await UITestHelper.Load(SUT);
 
 			var center = SUT.GetAbsoluteBoundsRect().GetCenter();
-			TapAsSeparateGesture(center);
+			TapAsSeparateGesture(center, pointerId: 42);
 			await Task.Delay(800);
-			TapAsSeparateGesture(center);
+			TapAsSeparateGesture(center, pointerId: 43);
 			await WindowHelper.WaitForIdle();
 
 			Assert.AreEqual("Text", SUT.SelectedText);
@@ -7738,10 +7738,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// Injected touches continue from the previous gesture's timestamp (+1ms), so back-to-back taps from one injector
 		// always read as a multi-tap. A fresh injector starts from the real clock, which puts this tap in its own gesture.
-		private static void TapAsSeparateGesture(Point point)
+		private static void TapAsSeparateGesture(Point point, uint pointerId = 42)
 		{
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
-			using var finger = injector.GetFinger();
+			using var finger = injector.GetFinger(pointerId);
 			finger.Press(point);
 			finger.Release();
 		}
