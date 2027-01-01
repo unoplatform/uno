@@ -35,8 +35,8 @@ public enum InjectedInputMouseOptions : uint
 
 	/// <remarks>
 	/// Uno has no cross-platform notion of a multi-monitor virtual desktop, so this flag has no effect:
-	/// normalized coordinates set via <see cref="Absolute"/> always map onto the current XamlRoot's bounds,
-	/// with or without this flag.
+	/// normalized coordinates set via <see cref="Absolute"/> always map onto the current XamlRoot's bounds
+	/// (or those of the element an injector is scoped to), with or without this flag.
 	/// </remarks>
 	VirtualDesk = 16384,
 
