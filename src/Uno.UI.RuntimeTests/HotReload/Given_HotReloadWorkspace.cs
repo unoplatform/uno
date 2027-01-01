@@ -39,13 +39,13 @@ public partial class Given_HotReloadWorkspace
 	/// Budget for a single run of the hot-reload app. A healthy run takes about ninety seconds; a session
 	/// that breaks server-side leaves every remaining test in the app burning its own budget instead.
 	/// </summary>
-	private static readonly TimeSpan TestAppTimeout = TimeSpan.FromMinutes(6);
+	internal static readonly TimeSpan TestAppTimeout = TimeSpan.FromMinutes(6);
 
 	/// <summary>
 	/// Budget for building the app. This runs from <c>[TestInitialize]</c>, so a hang here is only bounded
 	/// by whatever the harness applies to initialize — never leave it unbounded.
 	/// </summary>
-	private static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(10);
+	internal static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(10);
 
 	/// <remarks>
 	/// This test is running C# hot reload tests in a separate app, located 
