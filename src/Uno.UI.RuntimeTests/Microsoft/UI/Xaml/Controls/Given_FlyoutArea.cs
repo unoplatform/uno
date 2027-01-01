@@ -403,6 +403,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow("Bars", 1.75)]
 		[DataRow("Keyboard", 1.0)]
 		[DataRow("KeyboardAfterOpen", 1.0)]
+		[DataRow("KeyboardAndBars", 1.0)]
 		public async Task When_CalendarDatePicker_Taller_Than_Visible_Area_Then_Measured_With_It(string kind, double scale)
 		{
 			const double area = 261;
@@ -437,7 +438,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				}
 				else
 				{
-					inputPane.OccludedRect = new Rect(0, area, Window.Width, Window.Height - area);
+					if (kind == "KeyboardAndBars")
+					{
+						bars = ScreenHelper.OverrideVisibleBounds(new Thickness(0, 24, 0, 48), skipIfHasNativeUnsafeArea: false);
+					}
+
+					// The area starts below a status bar, the device's own (iOS) or a simulated one.
+					var paneTop = TestServices.WindowHelper.XamlRoot.VisualTree.VisibleBounds.Top + area;
+					inputPane.OccludedRect = new Rect(0, paneTop, Window.Width, Window.Height - paneTop);
 				}
 
 				await TestServices.WindowHelper.WaitForIdle();
@@ -473,9 +481,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
-		// The same in a secondary window shorter than the calendar.
+		// The same in a secondary window shorter than the calendar. The framebuffer host has a single window.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop & ~RuntimeTestPlatforms.FrameBuffer)]
 		public async Task When_CalendarDatePicker_In_Window_Shorter_Than_Calendar_Then_Measured_With_It()
 		{
 			var picker = new CalendarDatePicker { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };

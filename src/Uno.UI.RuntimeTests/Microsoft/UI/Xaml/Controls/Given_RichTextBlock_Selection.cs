@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
@@ -603,6 +604,37 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				Assert.IsTrue(master.HasOverflowContent, "Precondition: master should overflow");
 				Assert.IsTrue(master.IsTextTrimmed, "IsTextTrimmed should be true when content flows to an overflow target");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[DataRow(FlowDirection.LeftToRight)]
+		[DataRow(FlowDirection.RightToLeft)]
+		public async Task When_Content_Changes_After_Resize_Then_Old_Lines_Are_Not_Formatted(FlowDirection flowDirection)
+		{
+			// Clearing the selection used to ask the old lines about the new text, which asserts in a Debug build.
+			var lineBreak = new LineBreak();
+			var paragraph = new Paragraph { Inlines = { new Run { Text = "ab" }, lineBreak, new Run { Text = "1." } } };
+			var SUT = new RichTextBlock { Width = 260, FlowDirection = flowDirection, Blocks = { paragraph } };
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitForIdle();
+				var twoLines = SUT.ActualHeight;
+
+				SUT.Width = 225;
+				await WindowHelper.WaitForIdle();
+
+				paragraph.Inlines.Remove(lineBreak);
+				await WindowHelper.WaitFor(() => SUT.ActualHeight < twoLines, message: "The text should be one line");
+
+				Assert.AreEqual("", SUT.SelectedText);
 			}
 			finally
 			{

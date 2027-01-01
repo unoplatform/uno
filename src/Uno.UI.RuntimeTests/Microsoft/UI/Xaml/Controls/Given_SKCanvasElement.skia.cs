@@ -49,6 +49,30 @@ public class Given_SKCanvasElement
 		Assert.AreSame(isHitTestVisible ? (UIElement)canvas : underlay, originalSource);
 	}
 
+#if !HAS_INPUT_INJECTOR
+	[Ignore("InputInjector is not supported on this platform.")]
+#endif
+	[TestMethod]
+	[PlatformSensitive]
+	public async Task When_Pressed_After_First_Render_Then_Canvas_Is_Source()
+	{
+		var canvas = new BlueFillSKCanvasElement { Width = 100, Height = 100 };
+		object originalSource = null;
+		canvas.PointerPressed += (_, args) => originalSource = args.OriginalSource;
+
+		await UITestHelper.Load(canvas);
+
+		// Without a native SKCanvas (WebGPU), an internal child that draws the canvas is in the tree by now.
+		await UITestHelper.WaitFor(() => canvas.Rendered, timeoutMS: 5000);
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+		using var mouse = injector.GetMouse();
+		mouse.Press(canvas.GetAbsoluteBounds().GetCenter());
+		mouse.Release();
+
+		Assert.AreSame(canvas, originalSource);
+	}
+
 	[TestMethod]
 	[PlatformSensitive]
 	public async Task When_Clipped_Inside_ScrollViewer()
