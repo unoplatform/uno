@@ -1,3 +1,5 @@
+#nullable enable
+
 using Android.Views;
 using Microsoft.UI.Input;
 

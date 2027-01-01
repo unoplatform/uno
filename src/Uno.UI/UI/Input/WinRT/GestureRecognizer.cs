@@ -34,33 +34,16 @@ namespace Windows.UI.Input
 		/// </summary>
 		internal const ulong MultiTapMaxDelayMicroseconds = 500000;
 
-		private static Lazy<ulong> s_resolvedMultiTapMaxDelayMicroseconds = CreateMultiTapMaxDelayResolver();
-
 		/// <summary>
-		/// The effective multi-tap window (in microseconds), resolved once per process from
-		/// the registered <see cref="IGestureRecognizerExtension"/> (if any), falling back to
+		/// The effective multi-tap window (in microseconds), provided by the registered
+		/// <see cref="IGestureRecognizerExtension"/> (if any), falling back to
 		/// <see cref="MultiTapMaxDelayMicroseconds"/>.
 		/// </summary>
+		/// <remarks>Not cached, as the user can change the system setting while the app is running.</remarks>
 		internal static ulong ResolvedMultiTapMaxDelayMicroseconds
-			=> s_resolvedMultiTapMaxDelayMicroseconds.Value;
-
-		private static Lazy<ulong> CreateMultiTapMaxDelayResolver()
-			=> new(ResolveMultiTapMaxDelayMicroseconds, System.Threading.LazyThreadSafetyMode.PublicationOnly);
-
-		// No owner is required by the extension, so null is passed to the builder.
-		private static ulong ResolveMultiTapMaxDelayMicroseconds()
 			=> ApiExtensibility.CreateInstance<IGestureRecognizerExtension>(null, out var ext)
 				? ext.MultiTapMaxDelayMicroseconds ?? MultiTapMaxDelayMicroseconds
 				: MultiTapMaxDelayMicroseconds;
-
-		/// <summary>
-		/// Test-only reset of the resolved multi-tap window.
-		/// </summary>
-		/// <remarks>
-		/// Must be called from a single thread while no gesture is being recognized: the field write is
-		/// not synchronized against concurrent <see cref="ResolvedMultiTapMaxDelayMicroseconds"/> readers.
-		/// </remarks>
-		internal static void ResetCacheForTests() => s_resolvedMultiTapMaxDelayMicroseconds = CreateMultiTapMaxDelayResolver();
 
 		internal const long HoldMinDelayMicroseconds = 800000;
 		internal const float HoldMinPressure = .75f;

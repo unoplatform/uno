@@ -1,3 +1,5 @@
+#nullable enable
+
 using Microsoft.UI.Input;
 using Windows.Win32;
 
