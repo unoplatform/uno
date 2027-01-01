@@ -367,6 +367,7 @@ namespace Microsoft.UI.Xaml
 				throw new ArgumentNullException(nameof(dependencyProperty));
 			}
 
+			// Same registration SetBindingInternal does for a Binding.
 			TryRegisterInheritedProperties(force: true);
 
 			_resourceBindings ??= new ResourceBindingCollection();

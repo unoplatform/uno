@@ -10,7 +10,7 @@ namespace Microsoft.UI.Xaml;
 /// </summary>
 /// <remarks>
 /// A flat list scanned linearly, like <see cref="ThemeResourceMap"/>: even a ListViewItemPresenter carries only ~40
-/// entries, few enough for a scan to cost less than a dictionary per property.
+/// entries, few enough for a scan to cost less than a dictionary per property. The order of the entries is unspecified.
 /// </remarks>
 internal class ResourceBindingCollection
 {
@@ -26,6 +26,7 @@ internal class ResourceBindingCollection
 		// and new items can be added when resource bindings are evaluated.
 		=> _cachedAllBindings ??= _bindings.ToArray();
 
+	// Allocates on a hit: only diagnostics and tests call this.
 	public IEnumerable<ResourceBinding>? GetBindingsForProperty(DependencyProperty property)
 	{
 		List<ResourceBinding>? result = null;
