@@ -36,6 +36,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 	private readonly bool _bundledDefaultIsVariable;
 	private readonly Dictionary<(float Size, int Weight, FontStretch Stretch, FontStyle Style), IFont?> _bundledDefaults = new();
 	private readonly bool _enableFallback;
+	private readonly IEnumerable<string>? _fontDirectories;
 
 	/// <summary>Creates a system-font provider.</summary>
 	/// <param name="bundledDefaultFont">
@@ -43,8 +44,10 @@ internal sealed class ManagedFontProvider : IFontProvider
 	/// bundled font (e.g. Open Sans) on those platforms; leave <c>null</c> where system fonts are enumerable.
 	/// </param>
 	/// <param name="enableFallback">Whether codepoints the requested font lacks are resolved from other fonts.</param>
-	public ManagedFontProvider(byte[]? bundledDefaultFont = null, bool enableFallback = true)
+	/// <param name="fontDirectories">Where to look for installed fonts; the operating system's font directories when null.</param>
+	public ManagedFontProvider(byte[]? bundledDefaultFont = null, bool enableFallback = true, IEnumerable<string>? fontDirectories = null)
 	{
+		_fontDirectories = fontDirectories;
 		_bundledDefaultFont = bundledDefaultFont;
 		_bundledDefaultIsVariable = bundledDefaultFont is not null && IsVariable(bundledDefaultFont);
 		_enableFallback = enableFallback;
@@ -336,7 +339,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 			var byFamily = new Dictionary<string, List<FaceEntry>>();
 			var allFaces = new List<FaceEntry>();
 
-			foreach (var dir in GetFontDirectories())
+			foreach (var dir in _fontDirectories ?? GetFontDirectories())
 			{
 				IEnumerable<string> files;
 				try

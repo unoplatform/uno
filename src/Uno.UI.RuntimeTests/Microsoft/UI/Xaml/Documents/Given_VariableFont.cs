@@ -1,9 +1,11 @@
 ﻿#nullable enable
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
+using System.Text;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -18,10 +20,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents;
 
 [TestClass]
 [RunsOnUIThread]
+[PlatformSensitive]
 public class Given_VariableFont
 {
 #if __SKIA__
-	private const string Text = "Hello World";
+	private const string Text = "Héllo Wörld";
 	private const float FontSize = 48f;
 
 	// The shaped advances must come from the same weight instance as the drawn outlines, otherwise
@@ -133,6 +136,45 @@ public class Given_VariableFont
 			$"Bold advance {bold.GetGlyphAdvance(glyph)} should exceed Normal advance {normal.GetGlyphAdvance(glyph)}.");
 	}
 
+	// OpenSans.ttf has neither axis, so one of its own is renamed: the providers must ask for the same position on it.
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	[DataRow("wdth", "slnt", -40, 0, FontStyle.Italic)]
+	[DataRow("wdth", "slnt", -40, 0, FontStyle.Oblique)]
+	[DataRow("wght", "ital", 0, 1, FontStyle.Italic)]
+	[DataRow("wght", "ital", 0, 1, FontStyle.Oblique)]
+	public async Task When_Managed_Provider_Then_Slant_Matches_Skia(string axis, string newAxis, int min, int max, FontStyle style)
+	{
+		var data = WithAxis(await LoadVariableFontData(), axis, newAxis, min, 0, max);
+
+		var skia = ShapedWidth(CreateSkiaFont(data, FontWeights.Normal, style: style));
+		var managed = ShapedWidth(CreateManagedFont(data, FontWeights.Normal, FontStretch.Normal, style));
+
+		Assert.AreEqual(skia, managed, 1f, $"Managed width {managed} doesn't match Skia width {skia} at {newAxis}, {style}.");
+	}
+
+	private static byte[] WithAxis(byte[] font, string tag, string newTag, int min, int defaultValue, int max)
+	{
+		var record = 12;
+		while (Encoding.ASCII.GetString(font, record, 4) != "fvar")
+		{
+			record += 16;
+		}
+
+		var fvar = (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(record + 8));
+		var axis = fvar + BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(fvar + 4));
+		while (Encoding.ASCII.GetString(font, axis, 4) != tag)
+		{
+			axis += BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(fvar + 10));
+		}
+
+		Encoding.ASCII.GetBytes(newTag, font.AsSpan(axis));
+		BinaryPrimitives.WriteInt32BigEndian(font.AsSpan(axis + 4), min << 16);
+		BinaryPrimitives.WriteInt32BigEndian(font.AsSpan(axis + 8), defaultValue << 16);
+		BinaryPrimitives.WriteInt32BigEndian(font.AsSpan(axis + 12), max << 16);
+		return font;
+	}
+
 	private static Windows.Foundation.Rect OutlineBounds(IFont font, ushort[] glyph)
 	{
 		List<GlyphRunElement> elements = new();
@@ -177,16 +219,16 @@ public class Given_VariableFont
 		return buffer.ToArray();
 	}
 
-	private static IFont CreateSkiaFont(byte[] data, FontWeight weight, FontStretch stretch = FontStretch.Normal)
+	private static IFont CreateSkiaFont(byte[] data, FontWeight weight, FontStretch stretch = FontStretch.Normal, FontStyle style = FontStyle.Normal)
 	{
-		var font = new SkiaFontProvider().CreateFont(data, null, weight, stretch, FontStyle.Normal, FontSize);
+		var font = new SkiaFontProvider().CreateFont(data, null, weight, stretch, style, FontSize);
 		Assert.IsNotNull(font);
 		return font;
 	}
 
-	private static IFont CreateManagedFont(byte[] data, FontWeight weight, FontStretch stretch)
+	private static IFont CreateManagedFont(byte[] data, FontWeight weight, FontStretch stretch, FontStyle style = FontStyle.Normal)
 	{
-		var font = new ManagedFontProvider().CreateFont(data, null, weight, stretch, FontStyle.Normal, FontSize);
+		var font = new ManagedFontProvider().CreateFont(data, null, weight, stretch, style, FontSize);
 		Assert.IsNotNull(font);
 		return font;
 	}
