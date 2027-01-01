@@ -341,7 +341,11 @@ public class Given_Window
 		}
 
 		var adapterInfo = context.GetType().GetProperty("AdapterInfo", Private)!.GetValue(context)!;
-		var expected = GetFirstHardwareAdapter()!.Value;
+		if (GetFirstHardwareAdapter() is not { } expected)
+		{
+			Assert.Inconclusive("DXGI lists no hardware adapter.");
+			return;
+		}
 
 		// wgpu's OpenGL backend reports only a name.
 		var vendorId = (uint)adapterInfo.GetType().GetProperty("VendorId")!.GetValue(adapterInfo)!;

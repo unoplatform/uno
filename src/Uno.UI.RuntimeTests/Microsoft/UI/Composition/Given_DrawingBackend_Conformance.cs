@@ -170,6 +170,7 @@ public class Given_DrawingBackend_Conformance
 		ImageAssert.HasColorAt(bmp, 75, 50, Colors.White, Tol);    // clipped away
 	}
 
+#if HAS_UNO
 	// Every frame starts from Colors.Transparent, which is #00FFFFFF: kept as is, a system backdrop shows white.
 	[TestMethod]
 	[DataRow((byte)0x00, (byte)0xFF, (byte)0x00)]
@@ -191,4 +192,5 @@ public class Given_DrawingBackend_Conformance
 			Assert.IsTrue(System.Math.Abs(bgra[channelIndex] - expected) <= 1, $"Channel {channelIndex} was {bgra[channelIndex]}, expected {expected}.");
 		}
 	}
+#endif
 }
