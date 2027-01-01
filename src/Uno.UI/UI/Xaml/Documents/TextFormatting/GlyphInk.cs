@@ -36,7 +36,7 @@ internal readonly record struct GlyphInk(Vector2 Min, Vector2 Max)
 
 	private static GlyphInk Measure(IFont font, ushort glyph)
 	{
-		var ink = GlyphRunRenderer.MeasureInk(font, [glyph], [Vector2.Zero]);
+		var ink = font.TryGetGlyphInkBounds(glyph, out var bounds) ? bounds : GlyphRunRenderer.MeasureInk(font, [glyph], [Vector2.Zero]);
 		return ink.Width > 0 && ink.Height > 0
 			? new(new Vector2((float)ink.Left, (float)ink.Top), new Vector2((float)ink.Right, (float)ink.Bottom))
 			: new(new Vector2(float.PositiveInfinity), new Vector2(float.NegativeInfinity));

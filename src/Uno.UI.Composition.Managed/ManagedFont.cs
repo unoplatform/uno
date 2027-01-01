@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Windows.Foundation;
 using Windows.UI;
 using HbFont = HarfBuzzSharp.Font;
 using HbFace = HarfBuzzSharp.Face;
@@ -485,7 +486,7 @@ internal sealed class ManagedFont : IFont
 					}
 					else if (cffTable is not null)
 					{
-						var probe = new GlyphTopProbe();
+						var probe = new GlyphBoundsProbe();
 						cffTable.EmitGlyph(probe, h, 0f, 0f, 1f);
 						if (probe.Top > 0f)
 						{
@@ -668,6 +669,26 @@ internal sealed class ManagedFont : IFont
 		}
 
 		return _palette[paletteIndex];
+	}
+
+	// The control box of what BuildGlyphRun draws: a colour glyph's layers, or the outline.
+	public bool TryGetGlyphInkBounds(ushort glyph, out Rect bounds)
+	{
+		var probe = new GlyphBoundsProbe();
+		if (HasColorGlyphs && _colr!.TryGetLayers(glyph, out var layers))
+		{
+			foreach (var layer in layers)
+			{
+				EmitOutline(probe, layer.GlyphId, 0f, 0f, Scale);
+			}
+		}
+		else
+		{
+			EmitOutline(probe, glyph, 0f, 0f, Scale);
+		}
+
+		bounds = probe.Bounds;
+		return true;
 	}
 
 	private void EmitOutline(IPathBuilder builder, ushort glyph, float originX, float originY, float scale)
@@ -1030,13 +1051,16 @@ internal sealed class ManagedFont : IFont
 	internal static short S16(byte[] d, int o) => (short)U16(d, o);
 	internal static uint U32(byte[] d, int o) => ((uint)d[o] << 24) | ((uint)d[o + 1] << 16) | ((uint)d[o + 2] << 8) | d[o + 3];
 
-	// Collects the control-box top of an emitted outline, so a CFF font's cap height can be measured from 'H'
+	// Collects the control box of emitted outlines, for a glyph's bounds and for a CFF font's cap height, measured from 'H'
 	// the way the glyf path reads yMax. Outlines are emitted y-down, so the top is the most negative y.
-	private sealed class GlyphTopProbe : IPathBuilder
+	private sealed class GlyphBoundsProbe : IPathBuilder
 	{
-		private float _minY = float.PositiveInfinity;
+		private Vector2 _min = new(float.PositiveInfinity);
+		private Vector2 _max = new(float.NegativeInfinity);
 
-		public float Top => float.IsPositiveInfinity(_minY) ? 0f : -_minY;
+		public float Top => float.IsPositiveInfinity(_min.Y) ? 0f : -_min.Y;
+
+		public Rect Bounds => _min.X <= _max.X ? new Rect(_min.X, _min.Y, _max.X - _min.X, _max.Y - _min.Y) : default;
 
 		public GeometryFillRule FillRule { get; set; }
 
@@ -1063,9 +1087,9 @@ internal sealed class ManagedFont : IFont
 		{
 		}
 
-		public IGeometry Build() => throw new NotSupportedException("The cap-height probe only measures, it never produces geometry.");
+		public IGeometry Build() => throw new NotSupportedException("The probe only measures, it never produces geometry.");
 
-		private void Add(Vector2 point) => _minY = MathF.Min(_minY, point.Y);
+		private void Add(Vector2 point) => (_min, _max) = (Vector2.Min(_min, point), Vector2.Max(_max, point));
 	}
 
 	/// <summary>Unicode <c>cmap</c> subtable (format 4 BMP or format 12 full) mapping codepoints to glyph indices.</summary>
