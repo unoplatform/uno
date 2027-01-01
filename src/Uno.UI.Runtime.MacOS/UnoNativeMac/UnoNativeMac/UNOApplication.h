@@ -42,6 +42,8 @@ text_scale_factor_change_fn_ptr uno_get_text_scale_factor_change_callback(void);
 void uno_set_text_scale_factor_change_callback(text_scale_factor_change_fn_ptr p);
 double uno_get_text_scale_factor(void);
 
+double uno_get_double_click_interval(void);
+
 typedef void (*accent_color_change_fn_ptr)(void);
 void uno_set_accent_color_change_callback(accent_color_change_fn_ptr p);
 void uno_get_accent_color(uint8_t *r, uint8_t *g, uint8_t *b);

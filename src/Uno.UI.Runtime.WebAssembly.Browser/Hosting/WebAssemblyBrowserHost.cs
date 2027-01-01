@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Uno.Web.WebView2.Core;
 using Windows.ApplicationModel.DataTransfer.DragDrop.Core;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
@@ -79,6 +80,7 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 			ApiExtensibility.Register(typeof(Uno.ApplicationModel.Core.ICoreApplicationExtension), o => _coreApplicationExtension!);
 			ApiExtensibility.Register(typeof(Windows.UI.Core.IUnoCorePointerInputSource), o => new BrowserPointerInputSource());
 			ApiExtensibility.Register(typeof(Windows.UI.Core.IUnoKeyboardInputSource), o => new BrowserKeyboardInputSource());
+			ApiExtensibility.Register(typeof(IGestureRecognizerExtension), _ => BrowserGestureRecognizerExtension.Instance);
 			ApiExtensibility.Register(typeof(INativeWindowFactoryExtension), o => new WebAssemblyWindowFactoryExtension(this));
 			ApiExtensibility.Register<TextBoxView>(typeof(IOverlayTextBoxViewExtension), o => new BrowserInvisibleTextBoxViewExtension(o));
 			ApiExtensibility.Register(typeof(IImeTextBoxExtension), _ => WasmImeTextBoxExtension.Instance);

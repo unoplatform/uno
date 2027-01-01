@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
@@ -63,6 +64,7 @@ internal static class WaylandRegistrations
 		ApiExtensibility.Register(typeof(ISystemThemeHelperExtension), _ => LinuxSystemThemeHelper.Instance);
 		ApiExtensibility.Register(typeof(IAccentColorExtension), _ => LinuxAccentColorExtension.Instance);
 		ApiExtensibility.Register(typeof(ITextScaleFactorExtension), _ => LinuxTextScaleFactorExtension.Instance);
+		ApiExtensibility.Register(typeof(IGestureRecognizerExtension), _ => LinuxGestureRecognizerExtension.Instance);
 		_registered = true;
 	}
 }

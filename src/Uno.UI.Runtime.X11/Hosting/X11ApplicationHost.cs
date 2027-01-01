@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Windows.Media.Playback;
 using Windows.UI.ViewManagement;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -125,6 +126,7 @@ public partial class X11ApplicationHost : UnoPlatformHost, IApplicationHost, IDi
 		ApiExtensibility.Register(typeof(ISystemThemeHelperExtension), _ => LinuxSystemThemeHelper.Instance);
 		ApiExtensibility.Register(typeof(IAccentColorExtension), _ => LinuxAccentColorExtension.Instance);
 		ApiExtensibility.Register(typeof(ITextScaleFactorExtension), _ => LinuxTextScaleFactorExtension.Instance);
+		ApiExtensibility.Register(typeof(IGestureRecognizerExtension), _ => LinuxGestureRecognizerExtension.Instance);
 
 		if (Type.GetType("Uno.UI.MediaPlayer.X11.X11MediaPlayerPresenterExtension, Uno.UI.MediaPlayer.X11") is { } mediaPresenterExtensionType
 			&& Type.GetType("Uno.UI.MediaPlayer.X11.SharedMediaPlayerExtension, Uno.UI.MediaPlayer.X11") is { } mediaExtensionType)

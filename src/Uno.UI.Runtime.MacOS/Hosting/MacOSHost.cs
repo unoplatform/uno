@@ -54,6 +54,7 @@ public class MacOSHost : UnoPlatformHost, IApplicationHost
 		MacOSFileOpenPickerExtension.Register();
 		MacOSFileSavePickerExtension.Register();
 		MacOSFolderPickerExtension.Register();
+		MacOSGestureRecognizerExtension.Register();
 		MacOSLauncherExtension.Register();
 		MacOSNativeElementHostingExtension.Register();
 		MacOSNativeViewPeer.Register();

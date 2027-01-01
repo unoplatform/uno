@@ -160,6 +160,11 @@ double uno_get_text_scale_factor(void)
     return 1.0;
 }
 
+double uno_get_double_click_interval(void)
+{
+    return NSEvent.doubleClickInterval;
+}
+
 bool uno_app_initialize(bool *metal)
 {
     NSApplication *app = [NSApplication sharedApplication];
