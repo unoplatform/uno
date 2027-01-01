@@ -81,6 +81,7 @@ using Uno.Collections;
 using Uno.Disposables;
 using Uno.Foundation.Logging;
 using Uno.UI.Hosting;
+using static Uno.UI.Runtime.X11.X11PointerButtons;
 namespace Uno.UI.Runtime.X11;
 
 // Thanks to the amazing Peter Hutterer and Martin Kepplinger for creating evemu recordings
