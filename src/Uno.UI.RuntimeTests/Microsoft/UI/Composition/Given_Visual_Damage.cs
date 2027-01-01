@@ -120,6 +120,73 @@ public class Given_Visual_Damage
 #endif
 	}
 
+	// The same with the changed visual below a shadow that is drawn from a recording: the frame has to walk that subtree
+	// again even though the copy's walk has already recorded it, or nothing reports the change.
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	public async Task When_Surface_Source_With_Shadow_Fallback_Repaints_Then_Its_Own_Region_Is_Damaged()
+	{
+#if __SKIA__
+		var compositor = Compositor.GetSharedCompositor();
+
+		var root = compositor.CreateContainerVisual();
+		root.Size = new Vector2(200, 200);
+
+		var source = compositor.CreateContainerVisual();
+		source.Size = new Vector2(60, 60);
+		source.Offset = new Vector3(120, 0, 0);
+		source.ShadowState = new Uno.UI.Composition.Composition.ShadowState(0, 4, 4, 4, Colors.Black);
+
+		// A projection has no analytic silhouette, which forces the shadow onto the recording.
+		var projected = compositor.CreateSpriteVisual();
+		projected.Brush = compositor.CreateColorBrush(Colors.Magenta);
+		projected.Size = new Vector2(10, 10);
+		projected.TransformMatrix = new Matrix4x4(
+			1, 0, 0, -0.001f,
+			0, 1, 0, 0,
+			0, 0, 1, 0,
+			0, 0, 0, 1);
+		source.Children.InsertAtTop(projected);
+
+		var changing = compositor.CreateSpriteVisual();
+		changing.Brush = compositor.CreateColorBrush(Colors.Magenta);
+		changing.Size = new Vector2(20, 20);
+		changing.Offset = new Vector3(20, 20, 0);
+		source.Children.InsertAtTop(changing);
+
+		var surface = compositor.CreateVisualSurface();
+		surface.SourceVisual = source;
+		surface.SourceSize = new Vector2(60, 60);
+		var copy = compositor.CreateSpriteVisual();
+		copy.Brush = compositor.CreateSurfaceBrush(surface);
+		copy.Size = new Vector2(60, 60);
+
+		root.Children.InsertAtTop(copy);
+		root.Children.InsertAtTop(source);
+
+		using var damage = new DamageRegion();
+		for (var frame = 0; frame < 3; frame++)
+		{
+			damage.Reset();
+			RenderFrame(root, damage);
+		}
+
+		Assert.IsNotNull(source.ShadowFallbackContentForTesting, "The source should have been drawn through the shadow fallback recording.");
+
+		changing.Brush = compositor.CreateColorBrush(Colors.Green);
+		damage.Reset();
+		RenderFrame(root, damage);
+
+		using var reported = SnapshotDamage(damage);
+		Assert.IsTrue(
+			reported.FillContains(new Vector2(150, 30)),
+			$"The changed visual's own area isn't damaged, so it would keep its previous color on screen (damage bounds: {reported.Bounds}).");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
 	// Same bounds, different clip shape: only the corner radii change, so a comparison of the clip's
 	// bounding box sees nothing while the corners must in fact be repainted. The subtree is also forced to
 	// be collapsed into a cached children picture first, since descendants are not walked at all then and

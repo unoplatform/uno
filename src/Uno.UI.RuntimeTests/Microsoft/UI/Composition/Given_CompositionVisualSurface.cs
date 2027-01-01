@@ -127,8 +127,6 @@ public class Given_CompositionVisualSurface
 	[TestMethod]
 	[RunsOnUIThread]
 	[PlatformSensitive]
-	// WinUI's RenderTargetBitmap doesn't capture the SetElementChildVisual content.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Source_Opacity_Changes_Then_Original_And_Copy_Keep_Their_Own()
 	{
 		// The child is moved next to its parent, so that their half-transparent colors don't mix.
