@@ -646,7 +646,7 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				OnForegroundChangedPartial();
 
-				if (!TryUpdateForegrounds())
+				if (!TryInvalidateForegrounds())
 				{
 					InvalidateTextBlock();
 				}
@@ -666,21 +666,31 @@ namespace Microsoft.UI.Xaml.Controls
 		/// Repaints the laid-out text with the current foregrounds, as a brush does not change the layout.
 		/// </summary>
 		/// <returns>False when the text has to be laid out again.</returns>
-		internal bool TryUpdateForegrounds()
+		internal bool TryInvalidateForegrounds()
 		{
 			// A pending measure lays the text out again anyway, from inlines that may no longer match the runs.
 			// The marker of an ending paragraph paints with the foreground the layout was made with.
 			if (!IsMeasureDirty
 				&& CustomTextLayout is null
 				&& EndingParagraphLayout is not { MarkerText.Length: > 0 }
-				&& ParsedText is UnicodeText parsed)
+				&& ParsedText is UnicodeText)
 			{
-				parsed.UpdateForegrounds(Inlines.TraversedTree.leafTree, withContainers: false);
+				_foregroundsChanged = true;
 				Visual.Compositor.InvalidateRender(Visual);
 				return true;
 			}
 
 			return false;
+		}
+
+		// Run once before a draw: an inherited brush notifies every run, and each update walks all of them.
+		private void UpdateForegrounds()
+		{
+			if (_foregroundsChanged && !IsMeasureDirty && ParsedText is UnicodeText parsed)
+			{
+				_foregroundsChanged = false;
+				parsed.UpdateForegrounds(Inlines.TraversedTree.leafTree, withContainers: false);
+			}
 		}
 
 		#endregion
@@ -1558,6 +1568,8 @@ namespace Microsoft.UI.Xaml.Controls
 		private bool _forceFocusedForContextFlyout;
 		private long _textLayoutVersion;
 		private double _textLayoutWidth = double.NaN;
+		// Whether a foreground changed since the runs of the parsed text last took them.
+		private bool _foregroundsChanged;
 
 		// Touch-selection grippers (knobs), driven by the shared TextSelectionGripperPresenter. Unlike
 		// TextBox there is no caret/insertion point in a TextBlock, so the grippers only ever appear in
@@ -1841,6 +1853,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			_lastParsedTextCreationValues = (availableSizeWithoutPadding, size, adjustedTextAlignment);
+			_foregroundsChanged = false;
 			return ret;
 		}
 
@@ -1970,6 +1983,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void Draw(in Visual.PaintingSession session)
 		{
+			UpdateForegrounds();
+
 			session.Session.Save();
 			session.Session.Translate((float)Padding.Left, (float)Padding.Top);
 			// Like CTextBlock::UpdateSelectionHighlightColor, a null brush means the default selection color.

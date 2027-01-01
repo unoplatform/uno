@@ -53,7 +53,7 @@ namespace Microsoft.UI.Xaml.Documents
 				case Block block:
 					block.InvalidateForeground();
 					break;
-				case TextBlock textBlock when textBlock.TryUpdateForegrounds():
+				case TextBlock textBlock when textBlock.TryInvalidateForegrounds():
 					break;
 				default:
 					InvalidateInlinesForFormatChange();
