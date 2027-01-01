@@ -31,7 +31,13 @@ The `Uno.Sdk` added `Xamarin.Google.Android.Material` and `Xamarin.AndroidX.Swip
 <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
 ```
 
-`Xamarin.AndroidX.SwipeRefreshLayout` is no longer referenced, and the `AndroidXSwipeRefreshLayoutVersion` property is silently ignored if still set. If *your own* code uses either package without naming it in an Android resource, add an explicit `PackageReference`.
+Remove the items that only Material defines from that style as well, such as `colorSecondary`, `colorOnPrimary` or `materialThemeOverlay`. Otherwise the build fails with an error like `APT2260: style attribute 'attr/colorOnPrimary (aka com.example.app:attr/colorOnPrimary)' not found`.
+
+If you later switch back to a Material theme, restore the project again. A build without the package fails with an error like `APT2260: resource style/Theme.MaterialComponents.Light (aka com.example.app:style/Theme.MaterialComponents.Light) not found`.
+
+Apps that use the `MauiEmbedding` Uno Feature still get both packages through `Microsoft.Maui.Core`.
+
+`Xamarin.AndroidX.SwipeRefreshLayout` is no longer referenced, and the `AndroidXSwipeRefreshLayoutVersion` property is silently ignored if still set. If *your own* code uses either package without naming it in an Android resource, add an explicit `PackageReference` with a `Version`.
 
 This change is tracked by [issue #27110](https://github.com/unoplatform/uno/issues/27110).
 
