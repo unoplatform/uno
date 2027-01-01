@@ -13,15 +13,15 @@ namespace Uno.UI.Xaml.Core;
 
 internal partial class CoreServices
 {
-	private readonly List<DeferredAnimationOperation> m_deferredAnimationOperationQueue = new();
+	private readonly LinkedList<DeferredAnimationOperation> m_deferredAnimationOperationQueue = new();
 
 	// Perform deferred operation for each entry in  m_deferredAnimationOperationQueue
 	internal void FlushDeferredAnimationOperationQueue(bool doDeferredOperation = true)
 	{
-		while (m_deferredAnimationOperationQueue.Count > 0)
+		while (m_deferredAnimationOperationQueue.First is { } first)
 		{
-			var deferredAnimationOperation = m_deferredAnimationOperationQueue[0];
-			m_deferredAnimationOperationQueue.RemoveAt(0);
+			var deferredAnimationOperation = first.Value;
+			m_deferredAnimationOperationQueue.RemoveFirst();
 
 			if (doDeferredOperation)
 			{
@@ -45,10 +45,22 @@ internal partial class CoreServices
 
 	// Queue an animation operation to be performed at a later time
 	internal void EnqueueDeferredAnimationOperation(DeferredAnimationOperation deferredAnimationOperation)
-		=> m_deferredAnimationOperationQueue.Add(deferredAnimationOperation);
+		=> m_deferredAnimationOperationQueue.AddLast(deferredAnimationOperation);
 
 	// Remove from the queue any animation operations that match the set of DO/DP pairs
 	internal void RemoveMatchingDeferredAnimationOperations(DependencyObject targetObject, DependencyProperty targetProperty)
-		=> m_deferredAnimationOperationQueue.RemoveAll(operation =>
-			ReferenceEquals(operation.Target().Object, targetObject) && operation.Target().Property == targetProperty);
+	{
+		var node = m_deferredAnimationOperationQueue.First;
+		while (node is not null)
+		{
+			var next = node.Next;
+			var target = node.Value.Target();
+			if (ReferenceEquals(target.Object, targetObject) && target.Property == targetProperty)
+			{
+				m_deferredAnimationOperationQueue.Remove(node);
+			}
+
+			node = next;
+		}
+	}
 }

@@ -10,7 +10,7 @@ using Uno.UI.DataBinding;
 namespace Microsoft.UI.Xaml;
 
 /// <summary>
-/// The objects that hold a shareable object (a brush, transform, geometry or projection) as the value of one of their
+/// The objects that hold a transform, solid color brush, projection or rectangle geometry as the value of one of their
 /// properties, like the parent list of WinUI's CMultiParentShareableDependencyObject.
 /// </summary>
 /// <remarks>
@@ -86,9 +86,9 @@ internal static class SharedParentAssociations
 		}
 	}
 
-	// Runs on every property change: the class check rules out boxed values, whose many interfaces are slow to search.
+	// Runs on every property change, so only the types whose users an animation looks up (FindIndependentAnimationTargetsRecursive).
 	private static DependencyObject? AsTracked(object? value)
-		=> value is DependencyObject instance && instance is (IMultiParentShareableDependencyObject or Geometry or Projection) ? instance : null;
+		=> value is DependencyObject instance && instance is (Transform or SolidColorBrush or Projection or RectangleGeometry) ? instance : null;
 
 	private sealed class Holders
 	{

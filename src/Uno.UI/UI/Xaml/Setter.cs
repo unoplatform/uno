@@ -331,7 +331,6 @@ namespace Microsoft.UI.Xaml
 
 			// TODO Uno: WinUI defers custom properties entirely; Uno performs every setter operation synchronously.
 			var core = Uno.UI.Xaml.Core.CoreServices.Instance;
-			core.RemoveMatchingDeferredAnimationOperations(targetObject, targetProperty);
 			core.EnqueueDeferredAnimationOperation(new((targetObject, targetProperty), setterValue, operation, this, ThemeResourceKey.HasValue ? reapplyThemeResource : null));
 
 			// Schedule a tick to ensure the deferred animation operation queue gets flushed
