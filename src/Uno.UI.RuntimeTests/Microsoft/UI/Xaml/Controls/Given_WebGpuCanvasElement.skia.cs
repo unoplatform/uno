@@ -133,14 +133,10 @@ public class Given_WebGpuCanvasElement
 	// one keeps its device, and a crash shows up as a child that died without reporting.
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.MacOS)]
+	[BackendCondition(ConditionMode.Include, RuntimeTestBackends.WebGpu)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26086")]
 	public async Task When_Device_Is_Lost_Then_Process_Survives()
 	{
-		if (RuntimeTestsBackendHelper.CurrentBackend != RuntimeTestBackends.WebGpu)
-		{
-			Assert.Inconclusive("Requires the WebGPU backend.");
-		}
-
 		if (Environment.GetEnvironmentVariable(DeviceLossChildVariable) == "1")
 		{
 			await RunDeviceLossScenario();
@@ -201,6 +197,72 @@ public class Given_WebGpuCanvasElement
 		await UITestHelper.WaitForRender(5);
 		window.Resize(size);
 		await UITestHelper.WaitForRender(5);
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
+	[BackendCondition(ConditionMode.Include, RuntimeTestBackends.WebGpu)]
+	public async Task When_App_Loses_Its_Own_Device_Then_Renderer_Is_Unaffected()
+	{
+		var SUT = new OwnDeviceWebGpuCanvasElement { Width = 100, Height = 100 };
+		var sibling = new Border { Width = 50, Height = 50, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Colors.Red) };
+		var host = new StackPanel { Width = 200, Height = 200, Children = { sibling, SUT } };
+
+		await UITestHelper.Load(host);
+		await UITestHelper.WaitFor(() => SUT.OwnDeviceReleased, timeoutMS: 5000);
+
+		sibling.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Colors.Lime);
+		await UITestHelper.WaitForRender(2);
+
+		var bitmap = await UITestHelper.ScreenShot(sibling);
+		ImageAssert.HasColorAt(bitmap, 25, 25, Colors.Lime, tolerance: 2);
+	}
+
+	// Requests a device of its own next to the renderer's, then loses and releases it.
+	private sealed unsafe class OwnDeviceWebGpuCanvasElement : WebGpuCanvasElement
+	{
+		private static nint _ownAdapter;
+		private static nint _ownDevice;
+
+		public bool OwnDeviceReleased { get; private set; }
+
+		protected override void Init(WebGpuCanvasContext context)
+		{
+			_ownAdapter = _ownDevice = 0;
+			// An adapter of its own too: Dawn creates only one device from each.
+			context.Api.InstanceRequestAdapter(context.Instance, null, new PfnRequestAdapterCallback(&OnAdapter), null);
+			for (var i = 0; i < 1000 && _ownAdapter == 0; i++)
+			{
+				context.Api.InstanceProcessEvents(context.Instance);
+			}
+
+			var descriptor = new DeviceDescriptor();
+			context.Api.AdapterRequestDevice((Adapter*)_ownAdapter, &descriptor, new PfnRequestDeviceCallback(&OnDevice), null);
+			for (var i = 0; i < 1000 && _ownDevice == 0; i++)
+			{
+				context.Api.InstanceProcessEvents(context.Instance);
+			}
+
+			if (_ownDevice == 0)
+			{
+				throw new InvalidOperationException("The adapter returned no second device.");
+			}
+
+			context.Api.DeviceDestroy((Device*)_ownDevice);
+			context.Api.DeviceRelease((Device*)_ownDevice);
+			context.Api.AdapterRelease((Adapter*)_ownAdapter);
+			OwnDeviceReleased = true;
+		}
+
+		protected override void OnDestroy(WebGpuCanvasContext context) { }
+
+		protected override void RenderOverride(WebGpuCanvasContext context) { }
+
+		[System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+		private static void OnAdapter(RequestAdapterStatus status, Adapter* adapter, byte* message, void* userdata) => _ownAdapter = (nint)adapter;
+
+		[System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+		private static void OnDevice(RequestDeviceStatus status, Device* device, byte* message, void* userdata) => _ownDevice = (nint)device;
 	}
 
 	private sealed unsafe class DeviceDestroyingWebGpuCanvasElement : WebGpuCanvasElement
