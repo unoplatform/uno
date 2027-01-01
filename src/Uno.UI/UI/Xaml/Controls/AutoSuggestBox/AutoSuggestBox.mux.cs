@@ -1563,10 +1563,10 @@ partial class AutoSuggestBox
 		{
 			if (m_scrollActions.Count == 0)
 			{
-				if (m_wkRootScrollViewer.TryGetTarget(out var rootScrollViewer))
+				if (m_wkRootScrollViewer.TryGetTarget(out _))
 				{
-					var transform = TransformToVisual(rootScrollViewer);
-					var point = transform.TransformPoint(new Point(0, 0));
+					// Uno specific: window coordinates, see MaximizeSuggestionAreaWithoutInputPane.
+					var point = TransformToVisual(null).TransformPoint(new Point(0, 0));
 
 					var actualTextBoxHeight = m_tpTextBoxPart?.ActualHeight ?? 0;
 					var bottomY = point.Y + actualTextBoxHeight;
@@ -1679,22 +1679,9 @@ partial class AutoSuggestBox
 			// for multi-monitor/windowed popup layout bounds.
 			var layoutBounds = GetAdjustedLayoutBounds();
 
-			UIElement referenceElement = null;
-			if (m_wkRootScrollViewer is not null && m_wkRootScrollViewer.TryGetTarget(out var rootScrollViewer))
-			{
-				referenceElement = rootScrollViewer;
-			}
-			else
-			{
-				referenceElement = XamlRoot?.Content as UIElement;
-			}
-
-			var point = new Point(0, 0);
-			if (referenceElement is not null)
-			{
-				var transform = TransformToVisual(referenceElement);
-				point = transform.TransformPoint(point);
-			}
+			// Uno specific: WinUI measures from its RootScrollViewer, which fills the window. Here the outermost
+			// ScrollViewer is the app's own and can be anywhere, and the content itself moves above the input pane.
+			var point = TransformToVisual(null).TransformPoint(new Point(0, 0));
 
 			var actualTextBoxHeight = m_tpTextBoxPart?.ActualHeight ?? 0;
 			var topY = point.Y;
@@ -1709,8 +1696,15 @@ partial class AutoSuggestBox
 
 			// Distance from top of ASB to bottom of system chrome
 			var deltaTop = topY + (candidateWindowYOffset < 0 ? candidateWindowYOffset : 0) - layoutBounds.Y;
+			// Uno specific: the input pane can be up while m_isSipVisible is false, for example without any ScrollViewer.
+			var layoutBottom = layoutBounds.Height;
+			if (m_tpInputPane?.OccludedRect is { Height: > 0, Y: > 0 } occludedRect)
+			{
+				layoutBottom = Math.Min(layoutBottom, occludedRect.Y);
+			}
+
 			// Distance from bottom of ASB to the bottom of the layout bounds
-			var deltaBottom = layoutBounds.Height - (bottomY + (candidateWindowYOffset > 0 ? candidateWindowYOffset : 0));
+			var deltaBottom = layoutBottom - (bottomY + (candidateWindowYOffset > 0 ? candidateWindowYOffset : 0));
 
 			if (deltaTop < deltaBottom)
 			{
