@@ -1757,6 +1757,51 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformSensitive]
+		[DataRow(false, 0)]
+		[DataRow(false, 10)]
+		[DataRow(true, 0)]
+		public async Task When_TextTrimming_Clip_RightToLeft_Then_Drawing_Ends_With_Text_Area(bool useInlines, int padding)
+		{
+			var sut = new TextBlock
+			{
+				TextTrimming = TextTrimming.Clip,
+				FlowDirection = FlowDirection.RightToLeft,
+				Padding = new Thickness(padding, 0, padding, 0),
+				Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red),
+			};
+			var text = new string('\u05E9', 60); // Hebrew letter shin
+			if (useInlines)
+			{
+				sut.Inlines.Add(new Run { Text = text });
+			}
+			else
+			{
+				sut.Text = text;
+			}
+
+			// The slot ends at 250, with room on its left for text that isn't cut.
+			var slot = new Border { Width = 100, Child = sut, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 50, 0) };
+			var root = new Grid { Width = 300, Height = 40, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { slot } };
+			await UITestHelper.Load(root);
+
+			await AssertInk(150 + padding);
+
+			slot.Width = 200;
+			await WindowHelper.WaitForIdle();
+			await AssertInk(50 + padding);
+
+			async Task AssertInk(int expectedLeft)
+			{
+				var screenshot = await UITestHelper.ScreenShot(root);
+				var ink = ImageAssert.GetColorBounds(screenshot, Microsoft.UI.Colors.Red, tolerance: 60);
+				Assert.IsTrue(ink.Left >= expectedLeft && ink.Left < expectedLeft + 10, $"The text should be cut at {expectedLeft}, was {ink.Left}.");
+				Assert.IsTrue(ink.Right <= 250 - padding, $"The text should start at {250 - padding}, was {ink.Right}.");
+			}
+		}
+
 		private sealed partial class TrimmingSizePanel : Panel
 		{
 			public double MeasureWidth { get; set; }
