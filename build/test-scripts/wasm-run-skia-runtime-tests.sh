@@ -169,8 +169,9 @@ while ! test -f "$RESULTS_FILE"; do
         RUNTIME_TRAPPED_AT=$WAITED
     fi
     if [ -n "${RUNTIME_TRAPPED_AT:-}" ] && [ $((WAITED - RUNTIME_TRAPPED_AT)) -ge 60 ]; then
-        RUNTIME_ABORT=$(grep -a -F '[MONO]' "$CHROME_LOG" | tail -1 || true)
-        (set +x; echo "##vso[task.logissue type=error]UNOBLD013: The .NET runtime stopped (wasm trap) during the runtime tests without writing results. Last runtime message: $RUNTIME_ABORT")
+        RUNTIME_TRAP=$(grep -a -F -m1 'Uncaught RuntimeError: unreachable' "$CHROME_LOG" || true)
+        RUNTIME_MESSAGE=$(grep -a -F '[MONO]' "$CHROME_LOG" | tail -1 || true)
+        (set +x; echo "##vso[task.logissue type=error]UNOBLD013: The .NET runtime stopped (wasm trap) during the runtime tests without writing results: $RUNTIME_TRAP. Last runtime message: ${RUNTIME_MESSAGE:-none}")
         exit 1
     fi
     sleep 10
