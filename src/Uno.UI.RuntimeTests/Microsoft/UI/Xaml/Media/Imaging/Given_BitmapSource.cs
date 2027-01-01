@@ -478,6 +478,53 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Imaging
 			Assert.AreEqual(0, sut.PixelHeight);
 		}
 
+#if UNO_DRAWING_SKIA
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28088")]
+		[DataRow("Skia", 135, false)] // In the checksum of the image data.
+		[DataRow("Skia", 84, true)] // In the image data, a third of the way down the picture.
+		public void When_Png_Damaged_Then_Rows_Before_The_Damage_Are_Decoded(string codecName, int damagedByte, bool lastRowIsLost)
+		{
+			var codec = CreateCodec(codecName);
+			var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAEAAAAAhCAIAAADmozp2AAAAW0lEQVR4nNXW0QkAMQzDUEXc/iu3Q5Rw6A3gGPyTOSw7uxckTuIkTuIkTuIkTuIkTuIkTuIkTuIk7tv+12dW48kvIHESJ3ESJ3ESJ3ESJ3ESJ3ESJ3ES598FXl2c4wVB7BPr4QAAAABJRU5ErkJggg==");
+			var expected = DecodePixels(codec, png);
+
+			png[damagedByte] ^= 0x10;
+			var actual = DecodePixels(codec, png);
+
+			const int rowLength = 64 * 4;
+			CollectionAssert.AreEqual(expected[..rowLength], actual[..rowLength], "The first row is before the damage.");
+			CollectionAssert.AreEqual(lastRowIsLost ? new byte[rowLength] : expected[^rowLength..], actual[^rowLength..], "A lost row should be transparent.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28088")]
+		public async Task When_Animated_Gif_Damaged_Then_All_Frames_Are_Kept()
+		{
+			var codec = CreateCodec("Skia");
+			var gif = await ReadAssetAsync("Formats/animated.gif");
+			gif[gif.Length / 2] ^= 0xFF;
+
+			Assert.IsTrue(codec.TryDecode(new MemoryStream(gif), null, null, out var frames));
+			using (frames)
+			{
+				Assert.HasCount(33, frames.Frames);
+			}
+		}
+
+		private static byte[] DecodePixels(IImageEncoderDecoder codec, byte[] bytes)
+		{
+			Assert.IsTrue(codec.TryDecode(new MemoryStream(bytes), null, null, out var frames), "The image should be decoded.");
+			using (frames)
+			{
+				var image = frames.Frames[0];
+				var pixels = new byte[image.PixelWidth * image.PixelHeight * 4];
+				image.CopyPixels(pixels);
+				return pixels;
+			}
+		}
+#endif
+
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25556")]
 		public async Task When_SetSource_With_Codec_Without_TryGetSize_Then_PixelSize_Is_Read_From_Decode()
