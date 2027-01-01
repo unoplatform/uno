@@ -15,6 +15,11 @@ public static class SkiaBackendSvgExtensions
 	extension(SkiaBackend)
 	{
 		/// <summary>Creates the Svg.Skia <see cref="ISvgRenderer"/>.</summary>
-		public static ISvgRenderer CreateSvgRenderer() => new global::Uno.UI.Svg.SkiaSvgRenderer();
+		public static ISvgRenderer CreateSvgRenderer()
+		{
+			// Throws without SkiaSharp's native library, as SkiaBackend's own factories do.
+			_ = SkiaSharp.SkiaSharpVersion.Native;
+			return new global::Uno.UI.Svg.SkiaSvgRenderer();
+		}
 	}
 }
