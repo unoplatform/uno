@@ -38,7 +38,7 @@ public class Given_HotReloadWorkspace_Budget
 					return "unreachable";
 				},
 				TimeSpan.FromMilliseconds(50),
-				"wedged"));
+				() => "wedged"));
 
 		Assert.AreEqual("wedged", failure.Message);
 	}
@@ -50,7 +50,7 @@ public class Given_HotReloadWorkspace_Budget
 			() => Given_HotReloadWorkspace.RunWithinBudget<string>(
 				_ => throw new OperationCanceledException(),
 				TimeSpan.FromMinutes(1),
-				"wedged"));
+				() => "wedged"));
 	}
 
 	[TestMethod]
@@ -59,7 +59,7 @@ public class Given_HotReloadWorkspace_Budget
 		var result = await Given_HotReloadWorkspace.RunWithinBudget(
 			_ => Task.FromResult("done"),
 			TimeSpan.FromMinutes(1),
-			"wedged");
+			() => "wedged");
 
 		Assert.AreEqual("done", result);
 	}

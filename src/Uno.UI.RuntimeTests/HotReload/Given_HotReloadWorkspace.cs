@@ -42,10 +42,10 @@ public partial class Given_HotReloadWorkspace
 	internal static readonly TimeSpan TestAppTimeout = TimeSpan.FromMinutes(6);
 
 	/// <summary>
-	/// Budget for building the app. This runs from <c>[TestInitialize]</c>, so a hang here is only bounded
-	/// by whatever the harness applies to initialize — never leave it unbounded.
+	/// Budget for building the app, which runs from <c>[TestInitialize]</c>. It must stay below the
+	/// <c>[Timeout]</c> of the test: the harness only abandons initialize, leaving the build running.
 	/// </summary>
-	internal static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(10);
+	internal static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(6);
 
 	/// <remarks>
 	/// This test is running C# hot reload tests in a separate app, located 
@@ -69,8 +69,8 @@ public partial class Given_HotReloadWorkspace
 	// Hot reload tests are only available on Skia desktop targets
 	[Filters]
 	[TestMethod]
-	// Raises the harness default for this test, which builds an app before it runs one. It must stay above
-	// TestAppTimeout so the app is killed and reported before the harness abandons the test.
+	// Applies to initialize (the build) and to the body (the app) separately. It must stay above BuildTimeout and
+	// TestAppTimeout, so that a hung process is killed and reported before the harness abandons the step.
 	[Timeout(8 * 60 * 1000)]
 	public async Task When_HotReloadScenario(string filters)
 	{
@@ -80,7 +80,7 @@ public partial class Given_HotReloadWorkspace
 		var resultFile = await RunWithinBudget(
 			ct => RunTestApp(filters, ct),
 			TestAppTimeout,
-			$"The hot reload test app did not complete within {TestAppTimeout} and was killed. " +
+			() => $"The hot reload test app did not complete within {TestAppTimeout} and was killed. " +
 			"This usually means a hot-reload never completed: look for an internal error in the " +
 			"dev-server output above.");
 
@@ -118,7 +118,7 @@ public partial class Given_HotReloadWorkspace
 	/// Running out of budget is reported as a <see cref="NonRetryableTestFailureException"/>: a retry would
 	/// build and launch the app again only to wait out the same wedged session.
 	/// </remarks>
-	internal static async Task<T> RunWithinBudget<T>(Func<CancellationToken, Task<T>> run, TimeSpan budget, string timeoutMessage)
+	internal static async Task<T> RunWithinBudget<T>(Func<CancellationToken, Task<T>> run, TimeSpan budget, Func<string> timeoutMessage)
 	{
 		using var cts = new CancellationTokenSource(budget);
 
@@ -128,7 +128,7 @@ public partial class Given_HotReloadWorkspace
 		}
 		catch (OperationCanceledException e) when (cts.IsCancellationRequested)
 		{
-			throw new NonRetryableTestFailureException(timeoutMessage, e);
+			throw new NonRetryableTestFailureException(timeoutMessage(), e);
 		}
 	}
 
@@ -255,23 +255,21 @@ public partial class Given_HotReloadWorkspace
 			output: builder
 		);
 
-		using var cts = new CancellationTokenSource(BuildTimeout);
-
 		try
 		{
-			await ProcessHelpers.WaitForExitAsync(process, "HRAppBuild", cts.Token);
+			var exitCode = await RunWithinBudget(
+				async ct =>
+				{
+					await ProcessHelpers.WaitForExitAsync(process, "HRAppBuild", ct);
+					return process.ExitCode;
+				},
+				BuildTimeout,
+				() => $"Building the hot reload app did not complete within {BuildTimeout}.{Environment.NewLine}{builder}");
 
-			if (process.ExitCode != 0)
+			if (exitCode != 0)
 			{
 				throw new InvalidOperationException($"Failed to build app{Environment.NewLine}{builder}");
 			}
-		}
-		catch (OperationCanceledException e) when (cts.IsCancellationRequested)
-		{
-			// Non-retryable whatever BuildTimeout is relative to the harness budget: a retry would only
-			// wait out the same hung build.
-			throw new NonRetryableTestFailureException(
-				$"Building the hot reload app did not complete within {BuildTimeout}.{Environment.NewLine}{builder}", e);
 		}
 		finally
 		{
