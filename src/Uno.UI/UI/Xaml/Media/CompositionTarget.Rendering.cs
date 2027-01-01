@@ -199,8 +199,6 @@ public partial class CompositionTarget
 	private Size _lastCanvasSize = Size.Empty;
 	private IGeometry? _lastNativeClipPath;
 	private float _lastRasterizationScale = 1;
-	// The present scale the last frame was recorded for (UI thread). Zero until the first frame records.
-	private float _lastRecordedRasterizationScale;
 	private IGeometry? _lastScaledNativeClipPath;
 
 	// only set on the UI thread and under _frameGate, only read under _frameGate
@@ -245,6 +243,19 @@ public partial class CompositionTarget
 	private Size _xamlRootBounds;
 	// only set and read under _xamlRootBoundsGate
 	private float _xamlRootRasterizationScale;
+
+	/// <summary>The display scale this window's frames are presented at.</summary>
+	internal float PresentScale
+	{
+		get
+		{
+			lock (_xamlRootBoundsGate)
+			{
+				return _xamlRootRasterizationScale;
+			}
+		}
+	}
+
 	// only set and read on the UI thread
 	private List<Visual> _nativeVisualsInZOrder = new();
 
@@ -360,25 +371,10 @@ public partial class CompositionTarget
 		IGeometry path;
 		List<Visual> nativeVisualsInZOrder;
 		var nativeElementRegions = CollectNativeElementRegions ? new List<(Visual Visual, IGeometry Region)>() : null;
-		// The present applies the display scale after recording, so the recording never carries it: content that
-		// rasterizes offscreen while recording (effect, nine-grid) is told it, or it is baked at 1x and magnified.
-		// Recordings that baked such content at the previous scale are redone when it changes.
-		float recordScale;
-		lock (_xamlRootBoundsGate)
-		{
-			recordScale = _xamlRootRasterizationScale;
-		}
-		if (recordScale != _lastRecordedRasterizationScale)
-		{
-			if (_lastRecordedRasterizationScale != 0)
-			{
-				rootElement.Visual.InvalidatePaintRecursive();
-			}
-			_lastRecordedRasterizationScale = recordScale;
-		}
 		try
 		{
-			using var presentScale = CompositionBrush.SetPresentScale(recordScale);
+			// The present applies the display scale after recording, so the recording never carries it.
+			using var presentScale = CompositionBrush.SetPresentScale(PresentScale);
 			(path, nativeVisualsInZOrder) = FrameRenderHelper.RecordFrame(
 				recording,
 				(float)bounds.Width,
@@ -421,11 +417,7 @@ public partial class CompositionTarget
 
 		// Snapped with the scale the present path will apply. If the scale changes before the frame is presented,
 		// that present sees `resized` and skips the damage clip entirely, so a stale value here cannot be used.
-		float damageScale;
-		lock (_xamlRootBoundsGate)
-		{
-			damageScale = _xamlRootRasterizationScale;
-		}
+		var damageScale = PresentScale;
 		var previousFrame = default((FrameHold frame, IGeometry nativeElementClipPath, Rect[]? damage)?);
 		lock (_frameGate)
 		{

@@ -306,8 +306,9 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 
 				return factory.RenderOffscreen(render.TargetWidth, render.TargetHeight, session =>
 				{
-					// This session carries the bitmap's own scale, not a window's present scale.
-					using var _ = global::Microsoft.UI.Composition.CompositionBrush.SetPresentScale(1f);
+					// The visuals keep what they record here and the window replays it, so it has to be made for the window's scale.
+					using var presentScale = CompositionBrush.SetPresentScale((visual.CompositionTarget as CompositionTarget)?.PresentScale ?? (float)render.Dpi);
+					using var offscreen = CompositionBrush.EnterOffscreenSession();
 					session.Save();
 					session.Scale(scaleX, scaleY);
 					visual.RenderRootVisual(session, offsetOverride: Vector2.Zero);

@@ -31,28 +31,48 @@ namespace Microsoft.UI.Composition
 		// Beyond this, a magnified element's offscreen costs more memory than the sharpness is worth.
 		private const float MaxRasterizationScale = 8f;
 
-		// The display scale is applied when a recorded frame is presented, so it is never in a frame recording's
-		// transform. Set while a frame records, so content rasterized offscreen then is sized for the device.
+		// The display scale is applied when a recorded frame is presented, so it is never in a recording's transform.
+		// Set while a frame records, so content rasterized offscreen then is sized for the device.
 		[ThreadStatic]
 		private static float t_presentScale;
 
+		// Set inside an offscreen pass, whose session does carry the whole scale.
+		[ThreadStatic]
+		private static bool t_sessionHasPresentScale;
+
+		/// <summary>The scale that recordings made now will be presented at.</summary>
+		internal static float PresentScale => t_presentScale > 0f ? t_presentScale : 1f;
+
+		/// <summary>Sets the scale that recordings are presented at, until disposed.</summary>
+		internal static PresentScaleScope SetPresentScale(float scale) => new(scale, sessionHasPresentScale: false);
+
+		/// <summary>For an offscreen pass, whose session already carries the whole scale.</summary>
+		internal static PresentScaleScope EnterOffscreenSession() => new(t_presentScale, sessionHasPresentScale: true);
+
 		/// <summary>
-		/// Sets the scale the recording being made will be presented at, until disposed. An offscreen pass whose session
-		/// already carries the full scale sets it back to 1 for its duration.
+		/// For a visual's own recording, which starts without a scale. It outlives the pass it is made in and is replayed
+		/// by the window too, so it is made for the present scale even inside an offscreen pass.
 		/// </summary>
-		internal static PresentScaleScope SetPresentScale(float scale) => new(scale);
+		internal static PresentScaleScope EnterRecording() => new(t_presentScale, sessionHasPresentScale: false);
 
 		internal readonly struct PresentScaleScope : IDisposable
 		{
-			private readonly float _previous;
+			private readonly float _previousScale;
+			private readonly bool _previousSessionHasPresentScale;
 
-			public PresentScaleScope(float scale)
+			public PresentScaleScope(float scale, bool sessionHasPresentScale)
 			{
-				_previous = t_presentScale;
+				_previousScale = t_presentScale;
+				_previousSessionHasPresentScale = t_sessionHasPresentScale;
 				t_presentScale = scale;
+				t_sessionHasPresentScale = sessionHasPresentScale;
 			}
 
-			public void Dispose() => t_presentScale = _previous;
+			public void Dispose()
+			{
+				t_presentScale = _previousScale;
+				t_sessionHasPresentScale = _previousSessionHasPresentScale;
+			}
 		}
 
 		/// <summary>
@@ -65,7 +85,7 @@ namespace Microsoft.UI.Composition
 		private protected static Vector2 GetRasterizationScale(IDrawingSession session)
 		{
 			var matrix = session.TotalMatrix;
-			var present = t_presentScale > 0f ? t_presentScale : 1f;
+			var present = t_sessionHasPresentScale ? 1f : PresentScale;
 
 			// Row norms of the 2x2 linear part, so a rotated (or skewed) transform still reports what it magnifies by.
 			var x = MathF.Sqrt((matrix.M11 * matrix.M11) + (matrix.M12 * matrix.M12)) * present;
