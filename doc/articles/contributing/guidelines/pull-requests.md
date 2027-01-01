@@ -72,6 +72,12 @@ When opening a PR, you'll see the description is filled by a template. Make sure
 - Small, focused PRs with tests get reviewed first. Put independent changes in separate PRs. When changes build on each other, stack the PRs: open each one against the branch of the PR it depends on, so every PR shows only its own changes.
 - Help keep the queue moving: review two [open PRs that are waiting for a review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-author%3A%40me+-draft%3Atrue+review%3Anone+-status%3Afailure+sort%3Acreated-desc).
 
+### Draft pull-requests
+
+Open the PR as a draft while you're still working on it. CI doesn't run on drafts, so the `Uno.UI - CI` check of a draft is red and says why. Once you click **Ready for review**, CI runs on every push.
+
+If you need a CI run on a draft, for example to test a change on all platforms, a maintainer can add the `ci/run-on-draft` label. The label applies from the next push, or right away after an `/azp run` comment.
+
 ### Screenshots and recordings
 
 Reviewers can't run every PR, so show them what changed: a before/after pair of screenshots for a visual change, or a short video when the change is about motion or interaction. Say which platform each capture comes from. A table keeps the pair side by side:

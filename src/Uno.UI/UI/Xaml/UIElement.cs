@@ -110,12 +110,12 @@ namespace Microsoft.UI.Xaml
 		{
 			var inMirroredSubtree = ShouldMirrorVisual();
 
-			// Text surfaces lay their own content out for right-to-left: the engines emit glyphs in
-			// visual order and align the lines themselves, so the element-level flip would mirror
-			// output that is already correct. WinUI cancels the flip with a second mirror inside its
-			// text drawing context; here it is suppressed instead.
-			var isMirroredTextSurface = this is FrameworkElement { FlowDirection: FlowDirection.RightToLeft }
-				and (TextBlock or RichTextBlock or RichTextBlockOverflow);
+			// TextBlock lays its own content out for right-to-left: the engine emits glyphs in visual
+			// order and aligns the lines itself, so the element-level flip would mirror output that is
+			// already correct. WinUI cancels the flip with a second mirror inside its text drawing
+			// context; here it is suppressed instead. RichTextBlock and its overflows keep the flip and
+			// cancel it when painting (see RichTextPagePainter).
+			var isMirroredTextSurface = this is TextBlock { FlowDirection: FlowDirection.RightToLeft };
 
 			return inMirroredSubtree ^ isMirroredTextSurface
 				? new Matrix3x2(-1.0f, 0.0f, 0.0f, 1.0f, (float)RenderSize.Width, 0.0f)
@@ -136,7 +136,7 @@ namespace Microsoft.UI.Xaml
 				{
 					// The popup panel covers the whole window and positions its child in absolute coordinates, so it never mirrors itself;
 					// popup content (whose flow direction is forwarded from the flyout's placement target) mirrors relative to the panel.
-					return fe is not PopupPanel && fe.FlowDirection != feParent.FlowDirection;
+					return fe is not PopupPanel && GetEffectiveFlowDirection(fe) != GetEffectiveFlowDirection(feParent);
 				}
 
 				parent = VisualTreeHelper.GetParent(parent);
@@ -144,6 +144,12 @@ namespace Microsoft.UI.Xaml
 
 			return false;
 		}
+
+		// The direction an element's content is laid out in. A linked RichTextBlockOverflow lays out its master's
+		// content in the master's direction and is mirrored by it, as in WinUI; the elements it hosts are compared with
+		// that direction, so each renders by its own FlowDirection.
+		internal static FlowDirection GetEffectiveFlowDirection(FrameworkElement element)
+			=> element is RichTextBlockOverflow overflow && overflow.GetMaster() is { } master ? master.FlowDirection : element.FlowDirection;
 #endif
 
 		private void SubscribeToOverridenRoutedEvents()
@@ -1600,33 +1606,14 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
-			var currentParent = child.GetParent() as UIElement;
-
-			// Already ours, or set as ours by a caller (UIElementCollection.Insert) while still listed by another parent.
-			if (currentParent == this && child.Visual.Parent is not null)
-			{
-				(_parentsWithDuplicateChildren ??= new()).AddOrUpdate(this, _duplicateChildrenMarker);
-			}
-
-			// Remove child from current parent, if any
-			if (currentParent != this && currentParent != null)
-			{
-				// ---IMPORTANT---
-				// This behavior is different than UWP:
-				// On UWP the behavior would be to throw an "Element already has a logical parent" exception.
-
-				// It is done here to align Wasm with Android and iOS where the control is
-				// simply "moved" when attached to another parent.
-
-				// This could lead to "child kidnapping", like the one happening in ComboBox & ComboBoxItem
-
-				this.Log().Info($"{this}.AddChild({child}): Removing child {child} from its current parent {currentParent}.");
-				currentParent.RemoveChild(child);
-			}
+			// An element has one parent. The children collection rejects one that is already listed (EnsureCanBeChild); here,
+			// as for the element a content property presents, it moves.
+			child.RemoveFromParentElement();
 
 			child.SetParent(this);
 
-			if (index is { } actualIndex && actualIndex != _children.Count)
+			// (Moving the child out of this element may have left the index past the end.)
+			if (index is { } actualIndex && actualIndex < _children.Count)
 			{
 				var currentVisual = _children[actualIndex];
 				_children.Insert(actualIndex, child);
@@ -1734,8 +1721,7 @@ namespace Microsoft.UI.Xaml
 		/// </summary>
 		internal void RemoveChildAt(int index, UIElement child)
 		{
-			// Otherwise, as when the child may also be listed before this index, the entry a removal by reference finds.
-			if (!MayHaveDuplicateChildren && (uint)index < (uint)_children.Count && ReferenceEquals(_children[index], child))
+			if ((uint)index < (uint)_children.Count && ReferenceEquals(_children[index], child))
 			{
 				RemoveChildAtCore(index);
 			}
@@ -1750,7 +1736,7 @@ namespace Microsoft.UI.Xaml
 		{
 			var children = _children;
 			var last = children.Count - 1;
-			if (last >= 0 && !MayHaveDuplicateChildren)
+			if (last >= 0)
 			{
 				if (ReferenceEquals(children[0], child))
 				{
@@ -1782,11 +1768,11 @@ namespace Microsoft.UI.Xaml
 		{
 			var previous = _children[index];
 
-			if (!ReferenceEquals(child, previous))
-			{
-				RemoveChildAt(index, previous);
-				AddChild(child, index);
-			}
+			// Before the previous child goes; WinUI rejects the element even when it is the one at this index.
+			EnsureCanBeChild(child);
+
+			RemoveChildAt(index, previous);
+			AddChild(child, index);
 
 			return previous;
 		}
@@ -1806,7 +1792,6 @@ namespace Microsoft.UI.Xaml
 
 			_children.Clear();
 			_elementStubChildrenCount = 0;
-			_parentsWithDuplicateChildren?.Remove(this);
 			InvalidateMeasure();
 		}
 
@@ -1828,7 +1813,6 @@ namespace Microsoft.UI.Xaml
 				// (counted by the difference of the counts) or between them: the search covers that.
 				var visuals = visual.Children;
 				if (index < 0
-					|| MayHaveDuplicateChildren
 					|| !(visuals.RemoveIfAt(child.Visual, index)
 						|| visuals.RemoveIfAt(child.Visual, index + visuals.Count - _children.Count - 1)))
 				{

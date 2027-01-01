@@ -20,7 +20,7 @@ namespace Windows.System
 
 		public static IAsyncOperation<bool> LaunchUriAsync(Uri uri)
 		{
-#if __IOS__ || __ANDROID__ || __WASM__ || __SKIA__
+#if __IOS__ || __TVOS__ || __ANDROID__ || __WASM__ || __SKIA__
 
 			if (uri == null)
 			{

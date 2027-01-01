@@ -268,13 +268,15 @@ namespace Microsoft.UI.Xaml
 		internal struct PointerEventDispatchResult
 		{
 			/// <summary>
-			/// Indicates that the visual tree has been modified in a way that the input manager must perform a complete hit-testing sequence before dispatching a new event.
+			/// Indicates that the visual tree has been modified in a way that may have taken the original source away: before dispatching another event,
+			/// the input manager must hit-test again unless that source is still live and hit-test visible.
 			/// </summary>
 			/// <remarks>
-			/// This is designed for the case where for a single native pointer event, we are dispatching multiple managed events (e.g. managed Enter/Exit when we get only a native Move)
-			/// for all other cases **a full hit test must be performed**.
-			/// This means that we must not "capture"/cache the current top-most-element (a.k.a. OriginalSource) and try to update it on the next event
-			/// as this flag does not take into consideration RenderTransform and other layout modification that does not alter the state of the pointer.
+			/// This is designed for the case where for a single native pointer event, we are dispatching multiple managed events (e.g. managed Enter/Exit when we get only a native Move).
+			/// It is only set when an element is removed, collapsed or recycled. That can take the original source away, but not put another element
+			/// over it, so a source that is still valid is safe to keep until the end of that native event.
+			/// It must not be cached for the next native event, which always needs **a full hit test**: this flag does not take into consideration
+			/// RenderTransform and other layout modification that does not alter the state of the pointer.
 			/// </remarks>
 			/// <remarks>This is used only for managed dispatch.</remarks>
 			public bool VisualTreeAltered { get; set; }
@@ -396,6 +398,16 @@ namespace Microsoft.UI.Xaml
 			}
 			else // i.e. args.TapCount == 2
 			{
+				// Like on WinUI, which tracks gestures per hit element, the second press of a double-tap on one element is part of it
+				// for every other recognizer on its route that hasn't raised a double-tap of its own. Joined before the handlers can change the tree.
+				if (args.IsDoubleTapOfSameElement
+					&& PointerRoutedEventArgs.LastPointerEvent is { } press
+					&& press.Pointer.UniqueId == new PointerIdentifier((PointerDeviceType)args.PointerDeviceType, args.PointerId))
+				{
+					press.IsPartOfDoubleTap = true;
+					JoinDoubleTapOnRoute(press.OriginalSource as UIElement, press.Pointer.UniqueId);
+				}
+
 				that.SafeRaiseEvent(DoubleTappedEvent, new DoubleTappedRoutedEventArgs(src, args));
 			}
 		};
@@ -801,6 +813,31 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
+		private static void JoinDoubleTapOnRoute(UIElement originalSource, PointerIdentifier pointer)
+		{
+			// Joins the recognizers that processed the press already; the others join through IsPartOfDoubleTap.
+			var element = originalSource;
+			while (element is not null)
+			{
+				if (element.IsGestureRecognizerCreated)
+				{
+					element.GestureRecognizer.JoinDoubleTap(pointer);
+				}
+
+				element = element.GetManagedBubblingParent();
+			}
+		}
+
+		/// <summary>
+		/// Like on WinUI, where the hit element tracks the gesture, a press that the hit element will pair with a tap on itself
+		/// is part of its double-tap for the ancestors, which process the press before it.
+		/// </summary>
+		private bool WillHitElementPairDoubleTap(PointerRoutedEventArgs args, GestureRecognizer recognizer, global::Microsoft.UI.Input.PointerPoint point, object source)
+			=> recognizer.CanBeDoubleTap(point) // Only matters when this recognizer would pair the press, and spares the hit element's point otherwise.
+				&& args.OriginalSource is UIElement { IsGestureRecognizerCreated: true, _isGestureCompleted: false } hit // One whose press handlers ended its gesture won't process the press (OnPointerDown), so it would never raise.
+				&& hit != this
+				&& hit.GestureRecognizer.CanBeDoubleTapOfSameSource(args.GetCurrentPoint(hit), source);
+
 		private void UpdateRaisedGestureEventsFlag(PointerRoutedEventArgs args)
 		{
 			if (!IsGestureRecognizerCreated)
@@ -1187,8 +1224,9 @@ namespace Microsoft.UI.Xaml
 
 				var recognizer = GestureRecognizer;
 				var point = args.GetCurrentPoint(this);
+				var source = (args.OriginalSource as DependencyObject)?.SelfWeakReference;
 
-				recognizer.ProcessDownEvent(point);
+				recognizer.ProcessDownEvent(point, args.IsPartOfDoubleTap || WillHitElementPairDoubleTap(args, recognizer, point, source), source);
 
 				if (recognizer.PendingManipulation?.IsActive(point.Pointer) ?? false)
 				{

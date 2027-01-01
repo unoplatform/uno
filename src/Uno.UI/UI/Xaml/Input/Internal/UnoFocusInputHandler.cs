@@ -19,6 +19,12 @@ internal class UnoFocusInputHandler
 		_rootElement.KeyDown += OnKeyDown;
 	}
 
+	/// <summary>
+	/// Replaces <see cref="TryHandleTabFocus"/> for a Tab that the app left unhandled, where a host has more tab stops than
+	/// the XAML ones. Takes whether Shift is down, and returns whether it handled the key.
+	/// </summary>
+	internal Func<bool, bool>? TabFocusOverride { get; set; }
+
 	private void OnKeyDown(object sender, KeyRoutedEventArgs e)
 	{
 		if (e.Handled)
@@ -28,9 +34,13 @@ internal class UnoFocusInputHandler
 
 		bool isShiftDown = e.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Shift);
 
-		if (e.OriginalKey == VirtualKey.Tab)
+		// WinUI skips Tab focus navigation when Ctrl or Alt is pressed, so
+		// Ctrl+Tab can reach a KeyboardAccelerator instead of moving focus.
+		if (e.OriginalKey == VirtualKey.Tab
+			&& !e.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Control)
+			&& !e.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Menu))
 		{
-			e.Handled = TryHandleTabFocus(isShiftDown);
+			e.Handled = TabFocusOverride is { } moveFocus ? moveFocus(isShiftDown) : TryHandleTabFocus(isShiftDown);
 		}
 
 		if (e.OriginalKey is

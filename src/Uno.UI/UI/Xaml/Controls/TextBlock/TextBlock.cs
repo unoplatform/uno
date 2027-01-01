@@ -46,7 +46,7 @@ using Microsoft.UI.Xaml.Internal;
 namespace Microsoft.UI.Xaml.Controls
 {
 	[ContentProperty(Name = nameof(Inlines))]
-	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost
+	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost, ISelectedTextSource
 	{
 		private InlineCollection _inlines;
 		private string _inlinesText; // Text derived from the content of Inlines
@@ -85,6 +85,15 @@ namespace Microsoft.UI.Xaml.Controls
 			get => _selection;
 			set
 			{
+#if __SKIA__
+				// Hit-tests read the layout, which only the next measure rebuilds after a text change: keep the selection
+				// inside the current text, whatever layout it came from. A TextBox manages its own display block's selection.
+				if (OwningTextBox is null)
+#endif
+				{
+					value = new Range(Math.Min(value.start, Text.Length), Math.Min(value.end, Text.Length));
+				}
+
 				if (_selection != value)
 				{
 					_selection = value;
@@ -368,6 +377,10 @@ namespace Microsoft.UI.Xaml.Controls
 #endif
 			{
 				// On skia, we don't want to set the selection here in case TextBox is managing the selection.
+				// A drag in progress belongs to the previous text: end it. WinUI does so for Text; for an Inlines or Run change it
+				// keeps extending from offset 0.
+				_isPressed = false;
+				_selectionOnPointerPressed = default;
 				Selection = new Range(0, 0);
 			}
 
@@ -1430,7 +1443,8 @@ namespace Microsoft.UI.Xaml.Controls
 		private Hyperlink FindHyperlinkAt(PointerRoutedEventArgs e)
 		{
 #if __SKIA__
-			return ParsedText.GetHyperlinkAt(e.GetCurrentPoint(this).Position);
+			// Most text has no link: skip resolving the character under the pointer.
+			return HasHyperlink ? ParsedText.GetHyperlinkAt(e.GetCurrentPoint(this).Position) : null;
 #else
 			return null;
 #endif
@@ -1806,7 +1820,7 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		private TextAlignment? GetAdjustedTextAlignment() =>
-			OwningTextBox is { IsTextAlignmentSetToDefault: true }
+			OwningTextBox is { IsTextAlignmentDetectedFromContent: true }
 				? null
 				: TextAlignment;
 
@@ -2060,7 +2074,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			var start = Math.Min(Selection.start, Selection.end);
 			var end = Math.Max(Selection.start, Selection.end);
-			SelectedText = Text[start..end];
+			SelectedTextCache.OnSelectionChanged(this, SelectedTextProperty);
 
 			if (start == end)
 			{
@@ -2160,12 +2174,18 @@ namespace Microsoft.UI.Xaml.Controls
 			DependencyProperty.Register(
 				nameof(SelectedText), typeof(string),
 				typeof(TextBlock),
-				new FrameworkPropertyMetadata(string.Empty));
+				new FrameworkPropertyMetadata(string.Empty) { PropMethodCall = SelectedTextCache.PropertyMethod });
 
-		public string SelectedText
+		public string SelectedText => (string)this.GetValue(SelectedTextProperty);
+
+		bool ISelectedTextSource.HasSelection => Selection.start != Selection.end;
+
+		string ISelectedTextSource.BuildSelectedText()
 		{
-			get => (string)this.GetValue(SelectedTextProperty);
-			private set => this.SetValue(SelectedTextProperty, value);
+			var text = Text ?? string.Empty;
+			var start = Math.Min(Math.Min(Selection.start, Selection.end), text.Length);
+			var end = Math.Min(Math.Max(Selection.start, Selection.end), text.Length);
+			return text[start..end];
 		}
 		#endregion
 

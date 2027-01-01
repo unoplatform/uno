@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Windows.Foundation;
 using Microsoft.UI;
@@ -77,6 +78,198 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			{
 				WindowHelper.WindowContent = null;
 			}
+		}
+
+		// A paragraph that starts in an overflow is laid out again when its text changes: the overflow is as wide as the new
+		// text, and an element hosted after it moves along.
+		[TestMethod]
+		[DataRow(1, FlowDirection.LeftToRight)]
+		[DataRow(2, FlowDirection.LeftToRight)]
+		[DataRow(1, FlowDirection.RightToLeft)]
+		public async Task When_Text_Changes_Overflow_Shows_New_Text(int column, FlowDirection flowDirection)
+		{
+			var (oldText, newText) = flowDirection == FlowDirection.RightToLeft ? ("אב", "אב גד הו") : ("Ag", "Ag more text");
+			Paragraph ParagraphOf(string text, out Run run, out Border element)
+			{
+				run = new Run { Text = text };
+				element = new Border { Width = 10, Height = 10 };
+				return new Paragraph { Inlines = { run, new InlineUIContainer { Child = element } } };
+			}
+
+			// One line per element: the changed paragraph is the first of the given overflow.
+			var master = new RichTextBlock { MaxLines = 1, FlowDirection = flowDirection, UseLayoutRounding = false };
+			var overflows = new[]
+			{
+				new RichTextBlockOverflow { MaxLines = 1, FlowDirection = flowDirection, UseLayoutRounding = false },
+				new RichTextBlockOverflow { FlowDirection = flowDirection, UseLayoutRounding = false },
+			};
+			for (var i = 0; i < column; i++)
+			{
+				master.Blocks.Add(new Paragraph { Inlines = { new Run { Text = oldText } } });
+			}
+			master.Blocks.Add(ParagraphOf(oldText, out var changed, out var hosted));
+			master.OverflowContentTarget = overflows[0];
+			overflows[0].OverflowContentTarget = overflows[1];
+			var overflow = overflows[column - 1];
+			var reference = new RichTextBlock { FlowDirection = flowDirection, UseLayoutRounding = false };
+			reference.Blocks.Add(ParagraphOf(newText, out _, out var referenceHosted));
+
+			var panel = new StackPanel { Children = { master, overflows[0], overflows[1], reference } };
+			await UITestHelper.Load(panel);
+			var before = overflow.DesiredSize.Width;
+
+			changed.Text = newText;
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			double Left(FrameworkElement element, UIElement host) => element.TransformToVisual(host).TransformPoint(default).X;
+			var message = $"overflow {column} {flowDirection}: width {before} -> {overflow.DesiredSize.Width}, the new text's {reference.DesiredSize.Width}";
+			Assert.IsGreaterThan(before + 5, reference.DesiredSize.Width, message);
+			Assert.AreEqual(reference.DesiredSize.Width, overflow.DesiredSize.Width, 0.05, message);
+			Assert.AreEqual(Left(referenceHosted, reference), Left(hosted, overflow), 0.5, message);
+		}
+
+		// An overflow can be measured before the element it continues, when it comes first in the visual tree. It must not
+		// keep the text that element broke before the change, also when the new text breaks at the same index. WinUI does.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		[DataRow(FlowDirection.LeftToRight)]
+		[DataRow(FlowDirection.RightToLeft)]
+		public async Task When_Text_Changes_Overflow_Measured_First_Shows_New_Text(FlowDirection flowDirection)
+		{
+			const string oldText = "iii";
+			const string newText = "WWW";
+
+			// One paragraph with a line per element, and an object on the last one.
+			(RichTextBlock Master, RichTextBlockOverflow[] Overflows, Border Hosted) CreateChain(string text)
+			{
+				var hosted = new Border { Width = 10, Height = 10 };
+				var master = new RichTextBlock { MaxLines = 1, FlowDirection = flowDirection, UseLayoutRounding = false };
+				master.Blocks.Add(new Paragraph
+				{
+					Inlines =
+					{
+						new Run { Text = text }, new LineBreak(),
+						new Run { Text = text }, new LineBreak(),
+						new Run { Text = text }, new InlineUIContainer { Child = hosted },
+					},
+				});
+				var overflows = new[]
+				{
+					new RichTextBlockOverflow { MaxLines = 1, FlowDirection = flowDirection, UseLayoutRounding = false },
+					new RichTextBlockOverflow { FlowDirection = flowDirection, UseLayoutRounding = false },
+				};
+				master.OverflowContentTarget = overflows[0];
+				overflows[0].OverflowContentTarget = overflows[1];
+				return (master, overflows, hosted);
+			}
+
+			var (master, overflows, hosted) = CreateChain(oldText);
+			var (referenceMaster, referenceOverflows, referenceHosted) = CreateChain(newText);
+			var panel = new StackPanel
+			{
+				Children = { overflows[1], overflows[0], master, referenceMaster, referenceOverflows[0], referenceOverflows[1] },
+			};
+			await UITestHelper.Load(panel);
+			var before = overflows[1].DesiredSize.Width;
+
+			foreach (var run in ((Paragraph)master.Blocks[0]).Inlines.OfType<Run>())
+			{
+				run.Text = newText;
+			}
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			double Left(FrameworkElement element, UIElement host) => element.TransformToVisual(host).TransformPoint(default).X;
+			for (var i = 0; i < overflows.Length; i++)
+			{
+				var message = $"overflow {i + 1}: width {overflows[i].DesiredSize.Width}, the new text's {referenceOverflows[i].DesiredSize.Width}; overflow 2 before {before}";
+				Assert.IsGreaterThan(before + 5, referenceOverflows[1].DesiredSize.Width, message);
+				Assert.AreEqual(referenceOverflows[i].DesiredSize.Width, overflows[i].DesiredSize.Width, 0.05, message);
+			}
+			Assert.AreEqual(Left(referenceHosted, referenceOverflows[1]), Left(hosted, overflows[1]), 0.5);
+		}
+
+		// The same when the new text is too short to reach the overflow that is measured first: there is nothing to resume.
+		[TestMethod]
+		public async Task When_Text_Gets_Shorter_Overflow_Measured_First_Is_Emptied()
+		{
+			var paragraph = new Paragraph
+			{
+				Inlines = { new Run { Text = "one" }, new LineBreak(), new Run { Text = "two" }, new LineBreak(), new Run { Text = "three" } },
+			};
+			var master = new RichTextBlock { MaxLines = 1, Blocks = { paragraph } };
+			var overflows = new[] { new RichTextBlockOverflow { MaxLines = 1 }, new RichTextBlockOverflow() };
+			master.OverflowContentTarget = overflows[0];
+			overflows[0].OverflowContentTarget = overflows[1];
+			await UITestHelper.Load(new StackPanel { Children = { overflows[1], overflows[0], master } });
+			Assert.IsGreaterThan(0, overflows[1].DesiredSize.Height);
+
+			while (paragraph.Inlines.Count > 1)
+			{
+				paragraph.Inlines.RemoveAt(paragraph.Inlines.Count - 1);
+			}
+			master.UpdateLayout();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(0, overflows[0].DesiredSize.Height);
+			Assert.AreEqual(0, overflows[1].DesiredSize.Height);
+			Assert.IsFalse(master.HasOverflowContent);
+			Assert.IsFalse(overflows[0].HasOverflowContent);
+		}
+
+		// An overflow that is hidden while the text gets shorter, and changes again, is empty when it is shown.
+		// WinUI leaves its old size and hosted elements.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_Text_Changes_While_Overflow_Is_Collapsed()
+		{
+			Paragraph ParagraphOf(string text) => new() { Inlines = { new Run { Text = text } } };
+			var hosted = new Border { Width = 10, Height = 10 };
+			var last = ParagraphOf("three");
+			last.Inlines.Add(new InlineUIContainer { Child = hosted });
+			var master = new RichTextBlock { MaxLines = 1, Blocks = { ParagraphOf("one"), ParagraphOf("two"), last } };
+			var overflows = new[] { new RichTextBlockOverflow { MaxLines = 1 }, new RichTextBlockOverflow() };
+			master.OverflowContentTarget = overflows[0];
+			overflows[0].OverflowContentTarget = overflows[1];
+			await UITestHelper.Load(new StackPanel { Children = { master, overflows[0], overflows[1] } });
+			Assert.AreEqual(overflows[1], VisualTreeHelper.GetParent(hosted));
+
+			overflows[1].Visibility = Visibility.Collapsed;
+			await WindowHelper.WaitForIdle();
+			master.Blocks.RemoveAt(2);
+			await WindowHelper.WaitForIdle();
+			((Run)((Paragraph)master.Blocks[1]).Inlines[0]).Text = "deux";
+			await WindowHelper.WaitForIdle();
+			overflows[1].Visibility = Visibility.Visible;
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(0, overflows[1].ActualHeight);
+			Assert.AreEqual(0, VisualTreeHelper.GetChildrenCount(overflows[1]));
+		}
+
+		// An overflow that is taken out of the chain, and put back when there is less text, has no content to pass on.
+		// WinUI still reports some.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_Overflow_Is_Reattached_After_Text_Gets_Shorter()
+		{
+			Paragraph ParagraphOf(string text) => new() { Inlines = { new Run { Text = text } } };
+			var master = new RichTextBlock { MaxLines = 1, Blocks = { ParagraphOf("one"), ParagraphOf("two"), ParagraphOf("three") } };
+			var overflow = new RichTextBlockOverflow { MaxLines = 1 };
+			master.OverflowContentTarget = overflow;
+			await UITestHelper.Load(new StackPanel { Children = { master, overflow } });
+			Assert.IsTrue(overflow.HasOverflowContent);
+
+			master.OverflowContentTarget = null;
+			await WindowHelper.WaitForIdle();
+			master.Blocks.RemoveAt(2);
+			await WindowHelper.WaitForIdle();
+			master.OverflowContentTarget = overflow;
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(master.HasOverflowContent);
+			Assert.IsFalse(overflow.HasOverflowContent);
 		}
 
 		[TestMethod]

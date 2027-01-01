@@ -249,6 +249,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			var shift = args.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Shift);
 			var ctrl = args.KeyboardModifiers.HasFlag(_platformCtrlKey);
+			var command = DeviceTargetHelper.IsCommandShortcut(args.KeyboardModifiers);
 
 			if (args.Key == VirtualKey.Enter && TryNavigateLinkAtCaret())
 			{
@@ -259,41 +260,41 @@ namespace Microsoft.UI.Xaml.Controls
 			// Text commands: always return from this switch, never break.
 			switch (args.Key)
 			{
-				case VirtualKey.Z when ctrl:
+				case VirtualKey.Z when command:
 					args.Handled = true;
 					DocumentUndoInteractive();
 					return;
-				case VirtualKey.Y when ctrl:
+				case VirtualKey.Y when command:
 					args.Handled = true;
 					DocumentRedoInteractive();
 					return;
-				case VirtualKey.X when ctrl:
+				case VirtualKey.X when command:
 					args.Handled = true;
 					CutSelectionToClipboard();
 					return;
-				case VirtualKey.C when ctrl:
-				case VirtualKey.Insert when ctrl:
+				case VirtualKey.C when command:
+				case VirtualKey.Insert when command:
 					args.Handled = true;
 					CopySelectionToClipboard();
 					return;
-				case VirtualKey.V when ctrl:
+				case VirtualKey.V when command:
 				case VirtualKey.Insert when shift:
 					args.Handled = true;
 					PasteFromClipboard();
 					return;
-				case VirtualKey.B when ctrl:
+				case VirtualKey.B when command:
 					if (TryToggleFormattingAccelerator(DisabledFormattingAccelerators.Bold))
 					{
 						args.Handled = true;
 					}
 					return;
-				case VirtualKey.I when ctrl:
+				case VirtualKey.I when command:
 					if (TryToggleFormattingAccelerator(DisabledFormattingAccelerators.Italic))
 					{
 						args.Handled = true;
 					}
 					return;
-				case VirtualKey.U when ctrl:
+				case VirtualKey.U when command:
 					if (TryToggleFormattingAccelerator(DisabledFormattingAccelerators.Underline))
 					{
 						args.Handled = true;
@@ -395,7 +396,7 @@ namespace Microsoft.UI.Xaml.Controls
 					}
 					Editor.KeyDownDelete(args, ref text, ctrl, shift, ref selectionStart, ref selectionLength);
 					break;
-				case VirtualKey.A when ctrl:
+				case VirtualKey.A when command:
 					args.Handled = true;
 					selectionStart = 0;
 					selectionLength = text.Length;
