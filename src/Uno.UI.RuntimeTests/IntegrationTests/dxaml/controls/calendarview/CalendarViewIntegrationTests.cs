@@ -5529,6 +5529,8 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 			await RunOnUIThread(() =>
 			{
 				cv.CalendarIdentifier = "JapaneseCalendar";
+				// The default MinDate is 100 years ago, which from 2027 on is after the start of Showa.
+				cv.MinDate = ConvertToDateTime(1, 1900, 1, 1);
 				cv.DisplayMode = CalendarViewDisplayMode.Month;
 				rootPanel.Children.Add(cv);
 			});
@@ -5566,6 +5568,8 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 			await RunOnUIThread(() =>
 			{
 				cv.CalendarIdentifier = "JapaneseCalendar";
+				// The default MinDate is 100 years ago, which from 2027 on is after the start of Showa.
+				cv.MinDate = ConvertToDateTime(1, 1900, 1, 1);
 				cv.DisplayMode = CalendarViewDisplayMode.Year;
 				rootPanel.Children.Add(cv);
 			});
@@ -5603,6 +5607,8 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 			await RunOnUIThread(() =>
 			{
 				cv.CalendarIdentifier = "JapaneseCalendar";
+				// The default MinDate is 100 years ago, which from 2027 on is after the start of Showa.
+				cv.MinDate = ConvertToDateTime(1, 1900, 1, 1);
 				cv.DisplayMode = CalendarViewDisplayMode.Decade;
 				rootPanel.Children.Add(cv);
 			});
