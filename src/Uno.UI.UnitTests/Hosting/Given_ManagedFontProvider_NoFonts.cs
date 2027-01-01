@@ -13,7 +13,7 @@ namespace Uno.UI.Tests.Hosting;
 /// The browser and the iOS sandbox have no fonts to enumerate, and the app's default font arrives asynchronously,
 /// so the default font is requested before anything is available to draw with.
 /// </summary>
-[TestClass]
+[UITestClass]
 public class Given_ManagedFontProvider_NoFonts
 {
 	private const float FontSize = 20;
@@ -41,6 +41,14 @@ public class Given_ManagedFontProvider_NoFonts
 		{
 			Assert.AreEqual(0f, advance);
 		}
+	}
+
+	[TestMethod]
+	public void When_No_Fonts_Then_Right_To_Left_Clusters_Descend()
+	{
+		var run = GetDefaultFont().Shape("\u0634\u0643\u0631", TextDirection.RightToLeft);
+
+		CollectionAssert.AreEqual(new[] { 2, 1, 0 }, run.Clusters);
 	}
 
 	[TestMethod]
