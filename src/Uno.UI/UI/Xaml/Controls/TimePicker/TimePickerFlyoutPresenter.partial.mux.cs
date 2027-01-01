@@ -17,6 +17,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using static DirectUI.ElevationHelper;
+using CultureInfo = System.Globalization.CultureInfo;
 
 namespace Microsoft.UI.Xaml.Controls;
 
@@ -733,6 +734,10 @@ partial class TimePickerFlyoutPresenter
 		var szPattern = strPattern;
 
 		isRTL = szPattern[0] == TIMEPICKER_RTL_CHARACTER_CODE;
+#if HAS_UNO
+		// TODO Uno specific: DateTimeFormatter patterns don't start with the RTL character yet, so ask the language instead.
+		isRTL |= CultureInfo.GetCultureInfo(spFormatterWithCalendar.Languages[0]).TextInfo.IsRightToLeft;
+#endif
 
 		var spFormatterWithClock = CreateNewFormatterWithClock("hour minute", _clockIdentifier);
 		spPatterns = spFormatterWithClock.Patterns;

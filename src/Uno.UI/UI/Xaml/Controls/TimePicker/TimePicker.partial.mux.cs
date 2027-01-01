@@ -1088,6 +1088,10 @@ partial class TimePicker
 		var szPattern = strPattern;
 
 		isRTL = szPattern[0] == TIMEPICKER_RTL_CHARACTER_CODE;
+#if HAS_UNO
+		// TODO Uno specific: DateTimeFormatter patterns don't start with the RTL character yet, so ask the language instead.
+		isRTL |= CultureInfo.GetCultureInfo(spFormatterWithCalendar.Languages[0]).TextInfo.IsRightToLeft;
+#endif
 
 		var strClockIdentifier = ClockIdentifier;
 		var spFormatterWithClock = CreateNewFormatterWithClock("hour minute", strClockIdentifier);
