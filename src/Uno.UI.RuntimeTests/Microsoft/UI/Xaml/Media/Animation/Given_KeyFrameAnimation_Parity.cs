@@ -81,6 +81,39 @@ public class Given_KeyFrameAnimation_Parity
 	}
 
 	/// <summary>
+	/// Key frames run in the order of their key times. The sort isn't stable: of two with the same key time, the one
+	/// declared first can come last and win (CKeyFrameCollection::GetSortedCollection).
+	/// </summary>
+	[TestMethod]
+	public async Task When_KeyFrames_Are_Unordered_And_Share_A_Key_Time()
+	{
+		TranslateTransform translate = new();
+		Border border = new() { Width = 50, Height = 50, RenderTransform = translate };
+		await UITestHelper.Load(border);
+
+		DoubleAnimationUsingKeyFrames animation = new()
+		{
+			KeyFrames =
+			{
+				new DiscreteDoubleKeyFrame { KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(200)), Value = 10 },
+				new DiscreteDoubleKeyFrame { KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(200)), Value = 20 },
+				new DiscreteDoubleKeyFrame { KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(100)), Value = 30 },
+			},
+		};
+		Storyboard.SetTarget(animation, translate);
+		Storyboard.SetTargetProperty(animation, nameof(TranslateTransform.X));
+		Storyboard storyboard = new() { Children = { animation } };
+		storyboard.Begin();
+		storyboard.Pause();
+
+		AssertXAt(storyboard, translate, 50, 0);
+		AssertXAt(storyboard, translate, 150, 30);
+		AssertXAt(storyboard, translate, 200, 10);
+
+		storyboard.Stop();
+	}
+
+	/// <summary>
 	/// Discrete at 0ms=10, Linear at 200ms=50, Discrete at 300ms=100.
 	/// Tests mixing discrete (instant) and linear (interpolated) keyframes.
 	/// </summary>

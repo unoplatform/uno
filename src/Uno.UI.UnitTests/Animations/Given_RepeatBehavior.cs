@@ -118,6 +118,12 @@ namespace Uno.UI.Tests.Animations
 
 			// <object property="Forever"/>
 			yield return SafeGuard("Forever", RepeatBehavior.Forever);
+
+			// Spaces around the value are ignored (RepeatBehaviorFromString)
+			yield return SafeGuard(" Forever ", RepeatBehavior.Forever);
+			yield return SafeGuard(" 3x", new RepeatBehavior(count: 3));
+			yield return SafeGuard("3 x ", new RepeatBehavior(count: 3));
+			yield return SafeGuard(" 0:0:5 ", new RepeatBehavior(TimeSpan.FromSeconds(5)));
 		}
 
 		[TestMethod]

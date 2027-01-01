@@ -1,6 +1,7 @@
 #if HAS_UNO
 using System;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -141,6 +142,81 @@ public class Given_TimeManager
 		finally
 		{
 			storyboard.Stop();
+		}
+	}
+
+	// A property-changed callback of the app can throw from the tick: only the storyboard that caused it stops.
+	[TestMethod]
+	public async Task When_Storyboard_Throws_During_Tick_Then_Older_Storyboards_Still_Run()
+	{
+		TranslateTransform transform = new();
+		TranslateTransform throwing = new();
+		StackPanel panel = new()
+		{
+			Children =
+			{
+				new Border { Width = 50, Height = 50, RenderTransform = transform },
+				new Border { Width = 50, Height = 50, RenderTransform = throwing },
+			},
+		};
+		await UITestHelper.Load(panel);
+
+		var shouldThrow = true;
+		var throwCount = 0;
+		throwing.RegisterPropertyChangedCallback(TranslateTransform.XProperty, (_, _) =>
+		{
+			if (shouldThrow)
+			{
+				throwCount++;
+				throw new InvalidOperationException("Thrown by the test");
+			}
+		});
+
+		var older = CreateStoryboard(transform, new RepeatBehavior(1));
+		var failing = CreateStoryboard(throwing, new RepeatBehavior(1));
+		try
+		{
+			older.Begin();
+			// The newest storyboard is ticked first.
+			failing.Begin();
+
+			await AnimationTestHelper.WaitForFrame(() => throwCount > 0, "the callback should throw");
+			await AnimationTestHelper.WaitForFrame(() => transform.X > 0, "the older storyboard should run");
+			Assert.AreEqual(1, throwCount, "The failing storyboard should not be ticked again");
+		}
+		finally
+		{
+			shouldThrow = false;
+			failing.Stop();
+			older.Stop();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Endless_Storyboard_Loses_Its_Target_Then_It_Is_Released()
+	{
+		var storyboard = BeginOnCollectedTarget();
+
+		for (var i = 0; i < 50 && storyboard.IsAlive; i++)
+		{
+			await AnimationTestHelper.WaitForFrames(1);
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+		}
+
+		Assert.IsFalse(storyboard.IsAlive, "The time manager should not keep a storyboard that can't animate anything anymore");
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static WeakReference BeginOnCollectedTarget()
+		{
+			// The opacity of an element is animated without the element being in the tree.
+			Border border = new();
+			DoubleAnimation animation = new() { From = 1, To = 0, Duration = TimeSpan.FromSeconds(1) };
+			Storyboard.SetTarget(animation, border);
+			Storyboard.SetTargetProperty(animation, nameof(UIElement.Opacity));
+			Storyboard storyboard = new() { Children = { animation }, RepeatBehavior = RepeatBehavior.Forever };
+			storyboard.Begin();
+			return new WeakReference(storyboard);
 		}
 	}
 
