@@ -367,8 +367,8 @@ public class Given_Window
 	[DataRow(0x10DEu, 0x2838u, null, false, DisplayName = "Another vendor")]
 	[DataRow(0x8086u, 0u, "Intel Whatever The Driver Says", true, DisplayName = "OpenGL: only a vendor is known, and it matches")]
 	[DataRow(0x10DEu, 0u, "NVIDIA RTX 4000 Ada Generation Laptop GPU/PCIe/SSE2", false, DisplayName = "OpenGL: only a vendor is known, and it differs")]
-	[DataRow(0u, 0u, "Intel(R) Iris(R) Xe Graphics", true, DisplayName = "wgpu's OpenGL: named the same")]
-	[DataRow(0u, 0u, "NVIDIA RTX 4000 Ada Generation Laptop GPU/PCIe/SSE2", false, DisplayName = "wgpu's OpenGL: named differently")]
+	[DataRow(0u, 0u, "Intel(R) Iris(R) Xe Graphics", true, DisplayName = "No vendor known: named the same")]
+	[DataRow(0u, 0u, "NVIDIA RTX 4000 Ada Generation Laptop GPU/PCIe/SSE2", false, DisplayName = "No vendor known: named differently")]
 	[DataRow(0u, 0u, null, false, DisplayName = "Nothing known, so the fallback rather than black")]
 	public void When_Comparing_Renderer_With_Display_Adapter(uint vendorId, uint deviceId, string name, bool expected)
 	{
@@ -601,6 +601,37 @@ public class Given_Window
 	[DataRow(ElementTheme.Dark, (byte)0x20)]
 	[DataRow(ElementTheme.Light, (byte)0xF3)]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
+	[BackendCondition(ConditionMode.Include, RuntimeTestBackends.WebGpu)]
+	public async Task When_WebGpu_Then_Mica_Falls_Back_To_Page_Background(ElementTheme theme, byte expected)
+	{
+		var content = new Border { Width = 100, Height = 100 };
+		using var resetWindowContent = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(content);
+
+		var window = TestServices.WindowHelper.CurrentTestWindow;
+		var previousBackdrop = window.SystemBackdrop;
+		var windowContent = (FrameworkElement)window.Content;
+		var previousTheme = windowContent.RequestedTheme;
+		try
+		{
+			windowContent.RequestedTheme = theme;
+			window.SystemBackdrop = new MicaBackdrop();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			AssertPaintsPageBackground((XamlIslandRoot)content.XamlRoot.VisualTree.RootElement, expected);
+		}
+		finally
+		{
+			window.SystemBackdrop = previousBackdrop;
+			windowContent.RequestedTheme = previousTheme;
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow(ElementTheme.Dark, (byte)0x20)]
+	[DataRow(ElementTheme.Light, (byte)0xF3)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Window_On_Another_Adapters_Display_Then_Backdrop_Falls_Back_Until_It_Returns(ElementTheme theme, byte expected)
 	{
 		const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -626,16 +657,8 @@ public class Given_Window
 			case "OpenGL":
 				rendererName = (string)context.GetType().GetField("_renderer", Private)!.GetValue(context)!;
 				break;
-			case "WebGpu":
-				var adapterInfo = context.GetType().GetProperty("AdapterInfo", Private)!.GetValue(context)!;
-				rendererName = (string)adapterInfo.GetType().GetProperty("Name")!.GetValue(adapterInfo)!;
-				if ((bool)adapterInfo.GetType().GetProperty("IsD3D12")!.GetValue(adapterInfo)!)
-				{
-					Assert.Inconclusive("wgpu's D3D12 path always falls back.");
-				}
-				break;
 			default:
-				Assert.Inconclusive("The window did not negotiate a context bound to an adapter.");
+				Assert.Inconclusive("Only Vulkan and OpenGL show the material depending on the adapter.");
 				return;
 		}
 
