@@ -273,6 +273,7 @@ public class TimePickerIntegrationTests
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/16167")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // As SelectingDateSetsSelectedDate: the open flyout presenter is not found in CI
 	public async Task SelectingTimeSetsSelectedTime()
 	{
 		var timePicker = await SetupTimePickerTestAsync();
