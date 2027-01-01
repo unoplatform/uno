@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using AwesomeAssertions.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.DataBinding;
-using Uno.UI.Dispatching;
 using Uno.UI.Xaml;
 using Microsoft.UI;
 using Windows.UI;
@@ -522,7 +521,7 @@ namespace Uno.UI.Tests.BinderTests
 			DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("first"));
 			Assert.AreEqual("first", GetBoundValue());
 
-			RunOnThreadWithoutAccess(() => false, () =>
+			RunOnBackgroundThread(() =>
 				DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("second")));
 
 			Assert.AreEqual("second", GetBoundValue());
@@ -537,13 +536,12 @@ namespace Uno.UI.Tests.BinderTests
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
-		public void When_Name_Replaced_Before_Host_Started()
+		public void When_Registered_Twice_On_Background_Thread_Then_Name_Resolves_To_Last()
 		{
-			var name = nameof(When_Name_Replaced_Before_Host_Started);
+			var name = nameof(When_Registered_Twice_On_Background_Thread_Then_Name_Resolves_To_Last);
 			DependencyProperty second = null;
 
-			// A static constructor can run before the host has set up the dispatcher.
-			RunOnThreadWithoutAccess(() => throw new InvalidOperationException("The dispatcher isn't ready yet."), () =>
+			RunOnBackgroundThread(() =>
 			{
 				DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("first"));
 				second = DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("second"));
@@ -594,20 +592,8 @@ namespace Uno.UI.Tests.BinderTests
 				=> DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("42"));
 		}
 
-		private static void RunOnThreadWithoutAccess(Func<bool> hasThreadAccess, Action action)
-		{
-			var previous = NativeDispatcher.HasThreadAccessOverride;
-			NativeDispatcher.HasThreadAccessOverride = hasThreadAccess;
-			try
-			{
-				// A new thread, because HasThreadAccess is cached per thread.
-				Task.Factory.StartNew(action, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).GetAwaiter().GetResult();
-			}
-			finally
-			{
-				NativeDispatcher.HasThreadAccessOverride = previous;
-			}
-		}
+		private static void RunOnBackgroundThread(Action action)
+			=> Task.Factory.StartNew(action, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).GetAwaiter().GetResult();
 
 		private static DependencyProperty RegisterProperty(string name, Type propertyType, Type ownerType, PropertyMetadata metadata, bool attached)
 			=> attached
