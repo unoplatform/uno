@@ -4141,7 +4141,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			{
 				// Attached properties are found by FindLocalizableAttachedProperties.
 				if (resource.SplitKey() is var (_, propertyName)
-					&& !propertyName.StartsWith("[using:", StringComparison.Ordinal)
+					&& !propertyName.StartsWith(ResourceDetails.AttachedMemberPrefix, StringComparison.Ordinal)
 					&& !explicitMembers.Contains(propertyName)
 					&& objectDefinitionType.GetPropertyWithName(propertyName) is { IsReadOnly: false, DeclaredAccessibility: Accessibility.Public, Type: INamedTypeSymbol propertyType }
 					&& BuildLocalizedResourceValue(null, propertyName, objectUid) is { } localizedValue)

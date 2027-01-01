@@ -11,12 +11,17 @@ namespace Uno.UI.SourceGenerators.XamlGenerator;
 public record ResourceDetails(string Assembly, string FileName, string Key)
 {
 	/// <summary>
+	/// Starts the member of an attached property in a resource key.
+	/// </summary>
+	internal const string AttachedMemberPrefix = "[using:";
+
+	/// <summary>
 	/// Splits the key into the x:Uid, which can contain dots, and the member it applies to:
 	/// "uid.member", or "uid.[using:namespace]type.member" for attached properties.
 	/// </summary>
 	public (string Uid, string Member)? SplitKey()
 	{
-		var separator = Key.IndexOf(".[using:", StringComparison.Ordinal);
+		var separator = Key.IndexOf("." + AttachedMemberPrefix, StringComparison.Ordinal);
 		if (separator == -1)
 		{
 			separator = Key.LastIndexOf('.');

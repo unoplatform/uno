@@ -842,7 +842,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				// Example:
 				// OpenVideosButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip
 
-				const string usingPattern = "[using:";
+				const string usingPattern = ResourceDetails.AttachedMemberPrefix;
 
 				if (resource.SplitKey() is var (_, propertyPath) && propertyPath.StartsWith(usingPattern, StringComparison.Ordinal))
 				{
