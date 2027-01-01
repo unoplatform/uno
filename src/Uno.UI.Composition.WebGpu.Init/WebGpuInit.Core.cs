@@ -197,6 +197,7 @@ internal sealed unsafe class WebGpuInitDevice : IWebGpuDeviceContext
 		Api.DeviceSetUncapturedErrorCallback(Dev, new PfnErrorCallback(&OnUncapturedError), null);
 
 		Q = Api.DeviceGetQueue(Dev);
+		Xlate.RegisterRendererDevice((nint)Dev, (nint)Q);
 		CreatePresentSampler();
 		System.Console.WriteLine($"[webgpu] init device — engine={(WebGpuLoader.IsDawn ? "Dawn" : OperatingSystem.IsBrowser() ? "browser" : "wgpu-native")} library={WebGpuLoader.Source} {DescribeAdapter(Adapter, out var adapterType, out var backend)} colorFormat={ColorFormat}");
 		IsSoftwareVulkan = adapterType == AdapterType.Cpu && backend == BackendType.Vulkan;
@@ -352,7 +353,13 @@ internal sealed unsafe class WebGpuInitDevice : IWebGpuDeviceContext
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static void OnDeviceLost(DeviceLostReason reason, byte* message, void* userdata)
-		=> System.Console.Error.WriteLine($"[webgpu] device lost ({reason}): {Text(message)}. Rendering has stopped and is not recovered.");
+	{
+		// wgpu-native reports the loss again from every later call that reports errors.
+		if (Xlate.ReportRendererDeviceLost())
+		{
+			System.Console.Error.WriteLine($"[webgpu] device lost ({reason}): {Text(message)}. Rendering has stopped and is not recovered.");
+		}
+	}
 
 	private static string DescribeAdapter(Adapter* adapter, out AdapterType type, out BackendType backend)
 	{
@@ -368,5 +375,11 @@ internal sealed unsafe class WebGpuInitDevice : IWebGpuDeviceContext
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static void OnUncapturedError(ErrorType type, byte* message, void* userdata)
-		=> System.Console.Error.WriteLine($"[webgpu] uncaptured error ({type}): {Text(message)}");
+	{
+		// A lost device makes everything still recorded against it invalid, once per call at frame rate.
+		if (!Xlate.IsRendererDeviceLossKnown)
+		{
+			System.Console.Error.WriteLine($"[webgpu] uncaptured error ({type}): {Text(message)}");
+		}
+	}
 }
