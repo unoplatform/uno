@@ -220,6 +220,8 @@ public class Given_InputInjector
 		};
 
 		Point? capturedPosition = null;
+		// On WinUI, the first move over an element only raises PointerEntered.
+		border.PointerEntered += (s, e) => capturedPosition = e.GetCurrentPoint(border).Position;
 		border.PointerMoved += (s, e) => capturedPosition = e.GetCurrentPoint(border).Position;
 
 		WindowContent = border;
@@ -258,7 +260,7 @@ public class Given_InputInjector
 		await WaitFor(
 			() => capturedPosition is { } p && Math.Abs(p.X - target.X) <= 2 && Math.Abs(p.Y - target.Y) <= 2,
 			timeoutMS: 3000,
-			message: $"PointerMoved should have been raised at {target}");
+			message: $"The pointer should have been reported at {target}");
 
 		Assert.AreEqual(target.X, capturedPosition!.Value.X, 2.0, "Unexpected X");
 		Assert.AreEqual(target.Y, capturedPosition!.Value.Y, 2.0, "Unexpected Y");
