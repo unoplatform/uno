@@ -83,7 +83,8 @@ internal static unsafe partial class Xlate
 
 	private static void AddDeviceLossGuards(Dictionary<string, nint> t)
 	{
-		if (OperatingSystem.IsBrowser())
+		// Only wgpu-native panics. Dawn reports a lost device, and replaces some of these entries with shims of its own.
+		if (OperatingSystem.IsBrowser() || WebGpuLoader.IsDawn)
 		{
 			return;
 		}
