@@ -3073,9 +3073,6 @@
 		  <!-- END AutomationPeer API alignment -->
 
 		  <Member fullName="System.Void Microsoft.UI.Xaml.Controls.Layout.InvalidateMeasure()" reason="protected to protected internal" />
-		  <!-- Uno-specific extension point (not part of the WinUI surface) emitted by the DependencyProperty mixin generator.
-		       Control.BackgroundSizing now uses [GeneratedDependencyProperty], which does not emit a typed protected virtual. -->
-		  <Member fullName="System.Void Microsoft.UI.Xaml.Controls.Control.OnBackgroundSizingChanged(Microsoft.UI.Xaml.Controls.BackgroundSizing oldBackgroundSizing, Microsoft.UI.Xaml.Controls.BackgroundSizing newBackgroundSizing)" reason="Intentional removal of Uno-only protected virtual; replaced by [GeneratedDependencyProperty] BackgroundSizing on Control" />
 
 		  <!-- Replaced generic App<TApplication>(Func<TApplication>) with non-generic App(Func<Application>)
 		       to prevent CoreCLR shared-generic policy from placing Func<TApp> instantiations in the default
@@ -5717,6 +5714,7 @@
 		  <Member fullName="Uno\.UI\.Extensions\.ViewExtensions\.\w+\(" reason="Moved from Uno.UI to Uno.UI.Extras, renamed VisualTreeExtensions and made public on every target" isRegex="true" />
 		  <Member fullName="Uno\.UI\.Extensions\.PrettyPrint\.\w+\(" reason="Moved from Uno.UI to Uno.UI.Extras (same namespace), public on every target" isRegex="true" />
 		  <Member fullName="Uno\.UI\.ViewExtensions\.EnumerateAllChildren\(" reason="Moved to Uno.UI.Extras as VisualTreeExtensions.EnumerateRawDescendants" isRegex="true" />
+		  <Member fullName="System.Void Microsoft.UI.Xaml.Controls.Control.OnBackgroundSizingChanged(Microsoft.UI.Xaml.Controls.BackgroundSizing oldBackgroundSizing, Microsoft.UI.Xaml.Controls.BackgroundSizing newBackgroundSizing)" reason="Removed the Uno-only protected virtual; WinUI has no such member" />
 		  <Member fullName="Uno\.UI\.DataBinding\.BinderReferenceHolder\.GetInactiveChild(ViewBinders|InstancesOfType)\(" reason="Removed: always threw NotImplementedException (through ViewExtensions.GetTopLevelParent) since the native renderers were removed" isRegex="true" />
 	  </Methods>
 	  <Types>
