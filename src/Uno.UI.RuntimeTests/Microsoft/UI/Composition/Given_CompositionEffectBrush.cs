@@ -92,6 +92,18 @@ public class Given_CompositionEffectBrush
 		await AssertCenterAsync(host, Colors.Magenta);
 	}
 
+	[TestMethod]
+	public void When_VisualSurface_In_Mask_Brush_Without_Mask_Then_Repaints_On_Every_Frame()
+	{
+		var compositor = WindowHelper.XamlRoot.Compositor;
+		var maskBrush = compositor.CreateMaskBrush();
+		maskBrush.Source = compositor.CreateSurfaceBrush(compositor.CreateVisualSurface());
+		var brush = compositor.CreateEffectFactory(CreateInvert()).CreateBrush();
+		brush.SetSourceParameter("source", maskBrush);
+
+		Assert.IsTrue(brush.RequiresRepaintOnEveryFrame);
+	}
+
 	private static InvertEffect CreateInvert() => new() { Source = new CompositionEffectSourceParameter("source") };
 
 	private static async Task<(Border Host, CompositionEffectBrush Brush, Compositor Compositor)> LoadAsync(IGraphicsEffect effect, Border source = null)
