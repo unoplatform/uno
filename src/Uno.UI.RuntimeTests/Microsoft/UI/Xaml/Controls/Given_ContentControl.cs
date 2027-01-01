@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Private.Infrastructure;
 using Uno.Extensions;
@@ -942,96 +943,25 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/11926")]
-		public async Task When_ListView_ItemTemplate_DataContext_Preserved_After_ContentTemplate_Change()
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task When_ListView_ItemTemplate_DataContext_Preserved_After_ContentTemplate_Change(bool useSelector)
 		{
 			var expectedItems = new[] { "Apple", "Banana", "Cherry" };
-			var viewModel = new ListViewDataContextViewModel { Items = expectedItems };
+			var (root, setTemplate) = CreateTemplateToggleSetup(expectedItems, useSelector);
 
-			ListView capturedListView = null;
-
-			// DynamicDataTemplate is used (instead of the Uno-only `new DataTemplate(Func)`)
-			// so the test also compiles against native WinUI.
-			using var listViewItemTemplate = new DynamicDataTemplate(() =>
-			{
-				var border = new Border();
-				border.SetBinding(FrameworkElement.DataContextProperty, new Binding());
-				var tb = new TextBlock();
-				tb.SetBinding(TextBlock.TextProperty, new Binding());
-				border.Child = tb;
-				return border;
-			});
-
-			using var listViewTemplate = new DynamicDataTemplate(() =>
-			{
-				var lv = new ListView();
-				capturedListView = lv;
-				lv.SetBinding(ItemsControl.ItemsSourceProperty, new Binding { Path = new PropertyPath("Items") });
-				lv.ItemTemplate = listViewItemTemplate.Value;
-				return lv;
-			});
-
-			using var itemsControlItemTemplate = new DynamicDataTemplate(() =>
-			{
-				var tb = new TextBlock();
-				tb.SetBinding(TextBlock.TextProperty, new Binding());
-				return tb;
-			});
-
-			using var itemsControlTemplate = new DynamicDataTemplate(() =>
-			{
-				var ic = new ItemsControl();
-				ic.SetBinding(ItemsControl.ItemsSourceProperty, new Binding { Path = new PropertyPath("Items") });
-				ic.ItemTemplate = itemsControlItemTemplate.Value;
-				return ic;
-			});
-
-			var contentControl = new ContentControl
-			{
-				HorizontalAlignment = HorizontalAlignment.Stretch,
-				HorizontalContentAlignment = HorizontalAlignment.Stretch,
-				ContentTemplate = listViewTemplate.Value,
-			};
-			contentControl.SetBinding(ContentControl.ContentProperty, new Binding());
-
-			var grid = new Grid { DataContext = viewModel };
-			grid.Children.Add(contentControl);
-
-			WindowHelper.WindowContent = grid;
 			try
 			{
-				await WindowHelper.WaitForLoaded(grid);
-				await WindowHelper.WaitForIdle();
+				await UITestHelper.Load(root);
+				await AssertItemVisuals<ListView>(root, expectedItems);
 
-				capturedListView = await WindowHelper.WaitForNonNull(
-					() => capturedListView,
-					message: "ListView should have been created by template");
-				await WindowHelper.WaitFor(() => capturedListView.Items.Count == 3, message: "ListView should have 3 items initially");
-
-				// Switch to ItemsControl template
-				contentControl.ContentTemplate = itemsControlTemplate.Value;
-				await WindowHelper.WaitForIdle();
-
-				// Switch back to ListView template — captures a fresh ListView reference
-				capturedListView = null;
-				contentControl.ContentTemplate = listViewTemplate.Value;
-				await WindowHelper.WaitForIdle();
-
-				capturedListView = await WindowHelper.WaitForNonNull(
-					() => capturedListView,
-					message: "ListView should have been recreated by template");
-				await WindowHelper.WaitFor(() => capturedListView.Items.Count == 3, message: "ListView should still have 3 items after template switch");
-
-				// Each container's DataContext should still be the original string item, not the ViewModel
-				for (int i = 0; i < expectedItems.Length; i++)
+				for (var i = 0; i < 2; i++)
 				{
-					var index = i;
-					var container = await WindowHelper.WaitForNonNull(
-						() => capturedListView.ContainerFromIndex(index) as ListViewItem,
-						message: $"Container {index} should exist after template switch");
-					Assert.AreEqual(
-						expectedItems[index],
-						container.DataContext,
-						$"Item[{index}] DataContext was altered. Expected '{expectedItems[index]}' but got: {container.DataContext?.GetType().Name}: '{container.DataContext}'");
+					setTemplate(false);
+					await AssertItemVisuals<ItemsControl>(root, expectedItems);
+
+					setTemplate(true);
+					await AssertItemVisuals<ListView>(root, expectedItems);
 				}
 			}
 			finally
@@ -1042,107 +972,32 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/11926")]
-		public async Task When_ItemsControl_Items_Order_Preserved_After_ContentTemplate_Toggle()
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task When_ItemsControl_Items_Order_Preserved_After_ContentTemplate_Toggle(bool useSelector)
 		{
 			var expectedItems = new[] { "First", "Second", "Third" };
-			var viewModel = new ListViewDataContextViewModel { Items = expectedItems };
+			var (root, setTemplate) = CreateTemplateToggleSetup(expectedItems, useSelector);
 
-			ItemsControl capturedItemsControl = null;
-
-			using var listViewItemTemplate = new DynamicDataTemplate(() =>
-			{
-				var tb = new TextBlock();
-				tb.SetBinding(TextBlock.TextProperty, new Binding());
-				return tb;
-			});
-
-			using var listViewTemplate = new DynamicDataTemplate(() =>
-			{
-				var lv = new ListView();
-				lv.SetBinding(ItemsControl.ItemsSourceProperty, new Binding { Path = new PropertyPath("Items") });
-				lv.ItemTemplate = listViewItemTemplate.Value;
-				return lv;
-			});
-
-			using var itemsControlItemTemplate = new DynamicDataTemplate(() =>
-			{
-				var tb = new TextBlock();
-				tb.SetBinding(TextBlock.TextProperty, new Binding());
-				return tb;
-			});
-
-			using var itemsControlTemplate = new DynamicDataTemplate(() =>
-			{
-				var ic = new ItemsControl();
-				capturedItemsControl = ic;
-				ic.SetBinding(ItemsControl.ItemsSourceProperty, new Binding { Path = new PropertyPath("Items") });
-				ic.ItemTemplate = itemsControlItemTemplate.Value;
-				return ic;
-			});
-
-			var contentControl = new ContentControl
-			{
-				HorizontalAlignment = HorizontalAlignment.Stretch,
-				HorizontalContentAlignment = HorizontalAlignment.Stretch,
-				ContentTemplate = listViewTemplate.Value,
-			};
-			contentControl.SetBinding(ContentControl.ContentProperty, new Binding());
-
-			var grid = new Grid { DataContext = viewModel };
-			grid.Children.Add(contentControl);
-
-			WindowHelper.WindowContent = grid;
 			try
 			{
-				await WindowHelper.WaitForLoaded(grid);
-				await WindowHelper.WaitForIdle();
+				await UITestHelper.Load(root);
 
-				// Switch to ItemsControl template
-				capturedItemsControl = null;
-				contentControl.ContentTemplate = itemsControlTemplate.Value;
-				await WindowHelper.WaitForIdle();
+				for (var i = 0; i < 2; i++)
+				{
+					setTemplate(false);
+					await AssertItemVisuals<ItemsControl>(root, expectedItems);
 
-				capturedItemsControl = await WindowHelper.WaitForNonNull(
-					() => capturedItemsControl,
-					message: "ItemsControl should have been created");
-				await WindowHelper.WaitFor(() => capturedItemsControl.Items.Count == 3, message: "ItemsControl should have 3 items");
+					// The order on screen, not only the order of the panel's children
+					var tops = GetItemBorders(FindItemsControl<ItemsControl>(root))
+						.Select(b => b.TransformToVisual(root).TransformPoint(default).Y)
+						.ToArray();
+					CollectionAssert.AreEqual(tops.OrderBy(y => y).ToArray(), tops, $"Items are not laid out in order: [{string.Join(", ", tops)}]");
+					Assert.AreEqual(expectedItems.Length, tops.Distinct().Count(), "Items overlap");
 
-				// Toggle back and forth (2x as described in the issue)
-				contentControl.ContentTemplate = listViewTemplate.Value;
-				await WindowHelper.WaitForIdle();
-
-				capturedItemsControl = null;
-				contentControl.ContentTemplate = itemsControlTemplate.Value;
-				await WindowHelper.WaitForIdle();
-
-				capturedItemsControl = await WindowHelper.WaitForNonNull(
-					() => capturedItemsControl,
-					message: "ItemsControl should have been recreated after double toggle");
-				await WindowHelper.WaitFor(() => capturedItemsControl.Items.Count == 3, message: "ItemsControl should have 3 items after double toggle");
-
-				// Issue #11926 reverses the *rendered* order after toggling. Items mirrors ItemsSource
-				// (always source order), so assert on realized item visuals to actually catch a reversal.
-				// Wait until all visuals are realized AND their text bindings resolved, capturing the
-				// snapshot in the same tick so the assertion can't observe a half-bound (empty-text) state.
-				string[] realizedTexts = null;
-				await WindowHelper.WaitFor(
-					() =>
-					{
-						var texts = GetRealizedTextBlocks(capturedItemsControl).Select(tb => tb.Text).ToArray();
-						if (texts.Length != expectedItems.Length || texts.Any(string.IsNullOrEmpty))
-						{
-							return false;
-						}
-
-						realizedTexts = texts;
-						return true;
-					},
-					message: "ItemsControl should realize all item visuals with bound text after double toggle");
-
-				CollectionAssert.AreEqual(
-					expectedItems,
-					realizedTexts,
-					$"Item visual order must be preserved. Expected [{string.Join(", ", expectedItems)}] but got [{string.Join(", ", realizedTexts)}]");
+					setTemplate(true);
+					await AssertItemVisuals<ListView>(root, expectedItems);
+				}
 			}
 			finally
 			{
@@ -1150,25 +1005,92 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
-		private static IEnumerable<TextBlock> GetRealizedTextBlocks(DependencyObject root)
+		/// <summary>
+		/// The page from issue 11926: a ContentControl which swaps a ListView template for an ItemsControl one.
+		/// </summary>
+		private static (Grid Root, Action<bool> SetTemplate) CreateTemplateToggleSetup(string[] items, bool useSelector)
 		{
-			var count = VisualTreeHelper.GetChildrenCount(root);
-			for (var i = 0; i < count; i++)
+			// The explicit DataContext binding comes from the issue: it's the value that got overwritten.
+			var root = (Grid)XamlReader.Load(
+				"""
+				<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+					<Grid.Resources>
+						<DataTemplate x:Key="ItemTemplate">
+							<Border DataContext="{Binding}">
+								<TextBlock Text="{Binding}" />
+							</Border>
+						</DataTemplate>
+						<DataTemplate x:Key="ListViewTemplate">
+							<ListView ItemsSource="{Binding Items}" ItemTemplate="{StaticResource ItemTemplate}" />
+						</DataTemplate>
+						<DataTemplate x:Key="ItemsControlTemplate">
+							<ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource ItemTemplate}" />
+						</DataTemplate>
+					</Grid.Resources>
+					<ContentControl Content="{Binding}"
+									HorizontalAlignment="Stretch"
+									HorizontalContentAlignment="Stretch" />
+				</Grid>
+				""");
+
+			var contentControl = (ContentControl)root.Children[0];
+			var listViewTemplate = (DataTemplate)root.Resources["ListViewTemplate"];
+			var itemsControlTemplate = (DataTemplate)root.Resources["ItemsControlTemplate"];
+
+			if (useSelector)
 			{
-				var child = VisualTreeHelper.GetChild(root, i);
-				if (child is TextBlock tb)
+				contentControl.ContentTemplateSelector = new ListViewToggleSelector
 				{
-					yield return tb;
+					ListViewTemplate = listViewTemplate,
+					ItemsControlTemplate = itemsControlTemplate,
+				};
+			}
+
+			SetTemplate(true);
+
+			return (root, SetTemplate);
+
+			void SetTemplate(bool useListView)
+			{
+				if (useSelector)
+				{
+					// The new Content makes the selector run again
+					root.DataContext = new ListViewToggleViewModel { Items = items, UseListView = useListView };
 				}
 				else
 				{
-					foreach (var nested in GetRealizedTextBlocks(child))
-					{
-						yield return nested;
-					}
+					root.DataContext ??= new ListViewToggleViewModel { Items = items };
+					contentControl.ContentTemplate = useListView ? listViewTemplate : itemsControlTemplate;
 				}
 			}
 		}
+
+		private static async Task AssertItemVisuals<T>(FrameworkElement root, string[] expectedItems)
+			where T : ItemsControl
+		{
+			await WindowHelper.WaitFor(
+				() => GetItemBorders(FindItemsControl<T>(root)) is { } borders
+					&& borders.Length == expectedItems.Length
+					&& borders.All(b => b is { ActualHeight: > 0, Child: TextBlock { Text.Length: > 0 } }),
+				message: $"{typeof(T).Name} should show {expectedItems.Length} items");
+			await WindowHelper.WaitForIdle();
+
+			var borders = GetItemBorders(FindItemsControl<T>(root));
+			CollectionAssert.AreEqual(expectedItems, borders.Select(b => b.DataContext).ToArray(), "Item template DataContext");
+			CollectionAssert.AreEqual(expectedItems, borders.Select(b => ((TextBlock)b.Child).Text).ToArray(), "Item template text");
+		}
+
+		private static T FindItemsControl<T>(FrameworkElement root)
+			where T : ItemsControl
+			=> root.FindFirstDescendant<T>(c => c.GetType() == typeof(T));
+
+		// Goes through the containers, so TextBlocks of the control's own template don't count as items.
+		private static Border[] GetItemBorders(ItemsControl itemsControl)
+			=> itemsControl?.ItemsPanelRoot?.Children
+				.Select(container => container.FindFirstDescendant<Border>(b => b.Child is TextBlock))
+				.Where(border => border is not null)
+				.ToArray() ?? Array.Empty<Border>();
 
 		private class SignInViewModel
 		{
@@ -1196,9 +1118,24 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			public int SelectedIndex { get; set; } = 1;
 		}
 
-		private class ListViewDataContextViewModel
+		private class ListViewToggleViewModel
 		{
 			public string[] Items { get; set; }
+
+			public bool UseListView { get; set; }
+		}
+
+		private partial class ListViewToggleSelector : DataTemplateSelector
+		{
+			public DataTemplate ListViewTemplate { get; set; }
+
+			public DataTemplate ItemsControlTemplate { get; set; }
+
+			protected override DataTemplate SelectTemplateCore(object item, DependencyObject container)
+				=> SelectTemplateCore(item);
+
+			protected override DataTemplate SelectTemplateCore(object item)
+				=> item is ListViewToggleViewModel { UseListView: false } ? ItemsControlTemplate : ListViewTemplate;
 		}
 	}
 
