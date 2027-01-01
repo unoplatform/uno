@@ -458,9 +458,11 @@ namespace Microsoft.UI.Xaml
 
 			if (nextSetters is { })
 			{
-				foreach (var setterBase in nextSetters)
+				var setters = nextSetters.GetEnumeratorFast();
+
+				while (setters.MoveNext())
 				{
-					if (setterBase is Setter setter)
+					if (setters.Current is Setter setter)
 					{
 						propertiesNotToClear[propsLength++] = setter.TryGetOrCreateBindingPath(element);
 					}
@@ -479,10 +481,12 @@ namespace Microsoft.UI.Xaml
 
 			if (prevSetters is { })
 			{
-				foreach (var setterBase in prevSetters)
+				var setters = prevSetters.GetEnumeratorFast();
+
+				while (setters.MoveNext())
 				{
 					// Setters with a null path are always cleared.
-					if (setterBase is Setter setter &&
+					if (setters.Current is Setter setter &&
 						(setter.TryGetOrCreateBindingPath(element) is not { } prevPath || !propertiesNotToClear.Any(path => prevPath.PrefixOfOrEqualTo(path))))
 					{
 						setter.ClearValue();
