@@ -34,9 +34,16 @@ public class Given_xUid
 		// (WinUI: ObjectWriter::InitiatePropertyReplacementIfNeeded replaces the XAML write).
 		Assert.AreEqual(new Uri("https://platform.uno/override/"), SUT.hyperlinkWithNavigateUriOverride.NavigateUri);
 		Assert.AreEqual("en-US Value for When_xUid_NavigateUri_Override.Content", SUT.hyperlinkWithNavigateUriOverride.Content);
+	}
 
-		Assert.AreEqual(new Uri("https://platform.uno/dotted/"), SUT.hyperlinkWithDottedUid.NavigateUri);
-		Assert.AreEqual("en-US Value for When_xUid.Dotted.Content", SUT.hyperlinkWithDottedUid.Content);
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI doesn't resolve an x:Uid containing dots.
+	public void When_xUid_Dotted()
+	{
+		var SUT = new When_xUid_Dotted();
+
+		Assert.AreEqual(new Uri("https://platform.uno/dotted/"), SUT.hyperlink.NavigateUri);
+		Assert.AreEqual("en-US Value for When_xUid_Dotted.Inner.Content", SUT.hyperlink.Content);
 	}
 
 	[TestMethod]
