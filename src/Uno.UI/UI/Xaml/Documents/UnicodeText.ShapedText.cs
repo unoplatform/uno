@@ -334,6 +334,7 @@ internal readonly partial struct UnicodeText
 					state.DirectionMark,
 					state.Decorations,
 					state.CharacterSpacing,
+					state.FontStyle is FontStyle.Normal,
 					state.Rich));
 				fontBreaks.Add((inlineStart + inlineText.Length, currentFontDetails));
 

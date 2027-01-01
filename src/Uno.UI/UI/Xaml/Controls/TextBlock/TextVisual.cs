@@ -61,10 +61,10 @@ namespace Microsoft.UI.Composition
 			bounds = new Rect(0, 0, Math.Max(0f, EffectiveSize.X), Math.Max(0f, EffectiveSize.Y));
 			if (_owner.TryGetTarget(out var owner) && owner.ParsedText is UnicodeText text)
 			{
-				var lines = text.GetLinesExtent();
-				lines.X += owner.Padding.Left;
-				lines.Y += owner.Padding.Top;
-				bounds.Union(lines);
+				var painted = text.GetPaintedExtent().extent;
+				painted.X += owner.Padding.Left;
+				painted.Y += owner.Padding.Top;
+				bounds.Union(painted);
 			}
 			return true;
 		}
@@ -72,8 +72,10 @@ namespace Microsoft.UI.Composition
 		private protected override bool TryGetLocalPaintBounds(out Rect bounds) => TryGetPaintedBounds(out bounds);
 
 		// Draw rounds backgrounds and highlights to whole pixels and makes neighbors overlap, so they reach up to a pixel past
-		// their line. Only repaints need that pixel. In the bounds, it would take text flush with a shadowed border's edge out
-		// of the border, and the shadow off its fast path.
-		internal override float DamageRegionSamplingMargin => 1;
+		// their line. A glyph is hinted anew for a scaled display, which moves its edges about as much. Only repaints need that
+		// pixel. In the bounds, it would take text flush with a shadowed border's edge out of the border, and the shadow off its
+		// fast path.
+		internal override float DamageRegionSamplingMargin
+			=> _owner.TryGetTarget(out var owner) && owner.ParsedText is UnicodeText text ? 1 + text.GetPaintedExtent().slack : 1;
 	}
 }
