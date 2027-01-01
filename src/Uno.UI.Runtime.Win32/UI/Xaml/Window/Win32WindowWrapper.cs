@@ -1183,17 +1183,15 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 		var canReveal = _context switch
 		{
 			IWin32AdapterBoundContext context => context.PresentsDirectlyTo(_hwnd),
-			// wgpu's D3D12 swapchain drops the alpha even on the display's own adapter.
-			Uno.UI.Composition.WebGpu.WebGpuSwapChainContext { AdapterInfo: var adapter }
-				=> !adapter.IsD3D12
-					&& (Win32DisplayAdapter.FromWindow(_hwnd) is not { } display || display.Matches(adapter.VendorId, adapter.DeviceId, adapter.Name)),
+			// Dawn's swapchains lose the alpha on every backend, and wgpu-native's do on some GPUs.
+			Uno.UI.Composition.WebGpu.WebGpuSwapChainContext => false,
 			_ => true,
 		};
 
 		if (canReveal != _canRevealBackdrop)
 		{
 			_canRevealBackdrop = canReveal;
-			this.LogInfo()?.Info($"The window's display {(canReveal ? "is" : "is not")} driven by the adapter rendering it, so its system backdrop {(canReveal ? "shows" : "falls back to the window background")}.");
+			this.LogInfo()?.Info($"The window's renderer {(canReveal ? "can" : "can't")} show a system backdrop on this display, so it {(canReveal ? "shows" : "falls back to the window background")}.");
 			UpdateClientAreaExtension();
 			_window.RefreshSystemBackdropSupport();
 		}

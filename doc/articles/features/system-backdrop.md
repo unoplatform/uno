@@ -87,7 +87,7 @@ when it can't:
   lists first, as WinUI does.
 - The window moves to a display driven by another GPU, or its display is disconnected. The material
   returns when the window is back on a display driven by the GPU the app renders on.
-- The app uses the WebGPU renderer on its Direct3D 12 backend.
+- The app uses the WebGPU renderer.
 
 The Software renderer shows the material on any display.
 

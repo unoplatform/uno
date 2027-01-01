@@ -35,7 +35,8 @@ internal interface IWin32PresentReporting
 
 /// <summary>
 /// Implemented by contexts rendering on a GPU. DWM only receives the alpha a system backdrop needs from a context
-/// running on the adapter that drives the window's display.
+/// running on the adapter that drives the window's display. The WebGPU context doesn't implement it: the window never
+/// reveals a backdrop through it.
 /// </summary>
 internal interface IWin32AdapterBoundContext
 {
@@ -88,8 +89,8 @@ internal sealed class Win32OpenGLGraphicsContext : ISwapChain, IWin32PacedContex
 			_ => 0,
 		};
 
-	private static unsafe string? GetGlString(uint name)
-		=> PInvoke.glGetString(name) is var value && value is null ? null : Marshal.PtrToStringUTF8((IntPtr)value);
+	// Needs a current context. Null when the driver has no such string.
+	private static unsafe string? GetGlString(uint name) => Marshal.PtrToStringUTF8((IntPtr)PInvoke.glGetString(name));
 
 	// SwapBuffers leaves the default framebuffer undefined, so the frame is composed into a retained FBO this host
 	// owns and blitted over at present; that copy is what carries the previous frame forward.

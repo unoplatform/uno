@@ -70,7 +70,7 @@ internal static class WebGpuContext
 }
 
 /// <summary>What the adapter under the device reports about itself. The ids are 0 when its backend doesn't report them.</summary>
-internal readonly record struct WebGpuAdapterInfo(uint VendorId, uint DeviceId, string Name, bool IsD3D12);
+internal readonly record struct WebGpuAdapterInfo(uint VendorId, uint DeviceId, string Name);
 
 /// <summary>
 /// The Uno-provided WebGPU device BRING-UP (the host "GPU-API half"): creates instance/adapter/device/queue and owns
@@ -374,7 +374,7 @@ internal sealed unsafe class WebGpuInitDevice : IWebGpuDeviceContext
 	{
 		AdapterProperties info = default;
 		Api.AdapterGetProperties(adapter, &info);
-		return new(info.VendorID, info.DeviceID, Text(info.Name), info.BackendType == BackendType.D3D12);
+		return new(info.VendorID, info.DeviceID, Text(info.Name));
 	}
 
 	private static string Text(byte* text)
