@@ -364,26 +364,23 @@ namespace Uno.UI.Tests.BinderTests
 		[DataRow(1)]
 		[DataRow(2)]
 		[DataRow(4)]
-		public void When_Replaced_During_Enumeration_Then_Enumeration_Continues(int count)
+		public void When_Replaced_During_Enumeration_Then_Throws(int count)
 		{
-			// Replacing through the indexer is not a structural change, matching MUX's
-			// CompactInlineVector-backed CDOCollection.
+			// As with List<T>, replacing an item through the indexer invalidates every kind of enumeration.
 			var SUT = CreateCollection(CreateItems(count));
-			var replacement = new MyDependencyObject();
 
 			var enumerator = SUT.GetEnumeratorFast();
 			Assert.IsTrue(enumerator.MoveNext());
+			SUT[count - 1] = new MyDependencyObject();
+			Assert.ThrowsExactly<InvalidOperationException>(() => enumerator.MoveNext());
 
-			SUT[count - 1] = replacement;
-
-			var visited = 1;
-			while (enumerator.MoveNext())
+			Assert.ThrowsExactly<InvalidOperationException>(() =>
 			{
-				visited++;
-			}
-
-			Assert.AreEqual(count, visited);
-			Assert.AreSame(replacement, SUT[count - 1]);
+				foreach (var item in SUT)
+				{
+					SUT[count - 1] = new MyDependencyObject();
+				}
+			});
 		}
 
 		[TestMethod]
