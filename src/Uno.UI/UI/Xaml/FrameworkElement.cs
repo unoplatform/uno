@@ -393,7 +393,8 @@ namespace Microsoft.UI.Xaml
 			// Apply active style and default style when we enter the visual tree. When the live Enter that
 			// precedes this pass already applied them and no implicit-style scope changed since (e.g. from an
 			// ancestor's Loading handler), the implicit style would resolve to the same Style — only the
-			// default style still needs a look.
+			// default style still needs a look. A theme change doesn't invalidate the styles: the lookup ignores
+			// the element's RequestedTheme, and WinUI doesn't re-pick implicit styles on a theme change either.
 			var stylesAppliedOnEnterVersion = _stylesAppliedOnEnterVersion;
 			_stylesAppliedOnEnterVersion = 0;
 
