@@ -215,12 +215,22 @@ public partial class DependencyObject
 	#region Theme resource binding storage — WinUI: SetThemeResource / SetThemeResourceBinding (Theming.cpp lines 349-400)
 
 	// Uno-specific: whether a theme reference was registered without being resolved against the live ancestors
-	// since the last UpdateAllThemeReferences pass that did. WinUI only refreshes theme references at Enter
-	// (depends.cpp:1056-1060); Uno repeats the pass at Loading, which only matters for the references added since.
+	// since the last UpdateAllThemeReferences pass that did. Only a live pass clears it, so a reference set before
+	// the first Enter stays pending even when the Enter theme block returns early. WinUI only refreshes theme
+	// references at Enter (depends.cpp:1056-1060); Uno repeats the pass at Loading for the ones still pending.
 	// TODO Uno: drop the Loading pass once the setter flows resolve through the live ancestor walk.
 	private bool _hasThemeReferencesPendingLiveUpdate;
 
 	private void MarkThemeReferencesPendingLiveUpdate() => _hasThemeReferencesPendingLiveUpdate = true;
+
+	// True for a Loading pass on a live element whose references were all resolved at Enter.
+	private bool CanSkipLoadingThemePass(ResourceUpdateReason updateReason)
+	{
+		var isLoading = (updateReason & ResourceUpdateReason.StaticResourceLoading) != 0;
+		var isHotReload = (updateReason & ResourceUpdateReason.HotReload) != 0;
+
+		return isLoading && !isHotReload && !_hasThemeReferencesPendingLiveUpdate && IsLiveUIElement;
+	}
 
 	// Sets theme value on property. Also stores the theme reference so we can refresh the value on theme changes.
 	/// <remarks>
@@ -906,11 +916,7 @@ public partial class DependencyObject
 
 		// Phase 1: Update theme resources via ancestor-walk + pinned-dictionary path
 		// MUX Reference: CDependencyObject::UpdateAllThemeReferences() in Theming.cpp
-		// The Loading pass skips a live element whose references were all resolved at Enter.
-		if ((updateReason & ResourceUpdateReason.ThemeResource) != 0
-			&& ((updateReason & (ResourceUpdateReason.StaticResourceLoading | ResourceUpdateReason.HotReload)) != ResourceUpdateReason.StaticResourceLoading
-				|| _hasThemeReferencesPendingLiveUpdate
-				|| !IsLiveUIElement))
+		if ((updateReason & ResourceUpdateReason.ThemeResource) != 0 && !CanSkipLoadingThemePass(updateReason))
 		{
 			UpdateAllThemeReferences(ActualInstance, Uno.UI.Xaml.Core.CoreServices.Instance.ThemeWalkResourceCache, GetOwnerTheme());
 		}
