@@ -12,11 +12,18 @@
                 ],
                 "exclude": [
                     "**/includes/**",
-                    "articles/external/uno.samples/**"
+                    "articles/external/uno.samples/**",
+                    "articles/external/studio/**"
                 ]
             },
             {
                 "files": ["articles/external/uno.samples/doc/samples.md"]
+            },
+            {
+                "files": [
+                    "articles/external/studio/doc/**.md",
+                    "articles/external/studio/doc/**/toc.yml"
+                ]
             }
         ],
         "resource": [
@@ -31,7 +38,16 @@
 					"search.html"
 				],
 				"exclude": [
-					"articles/external/uno.samples/**"
+					"articles/external/uno.samples/**",
+					"articles/external/studio/**"
+				]
+            },
+            {
+				"files": [
+					"articles/external/studio/doc/**.png",
+					"articles/external/studio/doc/**.jpg",
+					"articles/external/studio/doc/**.gif",
+					"articles/external/studio/doc/**.svg"
 				]
             }
         ],
@@ -97,6 +113,9 @@
               "branch": "main"
             },
             "articles/external/uno.chefs/**.md": {
+              "branch": "main"
+            },
+            "articles/external/studio/**.md": {
               "branch": "main"
             }
           },
