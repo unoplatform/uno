@@ -123,8 +123,7 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 			KeyboardStateTracker.SyncModifierState(VirtualKey.Control, ctrl);
 			KeyboardStateTracker.SyncModifierState(VirtualKey.Shift, shift);
 
-			// Accumulate even when this isn't a wheel event: wheelDeltaY is always 0 in that case, so
-			// Accumulate(0) is a no-op and the remainder from a previous wheel event is preserved.
+			// Needed here for the properties below; 0 for anything but a wheel event, which leaves the remainder as it is.
 			var verticalWheelDelta = that._verticalWheelAccumulator.Accumulate(-wheelDeltaY);
 			var properties = GetProperties(pointerType, isInRange, (HtmlPointerButtonsState)buttons, (HtmlPointerButtonUpdate)buttonUpdate, wheel: (false, verticalWheelDelta), pressure);
 
