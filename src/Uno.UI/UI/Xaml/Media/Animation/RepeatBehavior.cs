@@ -115,6 +115,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			// <object property="iterationsx"/>
 			// <object property="[days.]hours:minutes:seconds[.fractionalSeconds]"/>
 
+			// RepeatBehaviorFromString ignores the spaces around the value, and before the 'x'.
+			str = str?.Trim();
+
 			if (str is null || str.Length == 0)
 			{
 			}
@@ -124,7 +127,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			}
 			else if (str.EndsWith('x') || str.EndsWith('X'))
 			{
-				if (double.TryParse(str.AsSpan().Slice(0, str.Length - 1), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var count))
+				if (double.TryParse(str.AsSpan(0, str.Length - 1).TrimEnd(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var count))
 				{
 					return new RepeatBehavior(count);
 				}
