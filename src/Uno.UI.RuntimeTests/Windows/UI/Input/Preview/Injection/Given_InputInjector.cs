@@ -204,7 +204,7 @@ public class Given_InputInjector
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeAndroid | RuntimeTestPlatforms.NativeIOS | RuntimeTestPlatforms.NativeWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24277")]
 	public async Task When_MouseMoveAbsolute_PointerLandsAtExpectedPosition()
 	{
 		if (TestServices.WindowHelper.IsXamlIsland)
@@ -252,14 +252,14 @@ public class Given_InputInjector
 		// coordinates - this is the real OS behavior InjectedInputMouseOptions.Absolute mirrors.
 		var mouse = injector.GetMouse();
 		mouse.MoveTo(rootTarget);
-		// Real OS input injection propagates through the system input stack asynchronously;
-		// WaitForIdle only flushes the XAML dispatcher, not that hardware-level delivery.
-		await Task.Delay(100);
 #endif
 
-		await WaitForIdle();
+		// WinUI delivers injected input asynchronously, in several steps.
+		await WaitFor(
+			() => capturedPosition is { } p && Math.Abs(p.X - target.X) <= 2 && Math.Abs(p.Y - target.Y) <= 2,
+			timeoutMS: 3000,
+			message: $"PointerMoved should have been raised at {target}");
 
-		Assert.IsNotNull(capturedPosition, "PointerMoved should have been raised");
 		Assert.AreEqual(target.X, capturedPosition!.Value.X, 2.0, "Unexpected X");
 		Assert.AreEqual(target.Y, capturedPosition!.Value.Y, 2.0, "Unexpected Y");
 	}
@@ -267,7 +267,7 @@ public class Given_InputInjector
 #if HAS_UNO
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeAndroid | RuntimeTestPlatforms.NativeIOS | RuntimeTestPlatforms.NativeWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24277")]
 	public async Task When_MouseMoveAbsolute_NormalizedCoordinatesMapLinearlyToRootBounds()
 	{
 		if (TestServices.WindowHelper.IsXamlIsland)

@@ -100,6 +100,44 @@ public class Given_InputInjector_RelativeRoot
 #if !HAS_INPUT_INJECTOR
 	[Ignore("InputInjector is not supported on this platform.")]
 #endif
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24277")]
+	public async Task When_AbsoluteMoveWithRelativeRoot_Then_MapsToRootBounds()
+	{
+		var target = new Border
+		{
+			Width = 100,
+			Height = 60,
+			Margin = new Thickness(50, 30, 0, 0),
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+			Background = new SolidColorBrush(Colors.Blue),
+		};
+		await UITestHelper.Load(new Grid { Width = 200, Height = 200, Children = { target } });
+
+		Point? position = null;
+		target.PointerMoved += (_, e) => position = e.GetCurrentPoint(target).Position;
+
+		var injector = InputInjector.TryCreate(target)
+			?? throw new InvalidOperationException("Failed to create scoped InputInjector");
+		injector.InjectMouseInput(
+		[
+			new InjectedInputMouseInfo
+			{
+				MouseOptions = InjectedInputMouseOptions.Move | InjectedInputMouseOptions.Absolute,
+				DeltaX = 65535 / 2,
+				DeltaY = 65535 / 2,
+			}
+		]);
+
+		Assert.IsNotNull(position, "The move should reach the relative root.");
+		Assert.AreEqual(50, position.Value.X, 1);
+		Assert.AreEqual(30, position.Value.Y, 1);
+	}
+
+	[TestMethod]
+#if !HAS_INPUT_INJECTOR
+	[Ignore("InputInjector is not supported on this platform.")]
+#endif
 	public async Task When_ClickWithRelativeRoot_Then_NestedChildrenStillHit()
 	{
 		// Verifies that children INSIDE the relative root subtree are still

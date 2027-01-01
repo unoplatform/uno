@@ -87,6 +87,8 @@ public class Given_InputInjector_KeyboardTarget
 
 		public bool IsVisible => isVisible;
 
+		public Windows.Foundation.Size GetInjectionBounds(object? relativeRoot) => default;
+
 		public void InjectPointerAdded(PointerEventArgs args) { }
 
 		public void InjectPointerUpdated(PointerEventArgs args) { }
