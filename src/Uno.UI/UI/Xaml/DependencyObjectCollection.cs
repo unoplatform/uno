@@ -68,13 +68,6 @@ namespace Microsoft.UI.Xaml
 
 		private int _count;
 
-		/// <summary>
-		/// Incremented on every structural mutation, so that enumerators can detect concurrent
-		/// modifications. Replacing an item through the indexer is not structural and does not
-		/// invalidate, matching CDOCollection's CompactInlineVector element replacement.
-		/// </summary>
-		private int _version;
-
 		private object _vectorChangedHandlersLock;
 
 		// Explicit handlers list to avoid the cost of generic multicast
@@ -450,7 +443,6 @@ namespace Microsoft.UI.Xaml
 			}
 
 			_count++;
-			_version++;
 			OnItemsMutated();
 		}
 
@@ -476,7 +468,6 @@ namespace Microsoft.UI.Xaml
 			}
 
 			_count--;
-			_version++;
 			OnItemsMutated();
 		}
 
@@ -494,7 +485,6 @@ namespace Microsoft.UI.Xaml
 
 			(_spilledItems ?? Spill()).InsertRange(index, items);
 			_count += items.Length;
-			_version++;
 			OnItemsMutated();
 		}
 
@@ -504,7 +494,6 @@ namespace Microsoft.UI.Xaml
 			{
 				spilled.RemoveRange(index, count);
 				_count -= count;
-				_version++;
 				OnItemsMutated();
 			}
 			else
@@ -531,7 +520,6 @@ namespace Microsoft.UI.Xaml
 			}
 
 			_count = 0;
-			_version++;
 			OnItemsMutated();
 		}
 
@@ -650,7 +638,7 @@ namespace Microsoft.UI.Xaml
 			internal Enumerator(DependencyObjectCollection<T> collection)
 			{
 				_collection = collection;
-				_version = collection._version;
+				_version = collection.ItemsVersion;
 				_index = 0;
 				_current = default;
 			}
@@ -663,7 +651,7 @@ namespace Microsoft.UI.Xaml
 			{
 				var collection = _collection;
 
-				if (_version != collection._version)
+				if (_version != collection.ItemsVersion)
 				{
 					throw new InvalidOperationException("Collection was modified; enumeration operation may not execute.");
 				}
@@ -681,7 +669,7 @@ namespace Microsoft.UI.Xaml
 
 			void IEnumerator.Reset()
 			{
-				if (_version != _collection._version)
+				if (_version != _collection.ItemsVersion)
 				{
 					throw new InvalidOperationException("Collection was modified; enumeration operation may not execute.");
 				}
