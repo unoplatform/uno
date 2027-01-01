@@ -84,6 +84,8 @@ namespace Uno.UI
 
 		private static readonly Logger _log = typeof(ResourceResolver).Log();
 
+		private static readonly HashSet<string> _typeMismatchWarnedKeys = new();
+
 		private static readonly Stack<XamlScope> _scopeStack;
 
 		/// <summary>
@@ -575,8 +577,26 @@ namespace Uno.UI
 					?? source.Target as ResourceDictionary;
 
 				if (dictionary != null
-					&& dictionary.TryGetValue(resourceKey, out value, shouldCheckSystem: false))
+					&& dictionary.TryGetValue(resourceKey, out value, out var providingDictionary, shouldCheckSystem: false))
 				{
+					// Application.Resources (e.g. XamlControlsResources) override a key found in the framework's own resources (Generic.xaml)
+					// when it is in their theme dictionaries, or when a framework implicit style reads it. Keyed framework resources keep
+					// the framework's other keys. MUX: CResourceDictionary::GetKeyFromThemeDictionariesNoRef, GetKeyFromGlobalThemeResourceNoRef.
+					if (providingDictionary is { IsSystemDictionary: true }
+						&& (CurrentScope.IsFrameworkImplicitStyle || providingDictionary.IsThemeDictionary || !providingDictionary.ContainsKeyLocal(resourceKey))
+						&& TryApplicationResourceOverride(resourceKey, out var appValue))
+					{
+						// Generated code unboxes value-type resources, so an app value of another type would break the framework style.
+						if (value is not ValueType || value.GetType() == appValue?.GetType())
+						{
+							value = appValue;
+						}
+						else if (_log.IsEnabled(LogLevel.Warning) && _typeMismatchWarnedKeys.Add(resourceKey.Key))
+						{
+							_log.LogWarning($"Application resource '{resourceKey.Key}' is a {appValue?.GetType()} where the framework expects a {value.GetType()}; keeping the framework value.");
+						}
+					}
+
 					return true;
 				}
 			}
