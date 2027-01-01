@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Uno.UI.DataBinding;
 
 namespace Microsoft.UI.Xaml.Media.Animation
 {
@@ -45,6 +46,37 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		float IKeyFrame.GetEffectiveProgress(float progress) => GetEffectiveProgress(progress);
 
-		object IKeyFrame.GetValue() => Value;
+		/// <summary>The type of the animated property, known once the animation begins.</summary>
+		internal Type TargetType { get; set; }
+
+		private object _convertedSource;
+		private Type _convertedType;
+		private object _convertedValue;
+
+		// The value may be text from markup. It is converted once: the time manager reads it on every tick, and a brush
+		// must stay the same instance.
+		object IKeyFrame.GetValue()
+		{
+			var value = Value;
+			if (TargetType is null)
+			{
+				return value;
+			}
+
+			if (value is not (string or ValueType))
+			{
+				// An object can change, such as a brush that provides a color.
+				return BindingPropertyHelper.Convert(TargetType, value);
+			}
+
+			if (!ReferenceEquals(_convertedSource, value) || _convertedType != TargetType)
+			{
+				_convertedValue = BindingPropertyHelper.Convert(TargetType, value);
+				_convertedSource = value;
+				_convertedType = TargetType;
+			}
+
+			return _convertedValue;
+		}
 	}
 }

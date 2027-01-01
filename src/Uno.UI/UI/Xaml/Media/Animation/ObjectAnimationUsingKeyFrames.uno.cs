@@ -1,7 +1,6 @@
 #nullable enable
 
 using System.Collections.Generic;
-using Uno.UI.DataBinding;
 
 namespace Microsoft.UI.Xaml.Media.Animation;
 
@@ -17,14 +16,13 @@ partial class ObjectAnimationUsingKeyFrames
 	{
 		base.OnBegin();
 
+		foreach (var keyFrame in KeyFrames.Items)
+		{
+			keyFrame.TargetType = m_pTargetDependencyProperty?.Type;
+		}
+
 		EnsureKeyFrameThemeResources();
 	}
-
-	// CValue::CopyConverted: converts the value (e.g. a string from markup) to the type of the targeted property.
-	private object? CopyConverted(object? value)
-		=> m_pTargetDependencyProperty is { } property
-			? BindingPropertyHelper.Convert(property.Type, value)
-			: value;
 
 	/// <summary>
 	/// Resolves the key frames' theme resources again, as they may have been materialized in another theme context. The

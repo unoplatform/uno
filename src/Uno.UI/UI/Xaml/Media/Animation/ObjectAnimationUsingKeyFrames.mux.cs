@@ -27,14 +27,14 @@ partial class ObjectAnimationUsingKeyFrames
 	{
 		global::System.Diagnostics.Debug.Assert(sourceOperand != destOperand);
 
-		GetInternalOperand(destOperand) = CopyConverted(GetInternalOperand(sourceOperand));
+		GetInternalOperand(destOperand) = GetInternalOperand(sourceOperand);
 	}
 
 	private protected override object? ValueAssign(AssignmentOperand sourceOperand)
-		=> CopyConverted(GetInternalOperand(sourceOperand));
+		=> GetInternalOperand(sourceOperand);
 
 	private protected override void ValueAssign(AssignmentOperand destOperand, object? sourceOperand)
-		=> GetInternalOperand(destOperand) = CopyConverted(sourceOperand);
+		=> GetInternalOperand(destOperand) = sourceOperand;
 
 	// Initializes the base value of the animation from either the
 	// animation target or from a handoff.
