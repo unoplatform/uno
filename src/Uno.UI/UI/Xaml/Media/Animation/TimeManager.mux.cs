@@ -276,7 +276,19 @@ partial class TimeManager
 					}
 #endif
 
-					pTimeline.ComputeState(parentParams, ref hasNoExternalReferences);
+#if HAS_UNO
+					try
+					{
+						pTimeline.ComputeState(parentParams, ref hasNoExternalReferences);
+					}
+					catch
+					{
+						// TODO Uno specific: in WinUI a failed tick fails the whole frame. Here the app keeps running, so the
+						// timeline must go: it would fail again on every frame, before the older ones are ticked.
+						RemoveTimeline(pTimeline, pCurrNode);
+						throw;
+					}
+#endif
 
 #if !HAS_UNO
 					if (!tickOnlyTimers && pDCompDevice != nullptr)

@@ -232,7 +232,16 @@ partial class TimeManager
 			_isFrameRequested = false;
 			_lastTickRealTime = GetCurrentClockTimeInSeconds();
 
-			_owner.TickFrame(frameTimeInSeconds);
+			try
+			{
+				_owner.TickFrame(frameTimeInSeconds);
+			}
+			catch
+			{
+				// The timelines behind the one that failed still need their tick.
+				RequestImmediateFrame();
+				throw;
+			}
 
 			if (!_isFrameRequested)
 			{
