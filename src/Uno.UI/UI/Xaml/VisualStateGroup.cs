@@ -354,6 +354,10 @@ namespace Microsoft.UI.Xaml
 				destinationStoryboard?.NotifyThemeChanged(ownerTheme);
 			}
 
+			// TODO Uno: NOT PORTED - CalculateAndMarkDynamicTimelineSteadyState. FadeInThemeAnimation and FadeOutThemeAnimation always
+			// run for their full duration here. WinUI only applies their end value without transitions, or when a VisualTransition
+			// was found, which then runs them instead (GenerateThemeAnimationTransitions, not ported either).
+
 			// A zero-duration transition doesn't delay the target state: both start right away (VisualTransition::IsZeroDuration).
 			var zeroDurationTransition = transition is null || transition.IsZeroDuration();
 

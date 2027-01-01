@@ -769,6 +769,8 @@ partial class Timeline
 	{
 		var pDO = GetResolvedTargetObject();
 
+		// TODO Uno: NOT PORTED - TryPegPeer and the check for a pending delete (the target is alive once resolved), SetIsIndependent
+		// (there are no independent animations) and E_NER_ARGUMENT_EXCEPTION for a failed SetAnimatedValue (its exception is kept).
 		if (m_hasControlOfTarget && pDO is not null)
 		{
 			if (operation == AnimationValueOperation.AnimationValueSet)
