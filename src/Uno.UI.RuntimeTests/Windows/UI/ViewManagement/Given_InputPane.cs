@@ -1308,7 +1308,11 @@ public class Given_InputPane
 
 			InvokeBrowserJs($"document.documentElement.style.height = '{initialHeight + 52}px'; window.dispatchEvent(new Event('resize')); ''");
 
-			Assert.IsTrue(WindowHeight > initialHeight + 50, $"The window height ({WindowHeight}) did not follow the viewport ({initialHeight + 52}).");
+			// Under threading the size arrives asynchronously, but still well before the settle delay.
+			await WindowHelper.WaitFor(
+				() => WindowHeight > initialHeight + 50,
+				timeoutMS: SoftKeyboardResizeSettleDelay - 50,
+				message: "The window height did not follow the viewport at once.");
 		}
 		finally
 		{
@@ -1317,6 +1321,10 @@ public class Given_InputPane
 			WindowHelper.WindowContent = null;
 		}
 	}
+
+	// Same values as in WebAssemblyWindowWrapper.ts.
+	private const int SoftKeyboardResizeSettleDelay = 300;
+	private const int SoftKeyboardTransitionWindow = 1000;
 
 	private static async Task FocusNativeTextInput(TextBox textBox)
 	{
@@ -1353,6 +1361,7 @@ public class Given_InputPane
 				const root = document.documentElement;
 				const height = root.getBoundingClientRect().height;
 				root.style.height = (height + 52) + 'px';
+				window.__unoTestBlipEnded = false;
 				window.__unoTestViewport = { width: innerWidth, height: height + 52, offsetTop: 0 };
 				window.__unoTestRealViewport.dispatchEvent(new Event('resize'));
 				window.dispatchEvent(new Event('resize'));
@@ -1361,12 +1370,19 @@ public class Given_InputPane
 					window.__unoTestViewport = { width: innerWidth, height: height, offsetTop: 0 };
 					window.__unoTestRealViewport.dispatchEvent(new Event('resize'));
 					window.dispatchEvent(new Event('resize'));
+					window.__unoTestBlipEnded = true;
 				}, 150);
 				return '';
 			})()
 			""");
 
-		await Task.Delay(800);
+		await WindowHelper.WaitFor(
+			() => InvokeBrowserJs("String(window.__unoTestBlipEnded)") == "true",
+			timeoutMS: 5000,
+			message: "The viewport blip did not end.");
+
+		// A resize still held back at this point would be reported within the settle delay.
+		await Task.Delay(SoftKeyboardResizeSettleDelay + 100);
 		await WindowHelper.WaitForIdle();
 	}
 
@@ -1385,7 +1401,7 @@ public class Given_InputPane
 		InputPane.GetForCurrentView().OccludedRect = new Rect(0, 0, 0, 0);
 
 		// Height-only resizes are held back for a moment after the soft keyboard hides.
-		await Task.Delay(1100);
+		await Task.Delay(SoftKeyboardTransitionWindow + 100);
 		InvokeBrowserJs("window.dispatchEvent(new Event('resize')); ''");
 		await WindowHelper.WaitForIdle();
 	}
