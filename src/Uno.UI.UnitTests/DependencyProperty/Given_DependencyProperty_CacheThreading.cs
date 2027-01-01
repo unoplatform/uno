@@ -1,194 +1,97 @@
 #nullable enable
 
 using System;
-using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Uno.UI.Tests.DependencyPropertyTests;
 
-[TestClass]
+[UITestClass]
 [DoNotParallelize]
 public class Given_DependencyProperty_CacheThreading
 {
+	private const int Iterations = 5_000;
+
+	private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(30);
+
 	[TestMethod]
-	public void When_Uncached_Properties_Are_Resolved_Concurrently()
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24433")]
+	public void When_Registering_During_Lookups_Then_Lookups_Return_Their_Own_Property()
 	{
-		var firstExpected = DependencyProperty.Register(
-			FirstPropertyName,
-			typeof(int),
-			typeof(FirstCacheOwner),
-			new PropertyMetadata(0));
-		var secondExpected = DependencyProperty.Register(
-			SecondPropertyName,
-			typeof(int),
-			typeof(SecondCacheOwner),
-			new PropertyMetadata(0));
-		using var firstKeyUpdated = new ManualResetEventSlim();
-		using var secondLookupStarted = new ManualResetEventSlim();
-		using var secondKeyUpdated = new ManualResetEventSlim();
-		using var releaseFirstLookup = new ManualResetEventSlim();
-		using var releaseSecondLookup = new ManualResetEventSlim();
-		DependencyProperty.GetPropertyCacheSearchKeyUpdatedTestHook =
-			(type, propertyName) =>
-			{
-				if (type == typeof(FirstCacheOwner) && propertyName == FirstPropertyName)
-				{
-					firstKeyUpdated.Set();
-					Assert.IsTrue(releaseFirstLookup.Wait(TimeSpan.FromSeconds(5)));
-				}
-				else if (type == typeof(SecondCacheOwner) && propertyName == SecondPropertyName)
-				{
-					secondKeyUpdated.Set();
-					Assert.IsTrue(releaseSecondLookup.Wait(TimeSpan.FromSeconds(5)));
-				}
-			};
+		var first = Register(typeof(LookupOwner), "First");
+		var second = Register(typeof(LookupOwner), "Second");
 
-		try
+		// The registrations reuse the lookup key of the cache: a lookup must not see the key of a registration.
+		var registration = Task.Run(() =>
 		{
-			DependencyProperty? first = null;
-			DependencyProperty? second = null;
-			Exception? firstError = null;
-			Exception? secondError = null;
-			var firstThread = StartThread(
-				() => first = DependencyProperty.GetProperty(typeof(FirstCacheOwner), FirstPropertyName),
-				error => firstError = error);
-			Assert.IsTrue(firstKeyUpdated.Wait(TimeSpan.FromSeconds(5)));
-
-			var secondThread = StartThread(
-				() =>
-				{
-					secondLookupStarted.Set();
-					second = DependencyProperty.GetProperty(typeof(SecondCacheOwner), SecondPropertyName);
-				},
-				error => secondError = error);
-			Assert.IsTrue(secondLookupStarted.Wait(TimeSpan.FromSeconds(5)));
-
-			var cacheGate = typeof(DependencyProperty)
-				.GetField("_getPropertyCacheGate", BindingFlags.NonPublic | BindingFlags.Static)!
-				.GetValue(null)!;
-			var cacheGateWasFree = Monitor.TryEnter(cacheGate);
-			if (cacheGateWasFree)
+			for (var i = 0; i < Iterations; i++)
 			{
-				Monitor.Exit(cacheGate);
-				Assert.IsTrue(secondKeyUpdated.Wait(TimeSpan.FromSeconds(5)));
+				Register(typeof(UnrelatedOwner), $"Unrelated{i}");
 			}
+		});
 
-			releaseFirstLookup.Set();
-			if (cacheGateWasFree)
-			{
-				Assert.IsTrue(firstThread.Join(TimeSpan.FromSeconds(10)));
-			}
-			Assert.IsTrue(secondKeyUpdated.Wait(TimeSpan.FromSeconds(5)));
-			releaseSecondLookup.Set();
-			if (!cacheGateWasFree)
-			{
-				Assert.IsTrue(firstThread.Join(TimeSpan.FromSeconds(10)));
-			}
-			Assert.IsTrue(secondThread.Join(TimeSpan.FromSeconds(10)));
-
-			Assert.IsNull(firstError, firstError?.ToString());
-			Assert.IsNull(secondError, secondError?.ToString());
-			Assert.AreSame(firstExpected, first);
-			Assert.AreSame(secondExpected, second);
-			Assert.AreSame(firstExpected, DependencyProperty.GetProperty(typeof(FirstCacheOwner), FirstPropertyName));
-			Assert.AreSame(secondExpected, DependencyProperty.GetProperty(typeof(SecondCacheOwner), SecondPropertyName));
+		while (!registration.IsCompleted)
+		{
+			Assert.AreSame(first, DependencyProperty.GetProperty(typeof(LookupOwner), "First"));
+			Assert.AreSame(second, DependencyProperty.GetProperty(typeof(LookupOwner), "Second"));
 		}
-		finally
+
+		registration.GetAwaiter().GetResult();
+
+		for (var i = 0; i < Iterations; i++)
 		{
-			DependencyProperty.GetPropertyCacheSearchKeyUpdatedTestHook = null;
-			releaseFirstLookup.Set();
-			releaseSecondLookup.Set();
+			Assert.AreEqual($"Unrelated{i}", DependencyProperty.GetProperty(typeof(UnrelatedOwner), $"Unrelated{i}")?.Name);
 		}
 	}
 
 	[TestMethod]
-	public void When_Property_Is_Registered_While_Lookup_Is_In_Flight()
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24433")]
+	public void When_Registered_During_Its_Own_Lookup_Then_Miss_Is_Not_Cached()
 	{
-		using var cacheInvalidated = new ManualResetEventSlim();
-		using var allowRegistration = new ManualResetEventSlim();
-		DependencyProperty.GetPropertyCacheResetTestHook =
-			(type, propertyName) =>
+		using var barrier = new Barrier(2);
+
+		var registration = Task.Run(() =>
+		{
+			for (var i = 0; i < Iterations; i++)
 			{
-				if (type == typeof(RegistrationCacheOwner) && propertyName == RegistrationPropertyName)
-				{
-					cacheInvalidated.Set();
-					Assert.IsTrue(allowRegistration.Wait(TimeSpan.FromSeconds(5)));
-				}
-			};
+				Assert.IsTrue(barrier.SignalAndWait(_timeout));
+				Register(typeof(RegisteredOwner), $"Registered{i}");
+				Assert.IsTrue(barrier.SignalAndWait(_timeout));
+			}
+		});
 
-		try
+		for (var i = 0; i < Iterations; i++)
 		{
-			DependencyProperty? registered = null;
-			DependencyProperty? resolved = null;
-			Exception? registrationError = null;
-			Exception? lookupError = null;
-			var registrationThread = StartThread(
-				() => registered = DependencyProperty.Register(
-					RegistrationPropertyName,
-					typeof(int),
-					typeof(RegistrationCacheOwner),
-					new PropertyMetadata(0)),
-				error => registrationError = error);
-			Assert.IsTrue(cacheInvalidated.Wait(TimeSpan.FromSeconds(5)));
+			var name = $"Registered{i}";
+			Assert.IsTrue(barrier.SignalAndWait(_timeout));
 
-			var lookupThread = StartThread(
-				() => resolved = DependencyProperty.GetProperty(typeof(RegistrationCacheOwner), RegistrationPropertyName),
-				error => lookupError = error);
-			Assert.IsTrue(lookupThread.Join(TimeSpan.FromSeconds(10)));
-			allowRegistration.Set();
-			Assert.IsTrue(registrationThread.Join(TimeSpan.FromSeconds(10)));
-
-			Assert.IsNull(registrationError, registrationError?.ToString());
-			Assert.IsNull(lookupError, lookupError?.ToString());
-			Assert.IsNotNull(registered);
-			Assert.AreSame(registered, resolved);
-			Assert.AreSame(
-				registered,
-				DependencyProperty.GetProperty(typeof(RegistrationCacheOwner), RegistrationPropertyName));
-		}
-		finally
-		{
-			DependencyProperty.GetPropertyCacheResetTestHook = null;
-			allowRegistration.Set();
-		}
-	}
-
-	private static Thread StartThread(Action action, Action<Exception> onError)
-	{
-		var thread = new Thread(
-			() =>
+			// Looks the property up until the registration is visible, or has ended without becoming visible.
+			while (DependencyProperty.GetProperty(typeof(RegisteredOwner), name) is null && barrier.ParticipantsRemaining == 2)
 			{
-				try
-				{
-					action();
-				}
-				catch (Exception error)
-				{
-					onError(error);
-				}
-			})
-		{
-			IsBackground = true,
-		};
-		thread.Start();
-		return thread;
+			}
+
+			Assert.IsTrue(barrier.SignalAndWait(_timeout));
+
+			Assert.IsNotNull(DependencyProperty.GetProperty(typeof(RegisteredOwner), name), $"The lookup cached a stale miss for {name}.");
+		}
+
+		registration.GetAwaiter().GetResult();
 	}
 
-	private const string FirstPropertyName = "First";
-	private const string SecondPropertyName = "Second";
-	private const string RegistrationPropertyName = "RegisteredConcurrently";
+	private static DependencyProperty Register(Type owner, string name)
+		=> DependencyProperty.Register(name, typeof(int), owner, new PropertyMetadata(0));
 
-	private sealed class FirstCacheOwner
+	private sealed class LookupOwner
 	{
 	}
 
-	private sealed class SecondCacheOwner
+	private sealed class UnrelatedOwner
 	{
 	}
 
-	private sealed class RegistrationCacheOwner
+	private sealed class RegisteredOwner
 	{
 	}
 }
