@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
+using System.Runtime.InteropServices.Marshalling;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,6 +26,10 @@ namespace Uno.UI.Runtime.Win32;
 
 internal sealed partial class Win32NativeAotWebView : Win32NativeWebViewBase, ISupportsVirtualHostMapping, ISupportsWebResourceRequested, ISupportsAsyncInitialization
 {
+	// WebView2 objects belong to the UI thread, but .NET releases them on the finalizer thread, which crashes the process when
+	// the browser is still starting. This keeps every controller alive until CloseBrowser. Use it on the UI thread only.
+	private static readonly HashSet<WebView2.ICoreWebView2Controller> _openControllers = new();
+
 	private readonly CoreWebView2 _coreWebView;
 	private readonly TaskCompletionSource _initialization = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -110,8 +115,9 @@ internal sealed partial class Win32NativeAotWebView : Win32NativeWebViewBase, IS
 
 		try
 		{
-			controller.get_CoreWebView2(out var coreWebView).ThrowOnError();
 			_controller = controller;
+			_openControllers.Add(controller);
+			controller.get_CoreWebView2(out var coreWebView).ThrowOnError();
 			_nativeWebView = (WebView2.ICoreWebView2_22)coreWebView;
 
 			SetUpBrowser();
@@ -224,6 +230,26 @@ internal sealed partial class Win32NativeAotWebView : Win32NativeWebViewBase, IS
 			PInvoke.GetClientRect(Hwnd, out var bounds);
 			_controller.put_Bounds(new DirectN.RECT { left = bounds.left, top = bounds.top, right = bounds.right, bottom = bounds.bottom }).ThrowOnError();
 		}
+	}
+
+	protected override void CloseBrowser()
+	{
+		// Null when the browser failed to start.
+		if (_controller is null)
+		{
+			return;
+		}
+
+		var result = _controller.Close();
+		if (result.IsError && this.Log().IsEnabled(LogLevel.Error))
+		{
+			this.Log().Error($"Closing the WebView2 controller failed: {result}");
+		}
+
+		_openControllers.Remove(_controller);
+
+		// Drops the reference here instead of on the finalizer thread.
+		((ComObject)(object)_controller).FinalRelease();
 	}
 
 	public event EventHandler<CoreWebView2WebResourceRequestedEventArgs>? WebResourceRequested;

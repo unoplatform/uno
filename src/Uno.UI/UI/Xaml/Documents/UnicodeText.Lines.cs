@@ -115,8 +115,7 @@ internal readonly partial struct UnicodeText
 		var localX = x - info.AlignmentOffset;
 		var clusterIndex = prefixSummedWidths.BinarySearch(
 			(localX, null!),
-			Comparer<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)>.Create(
-				static (a, b) => a.sumUntilAfterCluster.CompareTo(b.sumUntilAfterCluster)));
+			_clusterWidthComparer);
 		clusterIndex = clusterIndex < 0 ? Math.Min(~clusterIndex, prefixSummedWidths.Count - 1) : Math.Min(clusterIndex + 1, prefixSummedWidths.Count - 1);
 
 		var cluster = prefixSummedWidths[clusterIndex].cluster.Value;
