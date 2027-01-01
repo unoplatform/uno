@@ -24,7 +24,7 @@
 			<_UnoAndroidMaterialCandidate Include="$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AndroidManifest)'))"
 				Condition="'$(AndroidManifest)' != '' And Exists('$(AndroidManifest)')" />
 			<_UnoAndroidMaterialResource Include="@(_UnoAndroidMaterialCandidate)"
-				Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(FullPath)')), 'MaterialComponents|Material3|com\.google\.android\.material|\b(Theme|ThemeOverlay|Widget|TextAppearance)\.Design\b'))" />
+				Condition="'%(FullPath)' != '' And $([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(FullPath)')), 'MaterialComponents|Material3|com\.google\.android\.material|\b(Theme|ThemeOverlay|Widget|TextAppearance)\.Design\b'))" />
 			<_UnoProjectSystemPackageReference Include="Xamarin.Google.Android.Material" ProjectSystem="true" Condition="'@(_UnoAndroidMaterialResource)' != ''" />
 		</ItemGroup>
 		<Message Importance="normal" Condition="'@(_UnoAndroidMaterialResource)' != ''"
