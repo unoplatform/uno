@@ -5,6 +5,7 @@ using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
@@ -37,6 +38,30 @@ public class Given_EffectBrush_Parity
 		await TestServices.WindowHelper.WaitForIdle();
 		return await UITestHelper.ScreenShot(host);
 	}
+
+	private static async Task AssertColor(IGraphicsEffect effect, Color a, Color? b, float opacity, Color expected)
+	{
+		var compositor = TestServices.WindowHelper.XamlRoot.Compositor;
+		var brush = compositor.CreateEffectFactory(effect).CreateBrush();
+		brush.SetSourceParameter("a", compositor.CreateColorBrush(a));
+		if (b is { } second)
+		{
+			brush.SetSourceParameter("b", compositor.CreateColorBrush(second));
+		}
+
+		var sprite = compositor.CreateSpriteVisual();
+		sprite.Size = new(64, 64);
+		sprite.Brush = brush;
+		sprite.Opacity = opacity;
+
+		var host = new Border { Width = 64, Height = 64, Background = new SolidColorBrush(Colors.White) };
+		ElementCompositionPreview.SetElementChildVisual(host, sprite);
+		await UITestHelper.Load(host);
+		var bitmap = await UITestHelper.ScreenShot(host);
+		ImageAssert.HasColorAt(bitmap, bitmap.Width / 2, bitmap.Height / 2, expected, tolerance: 3);
+	}
+
+	private static CompositionEffectSourceParameter A => new("a");
 
 	[TestMethod]
 	public async Task When_Multiply_Cyan_Yellow_Is_Green()
@@ -127,5 +152,10 @@ public class Given_EffectBrush_Parity
 		// D2D grayscale luminance of pure red ≈ 0.2126*255 ≈ 54 (sRGB-linear weights); allow tolerance for the exact matrix.
 		ImageAssert.HasColorAt(bmp, bmp.Width / 2, bmp.Height / 2, Color.FromArgb(255, 54, 54, 54), tolerance: 24);
 	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27994")]
+	public Task When_ColorMatrix_Red_To_Green()
+		=> AssertColor(new ColorMatrixEffect { Source = A, ColorMatrix = new() { M12 = 1, M44 = 1 } }, Colors.Red, null, 1, Color.FromArgb(255, 0, 255, 0));
 }
 #endif

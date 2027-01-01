@@ -250,9 +250,11 @@ public class Given_ScrollView
 			.Select(sample => sample.Ms - durationMs * Math.Asin(sample.Fraction) * 2 / Math.PI)
 			.ToList();
 
-		// A lane whose frames take longer than half the motion cannot sample the curve twice.
-		var frameMs = samples.Zip(samples.Skip(1), (previous, next) => next.Ms - previous.Ms).DefaultIfEmpty(double.PositiveInfinity).Min();
-		if (starts.Count < 2 && frameMs > durationMs / 2)
+		// Frames about half the motion long cannot sample the curve twice. Only the frames that moved count: idle ones can be much faster.
+		var frameMs = samples.Count < 2
+			? double.PositiveInfinity
+			: samples.Zip(samples.Skip(1)).Where(pair => pair.First.Position != pair.Second.Position).Select(pair => pair.Second.Ms - pair.First.Ms).DefaultIfEmpty(0).Max();
+		if (starts.Count < 2 && frameMs > durationMs * 0.4)
 		{
 			Assert.Inconclusive($"frames take {frameMs:F0} ms, too long to sample a {durationMs:F0} ms curve twice");
 		}

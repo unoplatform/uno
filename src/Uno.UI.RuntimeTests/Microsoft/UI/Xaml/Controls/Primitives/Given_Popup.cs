@@ -538,6 +538,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 
 			try
 			{
+				// The system bars may still be up while the window enters full screen, and a popup is kept out of them.
+				using var _ = ScreenHelper.OverrideVisibleBounds(default, skipIfHasNativeUnsafeArea: false);
 				WindowHelper.WindowContent = new Grid { Children = { sv, popup } };
 				await WindowHelper.WaitForLoaded(target);
 

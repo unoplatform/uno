@@ -216,7 +216,7 @@ namespace Microsoft.UI.Xaml.Media
 			if (_isConnected)
 			{
 				// TODO: Currently we are force recreating the brush even if it exists because Composition animations aren't implemented yet
-				CreateAcrylicBrush(useCrossFadeEffect: false, forceCreateAcrylicBrush: true);
+				CreateAcrylicBrush(useCrossFadeEffect: false, forceCreateAcrylicBrush: !AlwaysUseFallback);
 			}
 		}
 
