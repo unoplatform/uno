@@ -57,13 +57,15 @@ internal static class AnimationTestHelper
 
 	/// <summary>
 	/// WinUI ends the transitions between visual states at once when animations are turned off in Windows, as on some CI
-	/// agents. There is no transition to test then.
+	/// agents. There is no transition to test then. Uno runs them regardless of the setting.
 	/// </summary>
 	public static void RequireSystemAnimations()
 	{
+#if !HAS_UNO
 		if (!new UISettings().AnimationsEnabled)
 		{
 			Assert.Inconclusive("Animations are turned off in Windows.");
 		}
+#endif
 	}
 }

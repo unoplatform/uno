@@ -114,8 +114,15 @@ public static class UITestHelper
 	public static async Task WaitForIdle(bool waitForCompositionAnimations = false)
 	{
 #if __SKIA__
+		var start = Stopwatch.GetTimestamp();
 		do
 		{
+			// A storyboard that repeats forever, such as the one of an indeterminate ProgressBar, never stops animating.
+			if (Stopwatch.GetElapsedTime(start) > TimeSpan.FromSeconds(30))
+			{
+				throw new TimeoutException("The composition animations and storyboards are still running after 30 seconds.");
+			}
+
 			await TestServices.WindowHelper.WaitForIdle();
 		} while (waitForCompositionAnimations && (TestServices.WindowHelper.WindowContent?.Visual?.Compositor.IsAnimating ?? false));
 #else
