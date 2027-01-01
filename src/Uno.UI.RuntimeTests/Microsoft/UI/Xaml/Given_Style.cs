@@ -212,6 +212,40 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		/// <remarks>
+		/// The replacement is built up front: filling it inside the handler would already invalidate the scope.
+		/// </remarks>
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_ImplicitStyle_App_Resources_Replaced_In_Ancestor_Loading()
+		{
+			var replacement = new ResourceDictionary()
+			{
+				[typeof(Border)] = new Style(typeof(Border))
+				{
+					Setters = { new Setter(FrameworkElement.TagProperty, "late") },
+				},
+			};
+
+			var border = new Border();
+			var host = new StackPanel() { Width = 100, Height = 100, Children = { border } };
+
+			var originalResources = Application.Current.Resources;
+			host.Loading += (_, _) => Application.Current.Resources = replacement;
+
+			try
+			{
+				await UITestHelper.Load(host);
+
+				Assert.AreEqual("late", border.Tag);
+			}
+			finally
+			{
+				Application.Current.Resources = originalResources;
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		/// <remarks>
 		/// Compares against a host that is Dark from the start, so the outcome doesn't depend on the app theme.
 		/// </remarks>
 		[TestMethod]
