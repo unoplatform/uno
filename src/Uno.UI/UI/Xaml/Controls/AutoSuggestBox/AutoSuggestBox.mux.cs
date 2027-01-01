@@ -1964,7 +1964,6 @@ partial class AutoSuggestBox
 	{
 		// TODO Uno: Implement overlay state setup using LTE infrastructure when available.
 		// C++ creates layout transition elements for the light dismiss overlay.
-		// See CreateLTEs(), PositionLTEs() below.
 	}
 
 	/// <summary>
@@ -1976,35 +1975,7 @@ partial class AutoSuggestBox
 		// C++ calls DestroyLTEs() and clears overlay references.
 	}
 
-#if false // TODO Uno: LTE (Layout Transition Element) methods for light dismiss overlay.
-	// These require core XAML infrastructure (CLayoutTransitionElement) not yet available in Uno.
-	// C++ AutoSuggestBox_Partial.cpp
-
-	// CreateLTEs: Creates layout transition elements for the overlay and the AutoSuggestBox itself.
-	// C++ lines ~1850-1920
-	// - Creates an overlay LTE (m_overlayLayoutTransition) with the brush from LightDismissOverlayBackground
-	// - Creates a control LTE (m_layoutTransition) for the AutoSuggestBox
-	// - Attaches both to the parent element (m_parentElementForLTEs)
-	private void CreateLTEs() { }
-
-	// PositionLTEs: Positions layout transition elements based on the current control position.
-	// C++ lines ~1920-1980
-	// - Calculates the offset from the parent element
-	// - Sets the overlay LTE to fill the entire parent
-	// - Sets the control LTE to match the AutoSuggestBox's position and size
-	private void PositionLTEs() { }
-
-	// DestroyLTEs: Removes and destroys layout transition elements.
-	// C++ lines ~1980-2010
-	// - Detaches LTEs from parent
-	// - Clears m_overlayLayoutTransition, m_layoutTransition, m_parentElementForLTEs
-	private void DestroyLTEs() { }
-
-	// ShouldUseParentedLTE: Determines if parented layout transition elements should be used.
-	// C++ lines ~2010-2040
-	// - Returns true if the popup is not windowed (i.e., rendered inline)
-	private bool ShouldUseParentedLTE() => false;
-#endif
+	// TODO Uno: CreateLTEs, PositionLTEs, DestroyLTEs and ShouldUseParentedLTE need CLayoutTransitionElement, which Uno does not have.
 
 	#endregion
 
