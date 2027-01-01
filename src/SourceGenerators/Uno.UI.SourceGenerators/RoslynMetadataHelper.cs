@@ -16,7 +16,6 @@ namespace Uno.Roslyn
 		private readonly Func<INamedTypeSymbol, string, INamedTypeSymbol> _getAttachedPropertyType;
 		private readonly Func<INamedTypeSymbol, bool> _isTypeImplemented;
 		private readonly Func<INamedTypeSymbol?, string, ISymbol?>? _findPropertyByOwnerSymbol;
-		private readonly Func<INamedTypeSymbol, string[]>? _findLocalizableDeclaredProperties;
 		private readonly Func<INamedTypeSymbol?, string, IEventSymbol?>? _findEventType;
 
 		public Compilation Compilation { get; }
@@ -33,7 +32,6 @@ namespace Uno.Roslyn
 			_getAttachedPropertyType = Funcs.Create<INamedTypeSymbol, string, INamedTypeSymbol>(SourceGetAttachedPropertyType).AsLockedMemoized();
 			_isTypeImplemented = Funcs.Create<INamedTypeSymbol, bool>(SourceIsTypeImplemented).AsLockedMemoized();
 			_findPropertyByOwnerSymbol = Funcs.Create<INamedTypeSymbol?, string, ISymbol?>(SourceFindPropertyByOwnerSymbol).AsLockedMemoized();
-			_findLocalizableDeclaredProperties = Funcs.Create<INamedTypeSymbol, string[]>(SourceFindLocalizableDeclaredProperties).AsLockedMemoized();
 			_findEventType = Funcs.Create<INamedTypeSymbol?, string, IEventSymbol?>(SourceFindEventType).AsLockedMemoized();
 		}
 
@@ -180,19 +178,6 @@ namespace Uno.Roslyn
 
 		public INamedTypeSymbol? FindPropertyTypeByOwnerSymbol(INamedTypeSymbol? type, string propertyName) =>
 			FindPropertyByOwnerSymbol(type, propertyName)?.FindDependencyPropertyType();
-
-		public string[] FindLocalizableDeclaredProperties(INamedTypeSymbol type) => _findLocalizableDeclaredProperties!(type);
-
-		private string[] SourceFindLocalizableDeclaredProperties(INamedTypeSymbol type)
-		{
-			return type.GetProperties()
-				.Where(p => !p.IsReadOnly &&
-					p.DeclaredAccessibility == Accessibility.Public &&
-					XamlFileGenerator.IsLocalizablePropertyType(p.Type as INamedTypeSymbol)
-				)
-				.Select(p => p.Name)
-				.ToArray();
-		}
 
 		public IEventSymbol? FindEventType(INamedTypeSymbol? ownerType, string eventName)
 			=> _findEventType!(ownerType, eventName);
