@@ -17,6 +17,7 @@ public partial class Visual
 	// A walk that doesn't track damage (a visual surface, a RenderTargetBitmap) can re-record changed content first,
 	// so the change is remembered until a frame reports it.
 	private bool _contentChangedSinceDamage;
+	private bool _subtreeChangedSinceDamage;
 
 	// Set during the render walk when this visual's subtree changed this frame; used only to re-damage a
 	// drop-shadow's silhouette (which depends on descendants) when a descendant moved/changed.

@@ -787,6 +787,15 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			// A descendant changed this frame; a drop shadow cast by this visual must re-damage its silhouette.
 			_subtreeChangedThisFrame = true;
 		}
+		if (parentSession.Damage is null)
+		{
+			_subtreeChangedSinceDamage |= _subtreeChangedThisFrame;
+		}
+		else
+		{
+			_subtreeChangedThisFrame |= _subtreeChangedSinceDamage;
+			_subtreeChangedSinceDamage = false;
+		}
 		// Content/internal-layout change signal for the shadow caches — deliberately NOT raised by a pure
 		// ancestor move (scrolling), which keeps the local-space silhouette walk result valid.
 		_shadowSubtreeChangedThisFrame = (_flags & VisualFlags.ShadowCacheInvalid) != 0;
