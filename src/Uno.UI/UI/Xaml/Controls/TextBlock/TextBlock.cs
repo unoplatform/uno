@@ -1532,12 +1532,9 @@ namespace Microsoft.UI.Xaml.Controls
 		private (int index, CompositionBrush brush)? _caretPaint;
 		private bool _forceFocusedForContextFlyout;
 		private long _textLayoutVersion;
-
-		// Whether the text was invalidated since it was last laid out, as opposed to only being measured under a new constraint.
-		private bool _isMeasureInvalidated = true;
-
-		private protected override void OnMeasureInvalidated() => _isMeasureInvalidated = true;
 		private double _textLayoutWidth = double.NaN;
+		// Whether measure was invalidated since the last one, as opposed to only running under a new constraint.
+		private bool _isMeasureInvalidated = true;
 
 		// Touch-selection grippers (knobs), driven by the shared TextSelectionGripperPresenter. Unlike
 		// TextBox there is no caret/insertion point in a TextBlock, so the grippers only ever appear in
@@ -1741,6 +1738,8 @@ namespace Microsoft.UI.Xaml.Controls
 			HideGrippers();
 		}
 
+		private protected override void OnMeasureInvalidated() => _isMeasureInvalidated = true;
+
 		protected override Size MeasureOverride(Size availableSize)
 		{
 			var padding = Padding;
@@ -1750,14 +1749,23 @@ namespace Microsoft.UI.Xaml.Controls
 				ParsedText = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
 			}
 
+			// Creates the inlines of a new Text, which invalidates measure too, before the flag is read.
+			var inlines = Inlines.TraversedTree.leafTree;
+
+			// Cleared before the parse, which may invalidate measure itself (a font that loads); layout ignores that here.
+			var isMeasureInvalidated = _isMeasureInvalidated;
+			_isMeasureInvalidated = false;
+
 			Size desiredSize;
 
-			// A new constraint alone does not change the lines of text that do not depend on it; arrange positions them.
-			if (!_isMeasureInvalidated
+			// A new constraint alone does not change the lines of text that do not depend on it; arrange positions them
+			// (as ParagraphNode::CanBypassMeasure). Some changes invalidate nothing, so the shaping is compared too.
+			if (!isMeasureInvalidated
 				&& CustomTextLayout is null
 				&& ParsedText is UnicodeText parsed
 				&& parsed.IsSizeValidFor(availableSizeWithoutPadding)
-				&& _lastParsedTextCreationValues.alignment == GetAdjustedTextAlignment())
+				&& _lastParsedTextCreationValues.alignment == GetAdjustedTextAlignment()
+				&& parsed.IsShapingValidFor(inlines, FlowDirection))
 			{
 				desiredSize = _lastParsedTextCreationValues.outSize;
 			}
@@ -1767,8 +1775,6 @@ namespace Microsoft.UI.Xaml.Controls
 				_textLayoutWidth = availableSizeWithoutPadding.Width;
 				_textLayoutVersion++;
 			}
-
-			_isMeasureInvalidated = false;
 
 			desiredSize = desiredSize.Add(padding);
 

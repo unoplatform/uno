@@ -1218,6 +1218,13 @@ internal readonly partial struct UnicodeText : IParsedText
 		=> IsInReuseRange((float)availableSize.Width, _minWidth, _maxWidthExclusive)
 			&& IsInReuseRange(availableSize.Height, _minHeight, _maxHeightExclusive);
 
+	/// <summary>
+	/// Whether shaping <paramref name="inlines"/> again would give the shaping this layout was made from. False when it wasn't
+	/// kept, as for the display block of a TextBox. For a TextBlock, which gives no paragraph direction.
+	/// </summary>
+	internal bool IsShapingValidFor(Inline[] inlines, FlowDirection flowDirection)
+		=> _shapedText is not null && _shapedText.Matches(inlines, flowDirection, paragraphDirection: null);
+
 	// No upper bound when no comparison overflowed: an infinite size then compares the same.
 	private static bool IsInReuseRange(double value, double min, double maxExclusive)
 		=> value >= min && (value < maxExclusive || double.IsPositiveInfinity(maxExclusive));
