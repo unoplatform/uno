@@ -37,12 +37,8 @@ namespace Microsoft.UI.Xaml
 		private readonly static DependencyPropertyRegistry _registry = DependencyPropertyRegistry.Instance;
 
 		private readonly static NameToPropertyDictionary _getPropertyCache = new NameToPropertyDictionary();
-		private readonly static object _getPropertyCacheGate = new();
+		private readonly static Lock _getPropertyCacheGate = new();
 		private static int _getPropertyCacheVersion;
-#if DEPENDENCY_PROPERTY_CACHE_TESTS
-		internal static Action<Type, string> GetPropertyCacheSearchKeyUpdatedTestHook;
-		internal static Action<Type, string> GetPropertyCacheResetTestHook;
-#endif
 		private static object DefaultThemeAnimationDurationBox = new Duration(FeatureConfiguration.ThemeAnimation.DefaultThemeAnimationDuration);
 
 		/// <summary>
@@ -448,9 +444,6 @@ namespace Microsoft.UI.Xaml
 				lock (_getPropertyCacheGate)
 				{
 					_searchPropertyCacheEntry.Update(type, name);
-#if DEPENDENCY_PROPERTY_CACHE_TESTS
-					GetPropertyCacheSearchKeyUpdatedTestHook?.Invoke(type, name);
-#endif
 
 					if (_getPropertyCache.TryGetValue(_searchPropertyCacheEntry, out var cached))
 					{
@@ -461,6 +454,7 @@ namespace Microsoft.UI.Xaml
 					version = _getPropertyCacheVersion;
 				}
 
+				// Resolved outside the lock: it runs static constructors, which can register properties.
 				var resolved = InternalGetProperty(type, name);
 
 				lock (_getPropertyCacheGate)
@@ -505,9 +499,6 @@ namespace Microsoft.UI.Xaml
 					_getPropertyCacheVersion++;
 				}
 			}
-#if DEPENDENCY_PROPERTY_CACHE_TESTS
-			GetPropertyCacheResetTestHook?.Invoke(ownerType, name);
-#endif
 		}
 
 		private static DependencyProperty InternalGetProperty(Type type, string name)
