@@ -37,20 +37,16 @@ internal sealed class ManagedFontProvider : IFontProvider
 	private readonly bool _enableFallback;
 	private readonly IEnumerable<string>? _fontDirectories;
 
-	internal ManagedFontProvider(IEnumerable<string> fontDirectories)
-		: this()
-	{
-		_fontDirectories = fontDirectories;
-	}
-
 	/// <summary>Creates a system-font provider.</summary>
 	/// <param name="bundledDefaultFont">
 	/// Optional sfnt bytes used as the default face when the system-font index is empty (iOS/WASM). Pass the app's
 	/// bundled font (e.g. Open Sans) on those platforms; leave <c>null</c> where system fonts are enumerable.
 	/// </param>
 	/// <param name="enableFallback">Whether codepoints the requested font lacks are resolved from other fonts.</param>
-	public ManagedFontProvider(byte[]? bundledDefaultFont = null, bool enableFallback = true)
+	/// <param name="fontDirectories">Where to look for fonts instead of the platform's directories, for tests.</param>
+	public ManagedFontProvider(byte[]? bundledDefaultFont = null, bool enableFallback = true, IEnumerable<string>? fontDirectories = null)
 	{
+		_fontDirectories = fontDirectories;
 		_bundledDefaultFont = bundledDefaultFont;
 		_enableFallback = enableFallback;
 	}

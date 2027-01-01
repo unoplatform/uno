@@ -15,6 +15,7 @@ using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents.TextFormatting;
 using Uno.UI.Composition;
 using Uno.UI.Composition.Drawing;
 using Uno.UI.Xaml.Core;
@@ -121,14 +122,35 @@ internal static class FrameRenderHelper
 		// The overlay's font, resolved lazily through the neutral font manager (bold, 14px) so the counter
 		// pulls in no SkiaSharp type. Lazy because the backend is registered after this type is first touched.
 		private static IFont? _font;
-		private static IFont Font => _font ??= FontProvider.Current.GetDefaultFont(FontWeights.Bold, FontStretch.Normal, FontStyle.Normal, 14f);
+		private static IFont Font => _font ?? ResolveFont();
+
+		private static IFont ResolveFont()
+		{
+			const float FontSize = 14f;
+			var font = FontProvider.Current.GetDefaultFont(FontWeights.Bold, FontStretch.Normal, FontStyle.Normal, FontSize);
+			if (font.FamilyName.Length == 0)
+			{
+				// A nameless default is the managed provider's blank placeholder, as in the browser: use the app's default
+				// text font, and keep asking until it has loaded.
+				var (_, loadedTask) = FontDetailsCache.GetFont(null, FontSize, FontWeights.Bold, FontStretch.Normal, FontStyle.Normal);
+				if (!loadedTask.IsCompletedSuccessfully)
+				{
+					return font;
+				}
+
+				font = loadedTask.Result.FontHandle;
+			}
+
+			return _font = font;
+		}
 
 		// Minimum per-column widths so the panel doesn't shrink when FPS drops from e.g. 120.0 to 15.0.
 		// Sized to fit a three-digit reference value — measured lazily on first draw.
-		private static float? _minColumn1Width;
-		private static float MinColumn1Width => _minColumn1Width ??= MeasureWidth("120.0");
-		private static float? _minColumn2Width;
-		private static float MinColumn2Width => _minColumn2Width ??= MeasureWidth("120.0 ms");
+		// A width of 0 comes from the placeholder font, and is measured again.
+		private static float _minColumn1Width;
+		private static float MinColumn1Width => _minColumn1Width > 0 ? _minColumn1Width : _minColumn1Width = MeasureWidth("120.0");
+		private static float _minColumn2Width;
+		private static float MinColumn2Width => _minColumn2Width > 0 ? _minColumn2Width : _minColumn2Width = MeasureWidth("120.0 ms");
 
 		private readonly TimeSpan[] _frameTimes;
 		// TimeSpan ticks (100ns units); accessed across threads via Interlocked to avoid torn reads on 32-bit.

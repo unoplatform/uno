@@ -19,7 +19,7 @@ public class Given_ManagedFontProvider_NoFonts
 	private const float FontSize = 20;
 
 	private static IFont GetDefaultFont()
-		=> new ManagedFontProvider(Array.Empty<string>()).GetDefaultFont(new FontWeight(400), FontStretch.Normal, FontStyle.Normal, FontSize);
+		=> new ManagedFontProvider(fontDirectories: Array.Empty<string>()).GetDefaultFont(new FontWeight(400), FontStretch.Normal, FontStyle.Normal, FontSize);
 
 	[TestMethod]
 	public void When_No_Fonts_Then_Default_Font_Has_A_Line_Height()

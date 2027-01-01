@@ -8,7 +8,8 @@ namespace Uno.UI.Composition.Drawing;
 
 /// <summary>
 /// Stands in when there is no font to draw with yet: no system fonts, no bundled default, and the app's default font
-/// still loading (the browser, the iOS sandbox). Text takes up a line but draws nothing until the real font replaces it.
+/// still loading (the browser, the iOS sandbox). Text takes up a line but has no width and draws nothing until the real
+/// font arrives, which measures it again.
 /// </summary>
 internal sealed class ManagedPlaceholderFont : IFont
 {
@@ -26,7 +27,8 @@ internal sealed class ManagedPlaceholderFont : IFont
 		var clusters = new int[text.Length];
 		for (var i = 0; i < clusters.Length; i++)
 		{
-			clusters[i] = i;
+			// Glyphs are in visual order, so a right-to-left run ends on the first character.
+			clusters[i] = direction == TextDirection.RightToLeft ? clusters.Length - 1 - i : i;
 		}
 
 		return new GlyphRun(new ushort[text.Length], new Vector2[text.Length], new float[text.Length], clusters);
