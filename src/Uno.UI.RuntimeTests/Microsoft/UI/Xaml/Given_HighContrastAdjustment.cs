@@ -65,6 +65,46 @@ public class Given_HighContrastAdjustment
 
 #if HAS_UNO
 	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26676")]
+	[DataRow("High Contrast Black", 0x3FF23F, 0xFFFFFF)]
+	[DataRow("High Contrast White", 0x6D6D6D, 0x000000)]
+	public async Task When_HighContrast_Without_System_Colors_Disabled_Text_Uses_Gray_Text(string scheme, int disabledRgb, int enabledRgb)
+	{
+		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;
+		var originalScheme = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastSchemeOverride;
+		try
+		{
+			Uno.WinRTFeatureConfiguration.Accessibility.HighContrastSchemeOverride = scheme;
+			Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride = true;
+
+			var disabledText = new TextBlock { Text = "Disabled" };
+			var host = new ContentControl { IsEnabled = false, Content = disabledText };
+			var enabledText = new TextBlock { Text = "Enabled" };
+			await UITestHelper.Load(new StackPanel { Children = { host, enabledText } });
+
+			var (foreground, _, _, _) = disabledText.GetHighContrastTextColors();
+			Assert.AreEqual(
+				Color.FromArgb(0xFF, (byte)(disabledRgb >> 16), (byte)(disabledRgb >> 8), (byte)disabledRgb),
+				foreground,
+				$"Disabled text in '{scheme}' should use the system disabled-text color.");
+
+			var (enabledForeground, _, _, _) = enabledText.GetHighContrastTextColors();
+			Assert.AreEqual(
+				Color.FromArgb(0xFF, (byte)(enabledRgb >> 16), (byte)(enabledRgb >> 8), (byte)enabledRgb),
+				enabledForeground,
+				$"Enabled text in '{scheme}' should use the system window-text color.");
+		}
+		finally
+		{
+			Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride = originalHighContrast;
+			Uno.WinRTFeatureConfiguration.Accessibility.HighContrastSchemeOverride = originalScheme;
+			WindowHelper.WindowContent = null;
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	[TestMethod]
 	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Auto_Overrides_Combined_Opacity()
