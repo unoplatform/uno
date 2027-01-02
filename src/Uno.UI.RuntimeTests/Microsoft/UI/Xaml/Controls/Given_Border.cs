@@ -302,6 +302,34 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28290")]
+		public async Task When_Rounded_BorderBrush_Removed_Then_Resized()
+		{
+			var SUT = new Border
+			{
+				Width = 50,
+				Height = 50,
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Red),
+				BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Blue),
+				BorderThickness = new Thickness(2),
+				CornerRadius = new CornerRadius(10),
+			};
+
+			using var reset = UITestHelper.ResetWindowContent();
+			await UITestHelper.Load(SUT);
+			// Renders once with the brush, at the initial size.
+			await UITestHelper.ScreenShot(SUT);
+
+			SUT.BorderBrush = null;
+			SUT.Width = 150;
+			await UITestHelper.WaitForIdle();
+
+			var screenshot = await UITestHelper.ScreenShot(SUT);
+			ImageAssert.HasColorAt(screenshot, 100, 25, Microsoft.UI.Colors.Red, tolerance: 10);
+		}
+
+		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Rendered_At_Twice_The_Scale_Then_Clipped_Edges_Stay_Sharp()
 		{
 			if (!ApiInformation.IsTypePresent("Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap, Uno.UI"))
