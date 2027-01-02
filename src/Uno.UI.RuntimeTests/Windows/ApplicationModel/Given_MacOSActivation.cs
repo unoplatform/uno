@@ -73,6 +73,19 @@ public class Given_MacOSActivation
 	}
 
 	[TestMethod]
+	[DataRow("file:///Users/me/document.txt")]
+	[DataRow("FILE:///Users/me/document.txt")]
+	public void When_Url_Is_A_File(string url)
+	{
+		// AppKit also delivers opened documents here, and file activation is not supported.
+		AppInstance instance = new();
+
+		Assert.IsFalse(TryReportUrl(url, instance));
+
+		Assert.AreNotEqual(ExtendedActivationKind.Protocol, instance.GetActivatedEventArgs().Kind);
+	}
+
+	[TestMethod]
 	public void When_Url_Opened_Before_Launch()
 	{
 		// AppInstance.GetCurrent() has already launched here, so a fresh instance stands in for a cold start.
