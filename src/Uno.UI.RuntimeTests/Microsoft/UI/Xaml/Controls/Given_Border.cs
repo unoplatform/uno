@@ -1539,6 +1539,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			};
 			host.Children.Add(element);
 
+			using var _ = UITestHelper.ResetWindowContent();
 			await UITestHelper.Load(host);
 			var screenshot = await UITestHelper.ScreenShot(host);
 
