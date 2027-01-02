@@ -71,7 +71,7 @@ namespace Microsoft.UI.Xaml
 		[GeneratedDependencyProperty(DefaultValue = Visibility.Visible, ChangedCallback = true, Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
 		public partial Visibility Visibility { get; set; }
 
-		[GeneratedDependencyProperty(DefaultValue = null)]
+		[GeneratedDependencyProperty(DefaultValue = null, ChangedCallback = true)]
 		public partial TransitionCollection Transitions { get; set; }
 
 		/// <summary>
