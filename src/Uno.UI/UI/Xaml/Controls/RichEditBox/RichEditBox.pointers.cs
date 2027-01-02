@@ -292,7 +292,7 @@ namespace Microsoft.UI.Xaml.Controls
 		private static bool IsMultiTapGesture((ulong id, ulong ts, Point position) previousTap, PointerPoint down)
 		{
 			return previousTap.id == down.PointerId
-				&& down.Timestamp - previousTap.ts <= GestureRecognizer.MultiTapMaxDelayMicroseconds
+				&& down.Timestamp - previousTap.ts <= GestureRecognizer.ResolvedMultiTapMaxDelayMicroseconds
 				&& !GestureRecognizer.IsOutOfTapRange(previousTap.position, down.Position);
 		}
 	}

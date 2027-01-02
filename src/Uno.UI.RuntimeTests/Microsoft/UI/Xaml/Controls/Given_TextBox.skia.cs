@@ -6392,6 +6392,53 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			=> AssertTouchDoubleTapSelectsWord(TextBoxCore.TouchTextSelectionConvention.iOS);
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/19162")]
+		public async Task When_Touch_DoubleTap_Uses_Platform_MultiTap_Window()
+		{
+			// A window well above the 500ms default, so that slow taps only match when the platform value is used.
+			using var _ = OverrideMultiTapWindow(TimeSpan.FromSeconds(10));
+
+			var SUT = new TextBox
+			{
+				Width = 400,
+				Text = "Some Text",
+				TouchSelectionConvention = TextBoxCore.TouchTextSelectionConvention.Android
+			};
+
+			await UITestHelper.Load(SUT);
+
+			var center = SUT.GetAbsoluteBoundsRect().GetCenter();
+			TapAsSeparateGesture(center, pointerId: 42);
+			await Task.Delay(800);
+			TapAsSeparateGesture(center, pointerId: 43);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("Text", SUT.SelectedText);
+		}
+
+		private static IDisposable OverrideMultiTapWindow(TimeSpan window)
+		{
+			var hasPrevious = ApiExtensibility.CreateInstance<Microsoft.UI.Input.IGestureRecognizerExtension>(null, out var previous);
+			Replace(new StubGestureRecognizerExtension((ulong)window.TotalMicroseconds));
+
+			return new DisposableAction(() => Replace(hasPrevious ? previous : null));
+
+			static void Replace(Microsoft.UI.Input.IGestureRecognizerExtension extension)
+			{
+				ApiExtensibility.Unregister<Microsoft.UI.Input.IGestureRecognizerExtension>();
+				if (extension is not null)
+				{
+					ApiExtensibility.Register(typeof(Microsoft.UI.Input.IGestureRecognizerExtension), _ => extension);
+				}
+			}
+		}
+
+		private sealed class StubGestureRecognizerExtension(ulong window) : Microsoft.UI.Input.IGestureRecognizerExtension
+		{
+			public ulong? MultiTapMaxDelayMicroseconds => window;
+		}
+
+		[TestMethod]
 		public Task When_Touch_Tap_Collapses_Selection_Android()
 			=> AssertTouchTapCollapsesSelection(TextBoxCore.TouchTextSelectionConvention.Android);
 
@@ -7691,10 +7738,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// Injected touches continue from the previous gesture's timestamp (+1ms), so back-to-back taps from one injector
 		// always read as a multi-tap. A fresh injector starts from the real clock, which puts this tap in its own gesture.
-		private static void TapAsSeparateGesture(Point point)
+		private static void TapAsSeparateGesture(Point point, uint pointerId = 42)
 		{
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
-			using var finger = injector.GetFinger();
+			using var finger = injector.GetFinger(pointerId);
 			finger.Press(point);
 			finger.Release();
 		}

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Controls;
 using Uno.Foundation.Extensibility;
 using Uno.UI.Hosting;
@@ -39,6 +40,7 @@ internal class ExtensionsRegistrar
 		ApiExtensibility.Register<IImeSessionHost>(typeof(IHostScopedImeTextBoxExtension), _ => new AppleUIKitImeTextBoxExtension());
 		ApiExtensibility.Register<MediaPlayerPresenter>(typeof(IMediaPlayerPresenterExtension), o => new MediaPlayerPresenterExtension(o));
 		ApiExtensibility.Register<InputPane>(typeof(IInputPaneExtension), o => new InputPaneExtension());
+		ApiExtensibility.Register(typeof(IGestureRecognizerExtension), _ => AppleUIKitGestureRecognizerExtension.Instance);
 #if !__TVOS__
 		ApiExtensibility.Register(typeof(ITextCommandBarFlyoutCommandsExtension), _ => AppleUIKitTextFlyoutCommands.Instance);
 		ApiExtensibility.Register<CoreWebView2>(typeof(INativeWebViewProvider), o => new UIKitNativeWebViewProvider(o));

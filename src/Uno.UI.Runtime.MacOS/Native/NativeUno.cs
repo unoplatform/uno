@@ -273,6 +273,9 @@ internal static partial class NativeUno
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static partial double uno_get_text_scale_factor();
 
+	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static partial double uno_get_double_click_interval();
+
 	// IME (Input Method Editor) callbacks
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static unsafe partial void uno_set_ime_callbacks(

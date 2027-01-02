@@ -164,7 +164,7 @@ internal sealed partial class TextBoxCore
 		var currentPosition = down.Position;
 
 		return previousTap.id == currentId
-			&& currentTs - previousTap.ts <= GestureRecognizer.MultiTapMaxDelayMicroseconds
+			&& currentTs - previousTap.ts <= GestureRecognizer.ResolvedMultiTapMaxDelayMicroseconds
 			&& !GestureRecognizer.IsOutOfTapRange(previousTap.position, currentPosition);
 	}
 
@@ -175,7 +175,7 @@ internal sealed partial class TextBoxCore
 	private static bool IsWithinTouchMultiTapDelay(PointerPoint previous, PointerPoint current)
 		=> previous.PointerDeviceType == PointerDeviceType.Touch
 			&& current.PointerDeviceType == PointerDeviceType.Touch
-			&& current.Timestamp - previous.Timestamp <= GestureRecognizer.MultiTapMaxDelayMicroseconds;
+			&& current.Timestamp - previous.Timestamp <= GestureRecognizer.ResolvedMultiTapMaxDelayMicroseconds;
 
 	// Touch taps can't reuse IsMultiTapGesture: successive touch presses get different pointer ids,
 	// so we compare only the timing, distance and text line of the two taps.
@@ -529,11 +529,12 @@ internal sealed partial class TextBoxCore
 
 		if (_deferredTouchFlyoutTimer is null)
 		{
-			_deferredTouchFlyoutTimer = new DispatcherTimer { Interval = TimeSpan.FromMicroseconds(GestureRecognizer.MultiTapMaxDelayMicroseconds) };
+			_deferredTouchFlyoutTimer = new DispatcherTimer();
 			_deferredTouchFlyoutTimer.Tick += OnDeferredTouchFlyoutTimerTick;
 		}
 
 		_deferredTouchFlyoutTimer.Stop();
+		_deferredTouchFlyoutTimer.Interval = TimeSpan.FromMicroseconds(GestureRecognizer.ResolvedMultiTapMaxDelayMicroseconds);
 		_deferredTouchFlyoutTimer.Start();
 	}
 

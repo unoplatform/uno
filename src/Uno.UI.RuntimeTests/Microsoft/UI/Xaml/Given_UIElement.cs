@@ -1759,7 +1759,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			Assert.IsTrue(outer.GetAbsoluteBoundsRect().Contains(tappedPos), $"tappedPos: {tappedPos}, outer absolute bounds: {outer.GetAbsoluteBoundsRect()}");
 
 			// to prevent double tap on next tap
-			await Task.Delay(TimeSpan.FromMicroseconds(GestureRecognizer.MultiTapMaxDelayMicroseconds));
+			await Task.Delay(TimeSpan.FromMicroseconds(GestureRecognizer.ResolvedMultiTapMaxDelayMicroseconds));
 
 			mouse.Tap(inner.GetAbsoluteBoundsRect().GetCenter());
 			await TestServices.WindowHelper.WaitForIdle();

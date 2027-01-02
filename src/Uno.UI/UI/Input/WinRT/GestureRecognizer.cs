@@ -8,6 +8,7 @@ using Windows.UI.Core;
 
 using Uno.Disposables;
 using Uno.Extensions;
+using Uno.Foundation.Extensibility;
 using Uno.Foundation.Logging;
 using Uno;
 using Windows.Devices.Haptics;
@@ -26,7 +27,23 @@ namespace Windows.UI.Input
 		internal const int TapMaxXDelta = 10;
 		internal const int TapMaxYDelta = 10;
 
+		/// <summary>
+		/// Default maximum delay (in microseconds) between two taps for them to be
+		/// recognized as a multi-tap gesture, used when no platform override is registered.
+		/// Matches WinUI's default <c>GetDoubleClickTime()</c> on Windows.
+		/// </summary>
 		internal const ulong MultiTapMaxDelayMicroseconds = 500000;
+
+		/// <summary>
+		/// The effective multi-tap window (in microseconds), provided by the registered
+		/// <see cref="IGestureRecognizerExtension"/> (if any), falling back to
+		/// <see cref="MultiTapMaxDelayMicroseconds"/>.
+		/// </summary>
+		/// <remarks>Not cached, as the user can change the system setting while the app is running.</remarks>
+		internal static ulong ResolvedMultiTapMaxDelayMicroseconds
+			=> ApiExtensibility.CreateInstance<IGestureRecognizerExtension>(null, out var ext)
+				? ext.MultiTapMaxDelayMicroseconds ?? MultiTapMaxDelayMicroseconds
+				: MultiTapMaxDelayMicroseconds;
 
 		internal const long HoldMinDelayMicroseconds = 800000;
 		internal const float HoldMinPressure = .75f;
@@ -343,7 +360,7 @@ namespace Windows.UI.Input
 			}
 
 			return _lastSingleTap.id == GetPointerIdentifier(down)
-				&& down.Timestamp - _lastSingleTap.ts <= MultiTapMaxDelayMicroseconds
+				&& down.Timestamp - _lastSingleTap.ts <= ResolvedMultiTapMaxDelayMicroseconds
 				&& !IsOutOfTapRange(_lastSingleTap.position, GetTapRangePosition(down));
 		}
 		#endregion
