@@ -517,25 +517,28 @@ internal class SharedMediaPlayerExtension : IMediaPlayerExtension
 				// This doesn't start the playback. It just force-loads the media. This is the behaviour only when --start-paused
 				RunAfterPendingStop(() => VlcPlayer.Play());
 			}
-			Events?.RaiseMediaEnded();
+			var playsNext = IsLoopingEnabled
+				|| (IsLoopingAllEnabled && _playlist is { Items.Count: > 0 })
+				|| (!IsLoopingAllEnabled && _playlist is not null && _playlistIndex + 1 < _playlist.Items.Count);
+			if (!playsNext)
+			{
+				Events?.RaiseMediaEnded();
+			}
 			Player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
 			if (this is { IsLoopingEnabled: false, IsLoopingAllEnabled: false })
 			{
 				NextTrack();
 			}
-			if (this is { IsLoopingEnabled: true, IsLoopingAllEnabled: false })
+			else if (this is { IsLoopingEnabled: true, IsLoopingAllEnabled: false })
 			{
 				Stop();
 				Play();
 			}
-			else // IsLoopingAllEnabled
+			else if (IsLoopingAllEnabled && _playlist is not null && _playlist.Items.Count > 0)
 			{
-				if (_playlist is not null && _playlist.Items.Count > 0)
-				{
-					_playlistIndex = (_playlistIndex + 1) % _playlist.Items.Count;
-					Uri = _playlist.Items[_playlistIndex]?.Source.Uri;
-					Play();
-				}
+				_playlistIndex = (_playlistIndex + 1) % _playlist.Items.Count;
+				Uri = _playlist.Items[_playlistIndex]?.Source.Uri;
+				Play();
 			}
 		});
 	}
