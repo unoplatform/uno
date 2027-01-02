@@ -137,7 +137,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	// Per-run formatting shared by every cluster of the run. RichEditBox-only state sits behind one reference, null for
 	// plain TextBlock/TextBox runs.
-	private readonly record struct RunBreak(int end, Brush? foreground, FlowDirection direction, bool directionMark, TextDecorations decorations, float characterSpacing, RichRunState? rich)
+	private readonly record struct RunBreak(int end, Brush? foreground, FlowDirection direction, bool directionMark, TextDecorations decorations, float characterSpacing, bool upright, RichRunState? rich)
 	{
 		public global::Windows.UI.Color? background => rich?.Background;
 		public bool hidden => rich?.Hidden ?? false;
@@ -1122,7 +1122,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	/// <summary>The same layout at another available size (see <see cref="TryReuseForSize"/>).</summary>
 	/// <remarks>
-	/// Shares everything with <paramref name="layout"/> except the spell-check squiggles, which drawing computes at the
+	/// Shares everything with <paramref name="layout"/> except <see cref="DrawnState"/>, which is worked out at the
 	/// available size. Nothing else depends on it: the word boundaries come from the text, and drawing, hit-testing, the
 	/// caret and the selection compute their alignment offset from <see cref="_availableSize"/> when they run.
 	/// </remarks>
@@ -1130,7 +1130,7 @@ internal readonly partial struct UnicodeText : IParsedText
 	{
 		this = layout;
 		_availableSize = availableSize;
-		_spellCheckSquiggles = new();
+		_drawn = new();
 	}
 
 	/// <summary>
@@ -1203,7 +1203,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		inlineObjects[objectStart] = (objectStart >= resumeIndex ? measure(container) : null) ?? _emptyInlineObject;
 		scriptBreaks.Add(objectStart + 1);
 		fontBreaks.Add((objectStart + 1, container.FontInfo));
-		runBreaks.Add(new RunBreak(objectStart + 1, container.Foreground, flowDirection, false, TextDecorations.None, 0, null));
+		runBreaks.Add(new RunBreak(objectStart + 1, container.Foreground, flowDirection, false, TextDecorations.None, 0, true, null));
 		return inlineObjects;
 	}
 
@@ -1646,7 +1646,14 @@ internal readonly partial struct UnicodeText : IParsedText
 	// One misspelled word's wave on one line, in the text's own coordinates.
 	private readonly record struct SpellCheckSquiggle(float Left, float Right, float MidY, float Scale);
 
-	private readonly global::System.Runtime.CompilerServices.StrongBox<List<SpellCheckSquiggle>?> _spellCheckSquiggles = new();
+	// What drawing a layout at its available size works out, kept for later.
+	private sealed class DrawnState
+	{
+		public List<SpellCheckSquiggle>? SpellCheckSquiggles;
+		public (Rect extent, float slack)? PaintedExtent;
+	}
+
+	private readonly DrawnState _drawn = new();
 
 	// Shared by the draws without squiggles; never written.
 	private static readonly List<SpellCheckSquiggle> _noSquiggles = new();
@@ -1657,7 +1664,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	public void DrawSpellCheckSquiggles(IDrawingSession session, Color color)
 	{
-		foreach (var squiggle in _spellCheckSquiggles.Value ?? [])
+		foreach (var squiggle in _drawn.SpellCheckSquiggles ?? [])
 		{
 			var chunkWidth = 2 * SpellCheckSquigglyStepScale * squiggle.Scale * SpellCheckSquiggleChunkPeriods;
 			if (squiggle.Right - squiggle.Left <= 2 * chunkWidth)
@@ -2078,9 +2085,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				(cachedLineIndex, cachedLineTop, cachedLineAlignment) = (lineIndex, GetLineContentTop(lineIndex), GetAlignmentOffsetForLine(line));
 			}
 			var y = cachedLineTop;
-			var unalignedX = cluster.Value.indexInLine == 0
-				? 0
-				: _xyTable[lineIndex].prefixSummedWidths[cluster.Value.indexInLine - 1].sumUntilAfterCluster;
+			var unalignedX = GetXInLine(cluster.Value);
 			// The x of the line's left edge, and the band its fills and caret cover.
 			float alignmentOffset, bandTop, bandHeight;
 			if (lines is null)
@@ -2096,8 +2101,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			var fontDetails = cluster.Value.fontDetails;
 			var clusterHidden = GetRunHidden(cluster.Value, _runBreaks);
 			var clusterBaselineOffset = GetRunBaselineOffset(cluster.Value, _runBreaks);
-			var shouldRenderCluster = !clusterHidden && !cluster.Value.containsTab
-				&& (!cluster.Value.containsOnlyWhitespace || FeatureConfiguration.TextBlock.RenderWhiteSpace);
+			var shouldRenderCluster = !clusterHidden && HasGlyphsToDraw(cluster.Value);
 
 			if (!clusterHidden && GetInlineObject(cluster.Value, _inlineObjects) is { } inlineObject)
 			{
@@ -2142,8 +2146,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				{
 					var glyph = glyphNode.Value;
 					glyphs.Add(glyph.GlyphId);
-					positions.Add(new Vector2(positionAcc.X + glyph.XOffset, positionAcc.Y + glyph.YOffset - clusterBaselineOffset));
-					positionAcc.X += glyph.XAdvance;
+					positions.Add(PlaceGlyph(ref positionAcc, glyph, clusterBaselineOffset));
 					if (cluster.Value.glyphLast == glyphNode)
 					{
 						positionAcc.X += characterSpacing;
@@ -2333,8 +2336,7 @@ internal readonly partial struct UnicodeText : IParsedText
 					var decorationColor = foregroundOverride ?? (useHighContrastAdjustment
 						? WithOpacity(highContrastForeground, effectiveOpacity)
 						: BrushToColor(_runBreaks[runBreakIndex].foreground, effectiveOpacity));
-					var decorationMetrics = fontDetails.FontHandle;
-					var fallbackThickness = Math.Max(1f, fontDetails.FontSize * FallbackDecorationThicknessRatio);
+					var (underlineTop, underlineThickness) = GetUnderlineMetrics(fontDetails);
 
 					if (hasUnderline && underline is global::Microsoft.UI.Text.UnderlineType.Single or global::Microsoft.UI.Text.UnderlineType.Words)
 					{
@@ -2342,8 +2344,8 @@ internal readonly partial struct UnicodeText : IParsedText
 							textDecorationLines,
 							decorationLeftX,
 							decorationRightX,
-							decorationBaseline + (decorationMetrics.UnderlinePosition ?? fontDetails.FontSize * FallbackUnderlinePositionRatio),
-							decorationMetrics.UnderlineThickness ?? fallbackThickness,
+							decorationBaseline + underlineTop,
+							underlineThickness,
 							decorationColor);
 					}
 					else if (hasUnderline)
@@ -2351,8 +2353,8 @@ internal readonly partial struct UnicodeText : IParsedText
 						textDecorations.Add(new TextDecorationDrawInfo(
 							decorationLeftX,
 							decorationRightX,
-							decorationBaseline + (decorationMetrics.UnderlinePosition ?? fontDetails.FontSize * FallbackUnderlinePositionRatio),
-							decorationMetrics.UnderlineThickness ?? fallbackThickness,
+							decorationBaseline + underlineTop,
+							underlineThickness,
 							fontDetails.FontSize,
 							decorationColor,
 							underline));
@@ -2360,12 +2362,13 @@ internal readonly partial struct UnicodeText : IParsedText
 
 					if ((runDecorations & TextDecorations.Strikethrough) != 0)
 					{
+						var (strikethroughTop, strikethroughThickness) = GetStrikethroughMetrics(fontDetails);
 						AddDecoration(
 							textDecorationLines,
 							decorationLeftX,
 							decorationRightX,
-							decorationBaseline + (decorationMetrics.StrikeoutPosition ?? fontDetails.FontSize * FallbackStrikethroughPositionRatio),
-							decorationMetrics.StrikeoutThickness ?? fallbackThickness,
+							decorationBaseline + strikethroughTop,
+							strikethroughThickness,
 							decorationColor);
 					}
 				}
@@ -2449,7 +2452,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		{
 			(squiggles ??= new(spellCheckUnderlines.Count)).Add(new SpellCheckSquiggle(left, right, midY, scale));
 		}
-		_spellCheckSquiggles.Value = squiggles ?? _noSquiggles;
+		_drawn.SpellCheckSquiggles = squiggles ?? _noSquiggles;
 
 		foreach (var (x1, x2, underlineY, color) in compositionUnderlines)
 		{
@@ -3360,6 +3363,144 @@ internal readonly partial struct UnicodeText : IParsedText
 			_text,
 			line?.end ?? _text.Length);
 	}
+
+	// The area Draw can paint, joined with the origin: the lines, and the ink of the glyphs and decorations, which can reach out
+	// of them. A wrapped line keeps its trailing whitespace, which can reach past the available width. Stroked outline text,
+	// which only a RichEditBox can have, reaches half its stroke further.
+	// The slack is how much more a repaint has to allow for where the ink is a guess (see FillsItsCell). Both are kept with the
+	// layout, so a selection or a caret repaints without working them out again.
+	internal (Rect extent, float slack) GetPaintedExtent()
+	{
+		if (_drawn.PaintedExtent is not { } painted)
+		{
+			Vector2 min = default, max = default;
+			var slack = 0f;
+			for (var i = 0; i < _lines.Count; i++)
+			{
+				var line = _lines[i];
+				var offset = GetAlignmentOffsetForLine(line);
+				var y = GetLineContentTop(i);
+				min = Vector2.Min(min, new Vector2(offset, y));
+				// Even a line without width, such as a zero-width space, is highlighted a pixel wide. Empty bounds would mean it paints nothing.
+				max = Vector2.Max(max, new Vector2(offset + Math.Max(line.width, 1), y + line.lineHeight));
+				JoinInk(i, new Vector2(offset, y + line.baselineOffset), ref min, ref max, ref slack);
+			}
+			_drawn.PaintedExtent = painted = (new Rect(min.X, min.Y, max.X - min.X, max.Y - min.Y), slack);
+		}
+		return painted;
+	}
+
+	private void JoinInk(int lineIndex, Vector2 origin, ref Vector2 min, ref Vector2 max, ref float slack)
+	{
+		FontDetails font = null!;
+		GlyphInk.Cache inks = null!;
+		RunBreak run = default;
+		var runIndex = -1;
+		var lastIndexInLine = _xyTable[lineIndex].prefixSummedWidths.Count - 1;
+		for (var (clusterIndex, end) = (GetFirstClusterOfLine(lineIndex), GetFirstClusterOfLine(lineIndex + 1)); clusterIndex < end; clusterIndex++)
+		{
+			ref readonly var cluster = ref _clustersInLogicalOrder[clusterIndex].ValueRef;
+			var baselineOffset = GetRunBaselineOffset(cluster, _runBreaks);
+			if (!ReferenceEquals(cluster.fontDetails, font) || cluster.runIndex != runIndex)
+			{
+				(font, runIndex) = (cluster.fontDetails, cluster.runIndex);
+				inks = GlyphInk.GetCache(font.FontHandle);
+				// An ellipsis has no run, and is decorated as the text it hides.
+				run = runIndex >= 0 ? _runBreaks[runIndex] : GetRunAt(cluster.start);
+				if ((run.decorations & TextDecorations.Underline) != 0 || run.underlineType is not null)
+				{
+					JoinDecoration(origin.Y - baselineOffset, GetUnderlineMetrics(font), ref min, ref max);
+				}
+				if ((run.decorations & TextDecorations.Strikethrough) != 0)
+				{
+					JoinDecoration(origin.Y - baselineOffset, GetStrikethroughMetrics(font), ref min, ref max);
+				}
+			}
+
+			if (GetRunHidden(cluster, _runBreaks) || !HasGlyphsToDraw(cluster) || GetInlineObject(cluster, _inlineObjects) is not null)
+			{
+				continue;
+			}
+
+			var pen = new Vector2(origin.X + GetXInLine(cluster), origin.Y);
+			var fillsCell = run.upright && FillsItsCell(cluster) && !inks.IsItalicFace;
+			for (var glyphNode = cluster.glyphStart; ; glyphNode = glyphNode.Next!)
+			{
+				var glyph = glyphNode.Value;
+				var position = PlaceGlyph(ref pen, glyph, baselineOffset);
+				GlyphInk ink;
+				if (fillsCell)
+				{
+					var (ascent, descent, size) = (-font.FontHandle.Ascent, font.FontHandle.Descent, font.FontSize);
+					// Kerning narrows the advance, not the ink. Inside a line, the next character covers the difference.
+					var width = cluster.indexInLine == lastIndexInLine ? Math.Max(glyph.XAdvance, font.FontHandle.GetGlyphAdvance(glyph.GlyphId)) : glyph.XAdvance;
+					ink = new(new Vector2(0, -ascent), new Vector2(width, descent));
+					// Fonts draw past the ascent and descent they state, but hardly past an em up and a quarter down. To the sides,
+					// heavy weights, and faces that lean but don't say so, get up to 0.075 em out.
+					slack = Math.Max(slack, Math.Max(0.08f * size, Math.Max(size - ascent, size / 4 - descent)));
+				}
+				else
+				{
+					ink = inks.GetOrMeasure(glyph.GlyphId);
+				}
+				min = Vector2.Min(min, position + ink.Min);
+				max = Vector2.Max(max, position + ink.Max);
+				if (glyphNode == cluster.glyphLast)
+				{
+					break;
+				}
+			}
+		}
+	}
+
+	private RunBreak GetRunAt(int index)
+	{
+		var i = 0;
+		while (_runBreaks[i].end <= index)
+		{
+			i++;
+		}
+		return _runBreaks[i];
+	}
+
+	// Only up and down: a decoration stays within the width of its line, which is joined already.
+	private static void JoinDecoration(float baseline, (float top, float thickness) decoration, ref Vector2 min, ref Vector2 max)
+	{
+		min.Y = Math.Min(min.Y, baseline + decoration.top);
+		max.Y = Math.Max(max.Y, baseline + decoration.top + decoration.thickness);
+	}
+
+	// Upright ideographs, kana and Hangul are designed to stay in their cell, and a page has hundreds of different ones: with
+	// a scaled display, the first frame would take twice as long if each was measured. The gaps in the range are marks
+	// that reach out of it: tone marks (U+302A-302F), vertical repeat marks (U+3031-3035) and voicing marks (U+3099-309A).
+	private bool FillsItsCell(in Cluster cluster)
+		=> cluster.glyphStart == cluster.glyphLast
+			&& ReadCodepoint(_text, cluster.start, out _) is (>= 0x2E80 and < 0x302A) or (>= 0x3041 and < 0x3097) or (>= 0x309B and < 0xA4D0)
+				or (>= 0xAC00 and < 0xD7B0) or (>= 0xF900 and < 0xFB00) or (>= 0xFF01 and < 0xFFA0) or (>= 0x20000 and < 0x32000);
+
+	private static bool HasGlyphsToDraw(in Cluster cluster)
+		=> !cluster.containsTab && (!cluster.containsOnlyWhitespace || FeatureConfiguration.TextBlock.RenderWhiteSpace);
+
+	// From the line's left edge.
+	private float GetXInLine(in Cluster cluster)
+		=> cluster.indexInLine == 0 ? 0 : _xyTable[cluster.lineIndex].prefixSummedWidths[cluster.indexInLine - 1].sumUntilAfterCluster;
+
+	// Where a glyph is drawn. Moves the pen on to the next glyph of its cluster.
+	private static Vector2 PlaceGlyph(ref Vector2 pen, in Glyph glyph, float baselineOffset)
+	{
+		var position = new Vector2(pen.X + glyph.XOffset, pen.Y + glyph.YOffset - baselineOffset);
+		pen.X += glyph.XAdvance;
+		return position;
+	}
+
+	// The top edge from the baseline, and the thickness.
+	private static (float top, float thickness) GetUnderlineMetrics(FontDetails font)
+		=> (font.FontHandle.UnderlinePosition ?? font.FontSize * FallbackUnderlinePositionRatio,
+			font.FontHandle.UnderlineThickness ?? Math.Max(1f, font.FontSize * FallbackDecorationThicknessRatio));
+
+	private static (float top, float thickness) GetStrikethroughMetrics(FontDetails font)
+		=> (font.FontHandle.StrikeoutPosition ?? font.FontSize * FallbackStrikethroughPositionRatio,
+			font.FontHandle.StrikeoutThickness ?? Math.Max(1f, font.FontSize * FallbackDecorationThicknessRatio));
 
 	private float GetAlignmentOffsetForLine(Line? line)
 	{

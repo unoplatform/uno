@@ -2759,6 +2759,461 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+#if HAS_UNO
+		// A wrapped line keeps its trailing spaces, whose selection highlight reaches past the block's width as on WinUI,
+		// and a line shorter than its glyphs highlights past its height. Whatever the block paints has to be within the
+		// bounds it reports for repaints, or the highlight there is left on screen once the selection goes.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27287")]
+		[DataRow("aaaa bbbb cccc dddd eeee ffff", false, 0, TextAlignment.Left, 0)]
+		[DataRow("אאאא בבבב גגגג דדדד הההה וווו", true, 0, TextAlignment.Left, 0)]
+		[DataRow("aaaa     bbbb     cccc     dddd", false, 0, TextAlignment.Left, 0)]
+		[DataRow("aaaa bbbb cccc dddd eeee ffff", false, 10, TextAlignment.Left, 0)]
+		[DataRow("aaaa bbbb cccc dddd eeee ffff", false, 0, TextAlignment.Right, 0)]
+		[DataRow("aaaa     bbbb     cccc     dddd", false, 0, TextAlignment.Center, 0)]
+		[DataRow("aaaa bbbb cccc dddd eeee ffff", false, 0, TextAlignment.Left, 8)]
+		public async Task When_IsTextSelectionEnabled_Wrapped_Highlight_Is_Within_Painted_Bounds(string text, bool rightToLeft, double paddingLeft, TextAlignment alignment, double lineHeight)
+		{
+			var sut = new TextBlock
+			{
+				Text = text,
+				FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+				TextWrapping = TextWrapping.Wrap,
+				TextAlignment = alignment,
+				MaxWidth = 100 + paddingLeft,
+				Padding = new Thickness(paddingLeft, 0, 0, 0),
+				IsTextSelectionEnabled = true,
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center,
+				FontSize = 14,
+			};
+			if (lineHeight > 0)
+			{
+				sut.LineHeight = lineHeight;
+				sut.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+			}
+			var root = new Grid { Width = 300, Height = 150, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { sut } };
+			await UITestHelper.Load(root);
+
+			sut.SelectAll();
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(sut.Visual.TryGetLocalContentBounds(out var localBounds));
+			// Repaints add this margin to the bounds.
+			var margin = sut.Visual.DamageRegionSamplingMargin;
+			localBounds = new Windows.Foundation.Rect(localBounds.X - margin, localBounds.Y - margin, localBounds.Width + 2 * margin, localBounds.Height + 2 * margin);
+			var bounds = sut.TransformToVisual(root).TransformBounds(localBounds);
+			var block = sut.TransformToVisual(root).TransformBounds(new Windows.Foundation.Rect(0, 0, sut.ActualWidth, sut.ActualHeight));
+			var screenshot = await UITestHelper.ScreenShot(root, opaque: true);
+			var highlight = sut.SelectionHighlightColor.Color;
+			static bool IsOutside(Windows.Foundation.Rect rect, double left, double top, double right, double bottom)
+				=> left < Math.Floor(rect.Left) || right > Math.Ceiling(rect.Right) || top < Math.Floor(rect.Top) || bottom > Math.Ceiling(rect.Bottom);
+			var (outsideBlock, outsideBounds) = (0, 0);
+			for (var y = 0; y < screenshot.Height; y++)
+			{
+				for (var x = 0; x < screenshot.Width; x++)
+				{
+					var pixel = screenshot.GetPixel(x, y);
+					if (Math.Abs(pixel.R - highlight.R) < 8 && Math.Abs(pixel.G - highlight.G) < 8 && Math.Abs(pixel.B - highlight.B) < 8)
+					{
+						// A screenshot's coordinates are view pixels, whatever the display's scale.
+						var (left, top, right, bottom) = (x, y, x + 1, y + 1);
+						outsideBlock += IsOutside(block, left, top, right, bottom) ? 1 : 0;
+						outsideBounds += IsOutside(bounds, left, top, right, bottom) ? 1 : 0;
+					}
+				}
+			}
+
+			// The rows are made to highlight past the block, so they test something.
+			Assert.AreNotEqual(0, outsideBlock);
+			Assert.AreEqual(0, outsideBounds, $"Highlight pixels outside the painted bounds {bounds} of the block {block}.");
+		}
+
+		// Runs of spaces at the wraps: the highlight reaches about 18 px past the block's width.
+		private static TextBlock NewBlockHighlightingPastItsWidth()
+		{
+			var block = new TextBlock { Text = "aaaa     bbbb     cccc     dddd", TextWrapping = TextWrapping.Wrap, MaxWidth = 100, IsTextSelectionEnabled = true, FontSize = 14 };
+			block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+			return block;
+		}
+
+		// The block's own rectangle is outside a clip, the highlight past its width inside it: the highlight is painted.
+		// Its right edge 20 px inside the clip's left edge, then 2 and 8 px outside it, then 2 px out of a scrolled viewport.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27287")]
+		[DataRow(20.0, false)]
+		[DataRow(-2.0, false)]
+		[DataRow(-8.0, false)]
+		[DataRow(-2.0, true)]
+		public async Task When_IsTextSelectionEnabled_Block_Is_Clipped_Out_Then_Highlight_Past_Width_Is_Painted(double rightEdge, bool scrolled)
+		{
+			var sut = NewBlockHighlightingPastItsWidth();
+			var clipLeft = scrolled ? 500 : 0;
+			Canvas.SetTop(sut, 20);
+			var canvas = new Canvas { Width = clipLeft + 300, Height = 150, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { sut } };
+			FrameworkElement root = canvas;
+			var host = new Grid { Width = 300, Height = 150 };
+			if (scrolled)
+			{
+				var scrollViewer = new ScrollViewer
+				{
+					Width = 300,
+					Height = 150,
+					HorizontalScrollMode = ScrollMode.Enabled,
+					HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+					VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+					Content = canvas,
+				};
+				host.Children.Add(scrollViewer);
+				await UITestHelper.Load(host);
+				scrollViewer.ChangeView(clipLeft, null, null, disableAnimation: true);
+			}
+			else
+			{
+				canvas.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, 300, 150) };
+				host.Children.Add(canvas);
+				await UITestHelper.Load(host);
+			}
+
+			// Moved once loaded, as an app would: the block's own rect then leaves the clip while its highlight stays in.
+			Canvas.SetLeft(sut, clipLeft + rightEdge - sut.ActualWidth);
+			await WindowHelper.WaitForIdle();
+			sut.SelectAll();
+			await WindowHelper.WaitForIdle();
+
+			var screenshot = await UITestHelper.ScreenShot(host, opaque: true);
+			var highlight = sut.SelectionHighlightColor.Color;
+			var highlighted = 0;
+			for (var y = 0; y < screenshot.Height; y++)
+			{
+				for (var x = 0; x < screenshot.Width; x++)
+				{
+					var pixel = screenshot.GetPixel(x, y);
+					highlighted += Math.Abs(pixel.R - highlight.R) < 8 && Math.Abs(pixel.G - highlight.G) < 8 && Math.Abs(pixel.B - highlight.B) < 8 ? 1 : 0;
+				}
+			}
+
+			Assert.AreNotEqual(0, highlighted, "The highlight past the block's width is not painted inside the clip.");
+		}
+
+		// A line without width still highlights a pixel, so its block isn't skipped as one that paints nothing.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27287")]
+		public async Task When_IsTextSelectionEnabled_Line_Has_No_Width_Then_Highlight_Is_Painted()
+		{
+			var sut = new TextBlock { Text = "\u200B", IsTextSelectionEnabled = true, FontSize = 20, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(20) };
+			var root = new Grid { Width = 100, Height = 80, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { sut } };
+			await UITestHelper.Load(root);
+			sut.SelectAll();
+			await WindowHelper.WaitForIdle();
+
+			var screenshot = await UITestHelper.ScreenShot(root, opaque: true);
+
+			ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(18, 18, 6, 20), sut.SelectionHighlightColor.Color, tolerance: 8);
+		}
+
+		// The shadow of an opaque border skips the text inside it by the text's painted bounds, so it stays on the analytic path:
+		// also when the lines, a whole number of pixels high, end right at the border's edge.
+		[TestMethod]
+		[DataRow("aaaa bbbb cccc dddd", 12.0, 0.0)]
+		[DataRow("aaaa", 0.0, 20.0)]
+		public async Task When_Shadowed_Border_Holds_Text_Then_Shadow_Stays_Analytic(string text, double padding, double lineHeight)
+		{
+			var border = new Border
+			{
+				Width = 100,
+				Padding = new Thickness(padding),
+				Background = new SolidColorBrush(Microsoft.UI.Colors.White),
+				Shadow = new ThemeShadow(),
+				Translation = new System.Numerics.Vector3(0, 0, 32),
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center,
+				Child = new TextBlock { Text = text, LineHeight = lineHeight, LineStackingStrategy = lineHeight > 0 ? LineStackingStrategy.BlockLineHeight : LineStackingStrategy.MaxHeight, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
+			};
+			var root = new Grid { Width = 400, Height = 300, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { border } };
+			await UITestHelper.Load(root);
+			await WindowHelper.WaitForIdle();
+			// Rendering the tree makes the border reach a verdict on its shadow.
+			await UITestHelper.ScreenShot(root);
+
+			var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+			var visual = typeof(Microsoft.UI.Composition.Visual);
+			Assert.IsTrue((bool)visual.GetField("_hasAnalyticShadowVerdict", flags)!.GetValue(border.Visual)!, "The shadow was never rendered.");
+			Assert.IsFalse((bool)visual.GetField("_analyticShadowFailed", flags)!.GetValue(border.Visual)!, "The shadow left the analytic path.");
+		}
+
+		// A leaf outside a clip is still skipped when nothing it paints reaches in: a text block whose highlight stays outside too,
+		// and a border, never record anything. A shape, which isn't bounded by its size, still paints what reaches in.
+		[TestMethod]
+		[DataRow("TextBlock")]
+		[DataRow("Border")]
+		[DataRow("Line")]
+		public async Task When_Leaf_Is_Outside_Clip_Then_Culling_Follows_What_It_Paints(string kind)
+		{
+			FrameworkElement element = kind switch
+			{
+				"TextBlock" => NewBlockHighlightingPastItsWidth(),
+				"Border" => new Border { Width = 50, Height = 30, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) },
+				// Laid out about 10 px wide, drawn from 120 px to its left.
+				_ => new Microsoft.UI.Xaml.Shapes.Line { X1 = -110, Y1 = 5, X2 = 10, Y2 = 5, StrokeThickness = 6, Stroke = new SolidColorBrush(Microsoft.UI.Colors.Red) },
+			};
+			// Placed before it loads: a frame drawn while it is still inside the clip records it, and the recording outlives a move.
+			// 40 px out of the clip: more than the text block's highlight reaches past its width. The line, on the right, reaches back in.
+			element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+			Canvas.SetLeft(element, kind == "Line" ? 340 : -40 - element.DesiredSize.Width);
+			Canvas.SetTop(element, 20);
+			var canvas = new Canvas { Width = 300, Height = 150, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { element }, Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, 300, 150) } };
+			var host = new Grid { Width = 300, Height = 150, Children = { canvas } };
+			await UITestHelper.Load(host);
+			if (element is TextBlock block)
+			{
+				block.SelectAll();
+			}
+			// Renders the tree, so a leaf without a recording was skipped rather than not reached yet.
+			var screenshot = await UITestHelper.ScreenShot(host, opaque: true);
+
+			if (kind == "Line")
+			{
+				var red = 0;
+				for (var y = 0; y < screenshot.Height; y++)
+				{
+					for (var x = 0; x < screenshot.Width; x++)
+					{
+						var pixel = screenshot.GetPixel(x, y);
+						red += pixel.R > 200 && pixel.G < 60 && pixel.B < 60 ? 1 : 0;
+					}
+				}
+
+				Assert.AreNotEqual(0, red, "The part of the line drawn inside the clip is missing.");
+			}
+			else
+			{
+				// A culled leaf never records what it paints.
+				Assert.IsNotNull(canvas.Visual.RecordedContentForTesting, "The tree was never rendered.");
+				Assert.IsNull(element.Visual.RecordedContentForTesting);
+			}
+		}
+
+		// Blocks whose glyphs or underline are drawn past their own rectangle, in fonts every platform has.
+		private static async Task<TextBlock> NewBlockWithInkPastItsSize(string kind)
+		{
+			const string Italic = "ms-appx:///Assets/Fonts/OpenSans/OpenSans_Condensed-MediumItalic.ttf#Open Sans";
+			var block = new TextBlock { FontSize = 40, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black) };
+			switch (kind)
+			{
+				case "ItalicRight":
+					(block.Text, block.FontSize, block.FontFamily) = ("half", 80, new FontFamily(Italic));
+					break;
+				case "ItalicLeft":
+					(block.Text, block.FontSize, block.FontFamily) = ("Jam", 80, new FontFamily(Italic));
+					break;
+				case "ItalicRightToLeft":
+					(block.Text, block.FontSize, block.FontFamily, block.FlowDirection) = ("Jam", 80, new FontFamily(Italic), FlowDirection.RightToLeft);
+					break;
+				case "SmallLineHeight":
+					(block.Text, block.LineHeight, block.LineStackingStrategy) = ("Hello", 24, LineStackingStrategy.BlockLineHeight);
+					break;
+				case "TightDescenders":
+					(block.Text, block.TextLineBounds) = ("gjy", TextLineBounds.Tight);
+					break;
+				case "TightUnderline":
+					(block.Text, block.TextLineBounds, block.TextDecorations) = ("Hello", TextLineBounds.Tight, Windows.UI.Text.TextDecorations.Underline);
+					break;
+				case "TightUnderlinedEllipsis":
+					// The ellipsis takes the underline of the run it hides.
+					block.Text = "HELLO\u2026";
+					block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+					(block.Width, block.Text) = (Math.Ceiling(block.DesiredSize.Width) + 1, "");
+					(block.TextLineBounds, block.TextTrimming) = (TextLineBounds.Tight, TextTrimming.CharacterEllipsis);
+					block.Inlines.Add(new Run { Text = "HELLO" });
+					block.Inlines.Add(new Run { Text = "WWWWWW", TextDecorations = Windows.UI.Text.TextDecorations.Underline });
+					break;
+				case "LargeRun":
+					(block.FontSize, block.LineHeight, block.LineStackingStrategy) = (14, 20, LineStackingStrategy.BlockLineHeight);
+					block.Inlines.Add(new Run { Text = "a " });
+					block.Inlines.Add(new Run { Text = "Big", FontSize = 48 });
+					break;
+				case "NegativeSpacing":
+					(block.Text, block.CharacterSpacing) = ("Wide", -200);
+					break;
+				case "StackedMarks":
+					block.Text = "A\u0301\u0302\u0303\u0301a\u0323\u0326\u0323\u0326";
+					break;
+				default:
+					throw new ArgumentOutOfRangeException(nameof(kind));
+			}
+			Assert.IsTrue(await FontFamilyHelper.PreloadAsync(block.FontFamily, block.FontWeight, block.FontStretch, block.FontStyle), "The font failed to load.");
+			return block;
+		}
+
+		// Repaints cover the bounds a block reports, so ink outside them is cut off when the text appears and stays when it goes.
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26418")]
+		[DataRow("ItalicRight")]
+		[DataRow("ItalicLeft")]
+		[DataRow("ItalicRightToLeft")]
+		[DataRow("SmallLineHeight")]
+		[DataRow("TightDescenders")]
+		[DataRow("TightUnderline")]
+		[DataRow("TightUnderlinedEllipsis")]
+		[DataRow("LargeRun")]
+		[DataRow("NegativeSpacing")]
+		[DataRow("StackedMarks")]
+		public async Task When_Ink_Is_Past_Size_Then_It_Is_Within_Painted_Bounds(string kind)
+		{
+			var sut = await NewBlockWithInkPastItsSize(kind);
+			sut.HorizontalAlignment = HorizontalAlignment.Center;
+			sut.VerticalAlignment = VerticalAlignment.Center;
+			var root = new Grid { Width = 300, Height = 200, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { sut } };
+			await UITestHelper.Load(root);
+
+			Assert.IsTrue(sut.Visual.TryGetLocalContentBounds(out var localBounds));
+			var bounds = sut.TransformToVisual(root).TransformBounds(localBounds);
+			// Repaints add this margin to the bounds.
+			var margin = sut.Visual.DamageRegionSamplingMargin;
+			var repainted = new Windows.Foundation.Rect(bounds.X - margin, bounds.Y - margin, bounds.Width + 2 * margin, bounds.Height + 2 * margin);
+			var block = sut.TransformToVisual(root).TransformBounds(new Windows.Foundation.Rect(0, 0, sut.ActualWidth, sut.ActualHeight));
+			var ink = await GetInkBounds(root);
+
+			static bool Covers(Windows.Foundation.Rect rect, Windows.Foundation.Rect ink)
+				=> ink.Left >= Math.Floor(rect.Left) && ink.Top >= Math.Floor(rect.Top) && ink.Right <= Math.Ceiling(rect.Right) && ink.Bottom <= Math.Ceiling(rect.Bottom);
+			// The rows are made to draw past the block, so they test something.
+			Assert.IsFalse(Covers(block, ink), $"The ink {ink} is within the block {block}.");
+			Assert.IsTrue(Covers(repainted, ink), $"The ink {ink} is not within what is repainted for the bounds {bounds} of the block {block}.");
+			// And no further than the ink, or the lines where they reach further.
+			var tight = new Windows.Foundation.Rect(block.X - 1, block.Y - 1, block.Width + 3, block.Height + 3);
+			tight.Union(new Windows.Foundation.Rect(ink.X - 2, ink.Y - 2, ink.Width + 4, ink.Height + 4));
+			Assert.IsTrue(Covers(tight, bounds), $"The painted bounds {bounds} are wider than the ink {ink} and the block {block}.");
+		}
+
+		// The block's own rectangle is 1 px outside a clip or a scrolled viewport, some of its ink inside: that ink is drawn.
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26418")]
+		[DataRow("ItalicRight", false)]
+		[DataRow("ItalicLeft", false)]
+		[DataRow("SmallLineHeight", false)]
+		[DataRow("TightDescenders", false)]
+		[DataRow("NegativeSpacing", false)]
+		[DataRow("ItalicRight", true)]
+		[DataRow("SmallLineHeight", true)]
+		public async Task When_Block_Is_Clipped_Out_Then_Ink_Past_Size_Is_Painted(string kind, bool scrolled)
+		{
+			var sut = await NewBlockWithInkPastItsSize(kind);
+			sut.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+			var (width, height) = (Math.Ceiling(sut.DesiredSize.Width), Math.Ceiling(sut.DesiredSize.Height));
+			var origin = scrolled ? 500 : 0;
+			// Out on the side opposite to the one its ink reaches past.
+			var (left, top) = kind switch
+			{
+				"ItalicLeft" => (301.0, 50.0),
+				"SmallLineHeight" => (100.0, 151.0),
+				"TightDescenders" => (100.0, -1 - height),
+				_ => (-1 - width, 50.0),
+			};
+			Canvas.SetLeft(sut, origin + left);
+			Canvas.SetTop(sut, origin + top);
+			var canvas = new Canvas { Width = origin * 2 + 300, Height = origin * 2 + 150, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { sut } };
+			var host = new Grid { Width = 300, Height = 150 };
+			if (scrolled)
+			{
+				var scrollViewer = new ScrollViewer
+				{
+					HorizontalScrollMode = ScrollMode.Enabled,
+					HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+					VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+					Content = canvas,
+				};
+				host.Children.Add(scrollViewer);
+				await UITestHelper.Load(host);
+				scrollViewer.ChangeView(origin, origin, null, disableAnimation: true);
+				await WindowHelper.WaitFor(() => scrollViewer.HorizontalOffset == origin && scrollViewer.VerticalOffset == origin);
+			}
+			else
+			{
+				canvas.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, 300, 150) };
+				host.Children.Add(canvas);
+				await UITestHelper.Load(host);
+			}
+			await WindowHelper.WaitForIdle();
+
+			var ink = await GetInkBounds(host);
+
+			Assert.IsFalse(ink.IsEmpty, "The ink past the block's own rectangle is not painted inside the clip.");
+		}
+
+		// More would repaint too much, and take shadows around text off the analytic path.
+		[TestMethod]
+		[DataRow(TextWrapping.NoWrap)]
+		[DataRow(TextWrapping.Wrap)]
+		public async Task When_Ink_Is_Within_Lines_Then_Painted_Bounds_Are_The_Lines(TextWrapping wrapping)
+		{
+			var sut = new TextBlock { Text = "aaaa bbbb cccc dddd", FontSize = 14, TextWrapping = wrapping, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+			if (wrapping is TextWrapping.Wrap)
+			{
+				sut.Width = 100;
+			}
+			await UITestHelper.Load(sut);
+
+			Assert.IsTrue(sut.Visual.TryGetLocalContentBounds(out var bounds));
+
+			Assert.AreEqual(0, bounds.Left);
+			Assert.AreEqual(0, bounds.Top);
+			// A wrapped line keeps its trailing space.
+			var right = Math.Ceiling(sut.ActualWidth) + (wrapping is TextWrapping.Wrap ? 5 : 0);
+			Assert.IsTrue(bounds.Right <= right && bounds.Bottom <= Math.Ceiling(sut.ActualHeight), $"{bounds} is larger than the block, {sut.ActualWidth} x {sut.ActualHeight}.");
+		}
+
+		// The ink ends inside the border, even if right at its left edge, so its shadow stays on the analytic path.
+		[TestMethod]
+		[DataRow("Label")]
+		[DataRow("Title")]
+		[DataRow("Hello")]
+		public async Task When_Shadowed_Border_Holds_Flush_Text_Then_Shadow_Stays_Analytic(string text)
+		{
+			var border = new Border
+			{
+				Background = new SolidColorBrush(Microsoft.UI.Colors.White),
+				Shadow = new ThemeShadow(),
+				Translation = new System.Numerics.Vector3(0, 0, 32),
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center,
+				Child = new TextBlock { Text = text, FontSize = 14, FontFamily = new FontFamily("ms-appx:///Assets/Fonts/OpenSans/OpenSans-Regular.ttf#Open Sans") },
+			};
+			var root = new Grid { Width = 400, Height = 300, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { border } };
+			await UITestHelper.Load(root);
+			await WindowHelper.WaitForIdle();
+			// Rendering the tree makes the border reach a verdict on its shadow.
+			await UITestHelper.ScreenShot(root);
+
+			var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+			var visual = typeof(Microsoft.UI.Composition.Visual);
+			Assert.IsTrue((bool)visual.GetField("_hasAnalyticShadowVerdict", flags)!.GetValue(border.Visual)!, "The shadow was never rendered.");
+			Assert.IsFalse((bool)visual.GetField("_analyticShadowFailed", flags)!.GetValue(border.Visual)!, "The shadow left the analytic path.");
+		}
+
+		// The rectangle around every pixel that isn't close to white, in view pixels.
+		private static async Task<Windows.Foundation.Rect> GetInkBounds(FrameworkElement element)
+		{
+			// Its coordinates are view pixels, whatever the display's scale.
+			var screenshot = await UITestHelper.ScreenShot(element, opaque: true);
+			var ink = Windows.Foundation.Rect.Empty;
+			for (var y = 0; y < screenshot.Height; y++)
+			{
+				for (var x = 0; x < screenshot.Width; x++)
+				{
+					var pixel = screenshot.GetPixel(x, y);
+					if (pixel.R < 200 || pixel.G < 200 || pixel.B < 200)
+					{
+						ink.Union(new Windows.Foundation.Rect(x, y, 1, 1));
+					}
+				}
+			}
+			return ink;
+		}
+#endif
+
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif

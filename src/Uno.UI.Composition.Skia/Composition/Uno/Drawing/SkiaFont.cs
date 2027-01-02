@@ -6,6 +6,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Microsoft.UI.Composition;
 using SkiaSharp;
+using Windows.Foundation;
 using HbBuffer = HarfBuzzSharp.Buffer;
 
 namespace Uno.UI.Composition.Drawing;
@@ -68,6 +69,29 @@ internal sealed class SkiaFont : IFont
 	{
 		Span<ushort> glyphs = [glyph];
 		return _font.MeasureText(glyphs, null);
+	}
+
+	public bool TryGetGlyphInkBounds(ushort glyph, out Rect bounds)
+	{
+		if (_face.ColrOutlineSource is not null)
+		{
+			// Its plain glyphs are drawn from another typeface (see GetGlyphPath).
+			bounds = default;
+			return false;
+		}
+
+		// As hinted for this size. A scaled display hints the glyph for another one, which usually moves its edges by less than
+		// a pixel: the caller allows for that.
+		Span<SKRect> box = stackalloc SKRect[1];
+		_font.GetGlyphWidths([glyph], default, box);
+		if (SkiaFontProvider.UsesCoreText && !HasColorGlyphs && box[0].Width > 0)
+		{
+			// Skia's CoreText scaler adds a pixel for antialiasing on each side of an outline, which the caller allows for too.
+			box[0].Inflate(-1, -1);
+		}
+
+		bounds = new Rect(box[0].Left, box[0].Top, box[0].Width, box[0].Height);
+		return true;
 	}
 
 	public string FamilyName => _face.Typeface.FamilyName ?? string.Empty;

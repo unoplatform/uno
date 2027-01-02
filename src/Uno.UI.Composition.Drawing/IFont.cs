@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using Windows.Foundation;
 using Windows.UI;
 
 namespace Uno.UI.Composition.Drawing;
@@ -107,6 +108,29 @@ public interface IFont
 
 	/// <summary>The glyph's horizontal advance in pixels at this font's size.</summary>
 	float GetGlyphAdvance(ushort glyph);
+
+	/// <summary>
+	/// Gets a box that holds what this font draws for a glyph at this font's size: its outline, colour layers or bitmap.
+	/// </summary>
+	/// <param name="glyph">A glyph index of this font.</param>
+	/// <param name="bounds">
+	/// The box in pixels, from the glyph's origin on the baseline, y growing down (the top of a capital is negative).
+	/// A box without width or height means the glyph draws nothing.
+	/// </param>
+	/// <returns>
+	/// False when the font can't tell for this glyph; it may still tell for others. The caller then measures the outlines
+	/// <see cref="BuildGlyphRun"/> returns for it, which is slower and only right for a font that is drawn from them.
+	/// </returns>
+	/// <remarks>
+	/// Text is culled and repainted by this box. It may be larger than the ink and should not be smaller. The caller
+	/// allows for antialiasing, and for about a pixel of difference when the text is drawn at another scale.
+	/// The answer must stay the same for the life of the font: the text layer asks once per glyph, from the UI thread.
+	/// </remarks>
+	bool TryGetGlyphInkBounds(ushort glyph, out Rect bounds)
+	{
+		bounds = default;
+		return false;
+	}
 
 	/// <summary>The font's family name (used to group fallback runs); empty if unknown.</summary>
 	string FamilyName { get; }

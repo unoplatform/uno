@@ -5,8 +5,12 @@ using System.Numerics;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 #if __SKIA__
+using System.Buffers.Binary;
+using System.Threading.Tasks;
 using SkiaSharp;
 using Uno.UI.Composition.Drawing;
+using Uno.UI.RuntimeTests.Helpers;
+using Windows.Foundation;
 #endif
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
@@ -129,6 +133,161 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 			}
 
 			Assert.Inconclusive("No font with vertical GPOS mark positioning for X + U+0301 in this environment.");
+		}
+
+		// Text repaints within these bounds, so they hold everything the font draws, colour glyphs included. The mixed font is
+		// COLR v1, which ManagedFont draws as plain outlines; made v0, its triangle is drawn from layers that reach out of it.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26418")]
+		[DataRow(ItalicFontUri, false, false)]
+		[DataRow(ItalicFontUri, false, true)]
+		[DataRow(Given_SkiaColrOutlineSource.ColrFontUri, false, false)]
+		[DataRow(Given_SkiaColrOutlineSource.ColrFontUri, false, true)]
+		[DataRow(Given_SkiaColrOutlineSource.ColrFontUri, true, true)]
+		public async Task When_Glyph_Ink_Bounds_Are_Asked_Then_They_Cover_What_Is_Drawn(string uri, bool asColrV0, bool managed)
+		{
+			const float size = 40f;
+			var bytes = await AppPackageAssetHelper.ReadAllBytesAsync(uri);
+			if (asColrV0)
+			{
+				MakeTriangleColrV0(bytes);
+			}
+			using var data = SKData.CreateCopy(bytes);
+			using var typeface = SKTypeface.FromData(data, 0);
+			using var skFont = new SKFont(typeface, size) { Subpixel = true, Hinting = SKFontHinting.None };
+			IFont font = new SkiaFont(skFont, new SkiaFontFace(typeface));
+			if (managed)
+			{
+				Assert.IsTrue(ManagedFont.TryCreate(bytes, 0, size, out var managedFont));
+				font = managedFont;
+			}
+
+			var inked = 0;
+			for (var glyph = 0; glyph < Math.Min(typeface.GlyphCount, 200); glyph++)
+			{
+				if (!font.TryGetGlyphInkBounds((ushort)glyph, out var bounds))
+				{
+					Assert.IsTrue(!managed && (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS()), "Only a COLR font on CoreText can't tell.");
+					return;
+				}
+
+				var ink = GetInk(font, (ushort)glyph);
+				if (ink.IsEmpty)
+				{
+					Assert.IsTrue(bounds.Width <= 0 || bounds.Height <= 0, $"Glyph {glyph} has no ink, but the bounds {bounds}.");
+					continue;
+				}
+				inked++;
+				// Skia's box is that of the pixels, which leave out a row that is less than half covered.
+				var rounding = managed ? 0.01 : 0.5;
+				Assert.IsTrue(
+					bounds.Left <= ink.Left + rounding && bounds.Top <= ink.Top + rounding && bounds.Right >= ink.Right - rounding && bounds.Bottom >= ink.Bottom - rounding,
+					$"Glyph {glyph} draws {ink}, out of its bounds {bounds}.");
+				Assert.IsTrue(
+					bounds.Left >= ink.Left - 3 && bounds.Top >= ink.Top - 3 && bounds.Right <= ink.Right + 3 && bounds.Bottom <= ink.Bottom + 3,
+					$"Glyph {glyph} draws {ink}, far less than its bounds {bounds}.");
+			}
+			Assert.IsTrue(inked >= 4, $"Only {inked} glyphs have ink.");
+		}
+
+		// The glyph is hinted for the scale it is drawn at, the bounds are those at 100%: text repaints a pixel more for that.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26418")]
+		[DataRow(1f)]
+		[DataRow(1.25f)]
+		[DataRow(1.5f)]
+		[DataRow(2f)]
+		public async Task When_Drawn_At_Another_Scale_Then_Pixels_Are_Within_A_Pixel_Of_Glyph_Ink_Bounds(float scale)
+		{
+			using var data = SKData.CreateCopy(await AppPackageAssetHelper.ReadAllBytesAsync(ItalicFontUri));
+			using var typeface = SKTypeface.FromData(data, 0);
+			using var surface = SKSurface.Create(new SKImageInfo(200, 200, SKColorType.Bgra8888, SKAlphaType.Premul));
+			using var bitmap = new SKBitmap(surface.PeekPixels().Info);
+			using var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true };
+			const int origin = 100;
+			foreach (var size in new[] { 14f, 24f })
+			{
+				using var skFont = SkiaFontProvider.CreateSKFont(typeface, size);
+				var font = new SkiaFont(skFont, new SkiaFontFace(typeface));
+				for (var character = '!'; character <= '~'; character++)
+				{
+					Assert.IsTrue(font.TryGetGlyphInkBounds(font.GetGlyphIndex(character), out var bounds));
+					surface.Canvas.ResetMatrix();
+					surface.Canvas.Clear(SKColors.White);
+					surface.Canvas.Translate(origin, origin);
+					surface.Canvas.Scale(scale);
+					surface.Canvas.DrawText(character.ToString(), 0, 0, SKTextAlign.Left, skFont, paint);
+					Assert.IsTrue(surface.ReadPixels(bitmap.Info, bitmap.GetPixels(), bitmap.RowBytes, 0, 0));
+
+					var ink = Rect.Empty;
+					for (var y = 0; y < bitmap.Height; y++)
+					{
+						for (var x = 0; x < bitmap.Width; x++)
+						{
+							if (bitmap.GetPixel(x, y).Green < 235)
+							{
+								ink.Union(new Rect(x - origin, y - origin, 1, 1));
+							}
+						}
+					}
+
+					const double slack = 1;
+					Assert.IsTrue(
+						ink.Left >= Math.Floor((bounds.Left - slack) * scale) && ink.Top >= Math.Floor((bounds.Top - slack) * scale)
+							&& ink.Right <= Math.Ceiling((bounds.Right + slack) * scale) && ink.Bottom <= Math.Ceiling((bounds.Bottom + slack) * scale),
+						$"'{character}' at {size} px and scale {scale} draws the pixels {ink}, out of its bounds {bounds}.");
+				}
+			}
+		}
+
+		private const string ItalicFontUri = "ms-appx:///Assets/Fonts/OpenSans/OpenSans_Condensed-MediumItalic.ttf";
+
+		// What a glyph drawn at the origin fills: its outline, its colour layers, or the pixels of its image that aren't clear.
+		private static Rect GetInk(IFont font, ushort glyph)
+		{
+			var elements = new System.Collections.Generic.List<GlyphRunElement>();
+			font.BuildGlyphRun(new ManagedGeometryFactory(), [glyph], [Vector2.Zero], 0f, elements);
+			var ink = Rect.Empty;
+			foreach (var element in elements)
+			{
+				switch (element)
+				{
+					case GlyphOutlineRef outline:
+						ink.Union(outline.Outline.Bounds);
+						break;
+					case GlyphColorLayers colorLayers:
+						foreach (var layer in colorLayers.Layers)
+						{
+							ink.Union(layer.Geometry.Bounds);
+							layer.Geometry.Dispose();
+						}
+						break;
+					case GlyphImage image:
+						for (var i = 0; i < image.PixelWidth * image.PixelHeight; i++)
+						{
+							if (image.Pixels[i * 4 + 3] > 0)
+							{
+								ink.Union(new Rect(image.X + i % image.PixelWidth, image.Y + i / image.PixelWidth, 1, 1));
+							}
+						}
+						break;
+				}
+			}
+
+			return ink;
+		}
+
+		private static void MakeTriangleColrV0(byte[] font)
+		{
+			var tables = font.AsSpan(12);
+			while (!tables[..4].SequenceEqual("COLR"u8))
+			{
+				tables = tables[16..];
+			}
+			var colr = font.AsSpan(BinaryPrimitives.ReadInt32BigEndian(tables[8..]));
+			colr[1] = 0;
+			// The only v0 colour glyph has the same box as its layers. They go to the smaller triangle, glyph 2, instead.
+			BinaryPrimitives.WriteUInt16BigEndian(colr[BinaryPrimitives.ReadInt32BigEndian(colr[4..])..], 2);
 		}
 
 		// Extracts the monochrome outline from a run of (here, non-colour) glyphs; disposes any colour-layer geometry.
