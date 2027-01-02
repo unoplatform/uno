@@ -393,18 +393,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 #endif
 
-#if __SKIA__
-		[Uno.NotImplemented("__SKIA__")]
-#endif
 		public CharacterCasing CharacterCasing
 		{
 			get => (CharacterCasing)this.GetValue(CharacterCasingProperty);
 			set => this.SetValue(CharacterCasingProperty, value);
 		}
 
-#if __SKIA__
-		[Uno.NotImplemented("__SKIA__")]
-#endif
 		public static DependencyProperty CharacterCasingProperty { get; } =
 			DependencyProperty.Register(
 				nameof(CharacterCasing),

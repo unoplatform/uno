@@ -448,7 +448,7 @@ public class Given_ImeSessionCoordinator_RootOwnership
 		public CharacterCasing CharacterCasing => CharacterCasing.Normal;
 		public List<string> Callbacks { get; } = new();
 
-		public void UpdateTextFromNative(string text, int selectionStart, int selectionLength)
+		public void UpdateTextFromNative(string text, int selectionStart, int selectionLength, IReadOnlyList<NativeTextEdit>? edits)
 		{
 		}
 

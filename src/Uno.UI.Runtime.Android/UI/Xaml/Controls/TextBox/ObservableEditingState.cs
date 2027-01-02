@@ -239,7 +239,7 @@ internal class ObservableEditingState : SpannableStringBuilder
 				oldText,
 				start,
 				end,
-				tb?.ToString() ?? "",
+				tb?.ToString().Substring(tbstart, tbend - tbstart) ?? "",
 				SelectionStart,
 				SelectionEnd,
 				ComposingStart,

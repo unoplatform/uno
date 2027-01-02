@@ -70,6 +70,15 @@ internal partial class MultilineInvisibleTextBoxView : UITextView, IInvisibleTex
 		}
 	}
 
+	// UIKit replaces a word like this for a spelling suggestion, without asking the delegate.
+	public override void ReplaceText(UITextRange range, string text)
+	{
+		var start = (int)GetOffsetFromPosition(BeginningOfDocument, range.Start);
+		var length = (int)GetOffsetFromPosition(range.Start, range.End);
+		TextBoxViewExtension?.OnNativeEdit(Text, new NSRange(start, length), text);
+		base.ReplaceText(range, text);
+	}
+
 	public bool IsComposing => ImeExtension?.IsComposing == true;
 
 	private AppleUIKitImeTextBoxExtension? ImeExtension => TextBoxViewExtension?.GetImeExtension(this);
@@ -107,7 +116,7 @@ internal partial class MultilineInvisibleTextBoxView : UITextView, IInvisibleTex
 		}
 	}
 
-	internal void OnTextChanged()
+	internal void OnTextChanged(bool isTextEdit = true)
 	{
 		if (_settingTextFromManaged)
 		{
@@ -116,7 +125,7 @@ internal partial class MultilineInvisibleTextBoxView : UITextView, IInvisibleTex
 
 		if (_textBoxViewExtension?.GetTarget() is { } textBoxView)
 		{
-			textBoxView.ProcessNativeTextInput(this, Text);
+			textBoxView.ProcessNativeTextInput(this, Text, isTextEdit);
 		}
 	}
 

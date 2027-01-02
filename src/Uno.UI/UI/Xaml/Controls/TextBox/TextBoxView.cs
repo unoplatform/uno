@@ -195,7 +195,11 @@ namespace Microsoft.UI.Xaml.Controls
 				if (modifiedText != newText)
 				{
 					SetTextNative(modifiedText);
-					if (modifiedText == oldText)
+					// An edit whose cased text is the old text was applied all the same, and keeps the caret it left.
+					var isCasedToOldText = applied
+						&& Core is { CharacterCasing: not CharacterCasing.Normal }
+						&& CharacterCasingExtensions.EqualsIgnoringCase(newText, oldText);
+					if (modifiedText == oldText && !isCasedToOldText)
 					{
 						// The native textbox received new input -> sent it to uno -> uno changed it back to the original value
 						// In that case, SetTextNative will reset the selection and we need to reapply it.

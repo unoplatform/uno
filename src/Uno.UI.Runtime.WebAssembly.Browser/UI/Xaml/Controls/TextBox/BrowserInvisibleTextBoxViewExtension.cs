@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices.JavaScript;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -18,6 +19,8 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 	private readonly TextBoxView _view;
 	private bool _isNativeInputActive;
 	private bool _suppressSoftwareKeyboard;
+	// The hint the input was given when this TextBox took it.
+	private string _autocapitalize = "";
 
 	// Set while the TextBox applies a change the input reported, so what it writes back is known to be an echo.
 	private static bool _isSyncingFromNative;
@@ -86,8 +89,10 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 		}
 	}
 
+	// The edit replaced removedText at editStart with insertedLength characters of text. removedText is null when the input only
+	// reports its value again.
 	[JSExport]
-	private static void OnInputTextChanged(string text, int selectionStart, int selectionLength) => RunSyncingFromNative(() =>
+	private static void OnInputTextChanged(string text, int selectionStart, int selectionLength, int editStart, string? removedText, int insertedLength, bool isComposing) => RunSyncingFromNative(() =>
 	{
 		var xamlRoot = WebAssemblyWindowWrapper.Instance.XamlRoot;
 		// We are expecting this to be called only when the TextBox is focused, as it's the result of an interaction with the native HTML input.
@@ -96,7 +101,18 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 			case ITextBoxHost { Core: { } core }:
 				// A multi-line TextBox's textarea breaks lines with \n where the TextBox uses \r: a text differing only
 				// by them is not an edit of the TextBox's own, which it would echo back and revert the caret for.
-				core.ApplyNativeInput(text.Replace('\n', '\r'), selectionStart, selectionLength);
+				text = text.Replace('\n', '\r');
+				// Only casing reads the edit. One that doesn't fit the text is left out, so the TextBox compares the texts.
+				IReadOnlyList<NativeTextEdit>? edits = null;
+				if (core.CharacterCasing != CharacterCasing.Normal)
+				{
+					edits = removedText is null ? []
+						: editStart >= 0 && insertedLength >= 0 && editStart <= text.Length - insertedLength
+							? [new NativeTextEdit(editStart, removedText.Replace('\n', '\r'), text.Substring(editStart, insertedLength), isComposing)]
+							: null;
+				}
+
+				core.ApplyNativeInput(text, selectionStart, selectionLength, edits);
 				break;
 			case RichEditBox richEditBox:
 				richEditBox.UpdateTextFromNative(text, selectionStart, selectionLength);
@@ -105,7 +121,7 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 	});
 
 	[JSExport]
-	private static Task OnInputTextChangedAsync(string text, int selectionStart, int selectionLength, int generation)
+	private static Task OnInputTextChangedAsync(string text, int selectionStart, int selectionLength, int editStart, string? removedText, int insertedLength, bool isComposing, int generation)
 	{
 		// Queued by the browser thread: if the TextBox has written to the input since, the input's state is what counts.
 		var state = NativeMethods.GetSelectionState();
@@ -114,9 +130,10 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 			text = NativeMethods.GetValue();
 			selectionStart = state[1];
 			selectionLength = state[2];
+			removedText = null;
 		}
 
-		OnInputTextChanged(text, selectionStart, selectionLength);
+		OnInputTextChanged(text, selectionStart, selectionLength, editStart, removedText, insertedLength, isComposing);
 
 		return Task.CompletedTask;
 	}
@@ -284,6 +301,7 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 	public void StartEntry(bool suppressSoftwareKeyboard = false)
 	{
 		_suppressSoftwareKeyboard = suppressSoftwareKeyboard;
+		_autocapitalize = GetAutocapitalizeValue();
 		var host = _view.Host;
 		_isNativeInputActive = NativeMethods.Focus(
 			host?.Owner.Visual.Handle ?? 0,
@@ -296,7 +314,8 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 				_ => false,
 			},
 			suppressSoftwareKeyboard ? "none" : GetInputModeValue(),
-			GetEnterKeyHintValue());
+			GetEnterKeyHintValue(),
+			_autocapitalize);
 
 		if (_isNativeInputActive)
 		{
@@ -456,6 +475,12 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 			// when this TextBox is the one in focus
 			return;
 		}
+		if (_isNativeInputActive && _autocapitalize != GetAutocapitalizeValue() && !IsHostComposing)
+		{
+			// The keyboard only reads the hint when an input gets focus, so the TextBox takes the entry again with a new one.
+			StartEntry(_suppressSoftwareKeyboard);
+			return;
+		}
 		if (GetEnterKeyHintValue() is { } enterKeyHintValue)
 		{
 			NativeMethods.SetEnterKeyHint(enterKeyHintValue);
@@ -495,7 +520,17 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 
 	private bool GetSpellCheckEnabled() => _view.Host?.IsSpellCheckEnabled ?? true;
 
+	private bool IsHostComposing => _view.Host is IImeSessionHost { IsComposing: true };
+
 	private bool GetAcceptsReturn() => _view.Host is IImeSessionHost { AcceptsReturn: true };
+
+	// The TextBox cases what is entered anyway; the keyboard's shift state only shows what will be typed.
+	private string GetAutocapitalizeValue() => (_view.Host as IImeSessionHost)?.CharacterCasing switch
+	{
+		CharacterCasing.Upper => "characters",
+		CharacterCasing.Lower => "none",
+		_ => "",
+	};
 
 	private static partial class NativeMethods
 	{
@@ -515,7 +550,7 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 		public static partial void RestartComposition();
 
 		[JSImport("globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.focus")]
-		public static partial bool Focus(IntPtr handle, bool isPassword, string? text, bool acceptsReturn, string inputMode, string enterKeyHint);
+		public static partial bool Focus(IntPtr handle, bool isPassword, string? text, bool acceptsReturn, string inputMode, string enterKeyHint, string autocapitalize);
 
 		[JSImport("globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.blur")]
 		public static partial void Blur(IntPtr handle);

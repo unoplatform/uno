@@ -208,11 +208,13 @@ internal sealed class TextInputPlugin
 			return;
 		}
 
+		// Lower and Normal casing give the same input type: restarting the input would only reset the keyboard.
 		if ((update & (
 			ImeSessionUpdate.InputScope |
 			ImeSessionUpdate.TextPrediction |
 			ImeSessionUpdate.AcceptsReturn |
-			ImeSessionUpdate.SpellCheck)) != 0)
+			ImeSessionUpdate.SpellCheck)) != 0
+			|| ((update & ImeSessionUpdate.CharacterCasing) != 0 && ConvertInputScope(host) != _inputTypes))
 		{
 			UpdateInputOptions(host);
 			_pendingCompositionRange = _inputConnection?.GetComposingRange();

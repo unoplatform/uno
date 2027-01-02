@@ -56,7 +56,8 @@ internal sealed partial class WasmImeTextBoxExtension : IImeTextBoxExtension
 			ImeSessionUpdate.InputScope |
 			ImeSessionUpdate.TextPrediction |
 			ImeSessionUpdate.AcceptsReturn |
-			ImeSessionUpdate.SpellCheck)) != 0)
+			ImeSessionUpdate.SpellCheck |
+			ImeSessionUpdate.CharacterCasing)) != 0)
 		{
 			host.TextBoxView?.UpdateProperties();
 		}

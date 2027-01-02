@@ -66,7 +66,13 @@ internal partial class MultilineInvisibleTextBoxDelegate : UITextViewDelegate
 			//}
 
 			// Typing and pasting go in only when they fit; deleting and putting the TextBox's own text back always do.
-			return InvisibleTextBoxViewExtension.IsAllowedByMaxLength(host, textBoxView.Text, range, replacementString);
+			if (!InvisibleTextBoxViewExtension.IsAllowedByMaxLength(host, textBoxView.Text, range, replacementString))
+			{
+				return false;
+			}
+
+			textBoxView.TextBoxViewExtension?.OnNativeEdit(textBoxView.Text, range, replacementString);
+			return true;
 		}
 
 		return true;
@@ -94,7 +100,7 @@ internal partial class MultilineInvisibleTextBoxDelegate : UITextViewDelegate
 	public override void EditingEnded(UITextView textView)
 	{
 		var bindableTextView = textView as MultilineInvisibleTextBoxView;
-		bindableTextView?.OnTextChanged();
+		bindableTextView?.OnTextChanged(isTextEdit: false);
 
 		if (_textBoxViewExtension.GetTarget()?.Owner.Host?.Owner is { FocusState: not FocusState.Unfocused } control)
 		{

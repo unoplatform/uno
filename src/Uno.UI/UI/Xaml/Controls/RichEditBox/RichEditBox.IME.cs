@@ -114,7 +114,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		CharacterCasing IImeSessionHost.CharacterCasing => CharacterCasing;
 
-		void IImeSessionHost.UpdateTextFromNative(string text, int selectionStart, int selectionLength)
+		void IImeSessionHost.UpdateTextFromNative(string text, int selectionStart, int selectionLength, IReadOnlyList<NativeTextEdit>? edits)
 			=> UpdateTextFromNative(text, selectionStart, selectionLength);
 
 		void IImeSessionHost.SelectFromNative(int selectionStart, int selectionLength)
