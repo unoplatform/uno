@@ -39,6 +39,20 @@ public partial class DependencyObject
 
 	internal bool IsProcessingEnterLeave => _isProcessingEnterLeave;
 
+	// MUX Reference CDependencyObject.h, tag winui3/release/2.7.2, lines 619-625
+	/// <summary>
+	/// Returns the object this one inherits property values from.
+	/// </summary>
+	/// <param name="fLogicalParent">Not used here, used in the FrameworkElement override.</param>
+	internal virtual DependencyObject? GetInheritanceParentInternal(bool fLogicalParent = false)
+		=> Parent as DependencyObject;
+
+	/// <summary>
+	/// Uno specific: true for an element that stands between a parent and child WinUI connects directly. It hands inherited
+	/// values to its children without taking them on.
+	/// </summary>
+	private protected virtual bool OnlyForwardsInheritedValues => false;
+
 	/// <summary>
 	/// Whether this object is part of the live tree — WinUI's CDependencyObject::IsActive()
 	/// (m_bitFields.fLive). UIElements carry the bit on UIElement.IsActiveInVisualTree.
