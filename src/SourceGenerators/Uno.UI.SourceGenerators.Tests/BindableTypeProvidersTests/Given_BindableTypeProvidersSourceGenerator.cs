@@ -186,6 +186,39 @@ public class Given_BindableTypeProvidersSourceGenerator
 		test.GeneratedCode.Should().NotMatchRegex(@"\)\]\s+private static object CreateInstance\(\) => new global::MyProject\.OtherNamespaceAttribute\(\);");
 	}
 
+	[TestMethod]
+	public async Task When_GeneratedBindableCustomProperty_Then_Metadata_Generated()
+	{
+		// CsWinRT's attribute marks a type for trimming-safe '{Binding}' on WinUI, so code shared with WinUI only needs one attribute.
+		var test = CreateTest("""
+			namespace MyProject;
+
+			[WinRT.GeneratedBindableCustomProperty]
+			public partial class Token
+			{
+				public string DisplayText { get; set; }
+			}
+
+			[WinRT.GeneratedBindableCustomProperty(new[] { nameof(Name) }, new global::System.Type[0])]
+			public partial class FilteredToken
+			{
+				public string Name { get; set; }
+			}
+
+			public class NotBindable
+			{
+				public string Ignored { get; set; }
+			}
+			""");
+
+		await test.RunAsync();
+
+		test.GeneratedCode.Should().Contain("typeof(global::MyProject.Token)");
+		test.GeneratedCode.Should().Contain("bindableType.AddProperty(\"DisplayText\"");
+		test.GeneratedCode.Should().Contain("typeof(global::MyProject.FilteredToken)");
+		test.GeneratedCode.Should().NotContain("typeof(global::MyProject.NotBindable)");
+	}
+
 	private static Test CreateTest(int typeCount, params string[] preprocessorSymbols)
 		=> CreateTest(GenerateBindableTypes(typeCount), typeCount >= DictionaryModeTypeCount, preprocessorSymbols);
 

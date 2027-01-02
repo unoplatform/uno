@@ -312,7 +312,8 @@ namespace Uno.UI.Tasks.LinkerHintsGenerator
 		{
 			return type.CustomAttributes.Any(attr =>
 				attr.AttributeType.FullName == "BindableAttribute" ||
-				attr.AttributeType.FullName.EndsWith(".BindableAttribute", StringComparison.Ordinal));
+				attr.AttributeType.FullName.EndsWith(".BindableAttribute", StringComparison.Ordinal) ||
+				attr.AttributeType.FullName == "WinRT.GeneratedBindableCustomPropertyAttribute");
 		}
 
 		private PreservePropertyInfoMap FindReferencedPropertyTypes(IEnumerable<TypeDefinition> bindableTypes, TypeDefinitionCache typeCache)
