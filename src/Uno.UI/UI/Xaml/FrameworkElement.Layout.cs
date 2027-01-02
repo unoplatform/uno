@@ -249,6 +249,8 @@ namespace Microsoft.UI.Xaml
 
 		}
 
+		private protected override bool HasFiniteMaxWidth() => double.IsFinite(this.GetMinMax().max.Width);
+
 		private void InnerMeasureCore(Size availableSize)
 		{
 			if (_traceLayoutCycle && this.Log().IsEnabled(LogLevel.Warning))
@@ -320,7 +322,24 @@ namespace Microsoft.UI.Xaml
 			//	frameworkAvailableSize = availableSize;
 			//}
 
-			var desiredSize = MeasureOverride(frameworkAvailableSize);
+			// A fixed-width item can exceed the viewport, but its content must fit the item's width.
+			Size desiredSize;
+			if (IsInNonClippingTree && double.IsFinite(maxWidth) && !HasWidthConstrainedAncestor)
+			{
+				HasWidthConstrainedAncestor = true;
+				try
+				{
+					desiredSize = MeasureOverride(frameworkAvailableSize);
+				}
+				finally
+				{
+					HasWidthConstrainedAncestor = false;
+				}
+			}
+			else
+			{
+				desiredSize = MeasureOverride(frameworkAvailableSize);
+			}
 
 			// We need to round now since we save the values off, and use them to determine
 			// if a layout clip will be applied.
@@ -410,6 +429,11 @@ namespace Microsoft.UI.Xaml
 					{
 						clippedDesiredHeight = availableSize.Height;
 					}
+				}
+				else if (HasWidthConstrainedAncestor && clippedDesiredWidth > availableSize.Width)
+				{
+					// Uno specific: only the width is bounded, the height keeps the non-clipping behavior.
+					clippedDesiredWidth = availableSize.Width;
 				}
 
 				//  Note: unclippedDesiredSize is needed in ArrangeCore,

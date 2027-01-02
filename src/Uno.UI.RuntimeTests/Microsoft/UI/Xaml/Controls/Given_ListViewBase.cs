@@ -105,6 +105,165 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	[RunsOnUIThread]
 	public partial class Given_ListViewBase // test cases
 	{
+		private ListView CreateHorizontallyScrollableList()
+		{
+			var list = new ListView { Width = 300, Height = 180, ItemsPanel = NoCacheItemsStackPanel };
+			ScrollViewer.SetHorizontalScrollMode(list, ScrollMode.Auto);
+			ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Auto);
+			return list;
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21463")]
+		// WinUI has the same issue: https://github.com/microsoft/microsoft-ui-xaml/issues/9860
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_HorizontallyScrollable_FixedWidthButtons()
+		{
+			var list = CreateHorizontallyScrollableList();
+			list.Items.Add(new Button { Width = 40 });
+			list.Items.Add(new Button { Width = 40 });
+			list.Items.Add(new Button { Width = 40 });
+
+			await UITestHelper.Load(list);
+
+			// Measure the content after the ItemsStackPanel has entered non-clipping mode.
+			foreach (Button button in list.Items)
+			{
+				button.Content = "Click Me";
+			}
+
+			list.UpdateLayout();
+			foreach (Button button in list.Items)
+			{
+				var presenter = button.FindFirstDescendant<ContentPresenter>();
+				Assert.IsNotNull(presenter);
+				Assert.AreEqual(40d, button.ActualWidth);
+				Assert.AreEqual(40d, presenter.ActualWidth);
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21463")]
+		public async Task When_HorizontallyScrollable_TallContent()
+		{
+			var list = CreateHorizontallyScrollableList();
+			var content = new Border();
+			list.Items.Add(new Border { Width = 100, Height = 400, Child = content });
+
+			await UITestHelper.Load(list);
+
+			content.Height = 600;
+			list.UpdateLayout();
+			Assert.AreEqual(600d, content.DesiredSize.Height);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21463")]
+		// WinUI has the same issue: https://github.com/microsoft/microsoft-ui-xaml/issues/9860
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		[DataRow(150d, 40d)]
+		[DataRow(40d, 150d)]
+		[DataRow(150d, 40d, 150d, 40d)]
+		public async Task When_HorizontallyScrollable_FixedWidthButtons_WidthChanges(double initial, double next, double? third = null, double? fourth = null)
+		{
+			var list = CreateHorizontallyScrollableList();
+			for (var i = 0; i < 3; i++)
+			{
+				list.Items.Add(new Button { Width = initial, Content = "Click Here!" });
+			}
+
+			await UITestHelper.Load(list);
+
+			foreach (var width in new[] { (double?)next, third, fourth }.Where(w => w is not null).Select(w => w.Value))
+			{
+				foreach (Button button in list.Items)
+				{
+					button.Width = width;
+				}
+
+				list.UpdateLayout();
+				foreach (Button button in list.Items)
+				{
+					var text = button.FindFirstDescendant<TextBlock>();
+					Assert.IsNotNull(text);
+					Assert.AreEqual(width, button.ActualWidth, $"Button width after resizing to {width}");
+					Assert.IsTrue(text.DesiredSize.Width <= width, $"TextBlock DesiredSize.Width {text.DesiredSize.Width} exceeds the Button width {width}");
+				}
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21463")]
+		public async Task When_HorizontallyScrollable_WiderThanViewport()
+		{
+			var list = CreateHorizontallyScrollableList();
+			list.ItemTemplate = (DataTemplate)XamlReader.Load("""
+				<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+					<Border Width="600" Height="40" />
+				</DataTemplate>
+				""");
+			list.ItemsSource = new[] { "Row" };
+
+			await UITestHelper.Load(list);
+
+			var scroll = list.FindFirstDescendant<ScrollViewer>();
+			Assert.IsTrue(scroll.ExtentWidth >= 600, $"Extent width: {scroll.ExtentWidth}");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21463")]
+		// WinUI has the same issue: https://github.com/microsoft/microsoft-ui-xaml/issues/9860
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_HorizontallyScrollable_FixedWidth_DescendantChanges()
+		{
+			var list = CreateHorizontallyScrollableList();
+			var text = new TextBlock { Text = "A" };
+			var border = new Border { Width = 40, Child = text };
+			list.Items.Add(border);
+
+			await UITestHelper.Load(list);
+
+			// Only the descendant is invalidated, the fixed-width element is not measured itself.
+			text.Text = "A much longer text than the border";
+			list.UpdateLayout();
+
+			Assert.AreEqual(40d, border.ActualWidth);
+			Assert.IsTrue(text.DesiredSize.Width <= 40, $"TextBlock DesiredSize.Width {text.DesiredSize.Width} exceeds the Border width");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21463")]
+		public async Task When_HorizontallyScrollable_Nested_WiderThanViewport()
+		{
+			var inner = CreateHorizontallyScrollableList();
+			var row = new Border { Width = 600, Height = 40 };
+			var rowContent = new Border { Width = 500, Height = 20 };
+			row.Child = rowContent;
+			inner.Items.Add(row);
+
+			var list = CreateHorizontallyScrollableList();
+			var outerItem = new Border { Width = 300, Child = inner };
+			list.Items.Add(outerItem);
+
+			await UITestHelper.Load(list);
+
+			var scroll = inner.FindFirstDescendant<ScrollViewer>();
+			Assert.IsTrue(scroll.ExtentWidth >= 600, $"Extent width: {scroll.ExtentWidth}");
+
+			// Measure the inner row again as part of the outer item's measure pass.
+			row.Width = 700;
+			outerItem.InvalidateMeasure();
+			inner.InvalidateMeasure();
+			list.UpdateLayout();
+			Assert.AreEqual(700d, row.ActualWidth);
+			Assert.IsTrue(scroll.ExtentWidth >= 700, $"Extent width after the outer item is measured again: {scroll.ExtentWidth}");
+
+			// Measure only a descendant of the inner row.
+			rowContent.Width = 650;
+			list.UpdateLayout();
+			Assert.AreEqual(650d, rowContent.ActualWidth);
+		}
+
 		[TestMethod]
 		[RunsOnUIThread]
 		public void ValidSelectionChange()
