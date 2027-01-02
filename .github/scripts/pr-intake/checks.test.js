@@ -227,6 +227,13 @@ test('public-api-docs: a file that cannot be read is not reported as documented'
 	assert.equal((await publicApiDocs.evaluate(unreadable)).status, 'pending');
 });
 
+test('public-api-docs: a file whose diff GitHub leaves out is not reported as having no new API', async () => {
+	const result = await publicApiDocs.evaluate(ctx({ files: [{ filename: 'src/Uno.UI/Big.cs', additions: 9000 }] }));
+	assert.equal(result.status, 'pending');
+	const renamed = await publicApiDocs.evaluate(ctx({ files: [{ filename: 'src/Uno.UI/Moved.cs', status: 'renamed', additions: 0 }] }));
+	assert.equal(renamed.status, 'skip');
+});
+
 test('public-api-docs: docs change or excluded paths', async () => {
 	const patch = '+public class X { }';
 	const withDocs = await publicApiDocs.evaluate(ctx({ files: [{ filename: 'src/Uno.UI/X.cs', patch }, 'doc/articles/x.md'] }));

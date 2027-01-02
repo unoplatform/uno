@@ -177,6 +177,13 @@ test('public API in a file that cannot be read keeps the docs check pending', as
 	assert.equal(outcome.results.find(r => r.id === 'public-api-docs').status, 'pending');
 });
 
+test('a file whose diff GitHub leaves out keeps the docs check pending', async () => {
+	const files = [{ filename: 'src/Uno.UI/Api.cs', status: 'modified', additions: 9000 }, 'src/Uno.UI.RuntimeTests/T.cs'];
+	const github = fakeGitHub({ files });
+	const [outcome] = await runWith(github, prEvent(makePr()));
+	assert.equal(outcome.results.find(r => r.id === 'public-api-docs').status, 'pending');
+});
+
 test('enforced: drafts are not converted again', async () => {
 	const pr = makePr({ title: 'bad title', draft: true });
 	const github = fakeGitHub({ pr });
