@@ -8,7 +8,28 @@ using System.Security.Cryptography;
 
 namespace Uno.UI.SourceGenerators.XamlGenerator;
 
-public record ResourceDetails(string Assembly, string FileName, string Key);
+public record ResourceDetails(string Assembly, string FileName, string Key)
+{
+	/// <summary>
+	/// Starts the member of an attached property in a resource key.
+	/// </summary>
+	internal const string AttachedMemberPrefix = "[using:";
+
+	/// <summary>
+	/// Splits the key into the x:Uid, which can contain dots, and the member it applies to:
+	/// "uid.member", or "uid.[using:namespace]type.member" for attached properties.
+	/// </summary>
+	public (string Uid, string Member)? SplitKey()
+	{
+		var separator = Key.IndexOf("." + AttachedMemberPrefix, StringComparison.Ordinal);
+		if (separator == -1)
+		{
+			separator = Key.LastIndexOf('.');
+		}
+
+		return separator == -1 ? null : (Key.Substring(0, separator), Key.Substring(separator + 1));
+	}
+}
 
 /// <summary>
 /// Resources management and lookup
@@ -53,15 +74,11 @@ internal class ResourceDetailsCollection
 				_resourcesByFileNameThenUid[resource.FileName] = partialResources = new();
 			}
 
-			var memberIndex = resource.Key.IndexOf('.');
-
-			if (memberIndex != -1)
+			if (resource.SplitKey() is var (uid, _))
 			{
-				var partialName = resource.Key.Substring(0, memberIndex);
-
-				if (!partialResources.TryGetValue(partialName, out var partials))
+				if (!partialResources.TryGetValue(uid, out var partials))
 				{
-					partialResources[partialName] = partials = new();
+					partialResources[uid] = partials = new();
 				}
 
 				partials.Add(resource);

@@ -833,19 +833,6 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		private static string GetTrimmedNamespace(string nsNamespace)
 			=> nsNamespace.TrimStart("using:");
 
-		private IEnumerable<string> FindLocalizableProperties(INamedTypeSymbol? type)
-		{
-			while (type != null)
-			{
-				foreach (var prop in _metadataHelper.FindLocalizableDeclaredProperties(type))
-				{
-					yield return prop;
-				}
-
-				type = type.BaseType;
-			}
-		}
-
 		private IEnumerable<(INamedTypeSymbol ownerType, string property)> FindLocalizableAttachedProperties(string uid)
 		{
 			foreach (var resource in _resourceDetailsCollection.FindByUId(uid))
@@ -855,12 +842,9 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				// Example:
 				// OpenVideosButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip
 
-				var firstDotIndex = resource.Key.IndexOf('.');
-				var propertyPath = resource.Key.Substring(firstDotIndex + 1);
+				const string usingPattern = ResourceDetails.AttachedMemberPrefix;
 
-				const string usingPattern = "[using:";
-
-				if (propertyPath.StartsWith(usingPattern, StringComparison.Ordinal))
+				if (resource.SplitKey() is var (_, propertyPath) && propertyPath.StartsWith(usingPattern, StringComparison.Ordinal))
 				{
 					var lastDotIndex = propertyPath.LastIndexOf('.');
 

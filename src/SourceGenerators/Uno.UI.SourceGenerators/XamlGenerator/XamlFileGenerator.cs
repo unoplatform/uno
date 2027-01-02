@@ -4106,33 +4106,19 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		}
 
 		/// <summary>
-		/// Build localized properties which have not been set in the xaml.
+		/// Build localized string properties which have not been set in the xaml.
 		/// </summary>
 		private bool BuildInlineLocalizedProperties(IIndentedStringBuilder writer, XamlObjectDefinition objectDefinition, INamedTypeSymbol? objectDefinitionType, bool isInInitializer = true)
 		{
 			TryAnnotateWithGeneratorSource(writer);
-			var objectUid = GetObjectUid(objectDefinition);
 
 			var ret = false;
-			if (objectUid != null)
+			foreach (var (propertyName, propertyType, localizedValue) in FindLocalizedProperties(objectDefinition, objectDefinitionType))
 			{
-				var candidateProperties = FindLocalizableProperties(objectDefinitionType)
-					.Except(objectDefinition.Members.Select(m => m.Member.Name));
-				foreach (var prop in candidateProperties)
+				if (IsLocalizablePropertyType(propertyType))
 				{
-					var localizedValue = BuildLocalizedResourceValue(null, prop, objectUid);
-					if (localizedValue != null)
-					{
-						ret = true;
-						if (isInInitializer)
-						{
-							writer.AppendLineInvariantIndented("{0} = {1},", prop, localizedValue);
-						}
-						else
-						{
-							writer.AppendLineInvariantIndented("{0} = {1};", prop, localizedValue);
-						}
-					}
+					ret = true;
+					writer.AppendLineInvariantIndented(isInInitializer ? "{0} = {1}," : "{0} = {1};", propertyName, localizedValue);
 				}
 			}
 
@@ -4140,7 +4126,33 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		}
 
 		/// <summary>
-		/// Build localized properties which have not been set in the xaml.
+		/// Finds the properties which have a localized value, and have not been set in the xaml.
+		/// </summary>
+		private IEnumerable<(string name, INamedTypeSymbol type, string localizedValue)> FindLocalizedProperties(XamlObjectDefinition objectDefinition, INamedTypeSymbol? objectDefinitionType)
+		{
+			if (GetObjectUid(objectDefinition) is not { } objectUid || objectDefinitionType is null)
+			{
+				yield break;
+			}
+
+			var explicitMembers = new HashSet<string>(objectDefinition.Members.Select(m => m.Member.Name));
+
+			foreach (var resource in _resourceDetailsCollection.FindByUId(objectUid))
+			{
+				// Attached properties are found by FindLocalizableAttachedProperties.
+				if (resource.SplitKey() is var (_, propertyName)
+					&& !propertyName.StartsWith(ResourceDetails.AttachedMemberPrefix, StringComparison.Ordinal)
+					&& !explicitMembers.Contains(propertyName)
+					&& objectDefinitionType.GetPropertyWithName(propertyName) is { IsReadOnly: false, DeclaredAccessibility: Accessibility.Public, Type: INamedTypeSymbol propertyType }
+					&& BuildLocalizedResourceValue(null, propertyName, objectUid) is { } localizedValue)
+				{
+					yield return (propertyName, propertyType, localizedValue);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Build localized non-string and attached properties which have not been set in the xaml.
 		/// </summary>
 		private void BuildStatementLocalizedProperties(IIndentedStringBuilder writer, XamlObjectDefinition objectDefinition, string closureName)
 		{
@@ -4149,6 +4161,20 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 			if (objectUid != null)
 			{
+				foreach (var (propertyName, propertyType, localizedValue) in FindLocalizedProperties(objectDefinition, FindType(objectDefinition.Type)))
+				{
+					if (!IsLocalizablePropertyType(propertyType))
+					{
+						// The resource can be missing in the current language, the property then keeps its default value.
+						var typeName = propertyType.GetFullyQualifiedTypeIncludingGlobal();
+						writer.AppendLineIndented($"if ({localizedValue} is {{ }} localized{propertyName})");
+						using (writer.Block())
+						{
+							writer.AppendLineIndented($"{closureName}.{propertyName} = ({typeName})global::Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof({typeName}), localized{propertyName});");
+						}
+					}
+				}
+
 				var candidateAttachedProperties = FindLocalizableAttachedProperties(objectUid);
 				foreach (var candidate in candidateAttachedProperties)
 				{
@@ -5266,9 +5292,30 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 		private string BuildLiteralValue(INamedTypeSymbol propertyType, bool isTemplateBindingAttachedProperty, string? memberValue, XamlMemberDefinition owner, string memberName = "", string objectUid = "")
 		{
-			var literalValue = Inner();
+			var literalValue = LocalizedOrLiteral();
 			TryAnnotateWithGeneratorSource(ref literalValue);
 			return literalValue;
+
+			string LocalizedOrLiteral()
+			{
+				// Match WinUI: an x:Uid resw entry overrides the XAML literal
+				// for the same property, regardless of property type.
+				// (ObjectWriter.cpp: InitiatePropertyReplacementIfNeeded)
+				if (objectUid.IsNullOrEmpty()
+					|| BuildLocalizedResourceValue(FindType(owner.Member.DeclaringType), memberName, objectUid) is not { } resourceValue)
+				{
+					return Inner();
+				}
+
+				if (IsLocalizablePropertyType(propertyType))
+				{
+					return resourceValue;
+				}
+
+				// The resource can be missing in the current language, the literal then applies.
+				var typeName = propertyType.GetFullyQualifiedTypeIncludingGlobal();
+				return $"({typeName})(global::Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof({typeName}), {resourceValue}) ?? ({typeName})({Inner()}))";
+			}
 
 			string GetMemberValue()
 			{
@@ -5282,16 +5329,6 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 			string Inner()
 			{
-				if (IsLocalizedString(propertyType, objectUid))
-				{
-					var resourceValue = BuildLocalizedResourceValue(FindType(owner.Member.DeclaringType), memberName, objectUid);
-
-					if (resourceValue != null)
-					{
-						return resourceValue;
-					}
-				}
-
 				// If the property Type is attributed with the CreateFromStringAttribute
 				if (IsXamlTypeConverter(propertyType))
 				{
