@@ -50,6 +50,10 @@ app bundle with `-p:PackageFormat=app -p:UnoMacOSCustomInfoPlist=path/to/Info.pl
 [macOS advanced publishing](xref:uno.publishing.desktop.macos.advanced). LaunchServices only routes a URL
 to a registered bundle, so an app started with `dotnet run` does not receive protocol activations.
 
+On a cold start the URL normally arrives before `OnLaunched`, so read it from `GetActivatedEventArgs()`.
+Handle `AppInstance.Activated` as well: macOS can occasionally deliver the startup URL just after launch,
+and it is then raised through `Activated` with a `PreviousExecutionState` of `Running`.
+
 ### Android
 
 Register your protocol on the `MainActivity` with the `[IntentFilter]` attribute:
