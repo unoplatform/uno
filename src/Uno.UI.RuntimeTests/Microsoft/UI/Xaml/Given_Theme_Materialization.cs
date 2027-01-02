@@ -577,6 +577,41 @@ public class Given_Theme_Materialization
 		}
 	}
 
+	// A theme change while Foreground is set must not leave the text color of the old theme behind it.
+	[TestMethod]
+	[RequiresFullWindow]
+	[DataRow(false, DisplayName = "TextBlock")]
+	[DataRow(true, DisplayName = "Control")]
+	public async Task When_Foreground_Cleared_After_Theme_Switch_Then_New_Theme_Color(bool useControl)
+	{
+		var text = new TextBlock { Text = "Text" };
+		FrameworkElement SUT = useControl ? new ContentControl { Content = text } : text;
+		var foregroundProperty = useControl ? Control.ForegroundProperty : TextBlock.ForegroundProperty;
+		var sibling = new TextBlock { Text = "Sibling" };
+		var island = new StackPanel { RequestedTheme = ElementTheme.Dark, Children = { SUT, sibling } };
+
+		try
+		{
+			await UITestHelper.Load(island);
+			var darkColor = ((SolidColorBrush)sibling.Foreground).Color;
+
+			SUT.SetValue(foregroundProperty, new SolidColorBrush(Microsoft.UI.Colors.Red));
+			island.RequestedTheme = ElementTheme.Light;
+			await WindowHelper.WaitForIdle();
+			SUT.ClearValue(foregroundProperty);
+			await WindowHelper.WaitForIdle();
+
+			var lightColor = ((SolidColorBrush)sibling.Foreground).Color;
+			Assert.AreNotEqual(darkColor, lightColor);
+			Assert.AreEqual(lightColor, ((SolidColorBrush)SUT.GetValue(foregroundProperty)).Color);
+			Assert.AreEqual(lightColor, ((SolidColorBrush)text.Foreground).Color);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
 	// ---- T6b3 — applied keyframe color re-applies on a runtime theme switch (Defect 2, #23472) ----
 
 #if HAS_UNO
