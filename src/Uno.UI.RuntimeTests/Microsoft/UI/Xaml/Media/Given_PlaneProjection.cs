@@ -262,6 +262,7 @@ public class Given_PlaneProjection
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_RotationY_Changes_Rendering()
 	{
