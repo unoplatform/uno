@@ -806,28 +806,18 @@ namespace Microsoft.UI.Xaml.Controls
 			// recent programmatic ChangeView). The recompute keeps VerticalOffset/HorizontalOffset
 			// aligned with the user's intent (clamped to the current ScrollableHeight) across the
 			// realization cascades that virtualizing content (ItemsRepeater) produces. If the
-			// recompute applied an adjustment, skip the legacy TrimOverscroll so we don't double-clamp
+			// recompute applied an adjustment, skip TrimOverscroll so we don't double-clamp
 			// in the same arrange cycle.
-			// When no intent is armed (e.g. wheel-driven or touch-driven scrolling), only run the
-			// legacy TrimOverscroll if the SV's *viewport* (its own size) actually changed. Pure
-			// extent shrinkage from virtualizing content's realization must NOT be auto-clamped —
-			// that's the path that produces the "wheel fight" the user reports on high-variance
-			// ItemsRepeater content (issue #23041 / studio.live#816). The viewport-resize case
-			// (When_SizeChanged_Offsets_Adjusted) still runs because that pass sees ViewportHeight
-			// or ViewportWidth different from its previous snapshot.
-			var viewportChanged =
-				!NumericExtensions.AreClose(vpHeight, _lastTrimViewportHeight) ||
-				!NumericExtensions.AreClose(vpWidth, _lastTrimViewportWidth);
-			_lastTrimViewportHeight = vpHeight;
-			_lastTrimViewportWidth = vpWidth;
-
-			if (!RecomputeOffsetsFromIntent() && viewportChanged)
+			// Otherwise, as ScrollContentPresenter::CoerceOffsets does on every pass in WinUI, bring an
+			// offset left past the end back into range: the viewport or the content may have shrunk,
+			// after wheel or touch scrolling as well as after a ChangeView.
+			if (!RecomputeOffsetsFromIntent())
 			{
 				TrimOverscroll(Orientation.Vertical);
 				TrimOverscroll(Orientation.Horizontal);
 			}
 
-			var newSize = new Size(ExtentWidth, ExtentWidth);
+			var newSize = new Size(ExtentWidth, ExtentHeight);
 			if (oldSize != newSize)
 			{
 				ExtentSizeChanged?.Invoke(this, new(this, oldSize, newSize));
@@ -1536,14 +1526,6 @@ namespace Microsoft.UI.Xaml.Controls
 		private double? _verticalOffsetIntent;
 		private double? _horizontalOffsetIntent;
 		private bool _isInternalOffsetAdjustment;
-
-		// Snapshot of the SV's previous viewport (own ActualWidth/Height) at the end of each
-		// UpdateDimensionProperties pass. Used to differentiate "viewport actually shrank" (the
-		// legitimate When_SizeChanged_Offsets_Adjusted case where the legacy TrimOverscroll must
-		// run) from "only the content's extent shrank during virtualization realization" (the
-		// wheel-fight case where TrimOverscroll must stay quiet).
-		private double _lastTrimViewportHeight;
-		private double _lastTrimViewportWidth;
 
 		// Called by ScrollContentPresenter from user-input paths (mouse wheel, touch start) so the
 		// recompute does not fight subsequent input by chasing a previously-armed programmatic
