@@ -144,6 +144,35 @@ automatically falls back to the next available backend when Vulkan is unavailabl
 
 No user intervention is required. A diagnostic log message is emitted indicating which backend was selected and why.
 
+## Detecting the Active Backend
+
+To find out which backend a window ended up with, for example to report a fallback to software rendering, use the `GetGraphicsDescription` helper from the UI thread:
+
+```csharp
+#if HAS_UNO
+var graphics = Uno.UI.Xaml.WindowHelper.GetGraphicsDescription(MainWindow);
+
+if (graphics?.Kind == Uno.UI.Composition.Drawing.GraphicsContextKind.Software)
+{
+    // This window is rendered on the CPU.
+}
+#endif
+```
+
+The returned `GraphicsDescription` has these properties:
+
+| Property | Description |
+|----------|-------------|
+| `Kind` | The API in use: `Vulkan`, `OpenGL`, `OpenGLES`, `WebGL`, `Metal`, `WebGpu` or `Software`. |
+| `Adapter` | The name of the GPU. Reported for Vulkan and for WebGPU outside the browser, `null` otherwise. |
+| `Library` | For WebGPU outside the browser, the library that implements it. |
+| `NativeApi` | For WebGPU outside the browser, the platform API that it runs on. |
+
+The result belongs to one window, and is `null` while the window has no renderer. On most platforms it is available as soon as the window is created. On Android it is available once the first frame is rendered, and the backend can be negotiated again when the rendering surface is re-created, so query it when you need it rather than keeping the result.
+
+> [!NOTE]
+> `Kind` is the API, not the hardware. A driver that itself runs on the CPU, such as Mesa's llvmpipe or lavapipe, is reported as `OpenGL` or `Vulkan`. For Vulkan, `Adapter` contains the name of that driver.
+
 ## Diagnostic Logging
 
 Enable debug logging to see which rendering backend was selected:

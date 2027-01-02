@@ -10,6 +10,7 @@ using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml.Controls;
 
 #if !WINAPPSDK
+using Uno.UI.Composition.Drawing;
 using Uno.UI.Xaml;
 using Uno.UI.Xaml.Controls;
 using Uno.UI.Xaml.Islands;
@@ -1078,6 +1079,39 @@ public class Given_Window
 		{
 			Assert.AreEqual(expected, state, $"In {eventName}");
 		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23977")]
+	public void When_Window_Is_Rendered_Then_GraphicsDescription_Is_The_Active_Backend()
+	{
+		var description = TestServices.WindowHelper.CurrentTestWindow.GetGraphicsDescription();
+
+		Assert.IsNotNull(description);
+		Assert.AreEqual(
+			RuntimeTestsBackendHelper.CurrentBackend == RuntimeTestBackends.WebGpu,
+			description.Kind == GraphicsContextKind.WebGpu);
+		Assert.AreEqual(
+			Microsoft.UI.Composition.Compositor.GetSharedCompositor().IsSoftwareRenderer,
+			description.Kind == GraphicsContextKind.Software);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23977")]
+	public async Task When_Secondary_Window_Closed_Then_GraphicsDescription_Is_Null()
+	{
+		AssertSupportsMultipleWindows();
+
+		var sut = new Window();
+		sut.Activate();
+		await TestServices.WindowHelper.WaitFor(() => sut.GetGraphicsDescription() is not null);
+
+		sut.Close();
+
+		await TestServices.WindowHelper.WaitFor(() => sut.GetGraphicsDescription() is null);
 	}
 #endif
 }
