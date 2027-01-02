@@ -160,10 +160,9 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 		_borderShape?.Render(in session);
 	}
 
-	internal override void ApplyPrePaintingClipping(IDrawingSession session)
+	private protected override void ApplyOutlineClipping(IDrawingSession session)
 	{
 		UpdatePathsAndCornerClip();
-		base.ApplyPrePaintingClipping(session);
 		if (_cornerRadius != default(CornerRadius) && _borderPathOuterRect is { } rect)
 		{
 			session.ClipRoundRect(rect);
