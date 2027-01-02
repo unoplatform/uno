@@ -285,7 +285,8 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 	{
 		_suppressSoftwareKeyboard = suppressSoftwareKeyboard;
 		var host = _view.Host;
-		_isNativeInputActive = NativeMethods.Focus(
+		// With accessibility enabled, this focuses the semantic input, whose focus event would come back as a new focus change.
+		_isNativeInputActive = WebAssemblyAccessibility.Instance.MirrorFocusToBrowser(() => NativeMethods.Focus(
 			host?.Owner.Visual.Handle ?? 0,
 			_view.IsPasswordBox,
 			host?.Text,
@@ -296,7 +297,7 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 				_ => false,
 			},
 			suppressSoftwareKeyboard ? "none" : GetInputModeValue(),
-			GetEnterKeyHintValue());
+			GetEnterKeyHintValue()));
 
 		if (_isNativeInputActive)
 		{
@@ -456,11 +457,12 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 			// when this TextBox is the one in focus
 			return;
 		}
+		var handle = _view.Host?.Owner.Visual.Handle ?? 0;
 		if (GetEnterKeyHintValue() is { } enterKeyHintValue)
 		{
-			NativeMethods.SetEnterKeyHint(enterKeyHintValue);
+			NativeMethods.SetEnterKeyHint(handle, enterKeyHintValue);
 		}
-		NativeMethods.SetInputMode(_suppressSoftwareKeyboard ? "none" : GetInputModeValue());
+		NativeMethods.SetInputMode(handle, _suppressSoftwareKeyboard ? "none" : GetInputModeValue());
 		NativeMethods.SetTextPredictionEnabled(GetTextPredictionEnabled());
 		NativeMethods.SetSpellCheckEnabled(GetSpellCheckEnabled());
 		NativeMethods.SetAcceptsReturn(GetAcceptsReturn());
@@ -543,10 +545,10 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 		public static partial string GetValue();
 
 		[JSImport("globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.setEnterKeyHint")]
-		public static partial void SetEnterKeyHint(string setEnterKeyHint);
+		public static partial void SetEnterKeyHint(IntPtr handle, string enterKeyHint);
 
 		[JSImport("globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.setInputMode")]
-		public static partial void SetInputMode(string inputMode);
+		public static partial void SetInputMode(IntPtr handle, string inputMode);
 
 		[JSImport("globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.setTextPredictionEnabled")]
 		public static partial void SetTextPredictionEnabled(bool enabled);
