@@ -41,6 +41,54 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup
 			Assert.AreEqual(2, value[1]);
 		}
 
+		// This file is compiled only for Uno to exercise its runtime dependency-property lookup.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27739")]
+		[DataRow("{TemplateBinding Content}")]
+		[DataRow("{Binding Content, RelativeSource={RelativeSource TemplatedParent}}")]
+		public async Task When_ControlTemplate_Binds_Internal_DependencyProperty(string binding)
+		{
+			var template = (ControlTemplate)XamlReader.Load($$"""
+				<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="ContentControl">
+					<Border Child="{{binding}}" />
+				</ControlTemplate>
+				""");
+			var child = new Border { Width = 20, Height = 20 };
+			var control = new ContentControl { Template = template, Content = child };
+
+			try
+			{
+				WindowHelper.WindowContent = control;
+				await WindowHelper.WaitForLoaded(control);
+
+				Assert.AreSame(child, ((Border)control.GetTemplateRoot()).Child);
+				Assert.IsTrue(child.IsLoaded);
+				Assert.AreEqual(20, control.ActualWidth);
+				Assert.AreEqual(20, control.ActualHeight);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[DataRow(nameof(InstancePropertyShadowControl))]
+		[DataRow(nameof(InstanceFieldShadowControl))]
+		public void When_DependencyProperty_Name_Is_Shadowed(string controlType)
+		{
+			var control = (ContentControl)XamlReader.Load($$"""
+				<local:{{controlType}} xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					xmlns:local="using:Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup"
+					Content="{Binding Content}" ContentTemplate="{Binding ContentTemplate}" />
+				""");
+			var source = new ContentControl { Content = "value", ContentTemplate = new DataTemplate() };
+			control.DataContext = source;
+
+			Assert.AreEqual(source.Content, control.Content);
+			Assert.AreSame(source.ContentTemplate, control.ContentTemplate);
+		}
+
 		[TestMethod]
 		[DataRow("Child.Grid.Column")]
 		[DataRow("Child.(Grid.Column)")]
@@ -1273,6 +1321,21 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup
 	public class ReturnStringAsd : MarkupExtension
 	{
 		protected override object ProvideValue() => "Asd";
+	}
+
+	public class InstancePropertyShadowControl : ContentControl
+	{
+		private new object ContentProperty => this;
+		private new static string ContentTemplateProperty => "";
+	}
+
+	public class InstanceFieldShadowControl : ContentControl
+	{
+		private new readonly object ContentProperty = new();
+		private new static readonly string ContentTemplateProperty = "";
+
+		public object ShadowContent => ContentProperty;
+		public static string ShadowTemplate => ContentTemplateProperty;
 	}
 
 	public static class DebugMarkupAttachable

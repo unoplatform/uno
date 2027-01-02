@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -36,6 +37,7 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 		private readonly Func<XamlMember, Type?> _findPropertyTypeByXamlMember;
 		private readonly Func<Type?, PropertyInfo?> _findContentProperty;
 		private readonly Func<Type, Type?, MethodInfo?> _findCollectionAddItemMethod;
+		private readonly ConcurrentDictionary<(Type, string), DependencyProperty> _dependencyProperties = new();
 
 		private static ImmutableDictionary<string, string[]> KnownNamespaces { get; }
 			= new Dictionary<string, string[]>
@@ -195,28 +197,49 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 
 		public DependencyProperty? FindDependencyProperty(Type? propertyOwner, string? propertyName)
 		{
-			var propertyDependencyPropertyQuery = GetAllProperties(propertyOwner)
-								.Where(p => p.Name == propertyName + "Property")
-								.FirstOrDefault();
+			if (propertyOwner is null || propertyName is null)
+			{
+				return null;
+			}
 
-			var fieldDependencyPropertyQuery = GetAllFields(propertyOwner)
-				.Where(p => p.Name == propertyName + "Property")
-				.FirstOrDefault();
+			var key = (propertyOwner, propertyName);
+			if (_dependencyProperties.TryGetValue(key, out var cached))
+			{
+				return cached;
+			}
 
-			return (
-				propertyDependencyPropertyQuery?.GetValue(null)
-				?? fieldDependencyPropertyQuery?.GetValue(null)
-			) as DependencyProperty;
+			var memberName = propertyName + "Property";
+			var properties = GetAllStaticProperties(propertyOwner)
+				.Where(p => p.Name == memberName && p.PropertyType == typeof(DependencyProperty))
+				.ToArray();
+			var fields = GetAllStaticFields(propertyOwner)
+				.Where(f => f.Name == memberName && f.FieldType == typeof(DependencyProperty))
+				.ToArray();
+
+			// Public members win, so an internal property on a base type can't hide a public field on a derived type.
+			var result = (properties.FirstOrDefault(p => p.GetMethod?.IsPublic == true)?.GetValue(null)
+				?? fields.FirstOrDefault(f => f.IsPublic)?.GetValue(null)
+				?? properties.FirstOrDefault()?.GetValue(null)
+				?? fields.FirstOrDefault()?.GetValue(null)) as DependencyProperty;
+
+			if (result is not null)
+			{
+				_dependencyProperties.TryAdd(key, result);
+			}
+
+			return result;
 		}
 
-		private static IEnumerable<PropertyInfo> GetAllProperties(
-			[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type? type)
+		[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The base-type walk preserves the declared members needed for XAML reflection")]
+		private static IEnumerable<PropertyInfo> GetAllStaticProperties(
+			[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.NonPublicProperties)] Type? type)
 		{
 			Type? currentType = type;
 
 			while (currentType != null && currentType != typeof(object))
 			{
-				foreach (var property in currentType.GetProperties())
+				foreach (var property in currentType.GetProperties(
+					BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
 				{
 					yield return property;
 				}
@@ -227,14 +250,15 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 
 		[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "GetField/BaseType may return null, normal flow of operation")]
 		[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "GetField/BaseType may return null, normal flow of operation")]
-		private static IEnumerable<FieldInfo> GetAllFields(
-			[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] Type? type)
+		private static IEnumerable<FieldInfo> GetAllStaticFields(
+			[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.NonPublicFields)] Type? type)
 		{
 			Type? currentType = type;
 
 			while (currentType != null && currentType != typeof(object))
 			{
-				foreach (var field in currentType.GetFields())
+				foreach (var field in currentType.GetFields(
+					BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
 				{
 					yield return field;
 				}
