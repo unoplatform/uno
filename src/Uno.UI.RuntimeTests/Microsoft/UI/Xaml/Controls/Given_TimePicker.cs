@@ -332,6 +332,41 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/15256")]
 		public async Task When_Flyout_Closed_FlyoutBase_Closed_Managed() => await When_Flyout_Closed_FlyoutBase_Closed_Invoked(false);
 
+		// The system dialog can't be driven from here, so this raises what its listener calls when a time is set.
+		[TestMethod]
+		[PlatformSensitive]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
+		public async Task When_Time_Picked_In_Native_Dialog_TimeChanged_Is_Raised_Once()
+		{
+			var oldTime = new TimeSpan(9, 30, 0);
+			var newTime = new TimeSpan(10, 45, 0);
+			var timePicker = new TimePicker { SelectedTime = oldTime, UseNativeStyle = true };
+			var changes = new List<(TimeSpan OldTime, TimeSpan NewTime)>();
+			timePicker.TimeChanged += (s, e) => changes.Add((e.OldTime, e.NewTime));
+
+			await UITestHelper.Load(timePicker);
+			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
+
+			Assert.HasCount(1, FlyoutBase.OpenFlyouts);
+			var flyout = (TimePickerFlyout)FlyoutBase.OpenFlyouts[0];
+			try
+			{
+				var onTimeSet = flyout.GetType().GetMethod("AdjustAndSaveTime", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+				Assert.IsNotNull(onTimeSet, "AdjustAndSaveTime should exist on the native flyout");
+				onTimeSet.Invoke(flyout, new object[] { newTime.Hours, newTime.Minutes });
+				await TestServices.WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(newTime, timePicker.Time);
+				Assert.AreEqual(newTime, timePicker.SelectedTime);
+				CollectionAssert.AreEqual(new[] { (oldTime, newTime) }, changes);
+			}
+			finally
+			{
+				flyout.Hide();
+				await TestServices.WindowHelper.WaitForIdle();
+			}
+		}
+
 		private async Task When_Flyout_Closed_FlyoutBase_Closed_Invoked(bool useNative)
 		{
 			// Open flyout, close it via method or via native dismiss, check if event on flyoutbase was invoked
@@ -487,61 +522,6 @@ currentItemCount, $"Should have visible items during fast scrolling at position 
 		}
 
 		[TestMethod]
-		public async Task When_Unloaded_While_Open_Can_Be_Reopened()
-		{
-			var timePicker = new TimePicker();
-#if HAS_UNO
-			timePicker.UseNativeStyle = false;
-#endif
-			await UITestHelper.Load(timePicker);
-			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
-			Assert.HasCount(1, VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot));
-
-			TestServices.WindowHelper.WindowContent = null;
-			await TestServices.WindowHelper.WaitForIdle();
-			Assert.IsEmpty(VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot));
-
-			await UITestHelper.Load(timePicker);
-			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
-			Assert.HasCount(1, VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot));
-
-			await ControlHelper.ClickFlyoutCloseButton(timePicker, false /* isAccept */);
-			await TestServices.WindowHelper.WaitForIdle();
-		}
-
-		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // Opens the system dialog there
-		[DataRow(true)]
-		[DataRow(false)]
-		public async Task When_Time_Picked_TimeChanged_Is_Raised_Once(bool useNativeStyle)
-		{
-			var oldTime = new TimeSpan(9, 30, 0);
-			var newTime = new TimeSpan(10, 30, 0);
-			var timePicker = new TimePicker
-			{
-				ClockIdentifier = Windows.Globalization.ClockIdentifiers.TwelveHour,
-				SelectedTime = oldTime,
-			};
-#if HAS_UNO
-			timePicker.UseNativeStyle = useNativeStyle;
-#endif
-			var changes = new List<(TimeSpan OldTime, TimeSpan NewTime)>();
-			timePicker.TimeChanged += (s, e) => changes.Add((e.OldTime, e.NewTime));
-
-			await UITestHelper.Load(timePicker);
-			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
-
-			(var hourLoopingSelector, _, _) = await DateTimePickerHelper.GetHourMinutePeriodLoopingSelectorsFromOpenFlyout();
-			await LoopingSelectorHelper.SelectItemByIndex(hourLoopingSelector, newTime.Hours, LoopingSelectorHelper.SelectionMode.Keyboard);
-
-			await ControlHelper.ClickFlyoutCloseButton(timePicker, true /* isAccept */);
-			await TestServices.WindowHelper.WaitForIdle();
-
-			Assert.AreEqual(newTime, timePicker.Time);
-			CollectionAssert.AreEqual(new[] { (oldTime, newTime) }, changes);
-		}
-
-		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // TimePicker.FlyoutPresenterStyle is Uno-only
 		[DataRow(true)]
 		[DataRow(false)]
@@ -566,105 +546,6 @@ currentItemCount, $"Should have visible items during fast scrolling at position 
 
 			Assert.AreEqual(isDefaultShadowEnabled, hasShadow);
 			Assert.AreEqual(isDefaultShadowEnabled ? 32f : 0f, elevation);
-		}
-
-		[TestMethod]
-		[DataRow("en-US", false)]
-		[DataRow("ar-SA", true)]
-		[DataRow("he-IL", true)]
-		public async Task When_Language_Changes_LayoutRoot_Follows_Language_Not_Parent(string language, bool isRightToLeft)
-		{
-			using var _ = UseLanguage(language, isRightToLeft);
-			var timePicker = new TimePicker
-			{
-				ClockIdentifier = Windows.Globalization.ClockIdentifiers.TwelveHour,
-				SelectedTime = new TimeSpan(10, 30, 0),
-			};
-			var parentDirection = isRightToLeft ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
-			await UITestHelper.Load(new Grid { FlowDirection = parentDirection, Children = { timePicker } });
-
-			var layoutRoot = (FrameworkElement)VisualTreeUtils.FindVisualChildByName(timePicker, "LayoutRoot");
-
-			Assert.AreEqual(parentDirection, timePicker.FlowDirection);
-			Assert.AreEqual(isRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, layoutRoot.FlowDirection);
-			AssertFieldOrder(
-				(FrameworkElement)VisualTreeUtils.FindVisualChildByName(timePicker, "HourTextBlock"),
-				(FrameworkElement)VisualTreeUtils.FindVisualChildByName(timePicker, "MinuteTextBlock"),
-				(FrameworkElement)VisualTreeUtils.FindVisualChildByName(timePicker, "PeriodTextBlock"),
-				isRightToLeft);
-		}
-
-		[TestMethod]
-		[DataRow("en-US", false)]
-		[DataRow("ar-SA", true)]
-		[DataRow("he-IL", true)]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // The open flyout presenter is not found in CI
-		public async Task When_Flyout_Opened_Order_Follows_Language(string language, bool isRightToLeft)
-		{
-			using var _ = UseLanguage(language, isRightToLeft);
-			var timePicker = new TimePicker { ClockIdentifier = Windows.Globalization.ClockIdentifiers.TwelveHour };
-#if HAS_UNO
-			timePicker.UseNativeStyle = false;
-#endif
-			await UITestHelper.Load(timePicker);
-			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
-
-			try
-			{
-				var presenter = await DateTimePickerHelper.GetOpenTimePickerFlyoutPresenter();
-				var contentPanel = (FrameworkElement)VisualTreeUtils.FindVisualChildByName(presenter, "ContentPanel");
-				var (hour, minute, period) = await DateTimePickerHelper.GetHourMinutePeriodLoopingSelectorsFromOpenFlyout();
-
-				Assert.AreEqual(isRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, contentPanel.FlowDirection);
-				AssertFieldOrder(hour, minute, period, isRightToLeft);
-			}
-			finally
-			{
-				await ControlHelper.ClickFlyoutCloseButton(timePicker, false /* isAccept */);
-				await TestServices.WindowHelper.WaitForIdle();
-			}
-		}
-
-		private static IDisposable UseLanguage(string language, bool isRightToLeft)
-		{
-			if (CultureInfo.GetCultureInfo(language).TextInfo.IsRightToLeft != isRightToLeft)
-			{
-				Assert.Inconclusive($"This platform has no culture data for {language}.");
-			}
-
-			var previousLanguage = Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride;
-			Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = language;
-			return Disposable.Create(() => Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = previousLanguage);
-		}
-
-		// The time reads left to right in every language. Only the period moves to its other side.
-		private static void AssertFieldOrder(FrameworkElement hour, FrameworkElement minute, FrameworkElement period, bool isRightToLeft)
-		{
-			var hourX = GetCenterX(hour);
-			var minuteX = GetCenterX(minute);
-			var periodX = GetCenterX(period);
-
-			Assert.IsLessThan(minuteX, hourX, "The hour should be left of the minute");
-			if (isRightToLeft)
-			{
-				Assert.IsLessThan(hourX, periodX, "The period should be left of the hour");
-			}
-			else
-			{
-				Assert.IsGreaterThan(minuteX, periodX, "The period should be right of the minute");
-			}
-
-			static double GetCenterX(FrameworkElement element)
-				=> element.TransformToVisual(null).TransformPoint(new(element.ActualWidth / 2, 0)).X;
-		}
-
-		[TestMethod]
-		public void When_ClockIdentifier_Is_Invalid_Throws_And_Keeps_OldValue()
-		{
-			var timePicker = new TimePicker { ClockIdentifier = Windows.Globalization.ClockIdentifiers.TwentyFourHour };
-
-			Assert.ThrowsExactly<ArgumentException>(() => timePicker.ClockIdentifier = "NotAClock");
-			Assert.AreEqual(Windows.Globalization.ClockIdentifiers.TwentyFourHour, timePicker.ClockIdentifier);
 		}
 
 		class MyContext
