@@ -64,7 +64,7 @@ partial class Given_Clipboard
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(Include, NativeIOS | NativeAndroid | SkiaAndroid | SkiaWin32)]
+	[PlatformCondition(Include, IOS | NativeAndroid | SkiaAndroid | SkiaWin32)]
 	public async Task When_IsTextAvailable_Follows_Clipboard()
 	{
 		await DelayForClipboard();
