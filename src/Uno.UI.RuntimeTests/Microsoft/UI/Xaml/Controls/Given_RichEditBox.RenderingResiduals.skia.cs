@@ -51,7 +51,6 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForIdle();
 
 			var block = GetDisplayBlock(editor);
-			Assert.IsTrue(editor.UsesBoundedRichLayout);
 			await AssertRenderedColors(editor, normal, explicitColor, explicitLinkColor);
 
 			Assert.IsTrue(VisualStateManager.GoToState(editor, "PointerOver", false));
@@ -75,14 +74,15 @@ public partial class Given_RichEditBox
 		}
 	}
 
+	// A rewrap lays out every block again, and the blocks reuse their shaped runs: the shaping cache is what keeps a resize
+	// of a large document from reshaping it.
 	[TestMethod]
 	[RunsOnUIThread]
 	[PlatformSensitive]
-	public async Task When_Local_Edit_Rebuilds_Only_Affected_Bounded_Paragraph()
+	public async Task When_Fragment_Heavy_Story_Is_Rewrapped_Then_Every_Block_Reuses_Its_Shaping()
 	{
 		const int paragraphCount = 200;
 		const int runsPerParagraph = 100;
-		const int runCount = paragraphCount * runsPerParagraph;
 		var editor = new RichEditBox
 		{
 			Width = 360,
@@ -98,12 +98,56 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForLoaded(editor);
 			await WindowHelper.WaitForIdle();
 
+			var blocks = editor.BlockStackForTesting!.Table.Count;
+			Assert.IsGreaterThan(4, blocks);
+			// The load shaped through the cache: a layout that skipped the cache would count none, and the bound below would
+			// pass whatever the rewrap reshaped.
+			Assert.IsGreaterThan(0, editor.RichLayoutShapingOperationCount, "the blocks shape through the cache");
+			var shapes = editor.RichLayoutShapingOperationCount;
+			var laidOut = await BlocksLaidOut(async () =>
+			{
+				editor.Width = 280;
+				await WindowHelper.WaitForIdle();
+			});
+
+			Assert.IsGreaterThanOrEqualTo(blocks, laidOut, "a rewrap lays out every block");
+			Assert.IsLessThanOrEqualTo(2 * blocks, laidOut, "at most twice (measure, then arrange) per block");
+			Assert.IsLessThanOrEqualTo(1, editor.RichLayoutShapingOperationCount - shapes, "the blocks reuse their shaped runs");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformSensitive]
+	public async Task When_Local_Edit_In_Fragment_Heavy_Story_Then_Only_Its_Block_Is_Laid_Out()
+	{
+		const int paragraphCount = 200;
+		const int runsPerParagraph = 100;
+		var editor = new RichEditBox
+		{
+			Width = 360,
+			Height = 120,
+			TextWrapping = TextWrapping.NoWrap,
+		};
+		try
+		{
+			editor.Document.SetText(
+				TextSetOptions.FormatRtf,
+				BuildAlternatingParagraphRunRtf(paragraphCount, runsPerParagraph));
+			WindowHelper.WindowContent = editor;
+			await WindowHelper.WaitForLoaded(editor);
+			await WindowHelper.WaitForIdle();
+
 			var block = GetDisplayBlock(editor);
-			Assert.IsTrue(editor.UsesBoundedRichLayout);
-			Assert.AreEqual(paragraphCount, editor.BoundedRichLayoutCachedParagraphCount);
+			Assert.AreEqual(paragraphCount, editor.RichLayoutCachedParagraphCount);
+			var blocks = editor.BlockStackForTesting!.Table.Count;
+			Assert.IsGreaterThan(4, blocks);
 			Assert.HasCount(0, block.Inlines);
-			Assert.AreEqual(1, editor.BoundedRichLayoutRetainedInlineCount);
-			Assert.IsLessThanOrEqualTo(128, editor.BoundedRichLayoutRetainedResourceCount);
+			Assert.IsLessThanOrEqualTo(128, editor.RichLayoutRetainedResourceCount);
 
 			var paragraphs = editor.Document.GetUnitBoundaries(TextRangeUnit.Paragraph);
 			Assert.IsNotNull(paragraphs);
@@ -113,37 +157,27 @@ public partial class Given_RichEditBox
 			Assert.IsTrue(leftWord.start < secondParagraphStart);
 			Assert.IsTrue(rightWord.start >= secondParagraphStart);
 			var editPosition = paragraphs[paragraphCount / 2].Start + runsPerParagraph / 2;
-			var visits = editor.BoundedRichLayoutRunVisitCount;
-			var paragraphRebuilds = editor.BoundedRichLayoutParagraphRebuildCount;
-			var shapes = editor.BoundedRichLayoutShapingOperationCount;
+			var shapes = editor.RichLayoutShapingOperationCount;
+			var laidOut = await BlocksLaidOut(async () =>
+			{
+				editor.Document.GetRange(editPosition, editPosition + 1).Text = "Z";
+				await WindowHelper.WaitForIdle();
+			});
 
-			editor.Document.GetRange(editPosition, editPosition + 1).Text = "Z";
-			await WindowHelper.WaitForIdle();
-
-			Assert.IsLessThanOrEqualTo(
-				runsPerParagraph * 2L + 8,
-				editor.BoundedRichLayoutRunVisitCount - visits);
-			Assert.IsTrue(
-				editor.BoundedRichLayoutParagraphRebuildCount - paragraphRebuilds is >= 1 and <= 2);
-			Assert.IsLessThanOrEqualTo(1, editor.BoundedRichLayoutShapingOperationCount - shapes);
+			Assert.AreEqual(1, laidOut, $"blocks laid out of {blocks}");
+			Assert.IsLessThanOrEqualTo(1, editor.RichLayoutShapingOperationCount - shapes);
 			Assert.AreEqual("Z", editor.Document.GetTextInRange(editPosition, editPosition + 1));
 
-			visits = editor.BoundedRichLayoutRunVisitCount;
-			paragraphRebuilds = editor.BoundedRichLayoutParagraphRebuildCount;
-			shapes = editor.BoundedRichLayoutShapingOperationCount;
-			editor.Width = 280;
-			await WindowHelper.WaitForIdle();
+			// Unwrapped left-aligned text doesn't depend on the width: a width change keeps every block's layout.
+			shapes = editor.RichLayoutShapingOperationCount;
+			laidOut = await BlocksLaidOut(async () =>
+			{
+				editor.Width = 280;
+				await WindowHelper.WaitForIdle();
+			});
 
-			Assert.IsGreaterThanOrEqualTo(
-				paragraphCount,
-				editor.BoundedRichLayoutParagraphRebuildCount - paragraphRebuilds);
-			Assert.IsLessThanOrEqualTo(
-				paragraphCount * 2,
-				editor.BoundedRichLayoutParagraphRebuildCount - paragraphRebuilds);
-			Assert.IsLessThanOrEqualTo(1, editor.BoundedRichLayoutShapingOperationCount - shapes);
-			Assert.IsLessThanOrEqualTo(
-				runCount * 2L,
-				editor.BoundedRichLayoutRunVisitCount - visits);
+			Assert.AreEqual(0, laidOut);
+			Assert.IsLessThanOrEqualTo(1, editor.RichLayoutShapingOperationCount - shapes);
 
 			var lastIndex = editor.Document.TextLength - 2;
 			var rect = block.ParsedText.GetRectForIndex(lastIndex);

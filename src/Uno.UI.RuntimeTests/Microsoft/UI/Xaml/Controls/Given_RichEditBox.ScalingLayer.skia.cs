@@ -21,9 +21,23 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 public partial class Given_RichEditBox
 {
+	// The blocks the stack lays the document out in while a change is made and the UI settles.
+	private static async Task<int> BlocksLaidOut(Func<Task> change)
+	{
+		var laidOut = 0;
+		using (BlockStack.ObserveLayoutsForTesting((_, report) => laidOut += report.BlocksLaidOut))
+		{
+			await change();
+		}
+
+		return laidOut;
+	}
+
+	// One paragraph of thousands of runs is one block: edits anywhere in it lay out that block once, together, and keep
+	// the link's formatting.
 	[TestMethod]
 	[RunsOnUIThread]
-	public async Task When_Thousands_Of_Runs_Are_Edited_Only_Local_Inlines_Are_Replaced()
+	public async Task When_Thousands_Of_Runs_Are_Edited_Then_Their_Block_Is_Laid_Out_Once()
 	{
 		const int runCount = 2048;
 		const int runLength = 4;
@@ -40,45 +54,33 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForLoaded(editor);
 			await WindowHelper.WaitForIdle();
 
-			var block = GetDisplayBlock(editor);
-			Assert.IsGreaterThanOrEqualTo(runCount, block.Inlines.Count);
-			var first = block.Inlines[0];
-			var link = block.Inlines.OfType<Hyperlink>().Single();
-			var last = block.Inlines[^1];
-			var createdBefore = editor.RenderFragmentCreationCount;
-			var specifiedBefore = editor.RenderFragmentSpecificationCount;
-			var splicesBefore = editor.RenderSpliceCount;
-
-			for (var i = 0; i < 64; i++)
+			Assert.IsGreaterThanOrEqualTo(runCount, editor.GetRenderedRunsForTesting().Count);
+			Assert.AreEqual(1, editor.BlockStackForTesting!.Table.Count, "one paragraph, one block");
+			var laidOut = await BlocksLaidOut(async () =>
 			{
-				var run = 256 + i * 17;
-				var position = run * runLength + 1;
-				editor.Document.GetRange(position, position + 1).Text = ((char)('A' + i % 26)).ToString();
-			}
-			await WindowHelper.WaitForIdle();
+				for (var i = 0; i < 64; i++)
+				{
+					var run = 256 + i * 17;
+					var position = run * runLength + 1;
+					editor.Document.GetRange(position, position + 1).Text = ((char)('A' + i % 26)).ToString();
+				}
+				await WindowHelper.WaitForIdle();
+			});
 
-			Assert.AreSame(first, block.Inlines[0]);
-			Assert.AreSame(last, block.Inlines[^1]);
-			Assert.AreSame(link, block.Inlines.OfType<Hyperlink>().Single());
-			Assert.AreEqual(1, block.Inlines.Count(inline => ReferenceEquals(inline, link)));
-			Assert.IsTrue(
-				editor.RenderFragmentCreationCount - createdBefore <= 128,
-				$"Created {editor.RenderFragmentCreationCount - createdBefore} fragments for 64 local edits.");
-			Assert.IsTrue(
-				editor.RenderFragmentSpecificationCount - specifiedBefore <= 256,
-				$"Specified {editor.RenderFragmentSpecificationCount - specifiedBefore} fragments for 64 local edits.");
-			Assert.AreEqual(64, editor.RenderSpliceCount - splicesBefore);
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
+			Assert.AreEqual(64, laidOut, "each edit lays out the paragraph's one block, once");
+			Assert.AreEqual(1, editor.GetRenderedRunsForTesting().Count(run => run.TextDecorations.HasFlag(global::Windows.UI.Text.TextDecorations.Underline)), "the link keeps its underline");
 
 			var insertionPoint = editor.Document.TextLength / 2;
-			editor.Document.GetRange(insertionPoint, insertionPoint).Text = "ZZ";
-			editor.Document.GetRange(insertionPoint + 2, insertionPoint + 6).CharacterFormat.Italic = FormatEffect.On;
-			await WindowHelper.WaitForIdle();
+			laidOut = await BlocksLaidOut(async () =>
+			{
+				editor.Document.GetRange(insertionPoint, insertionPoint).Text = "ZZ";
+				editor.Document.GetRange(insertionPoint + 2, insertionPoint + 6).CharacterFormat.Italic = FormatEffect.On;
+				await WindowHelper.WaitForIdle();
+			});
 
-			Assert.AreSame(first, block.Inlines[0]);
-			Assert.AreSame(last, block.Inlines[^1]);
-			Assert.AreSame(link, block.Inlines.OfType<Hyperlink>().Single());
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
+			Assert.IsLessThanOrEqualTo(2, laidOut, "two edits, the one block each");
+			Assert.IsTrue(editor.GetRenderedRunsForTesting().Any(run => run.FontStyle == global::Windows.UI.Text.FontStyle.Italic), "the italic range is drawn italic");
+			Assert.AreEqual(1, editor.GetRenderedRunsForTesting().Count(run => run.TextDecorations.HasFlag(global::Windows.UI.Text.TextDecorations.Underline)));
 			Assert.IsTrue(editor.Document.AreRenderProfilesValid());
 		}
 		finally
@@ -104,14 +106,10 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForIdle();
 
 			var block = GetDisplayBlock(editor);
-			Assert.IsTrue(editor.UsesBoundedRichLayout);
 			Assert.HasCount(0, block.Inlines);
-			Assert.AreEqual(1, editor.BoundedRichLayoutRetainedInlineCount);
-			Assert.IsLessThanOrEqualTo(128, editor.BoundedRichLayoutRetainedResourceCount);
-			Assert.AreEqual(0, editor.RenderFragmentCreationCount);
-			Assert.IsGreaterThan(0, editor.BoundedRichLayoutCreateCount);
+			Assert.IsLessThanOrEqualTo(128, editor.RichLayoutRetainedResourceCount);
+			Assert.IsGreaterThan(0, editor.RichLayoutCreateCount);
 			Assert.IsGreaterThan(0, block.ParsedText.GetRectForIndex(editor.Document.TextLength - 1).Height);
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
 		}
 		finally
 		{
@@ -170,13 +168,9 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForIdle();
 
 			var block = GetDisplayBlock(editor);
-			Assert.IsTrue(editor.UsesBoundedRichLayout);
 			Assert.HasCount(0, block.Inlines);
-			Assert.AreEqual(1, editor.BoundedRichLayoutRetainedInlineCount);
-			Assert.IsLessThanOrEqualTo(128, editor.BoundedRichLayoutRetainedResourceCount);
-			Assert.AreEqual(0, editor.RenderFragmentCreationCount);
+			Assert.IsLessThanOrEqualTo(128, editor.RichLayoutRetainedResourceCount);
 			Assert.IsGreaterThanOrEqualTo(runCount, editor.Document.CharacterRunCount);
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
 			Assert.IsTrue(editor.Document.AreRenderProfilesValid());
 
 			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(editor);
@@ -229,21 +223,18 @@ public partial class Given_RichEditBox
 			Assert.AreEqual(19_950, editor.Document.Selection.StartPosition);
 			Assert.AreEqual(19_951, editor.Document.Selection.EndPosition);
 
-			var layoutCreates = editor.BoundedRichLayoutCreateCount;
-			var runVisits = editor.BoundedRichLayoutRunVisitCount;
-			var fragmentCreations = editor.RenderFragmentCreationCount;
+			var layoutCreates = editor.RichLayoutCreateCount;
+			var runVisits = editor.RichLayoutRunVisitCount;
 			editor.Document.ResetTextBufferDiagnosticsForTesting();
 			editor.Document.GetRange(11_000, 11_001).Text = "Z";
 			SetBackground(editor.Document, 11_000, Microsoft.UI.Colors.Yellow);
 			await WindowHelper.WaitForIdle();
 
-			Assert.IsTrue(editor.UsesBoundedRichLayout);
 			Assert.HasCount(0, block.Inlines);
-			Assert.AreEqual(fragmentCreations, editor.RenderFragmentCreationCount);
-			Assert.IsLessThanOrEqualTo(4, editor.BoundedRichLayoutCreateCount - layoutCreates);
+			Assert.IsLessThanOrEqualTo(4, editor.RichLayoutCreateCount - layoutCreates);
 			Assert.IsLessThanOrEqualTo(
 				runCount * 4L + 64,
-				editor.BoundedRichLayoutRunVisitCount - runVisits);
+				editor.RichLayoutRunVisitCount - runVisits);
 			if (OperatingSystem.IsMacOS() || OperatingSystem.IsBrowser())
 			{
 				// Native accessibility bridges request the complete value after a RichEditBox state change.
@@ -253,7 +244,6 @@ public partial class Given_RichEditBox
 			{
 				Assert.AreEqual(0, editor.Document.TextBufferFullMaterializationCount);
 			}
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
 			Assert.AreEqual("Z", editor.Document.GetTextInRange(11_000, 11_001));
 		}
 		finally
@@ -452,11 +442,8 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForIdle();
 
 			var block = GetDisplayBlock(editor);
-			Assert.IsTrue(editor.UsesBoundedRichLayout);
 			Assert.HasCount(0, block.Inlines);
-			Assert.AreEqual(1, editor.BoundedRichLayoutRetainedInlineCount);
-			Assert.IsLessThanOrEqualTo(128, editor.BoundedRichLayoutRetainedResourceCount);
-			Assert.AreEqual(0, editor.RenderFragmentCreationCount);
+			Assert.IsLessThanOrEqualTo(128, editor.RichLayoutRetainedResourceCount);
 			Assert.IsGreaterThanOrEqualTo(
 				runCount - randomizedFormatCount * 2,
 				document.CharacterRunCount);
@@ -523,8 +510,8 @@ public partial class Given_RichEditBox
 
 			document.ClearUndoRedoHistory();
 			document.ResetTextBufferDiagnosticsForTesting();
-			var layoutCreates = editor.BoundedRichLayoutCreateCount;
-			var runVisits = editor.BoundedRichLayoutRunVisitCount;
+			var layoutCreates = editor.RichLayoutCreateCount;
+			var runVisits = editor.RichLayoutRunVisitCount;
 			document.BatchDisplayUpdates();
 			try
 			{
@@ -569,18 +556,16 @@ public partial class Given_RichEditBox
 				3,
 				document.TextBufferFullMaterializationCount,
 				"Grouped history may materialize one snapshot for the edit, undo, and redo transitions.");
-			Assert.AreEqual(0, editor.RenderFragmentCreationCount);
-			Assert.IsLessThanOrEqualTo(12, editor.BoundedRichLayoutCreateCount - layoutCreates);
+			Assert.IsLessThanOrEqualTo(12, editor.RichLayoutCreateCount - layoutCreates);
 			Assert.IsLessThanOrEqualTo(
 				runCount * 12L + 1024,
-				editor.BoundedRichLayoutRunVisitCount - runVisits);
+				editor.RichLayoutRunVisitCount - runVisits);
 			Assert.IsTrue(document.CharacterRunIndexTreeHeight <= 96);
 			Assert.IsTrue(document.ParagraphRunIndexTreeHeight <= 96);
 			Assert.IsTrue(document.AreTextBufferInvariantsValid());
 			Assert.IsTrue(document.AreRunIndexesValid());
 			Assert.IsTrue(document.AreRangeEditLogInvariantsValid());
 			Assert.IsTrue(document.AreRenderProfilesValid());
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
 
 			var randomizedOrder = markers.ToArray();
 			Shuffle(randomizedOrder, random);
@@ -607,7 +592,6 @@ public partial class Given_RichEditBox
 			Assert.IsTrue(document.AreRunIndexesValid());
 			Assert.IsTrue(document.AreRangeEditLogInvariantsValid());
 			Assert.IsTrue(document.AreRenderProfilesValid());
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
 		}
 		finally
 		{
@@ -620,6 +604,8 @@ public partial class Given_RichEditBox
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // Takes minutes on WASM https://github.com/unoplatform/uno/issues/26683
 	public async Task When_Local_Paragraph_Format_Changes_Retain_Distant_Paragraph_Inlines()
 	{
+		// The count below is of blocks of the default length: at one paragraph per block, the paragraph's neighbours are blocks too.
+		using var _ = Given_TextBox.BlockLength(1024);
 		const int paragraphCount = 1024;
 		const int paragraphLength = 8;
 		var editor = new RichEditBox
@@ -634,23 +620,20 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForLoaded(editor);
 			await WindowHelper.WaitForIdle();
 
-			var block = GetDisplayBlock(editor);
-			var first = block.Inlines[0];
-			var last = block.Inlines[^1];
-			var createdBefore = editor.RenderFragmentCreationCount;
-			var specifiedBefore = editor.RenderFragmentSpecificationCount;
+			var blocks = editor.BlockStackForTesting!.Table.Count;
+			Assert.IsGreaterThan(4, blocks, "the document spans several blocks");
 			var paragraphStart = paragraphCount / 2 * paragraphLength;
 
-			var format = editor.Document.GetRange(paragraphStart, paragraphStart + 1).ParagraphFormat;
-			format.Alignment = ParagraphAlignment.Center;
-			format.SetIndents(0, 24, 0);
-			await WindowHelper.WaitForIdle();
+			var laidOut = await BlocksLaidOut(async () =>
+			{
+				var format = editor.Document.GetRange(paragraphStart, paragraphStart + 1).ParagraphFormat;
+				format.Alignment = ParagraphAlignment.Center;
+				format.SetIndents(0, 24, 0);
+				await WindowHelper.WaitForIdle();
+			});
 
-			Assert.AreSame(first, block.Inlines[0]);
-			Assert.AreSame(last, block.Inlines[^1]);
-			Assert.IsTrue(editor.RenderFragmentCreationCount - createdBefore <= 4);
-			Assert.IsTrue(editor.RenderFragmentSpecificationCount - specifiedBefore <= 12);
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
+			// The changed paragraph's neighbours are rebuilt with it (list and alignment state), and one may be in the next block.
+			Assert.IsLessThanOrEqualTo(2, laidOut, $"blocks laid out of {blocks}");
 			Assert.IsTrue(editor.Document.AreRenderProfilesValid());
 		}
 		finally
@@ -782,7 +765,7 @@ public partial class Given_RichEditBox
 			var paragraphRuns = editor.Document.ParagraphRuns;
 			Assert.AreEqual(TabAlignment.Right, paragraphRuns[0].Format.Tabs[0].Alignment);
 			Assert.AreEqual(TabAlignment.Decimal, paragraphRuns[^1].Format.Tabs[0].Alignment);
-			var runs = GetDisplayBlock(editor).Inlines.OfType<Run>().ToArray();
+			var runs = editor.GetRenderedRunsForTesting().ToArray();
 			Assert.AreEqual(TabAlignment.Right, runs[0].ParagraphLayout!.Tabs[0].Alignment);
 			Assert.AreEqual(TabAlignment.Decimal, runs[^1].ParagraphLayout!.Tabs[0].Alignment);
 		}
