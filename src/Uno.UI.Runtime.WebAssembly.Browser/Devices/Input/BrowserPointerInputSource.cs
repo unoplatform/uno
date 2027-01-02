@@ -35,6 +35,9 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 	private WheelDeltaAccumulator _verticalWheelAccumulator;
 	private WheelDeltaAccumulator _horizontalWheelAccumulator;
 
+	// Whether the last raised wheel event came back unhandled, which also decides for the ticks that are held back.
+	private bool _isLastWheelUnhandled;
+
 #pragma warning disable CS0067 // Some event are not raised on skia browser ... yet!
 	public event TypedEventHandler<object, Windows.UI.Core.PointerEventArgs>? PointerCaptureLost;
 #pragma warning restore CS0067 // Some event are not raised on skia browser ... yet!
@@ -159,6 +162,7 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 					if (verticalWheelDelta is not 0)
 					{
 						that.PointerWheelChanged?.Invoke(that, args);
+						that._isLastWheelUnhandled = !args.Handled;
 					}
 
 					if (wheelDeltaX is not 0)
@@ -171,10 +175,12 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 							args = new PointerEventArgs(point, keyModifiers);
 
 							that.PointerWheelChanged?.Invoke(that, args);
+							that._isLastWheelUnhandled = !args.Handled;
 						}
 					}
 
-					break;
+					// A tick too small to be raised must not reach the browser (e.g. zoom on Ctrl+wheel) if the app handles the wheel.
+					return (int)(that._isLastWheelUnhandled ? HtmlEventDispatchResult.Ok : HtmlEventDispatchResult.PreventDefault);
 
 				case HtmlPointerEvent.pointercancel:
 					that.PointerCancelled?.Invoke(that, args);
