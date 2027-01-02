@@ -159,28 +159,34 @@ jobs:
       failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
 
-  - task: PublishTestResults@2
-    condition: always()
-    inputs:
-      testResultsFiles: '$(build.sourcesdirectory)/build/RuntimeTestResults*.xml'
-      testRunTitle: ${{ parameters.TestRunName }}
-      testResultsFormat: 'NUnit'
-      # The run step's list-failed --report fails the job and annotates each failed test.
-      failTaskOnFailedTests: false
-
   # A job that fails before the run step (checkout, Xcode selection) never creates these folders,
   # and publishing a missing folder adds a failed step on top of the real one.
   - bash: mkdir -p "$(build.sourcesdirectory)/ios-ui-tests-logs" "$(build.sourcesdirectory)/build/uitests-failure-results"
     displayName: Ensure the published folders exist
     condition: always()
 
-  - task: PublishBuildArtifacts@1
-    condition: always()
-    retryCountOnTaskFailure: 10
-    inputs:
-      PathtoPublish: $(build.artifactstagingdirectory)
-      ArtifactName: ${{ parameters.TEST_KIND }}-tests-ios-${{ parameters.UITEST_VARIANT }}-results
-      ArtifactType: Container
+  # Both outputs below come from the NUnit UI-test harness (SamplesApp.UITests), which the runtime
+  # kind never runs: ios-uitest-run.sh launches the app with simctl and polls for its own results
+  # file, which lands in TestResult-original.xml above. RuntimeTestResults*.xml and the screenshots
+  # under the staging directory therefore stay empty on a runtime job, and publishing them anyway
+  # only reports "no files found" / "directory is empty" on the build summary.
+  - ${{ if ne(parameters.TEST_KIND, 'runtime') }}:
+    - task: PublishTestResults@2
+      condition: always()
+      inputs:
+        testResultsFiles: '$(build.sourcesdirectory)/build/RuntimeTestResults*.xml'
+        testRunTitle: ${{ parameters.TestRunName }}
+        testResultsFormat: 'NUnit'
+        # The run step's list-failed --report fails the job and annotates each failed test.
+        failTaskOnFailedTests: false
+
+    - task: PublishBuildArtifacts@1
+      condition: always()
+      retryCountOnTaskFailure: 10
+      inputs:
+        PathtoPublish: $(build.artifactstagingdirectory)
+        ArtifactName: ${{ parameters.TEST_KIND }}-tests-ios-${{ parameters.UITEST_VARIANT }}-results
+        ArtifactType: Container
 
   # logs files are large, so we create them outside of `artifactstagingdirectory` and publish
   # them in a separate artifacts container.
