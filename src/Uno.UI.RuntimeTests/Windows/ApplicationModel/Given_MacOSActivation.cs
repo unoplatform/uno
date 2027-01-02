@@ -12,7 +12,7 @@ using Windows.ApplicationModel.Activation;
 namespace Uno.UI.RuntimeTests.Tests.Windows_ApplicationModel;
 
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 public class Given_MacOSActivation
 {
 	[TestMethod]
