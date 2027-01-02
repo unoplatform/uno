@@ -266,7 +266,11 @@ namespace Uno.UI.Xaml.Input
 
 		internal static bool HasFocusedElement(DependencyObject element)
 		{
-			if (element is UIElement { IsInLiveTree: true })
+			// WinUI checks IsActive() on any CDependencyObject. Uno approximates that by requiring the
+			// containing framework element to be in the live tree, since TextElement (e.g. Hyperlink)
+			// is not a UIElement and does not expose IsInLiveTree itself.
+			if (element is UIElement { IsInLiveTree: true } ||
+				(element is TextElement textElement && textElement.GetContainingFrameworkElement() is { IsInLiveTree: true }))
 			{
 				var focusManager = VisualTree.GetFocusManagerForElement(element);
 

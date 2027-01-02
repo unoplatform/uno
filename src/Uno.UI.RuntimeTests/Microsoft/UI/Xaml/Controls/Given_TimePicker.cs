@@ -1,7 +1,9 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -23,12 +25,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 {
 	[TestClass]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public class Given_TimePicker
 	{
 #if HAS_UNO
 		[TestMethod]
 		[RequiresFullWindow]
+		[PlatformSensitive]
 		public async Task When_TimePickerFlyout_Placed_Outside_Window()
 		{
 			var btn = new Button
@@ -40,10 +43,21 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			await UITestHelper.Load(btn);
 			btn.ProgrammaticClick();
-			await UITestHelper.WaitForIdle();
 
-			var presenter = (TimePickerFlyoutPresenter)VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot)[0].Child;
-			Assert.IsTrue(presenter.GetAbsoluteBoundsRect().IntersectWith(TestServices.WindowHelper.XamlRoot.VisualTree.VisibleBounds).Equals(presenter.GetAbsoluteBoundsRect()));
+			try
+			{
+				TimePickerFlyoutPresenter presenter = null;
+				await TestServices.WindowHelper.WaitFor(
+					() => (presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot).FirstOrDefault()?.Child as TimePickerFlyoutPresenter) is not null,
+					message: "The TimePickerFlyout did not open, or was light dismissed right after opening.");
+				await UITestHelper.WaitForIdle();
+
+				Assert.IsTrue(presenter.GetAbsoluteBoundsRect().IntersectWith(TestServices.WindowHelper.XamlRoot.VisualTree.VisibleBounds).Equals(presenter.GetAbsoluteBoundsRect()));
+			}
+			finally
+			{
+				btn.Flyout.Hide();
+			}
 		}
 #endif
 
@@ -59,7 +73,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22207")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_12HourClock_Should_Display_12_Instead_Of_0()
 		{
 			var timePicker = new TimePicker();
@@ -102,6 +116,37 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			// In 12-hour clock, the first hour should represent 12 (not 0), regardless of formatting or digit shapes
 			Assert.IsTrue(int.TryParse(firstItem.PrimaryText, out var firstHourValue), "First hour text should be a valid integer");
 			Assert.AreEqual(12, firstHourValue, "First hour in 12-hour clock should represent 12");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/18834")]
+		[DataRow("en-CA", "12HourClock", "5")]
+		[DataRow("ko-KR", "12HourClock", "5")]
+		[DataRow("en-GB", "24HourClock", "17")]
+		public void When_Default_ClockIdentifier_Follows_Culture(string cultureName, string expectedClock, string expectedHour)
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+
+				var timePicker = new TimePicker { SelectedTime = new TimeSpan(17, 15, 0) };
+				Assert.AreEqual(expectedClock, timePicker.ClockIdentifier);
+
+				// Lay out synchronously: the layout loop runs outside this test's flow, so it doesn't see the culture set above.
+				TestServices.WindowHelper.WindowContent = timePicker;
+				timePicker.UpdateLayout();
+
+				var hourTextBlock = (TextBlock)VisualTreeUtils.FindVisualChildByName(timePicker, "HourTextBlock");
+				var periodTextBlock = (TextBlock)VisualTreeUtils.FindVisualChildByName(timePicker, "PeriodTextBlock");
+				Assert.AreEqual(expectedHour, hourTextBlock.Text);
+				Assert.AreEqual(expectedClock == "12HourClock", periodTextBlock?.Parent is not null, "The period column should show only with a 12-hour clock");
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+				TestServices.WindowHelper.WindowContent = null;
+			}
 		}
 
 		[TestMethod]
@@ -228,6 +273,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/15256")]
+		[PlatformSensitive]
 		public async Task When_Opened_And_Unloaded_Unloaded_Native() => await When_Opened_And_Unloaded(true);
 
 		[TestMethod]
@@ -273,6 +319,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if HAS_UNO
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/15256")]
+		[PlatformSensitive]
 		public async Task When_Flyout_Closed_FlyoutBase_Closed_Native() => await When_Flyout_Closed_FlyoutBase_Closed_Invoked(true);
 
 		[TestMethod]
@@ -377,6 +424,60 @@ currentItemCount, $"Should have visible items during fast scrolling at position 
 
 			await ControlHelper.ClickFlyoutCloseButton(timePicker, false /* isAccept */);
 			await TestServices.WindowHelper.WaitForIdle();
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24183")]
+		public async Task When_Flyout_Opened_Then_LoopingSelectorItem_Peers_Have_Owner()
+		{
+			TimePicker timePicker = new()
+			{
+				Time = new TimeSpan(12, 30, 0),
+				// The helper below expects the hour, minute and period selectors regardless of the culture.
+				ClockIdentifier = Windows.Globalization.ClockIdentifiers.TwelveHour,
+			};
+#if HAS_UNO
+			timePicker.UseNativeStyle = false;
+#endif
+			TestServices.WindowHelper.WindowContent = timePicker;
+			await TestServices.WindowHelper.WaitForLoaded(timePicker);
+
+			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			try
+			{
+				(var hourLoopingSelector, _, _) = await DateTimePickerHelper.GetHourMinutePeriodLoopingSelectorsFromOpenFlyout();
+				Assert.IsNotNull(hourLoopingSelector, "HourLoopingSelector should be found");
+
+				await TestServices.RunOnUIThread(() =>
+				{
+					var scrollViewer = (ScrollViewer)VisualTreeUtils.FindVisualChildByName(hourLoopingSelector, "ScrollViewer");
+					var panel = (LoopingSelectorPanel)scrollViewer.Content;
+					Assert.IsGreaterThan(0, panel.Children.Count, "Should have realized items");
+
+					foreach (var item in panel.Children.Cast<LoopingSelectorItem>())
+					{
+						if (FrameworkElementAutomationPeer.CreatePeerForElement(item) is not LoopingSelectorItemAutomationPeer peer)
+						{
+							Assert.Fail("LoopingSelectorItem must create a LoopingSelectorItemAutomationPeer.");
+							return;
+						}
+
+						Assert.AreSame(item, peer.Owner, "The peer must be constructed with its owner.");
+						Assert.AreEqual(AutomationControlType.ListItem, peer.GetAutomationControlType());
+						Assert.AreEqual(nameof(LoopingSelectorItem), peer.GetClassName());
+						Assert.AreEqual(AutomationHeadingLevel.None, peer.GetHeadingLevel());
+						Assert.IsFalse(string.IsNullOrEmpty(peer.GetName()), "The item peer must expose the item text as its name.");
+						Assert.IsNotNull(peer.GetPattern(PatternInterface.SelectionItem), "The item peer must expose the SelectionItem pattern.");
+					}
+				});
+			}
+			finally
+			{
+				await ControlHelper.ClickFlyoutCloseButton(timePicker, false /* isAccept */);
+				await TestServices.WindowHelper.WaitForIdle();
+			}
 		}
 
 		class MyContext

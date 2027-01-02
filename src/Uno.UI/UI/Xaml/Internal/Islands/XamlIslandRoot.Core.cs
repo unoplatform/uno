@@ -28,8 +28,9 @@ internal enum BackdropBackgroundMode
 	Transparent,
 
 	/// <summary>
-	/// A backdrop was requested but this platform renders no material. The root paints the window
-	/// background instead - Uno's equivalent of the solid colour MUX's MicaController falls back to.
+	/// A backdrop was requested but the material can't reach the screen: this platform renders none, or
+	/// the window can't show it right now. The root paints the window background instead - Uno's
+	/// equivalent of the solid colour MUX's MicaController falls back to.
 	/// </summary>
 	Fallback,
 }
@@ -148,6 +149,13 @@ internal partial class XamlIslandRoot
 				0,
 				Math.Max(finalSize.Width, childDesiredSize.Width),
 				Math.Max(finalSize.Height, childDesiredSize.Height));
+
+			// Uno specific: the app content scrolls above the input pane (see UnoRootElementLogic).
+			if (child == _contentRoot.VisualTree.PublicRootVisual)
+			{
+				childRect.Y = -_rootElementLogic.InputPaneVerticalOffset;
+			}
+
 			child.Arrange(childRect);
 		}
 

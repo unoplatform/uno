@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using Windows.Foundation;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -35,6 +34,52 @@ namespace Microsoft.UI.Xaml
 
 		private readonly bool _isFrameworkElement;
 		internal readonly MaterializableList<UIElement> _children = new MaterializableList<UIElement>();
+
+		// Lets VisualTreeHelper index _children directly while no x:Load placeholder is in it (nearly always).
+		internal int _elementStubChildrenCount;
+
+		// The element that lists this one as a child: only AddChild parents an element's visual to another's, so a null
+		// visual parent answers with one read. A collected parent's visual lets go of this one (as WinUI's collection
+		// destructor clears its children's association).
+		internal UIElement GetParentElement()
+		{
+			if (_visual?.Parent is not { } parentVisual)
+			{
+				return null;
+			}
+
+			if (parentVisual.Owner is { } owner)
+			{
+				if (owner.Target is UIElement parent)
+				{
+					return parent;
+				}
+
+				if (!owner.IsAlive)
+				{
+					parentVisual.Children.Remove(_visual);
+				}
+			}
+
+			return null;
+		}
+
+		internal void RemoveFromParentElement() => GetParentElement()?.RemoveChild(this);
+
+		// Throws as WinUI's CDOCollection::PreAddToCollection does when another element lists the child, whether or not that
+		// element is in the live tree; WinUI's indexer reaches it too, as its SetAt inserts the new element before it removes the
+		// old one. (WinUI's OnAssociationFailure first frees an element that is only kept for an unload transition or a hide
+		// animation; Uno has neither and unparents a removed element at once.)
+		// WinUI reports this as a COMException with HRESULT 0x800F1000; Uno throws InvalidOperationException with it.
+		internal static void EnsureCanBeChild(UIElement child)
+		{
+			if (child?._visual?.Parent is null || child.GetParentElement() is null)
+			{
+				return;
+			}
+
+			throw new InvalidOperationException("Element is already the child of another element.") { HResult = unchecked((int)0x800F1000) };
+		}
 
 		// Even if this a concept of FrameworkElement, the loaded state is handled by the UIElement in order to avoid
 		// to cast to FrameworkElement each time a child is added or removed.
@@ -126,9 +171,6 @@ namespace Microsoft.UI.Xaml
 			child.Leave(leaveParams);
 		}
 #endif
-
-		internal Point GetPosition(Point position, UIElement relativeTo)
-			=> TransformToVisual(relativeTo).TransformPoint(position);
 
 		private void ChildEnter(UIElement child, EnterParams @params)
 		{

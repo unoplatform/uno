@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Windows.UI;
@@ -54,6 +55,7 @@ internal sealed class ManagedFont : IFont
 	private readonly int _numHMetrics;
 	private readonly int _ascent;
 	private readonly int _descent;
+	private readonly int _lineGap;
 	private readonly int _capHeight;
 	private readonly int? _underlinePosition;
 	private readonly int? _underlineThickness;
@@ -69,7 +71,7 @@ internal sealed class ManagedFont : IFont
 	private string? _familyName;
 
 	private ManagedFont(byte[] data, float pixelSize, int unitsPerEm, int numGlyphs, int glyf, int loca, bool longLoca, CffTable? cff, ColrTable? colr, Color[]? palette,
-		CmapTable? cmap, int hmtx, int numHMetrics, int ascent, int descent, int capHeight, int? underlinePosition, int? underlineThickness,
+		CmapTable? cmap, int hmtx, int numHMetrics, int ascent, int descent, int lineGap, int capHeight, int? underlinePosition, int? underlineThickness,
 		int? strikeoutPosition, int? strikeoutThickness, int sfntOffset, int name)
 	{
 		_name = name;
@@ -88,6 +90,7 @@ internal sealed class ManagedFont : IFont
 		_numHMetrics = numHMetrics;
 		_ascent = ascent;
 		_descent = descent;
+		_lineGap = lineGap;
 		_capHeight = capHeight;
 		_underlinePosition = underlinePosition;
 		_underlineThickness = underlineThickness;
@@ -133,7 +136,8 @@ internal sealed class ManagedFont : IFont
 	/// <summary>Distance from the baseline to the top of a flat capital, positive (above the baseline).</summary>
 	public float CapHeight => _capHeight * Scale;
 
-	/// <summary>Recommended extra line spacing in pixels.</summary>
+	/// <summary>The font's line gap in pixels, zero or positive, from the same table as the ascent and descent.</summary>
+	public float LineGap => Math.Max(0, _lineGap) * Scale;
 
 	// post stores the underline offset up-negative (below baseline); Skia's convention is positive-below, so negate.
 
@@ -185,21 +189,31 @@ internal sealed class ManagedFont : IFont
 			return cached;
 		}
 
+		var run = ShapeCore(text, direction, new ShapingOptions { DisableLigatures = !enableLigatures });
+		_shapeCache.Add(text, direction, enableLigatures, run);
+		return run;
+	}
+
+	public GlyphRun Shape(ReadOnlySpan<char> text, TextDirection direction, in ShapingOptions options)
+		=> options with { DisableLigatures = false } == default
+			? Shape(text, direction, !options.DisableLigatures)
+			: ShapeCore(text, direction, options);
+
+	public bool TryGetTable(uint tag, [NotNullWhen(true)] out byte[]? data)
+	{
+		data = ReadTable(tag);
+		return data is { Length: > 0 };
+	}
+
+	private GlyphRun ShapeCore(ReadOnlySpan<char> text, TextDirection direction, in ShapingOptions options)
+	{
 		var buffer = _shapeBuffer ??= new HbBuffer();
 		buffer.ClearContents();
 		buffer.AddUtf16(text);
 		buffer.GuessSegmentProperties(); // sets the run's script/language for the shaper; direction is set explicitly below
 		buffer.Direction = direction == TextDirection.RightToLeft ? HarfBuzzSharp.Direction.RightToLeft : HarfBuzzSharp.Direction.LeftToRight;
-
-		if (enableLigatures)
-		{
-			GetHarfBuzzFont().Shape(buffer);
-		}
-		else
-		{
-			// Disable the OpenType 'liga' feature (a run may span multiple chars that must stay separately addressable).
-			GetHarfBuzzFont().Shape(buffer, new HarfBuzzSharp.Feature(new HarfBuzzSharp.Tag('l', 'i', 'g', 'a'), 0));
-		}
+		HarfBuzzShapingOptions.Apply(buffer, options);
+		GetHarfBuzzFont().Shape(buffer, HarfBuzzShapingOptions.GetFeatures(options));
 
 		var infos = buffer.GetGlyphInfoSpan();
 		var pos = buffer.GetGlyphPositionSpan();
@@ -213,13 +227,12 @@ internal sealed class ManagedFont : IFont
 		{
 			glyphs[i] = (ushort)infos[i].Codepoint;
 			clusters[i] = (int)infos[i].Cluster;
-			offsets[i] = new Vector2(pos[i].XOffset * scale, pos[i].YOffset * scale);
+			// HarfBuzz offsets are y-up, glyph runs are placed in y-down canvas space.
+			offsets[i] = new Vector2(pos[i].XOffset * scale, -pos[i].YOffset * scale);
 			advances[i] = pos[i].XAdvance * scale;
 		}
 
-		var run = new GlyphRun(glyphs, offsets, advances, clusters);
-		_shapeCache.Add(text, direction, enableLigatures, run);
-		return run;
+		return new GlyphRun(glyphs, offsets, advances, clusters);
 	}
 
 	private HbFont GetHarfBuzzFont()
@@ -412,14 +425,14 @@ internal sealed class ManagedFont : IFont
 			// Horizontal metrics + vertical line metrics (font units). Prefer OS/2 typo metrics when
 			// the font asks for them (fsSelection bit 7 = USE_TYPO_METRICS); else fall back to hhea.
 			var numHMetrics = hhea != 0 ? U16(data, hhea + 34) : 0;
-			int ascent = 0, descent = 0;
-			if (hhea != 0) { ascent = S16(data, hhea + 4); descent = S16(data, hhea + 6); }
+			int ascent = 0, descent = 0, lineGap = 0;
+			if (hhea != 0) { ascent = S16(data, hhea + 4); descent = S16(data, hhea + 6); lineGap = S16(data, hhea + 8); }
 			if (os2 != 0 && os2 + 78 <= data.Length)
 			{
 				var useTypo = (U16(data, os2 + 62) & 0x80) != 0; // fsSelection USE_TYPO_METRICS
 				if (useTypo || hhea == 0)
 				{
-					ascent = S16(data, os2 + 68); descent = S16(data, os2 + 70);
+					ascent = S16(data, os2 + 68); descent = S16(data, os2 + 70); lineGap = S16(data, os2 + 72);
 				}
 			}
 			// post table (v1/v2/v3 all share the header): underlinePosition + underlineThickness in font units.
@@ -507,7 +520,7 @@ internal sealed class ManagedFont : IFont
 			}
 
 			font = new ManagedFont(data, pixelSize, unitsPerEm, numGlyphs, glyf, loca, longLoca, cffTable, colrTable, palette,
-				cmapTable, hmtx, numHMetrics, ascent, descent, capHeight, underlinePosition, underlineThickness,
+				cmapTable, hmtx, numHMetrics, ascent, descent, lineGap, capHeight, underlinePosition, underlineThickness,
 				strikeoutPosition, strikeoutThickness, baseOffset, name);
 			return true;
 		}

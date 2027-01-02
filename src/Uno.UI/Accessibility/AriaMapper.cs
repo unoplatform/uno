@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
-namespace Uno.UI.Runtime.Skia;
+namespace Uno.UI.Runtime;
 
 /// <summary>
 /// Maps automation peers to ARIA attributes and semantic element types.
@@ -92,13 +92,22 @@ public static class AriaMapper
 			return SemanticElementType.ColumnHeader;
 		}
 
-		// A grid cell (e.g. DataGridCellAutomationPeer) reports Custom, which is too generic to map by
-		// type. Identify it by the GridItem pattern instead so it becomes a role="gridcell" carrying
-		// aria-rowindex/aria-colindex.
-		if (controlType is AutomationControlType.Custom &&
-			peer.GetPattern(PatternInterface.GridItem) is IGridItemProvider)
+		// A grid cell (e.g. DataGridCellAutomationPeer) is identified by the GridItem pattern, not by its
+		// control type: the Toolkit cell peer reports Text, CheckBox, ComboBox or Custom depending on the
+		// column. Mapping by type would leave a text cell as a bare <p> and a checkbox cell as a nested
+		// <input>, so no column but the template one would be a role="gridcell" with aria-rowindex/colindex.
+		// A typed peer outside a DataGrid (e.g. a CalendarView item) keeps its role: a gridcell needs a grid.
+		if (peer.GetPattern(PatternInterface.GridItem) is IGridItemProvider
+			&& (controlType is AutomationControlType.Custom || IsInDataGrid(owner ?? (peer as FrameworkElementAutomationPeer)?.Owner)))
 		{
 			return SemanticElementType.GridCell;
+		}
+
+		// A column headers presenter (e.g. DataGridColumnHeadersPresenterAutomationPeer) reports Header and
+		// is the header row: the column headers must be the children of a row, not of the grid itself.
+		if (controlType is AutomationControlType.Header && IsColumnHeaderRow(owner))
+		{
+			return SemanticElementType.GridRow;
 		}
 
 		return controlType switch
@@ -118,12 +127,47 @@ public static class AriaMapper
 			AutomationControlType.Tree => SemanticElementType.Tree,
 			AutomationControlType.TreeItem => SemanticElementType.TreeItem,
 			AutomationControlType.DataGrid => SemanticElementType.Grid,
+			AutomationControlType.SplitButton => SemanticElementType.SplitButton,
 			AutomationControlType.DataItem => SemanticElementType.GridRow,
 			AutomationControlType.Menu => SemanticElementType.Menu,
 			AutomationControlType.MenuItem => SemanticElementType.MenuItem,
 			AutomationControlType.Text => GetTextSemanticType(owner),
 			_ => SemanticElementType.Generic
 		};
+	}
+
+	/// <summary>
+	/// Whether an element hosting a Header peer is a header row, i.e. its children are column headers.
+	/// </summary>
+	internal static bool IsColumnHeaderRow(UIElement? owner)
+	{
+		if (owner is null)
+		{
+			return false;
+		}
+
+		foreach (var child in owner.GetChildren())
+		{
+			if (child.GetOrCreateAutomationPeer()?.GetAutomationControlType() is AutomationControlType.HeaderItem)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static bool IsInDataGrid(UIElement? owner)
+	{
+		for (var current = owner?.GetParent() as UIElement; current is not null; current = current.GetParent() as UIElement)
+		{
+			if (current.GetOrCreateAutomationPeer()?.GetAutomationControlType() is AutomationControlType.DataGrid)
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/// <summary>
@@ -172,6 +216,11 @@ public static class AriaMapper
 		if (peer.IsPassword())
 		{
 			return SemanticElementType.Password;
+		}
+
+		if (peer is FrameworkElementAutomationPeer { Owner: Microsoft.UI.Xaml.Controls.RichEditBox })
+		{
+			return SemanticElementType.TextArea;
 		}
 
 		if (peer is FrameworkElementAutomationPeer frameworkPeer &&
@@ -439,8 +488,9 @@ public static class AriaMapper
 			// 2. Explicit owner-side fallback for LabeledBy / Name.
 			// In most cases peer.GetName() already covers these, but some peers can still
 			// surface an empty name while the owner metadata is available.
+			// A Collapsed labeller gets no peer from GetOrCreateAutomationPeer, so as in WinUI it contributes no name.
 			var labeledBy = AutomationProperties.GetLabeledBy(owner);
-			if (labeledBy is TextBlock labelTextBlock && !string.IsNullOrEmpty(labelTextBlock.Text))
+			if (labeledBy is TextBlock { Visibility: Visibility.Visible } labelTextBlock && !string.IsNullOrEmpty(labelTextBlock.Text))
 			{
 				return labelTextBlock.Text;
 			}
@@ -663,7 +713,9 @@ public enum SemanticElementType
 	/// <summary>div with role="menu"</summary>
 	Menu,
 	/// <summary>div with role="menuitem"</summary>
-	MenuItem
+	MenuItem,
+	/// <summary>role="group" holding the primary and menu buttons of a split button</summary>
+	SplitButton
 }
 
 /// <summary>

@@ -77,7 +77,7 @@ public class Given_Visual_ArrangePending
 	// screenshot helpers render synchronously and would pass whether or not a frame was ever scheduled.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Observes Uno's compositor frame requests, no WinUI equivalent.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Observes Uno's compositor frame requests, no WinUI equivalent.
 	public void When_ArrangePending_Changes_Then_A_New_Frame_Is_Requested()
 	{
 #if __SKIA__
@@ -143,6 +143,14 @@ public class Given_Visual_ArrangePending
 		}
 
 		public void RequestNewFrame() => NewFrameRequests++;
+
+		public event EventHandler<long>? FrameStarting
+		{
+			add { }
+			remove { }
+		}
+
+		public long FrameIntervalInTicks => TimeSpan.TicksPerSecond / 60;
 
 		public void AddDamage(Windows.Foundation.Rect bounds) { }
 

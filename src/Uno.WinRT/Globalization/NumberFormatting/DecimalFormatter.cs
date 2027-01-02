@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System.Collections.Generic;
+using System.Globalization;
 using Uno;
 using Uno.Globalization.NumberFormatting;
 
@@ -10,12 +11,26 @@ namespace Windows.Globalization.NumberFormatting
 	{
 		private readonly FormatterHelper _formatterHelper;
 		private readonly NumeralSystemTranslator _translator;
+		private string? _geographicRegion;
 
-		public DecimalFormatter()
+		public DecimalFormatter() : this(new NumeralSystemTranslator(), null)
+		{
+		}
+
+		// TODO Uno: geographicRegion is only echoed by GeographicRegion; it does not affect the output, and ResolvedGeographicRegion is not implemented.
+		public DecimalFormatter(IEnumerable<string> languages, string geographicRegion) : this(new NumeralSystemTranslator(languages), geographicRegion)
+		{
+		}
+
+		private DecimalFormatter(NumeralSystemTranslator translator, string? geographicRegion)
 		{
 			_formatterHelper = new FormatterHelper();
-			_translator = new NumeralSystemTranslator();
+			_translator = translator;
+			_geographicRegion = geographicRegion;
 		}
+
+		// The default region is resolved on first access: RegionInfo.CurrentRegion is not free and is only needed by this getter.
+		public string GeographicRegion => _geographicRegion ??= RegionInfo.CurrentRegion.TwoLetterISORegionName;
 
 		public bool IsDecimalPointAlwaysDisplayed { get => _formatterHelper.IsDecimalPointAlwaysDisplayed; set => _formatterHelper.IsDecimalPointAlwaysDisplayed = value; }
 
@@ -55,7 +70,11 @@ namespace Windows.Globalization.NumberFormatting
 				value = NumberRounder.RoundDouble(value);
 			}
 
+			return FormatRoundedDouble(value);
+		}
 
+		private string FormatRoundedDouble(double value)
+		{
 			var stringBuilder = StringBuilderCache.Acquire();
 
 			if (value == 0d)
@@ -72,11 +91,44 @@ namespace Windows.Globalization.NumberFormatting
 			return formatted;
 		}
 
+		public string Format(long value) => FormatInt(value);
+
+		public string Format(ulong value) => FormatUInt(value);
+
+		public string FormatInt(long value)
+			=> FormatInteger(value < 0, GetMagnitude(value));
+
+		public string FormatUInt(ulong value) => FormatInteger(false, value);
+
+		// Negating long.MinValue overflows, so negate (value + 1) and add the 1 back as an unsigned value.
+		private static ulong GetMagnitude(long value)
+			=> value < 0 ? (ulong)(-(value + 1)) + 1UL : (ulong)value;
+
+		private string FormatInteger(bool isNegative, ulong magnitude)
+		{
+			if (NumberRounder != null)
+			{
+				// TODO Uno: WinUI calls RoundInt64/RoundUInt64; Uno's rounders don't implement them, so round as a double.
+				// A rounder that leaves the value unchanged keeps the exact integer digits; otherwise the rounded double is formatted.
+				var asDouble = isNegative ? -(double)magnitude : magnitude;
+				var rounded = NumberRounder.RoundDouble(asDouble);
+
+				if (rounded != asDouble)
+				{
+					return _formatterHelper.TryValidate(rounded, out var text) ? FormatRoundedDouble(rounded) : text;
+				}
+			}
+
+			var stringBuilder = StringBuilderCache.Acquire();
+			_formatterHelper.AppendFormatInteger(isNegative, magnitude, stringBuilder);
+			_translator.TranslateNumerals(stringBuilder);
+			return StringBuilderCache.GetStringAndRelease(stringBuilder);
+		}
+
 		public double? ParseDouble(string text)
 		{
 			text = _translator.TranslateBackNumerals(text);
 			return _formatterHelper.ParseDouble(text);
 		}
-
 	}
 }

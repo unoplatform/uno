@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -9,9 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Uno.Foundation.Logging;
 using Uno.UI.Xaml.Controls;
-using System.Runtime.InteropServices;
 using Windows.Graphics.Display;
-using Microsoft.UI.Composition;
 
 namespace Uno.UI
 {
@@ -93,6 +93,30 @@ namespace Uno.UI
 			/// Set this in your application startup before the host is built. The default value is <c>false</c>.
 			/// </summary>
 			public static bool AutoEnableAccessibility { get; set; }
+		}
+
+		public static class AccentColor
+		{
+			/// <summary>
+			/// Override the system accent color. Shade variants are derived using the Windows algorithm.
+			/// Set to null to revert to the OS accent color (or default blue if unavailable).
+			/// </summary>
+			public static Windows.UI.Color? OverrideAccentColor
+			{
+				get => Uno.Helpers.Theming.AccentColorHelper.OverrideAccentColor;
+				set => Uno.Helpers.Theming.AccentColorHelper.SetOverrideAccentColor(value);
+			}
+
+			/// <summary>
+			/// When deriving shades from a single accent color (<see cref="OverrideAccentColor"/>, or the OS accent on
+			/// platforms that only expose one color), also adjust the accent's lightness the way Windows does for a
+			/// color picked in its Settings. Defaults to false, which keeps the accent exactly as provided.
+			/// </summary>
+			public static bool NormalizeAccentColor
+			{
+				get => Uno.Helpers.Theming.AccentColorHelper.NormalizeAccentColor;
+				set => Uno.Helpers.Theming.AccentColorHelper.SetNormalizeAccentColor(value);
+			}
 		}
 
 		public static class ComboBox
@@ -245,6 +269,23 @@ namespace Uno.UI
 			/// On platforms that support caching BitmapImage assets, this enables caching.
 			/// </summary>
 			public static bool EnableBitmapImageCache { get; set; } = true;
+
+			/// <summary>
+			/// The memory, in bytes, that decoded images nothing displays may keep (0 or more). Such an image keeps its pixels
+			/// for 1 second, as on WinUI, in case it is displayed again; past this limit the oldest are released first, at the
+			/// end of the next layout pass, and with 0 every one of them is. An image counts 4 bytes per pixel of its decoded
+			/// frames. Where the renderer keeps a separate copy for the texture (e.g. WebGPU), it counts too. Images shared
+			/// through the bitmap cache are not counted.
+			/// </summary>
+			/// <remarks>
+			/// Defaults: 128 MB on desktop, 64 MB on Android, iOS and tvOS, 32 MB on WebAssembly (its memory is capped at 2 GB
+			/// and never shrinks). Set it to the app's memory budget: a higher limit keeps more recently shown images ready, a
+			/// lower one frees them sooner. Uno decodes an image in full unless DecodePixelWidth or DecodePixelHeight is set.
+			/// </remarks>
+			public static long MaxUndisplayedImageBytes { get; set; } =
+				OperatingSystem.IsBrowser() ? 32L * 1024 * 1024
+				: OperatingSystem.IsAndroid() || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() ? 64L * 1024 * 1024
+				: 128L * 1024 * 1024;
 		}
 
 		public static class BindingExpression
@@ -335,6 +376,20 @@ namespace Uno.UI
 			/// on iOS versions prior to 26.
 			/// </remarks>
 			public static bool DisableNumberPadPopover { get; set; }
+
+			/// <summary>
+			/// When set to <see langword="true"/> (the default), dragging the caret or a selection handle by touch on
+			/// iOS shows the system text magnifier (<c>UITextLoupeSession</c>, iOS 17+).
+			/// </summary>
+			/// <remarks>This is currently an iOS Skia-only feature and has no effect on other platforms.</remarks>
+			public static bool UseNativeTextLoupe { get; set; } = true;
+
+			/// <summary>
+			/// When set to <see langword="true"/> (the default), dragging the caret or a selection handle by touch under the
+			/// iOS text-selection convention shows an Uno-drawn magnifier on hosts with no system one: the browser (Safari on
+			/// iPad) and iOS before 17. It is never shown when the system text magnifier is.
+			/// </summary>
+			public static bool UseManagedTextLoupe { get; set; } = true;
 		}
 
 		public static class ScrollViewer
@@ -392,7 +447,7 @@ namespace Uno.UI
 			/// Enables the platform-native developer tools for the <see cref="WebView2"/> control.
 			/// </summary>
 			/// <remarks>
-			/// <para>Defaults to <c>true</c> in DEBUG builds and <c>false</c> in RELEASE builds.</para>
+			/// <para>Defaults to <c>false</c>.</para>
 			/// <para>Per-platform behavior:</para>
 			/// <list type="bullet">
 			///   <item><description>Windows / Linux (Skia): toggles Chromium DevTools (right-click "Inspect" / F12).</description></item>
@@ -437,6 +492,20 @@ namespace Uno.UI
 			/// </remarks>
 			public static string AdditionalBrowserArguments { get; set; }
 
+			/// <summary>
+			/// Determines if the content of the <see cref="Microsoft.UI.Xaml.Controls.WebView2"/> is loaded in a
+			/// credentialless iframe, so cross-origin pages can be embedded when the application is cross-origin isolated
+			/// (for example when WebAssembly threading is enabled), without requiring those pages to opt in through
+			/// CORP/COEP headers.
+			/// </summary>
+			/// <remarks>
+			/// <para><b>WebAssembly only.</b> The embedded content runs in an ephemeral context without cookies, storage
+			/// or credentials, so it behaves as a logged-out session. The attribute is ignored by browsers that do not
+			/// support it.</para>
+			/// <para>When <c>null</c> (the default), the iframe is credentialless only when WebAssembly threading is
+			/// enabled. Set to <c>true</c> to always use a credentialless iframe, or to <c>false</c> to never use one.</para>
+			/// </remarks>
+			public static bool? Credentialless { get; set; }
 		}
 
 		public static class Xaml
@@ -593,6 +662,32 @@ namespace Uno.UI
 		}
 
 		/// <summary>
+		/// Configuration for input validation, i.e. the transport of
+		/// <see cref="System.ComponentModel.INotifyDataErrorInfo"/> errors from a binding source to the
+		/// control bound to it.
+		/// </summary>
+		public static class InputValidation
+		{
+			/// <summary>
+			/// Enables input validation application-wide. Defaults to false, so applications that never validate
+			/// pay nothing for the machinery on the binding registration path.
+			/// </summary>
+			/// <remarks>
+			/// Must be set before the first binding is registered, which for XAML-declared bindings means before
+			/// <c>InitializeComponent</c> runs on the first page. Enabling it does not by itself validate
+			/// anything: each control opts in through the <c>Uno.UI.Xaml.Controls.Validation.Mode</c> attached property.
+			/// </remarks>
+			public static bool IsEnabled { get; set; }
+
+			/// <summary>
+			/// The type-to-property map the transport reads to decide which dependency property of a control
+			/// carries its input. Populated on demand from <see cref="InputValidationPropertyAttribute"/>, and
+			/// writable so that a control which cannot carry the attribute can be registered from outside Uno.
+			/// </summary>
+			public static InputValidationPropertyMap ValidationProperties { get; } = new();
+		}
+
+		/// <summary>
 		/// This is for internal use to facilitate turning on/off certain logic that makes it easier/harder
 		/// to debug.
 		/// </summary>
@@ -603,5 +698,66 @@ namespace Uno.UI
 			public static bool WaitIndefinitelyInEventTester { get; set; }
 		}
 
+		public static class UnhandledExceptionHandling
+		{
+			/// <summary>
+			/// When <c>true</c>, exceptions thrown by routed-event handlers and during input event raising
+			/// surface through <see cref="Application.UnhandledException"/>. If the app marks it
+			/// <c>Handled = true</c>, the event keeps routing to the remaining handlers; otherwise the
+			/// exception propagates (matching WinUI's fail-fast behavior on unhandled errors). When
+			/// <c>false</c> (default), the legacy behavior is preserved: such exceptions are caught and
+			/// logged, and the rest of the route is skipped.
+			/// </summary>
+			/// <remarks>
+			/// Recommended for development to surface latent crashes that today look like input
+			/// no-ops. This default may change in a future Uno Platform release.
+			/// </remarks>
+			public static bool PropagateInputExceptions { get; set; }
+
+			/// <summary>
+			/// When <c>true</c>, exceptions thrown by dispatcher work items surface through
+			/// <see cref="Application.UnhandledException"/>; if the app does not mark them
+			/// <c>Handled = true</c>, they propagate to the platform message pump (matching WinUI,
+			/// which fail-fasts on unhandled errors). When <c>false</c> (default), the dispatcher
+			/// catches and logs the exception.
+			/// </summary>
+			/// <remarks>
+			/// Recommended for development to surface latent crashes that today silently break
+			/// scheduled work. This default may change in a future Uno Platform release.
+			/// </remarks>
+			public static bool PropagateDispatcherExceptions
+			{
+				get => global::Uno.UI.Dispatching.NativeDispatcher.PropagateUnhandledExceptions;
+				set => global::Uno.UI.Dispatching.NativeDispatcher.PropagateUnhandledExceptions = value;
+			}
+		}
+
+		public static class ResourceResolution
+		{
+			/// <summary>
+			/// When <c>true</c>, resource keys that cannot be found fail like in WinUI, which raises
+			/// <c>AG_E_PARSER_FAILED_RESOURCE_FIND</c>. When <c>false</c> (default), the failure is only
+			/// logged and the property keeps its previous value.
+			/// </summary>
+			/// <remarks>
+			/// Useful during development to catch typos in resource keys and keys missing from a theme dictionary.
+			/// <para>
+			/// A <c>{StaticResource}</c> or <c>{ThemeResource}</c> still unresolved when its owner loads throws
+			/// <see cref="global::Microsoft.UI.Xaml.Markup.XamlParseException"/>. WinUI throws while parsing; Uno
+			/// resolves these keys later, once the tree scope is available, so an earlier miss proves nothing.
+			/// On load, the exception is first reported through <see cref="Application.UnhandledException"/>.
+			/// </para>
+			/// <para>
+			/// A missing binding <c>Converter</c> throws right away, as its lookup isn't repeated.
+			/// </para>
+			/// <para>
+			/// A <c>{ThemeResource}</c> whose dictionary lacks the key for a newly applied theme throws
+			/// <see cref="global::System.Runtime.InteropServices.COMException"/> (<c>0x800F1000</c>) from the theme
+			/// change, e.g. the <c>RequestedTheme</c> setter. The value is not taken from application resources
+			/// instead.
+			/// </para>
+			/// </remarks>
+			public static bool ThrowOnUnresolvedResource { get; set; }
+		}
 	}
 }

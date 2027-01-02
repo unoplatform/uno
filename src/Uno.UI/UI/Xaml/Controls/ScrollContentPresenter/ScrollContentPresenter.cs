@@ -4,11 +4,10 @@ using Windows.Foundation;
 using Uno.UI;
 using Uno.UI.Helpers.Boxes;
 using Windows.System;
-using View = Microsoft.UI.Xaml.UIElement;
 
 namespace Microsoft.UI.Xaml.Controls
 {
-	public partial class ScrollContentPresenter : ContentPresenter, ILayoutConstraints
+	public partial class ScrollContentPresenter : ContentPresenter
 	{
 		public ScrollContentPresenter()
 		{
@@ -25,7 +24,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		public object ScrollOwner
 		{
-			get => _scroller.Target;
+			get => _scroller?.Target;
 			set
 			{
 				if (_scroller is { } oldScroller)
@@ -105,26 +104,6 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		bool ILayoutConstraints.IsWidthConstrained(View requester)
-		{
-			if (requester != null && CanHorizontallyScroll)
-			{
-				return false;
-			}
-
-			return this.IsWidthConstrainedSimple() ?? (Parent as ILayoutConstraints)?.IsWidthConstrained(this) ?? false;
-		}
-
-		bool ILayoutConstraints.IsHeightConstrained(View requester)
-		{
-			if (requester != null && CanVerticallyScroll)
-			{
-				return false;
-			}
-
-			return this.IsHeightConstrainedSimple() ?? (Parent as ILayoutConstraints)?.IsHeightConstrained(this) ?? false;
-		}
-
 		public double ViewportHeight => DesiredSize.Height - Margin.Top - Margin.Bottom;
 
 		public double ViewportWidth => DesiredSize.Width - Margin.Left - Margin.Right;
@@ -167,7 +146,11 @@ namespace Microsoft.UI.Xaml.Controls
 				if (allowVerticalOverflow)
 				{
 					childPreventsInfiniteAvailableHeight = !child.WantsScrollViewerToObscureAvailableSizeBasedOnScrollBarVisibility(Orientation.Vertical);
-					if (!sizesContentToTemplatedParent && !childPreventsInfiniteAvailableHeight)
+					// An infinite available height is given to the child unless:
+					// - this ScrollContentPresenter belongs to a SemanticZoom control.
+					// - the child FrameworkElement blocks an infinite available height - this is the case for a ModernCollectionBasePanel that is virtualizing horizontally.
+					// - this ScrollContentPresenter's SizesContentToTemplatedParent property is set to True.
+					if (!m_isSemanticZoomPresenter && !sizesContentToTemplatedParent && !childPreventsInfiniteAvailableHeight)
 					{
 						slotSize.Height = double.PositiveInfinity;
 					}
@@ -175,7 +158,11 @@ namespace Microsoft.UI.Xaml.Controls
 				if (allowHorizontalOverflow)
 				{
 					childPreventsInfiniteAvailableWidth = !child.WantsScrollViewerToObscureAvailableSizeBasedOnScrollBarVisibility(Orientation.Horizontal);
-					if (!sizesContentToTemplatedParent && !childPreventsInfiniteAvailableWidth)
+					// An infinite available width is given to the child unless:
+					// - this ScrollContentPresenter belongs to a SemanticZoom control.
+					// - the child FrameworkElement blocks an infinite available width - this is the case for a ModernCollectionBasePanel that is virtualizing vertically.
+					// - this ScrollContentPresenter's SizesContentToTemplatedParent property is set to True.
+					if (!m_isSemanticZoomPresenter && !sizesContentToTemplatedParent && !childPreventsInfiniteAvailableWidth)
 					{
 						slotSize.Width = double.PositiveInfinity;
 					}
@@ -216,11 +203,7 @@ namespace Microsoft.UI.Xaml.Controls
 				var desiredSize = child.DesiredSize;
 
 				childRect.Width = Math.Max(finalSize.Width, desiredSize.Width);
-				// The keyboard-occlusion pad shrinks the viewport so the BringIntoView that follows lands the
-				// focused element right above the input pane. It must not re-arrange content that sizes itself
-				// to the viewport: arranging against the un-occluded height turns the pad into scrollable
-				// extent instead, so a centered or stretched layout stays where it was.
-				childRect.Height = Math.Max(finalSize.Height + _occludedRectPadding.Bottom, desiredSize.Height);
+				childRect.Height = Math.Max(finalSize.Height, desiredSize.Height);
 
 				child.Arrange(childRect);
 
@@ -263,7 +246,8 @@ namespace Microsoft.UI.Xaml.Controls
 				if (e.KeyModifiers == VirtualKeyModifiers.Control)
 				{
 #if UNO_HAS_MANAGED_SCROLL_PRESENTER
-					if (Scroller?.ZoomMode == ZoomMode.Enabled)
+					// MUX Reference ScrollViewer_Partial.cpp, OnPointerWheelChanged: Ctrl+wheel zoom input is left to a hosting SemanticZoom (m_ignoreSemanticZoomNavigationInput).
+					if (Scroller?.ZoomMode == ZoomMode.Enabled && !(Scroller?.m_ignoreSemanticZoomNavigationInput ?? false))
 					{
 						// Calculate zoom change (positive delta = zoom in, negative = zoom out)
 						// WinUI zooms toward viewport center for Ctrl+Wheel (not cursor position)
@@ -323,9 +307,7 @@ namespace Microsoft.UI.Xaml.Controls
 					}
 					else
 					{
-						success = Set(
-							horizontalOffset: TargetHorizontalOffset + GetHorizontalScrollWheelDelta(DesiredSize, horizontalDelta),
-							disableAnimation: false);
+						success = AddWheelImpulse(GetHorizontalScrollWheelDelta(DesiredSize, horizontalDelta), 0);
 					}
 				}
 				else if (canScrollVertically && !properties.IsHorizontalMouseWheel)
@@ -341,9 +323,7 @@ namespace Microsoft.UI.Xaml.Controls
 					}
 					else
 					{
-						success = Set(
-							verticalOffset: TargetVerticalOffset + GetVerticalScrollWheelDelta(DesiredSize, -delta),
-							disableAnimation: false);
+						success = AddWheelImpulse(0, GetVerticalScrollWheelDelta(DesiredSize, -delta));
 					}
 				}
 

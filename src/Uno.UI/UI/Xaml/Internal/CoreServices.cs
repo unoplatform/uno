@@ -61,13 +61,35 @@ namespace Uno.UI.Xaml.Core
 
 		internal static void RequestAdditionalFrame()
 		{
-			if (GetXamlRoot() is { Bounds: { Width: not 0, Height: not 0 } } &&
+			if (HasRootWithBounds() &&
 				Interlocked.CompareExchange(ref _isAdditionalFrameRequested, 1, 0) == 0)
 			{
 				// This lambda is intentionally static. It shouldn't capture anything to avoid allocations.
 				NativeDispatcher.Main.Enqueue(static () => OnTick(), NativeDispatcherPriority.Normal);
 			}
 		}
+
+		// Any root, not only the first: a minimized main window must not stop the others' layout and frame ticks.
+		internal static bool HasRootWithBounds()
+		{
+			var contentRoots = CoreServices.Instance.ContentRootCoordinator.ContentRoots;
+			if (contentRoots.Count == 0)
+			{
+				return GetXamlRoot() is { } xamlRoot && HasBounds(xamlRoot);
+			}
+
+			foreach (var contentRoot in contentRoots)
+			{
+				if (contentRoot.XamlRoot is { } xamlRoot && HasBounds(xamlRoot))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		private static bool HasBounds(XamlRoot xamlRoot) => xamlRoot.Bounds is { Width: not 0, Height: not 0 };
 
 		private static void OnTick()
 		{
@@ -96,6 +118,15 @@ namespace Uno.UI.Xaml.Core
 
 		private static void UpdateLayoutForAllRoots()
 		{
+			// MUX Reference: xcpcore.cpp:6422-6426 — the layout pass is a synchronous callout to app code,
+			// and applying templates makes a great many elements enter the tree, each of which resolves its
+			// theme references. WinUI caches those lookups for the duration of the pass (its scenario 2,
+			// "spares ~69k ResourceDictionary lookups"). ResourceDictionary already evicts affected entries
+			// when a dictionary is mutated (ResourceDictionary.Set/Remove call ThemeWalkResourceCache.RemoveCacheEntry,
+			// as MUX CResourceDictionary::AddKey/RemoveKey do),
+			// which is what makes caching safe across the callout.
+			using var themeResourceCacheSession = Instance.ThemeWalkResourceCache.BeginCachingThemeResources();
+
 			// NOTE: The below code should really be replaced with just this:
 			// ----------------------------
 			//if (GetXamlRoot()?.VisualTree?.RootElement is { } root)
@@ -111,6 +142,37 @@ namespace Uno.UI.Xaml.Core
 			// -----------------------------
 			// However, as we don't yet have XamlIslandRootCollection, we will need to enumerate the windows through ApplicationHelper.Windows.
 
+			PendingImageReleases.OnLayoutPassStarting();
+
+			// Before layout and before the record: what the frame's motion writes is then an ordinary pre-frame
+			// invalidation, and the layout it dirties is cleaned by this same tick instead of the next one.
+			CompositionTarget.RaiseFrameTick();
+
+			UpdateLayoutAndRaiseLoaded();
+
+			// As in WinUI, Rendering sees this tick's layout, and what its handlers change is laid out again
+			// before the record.
+			if (CompositionTarget.RaiseRendering())
+			{
+				UpdateLayoutAndRaiseLoaded();
+			}
+
+			// Loaded has been raised for what this pass brought back into the tree: release the undisplayed images now due.
+			PendingImageReleases.OnLayoutPassCompleted();
+
+#if __SKIA__
+			foreach (var window in ApplicationHelper.WindowsInternal)
+			{
+				if (window.RootElement?.XamlRoot is { } xamlRoot && HasBounds(xamlRoot))
+				{
+					(xamlRoot.Content?.Visual.CompositionTarget as CompositionTarget)?.OnRenderFrameOpportunity();
+				}
+			}
+#endif
+		}
+
+		private static void UpdateLayoutAndRaiseLoaded()
+		{
 			// This happens for Islands.
 			if (GetXamlRoot() is { HostWindow: null, VisualTree.RootElement: { } xamlIsland })
 			{
@@ -123,9 +185,14 @@ namespace Uno.UI.Xaml.Core
 				}
 			}
 
-			foreach (var window in ApplicationHelper.WindowsInternal)
+			// Indexed: a Loaded or layout handler can open or close a window while this runs.
+			var windows = ApplicationHelper.WindowsInternal;
+			for (var i = 0; i < windows.Count; i++)
 			{
-				if (window.RootElement is not { } root)
+				var window = windows[i];
+
+				// A window without bounds (minimized) would only be laid out at 0x0.
+				if (window.RootElement is not { } root || (root.XamlRoot is { } xamlRoot && !HasBounds(xamlRoot)))
 				{
 					continue;
 				}
@@ -137,10 +204,6 @@ namespace Uno.UI.Xaml.Core
 					CoreServices.Instance.EventManager.RaiseLoadedEvent();
 					root.UpdateLayout();
 				}
-
-#if __SKIA__
-				(root.XamlRoot?.Content?.Visual.CompositionTarget as CompositionTarget)?.OnRenderFrameOpportunity();
-#endif
 			}
 		}
 

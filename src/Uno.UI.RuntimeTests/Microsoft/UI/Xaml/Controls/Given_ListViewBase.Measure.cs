@@ -13,11 +13,7 @@ using Uno.UI.Helpers;
 using Uno.UI.RuntimeTests.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 
-#if WINAPPSDK
 using Uno.UI.Extensions;
-#else
-using Uno.UI;
-#endif
 using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
@@ -90,7 +86,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			ScrollTo(SUT, scrollBy);
 			await Task.Delay(200); // Allow the scroll to complete
 			var item = 10;
-			await WindowHelper.WaitFor(() => (lvi = SUT.ContainerFromItem(item) as ListViewItem) != null);
+			await WindowHelper.WaitFor(() => (lvi = SUT.ContainerFromItem(item) as ListViewItem) != null, timeoutMS: 5000);
 			Assert.AreEqual(minWidth, lvi.ActualWidth);
 
 
@@ -119,7 +115,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Item_Changes_Measure_Count()
 		{
 			var template = (DataTemplate)_testsResources["When_Item_Changes_Measure_Count_Template"];
@@ -141,8 +137,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			var initialMeasureCount = CounterGrid.GlobalMeasureCount;
 			var initialArrangeCount = CounterGrid.GlobalArrangeCount;
-			var counterGrid = container.FindFirstChild<CounterGrid>();
-			var badgeBorder = container.FindFirstChild<Border>(b => b.Name == "BadgeView");
+			var counterGrid = container.FindFirstDescendant<CounterGrid>();
+			var badgeBorder = container.FindFirstDescendant<Border>(b => b.Name == "BadgeView");
 			Assert.IsNotNull(counterGrid);
 			Assert.IsNotNull(badgeBorder);
 			var initialLocalMeasureCount = counterGrid.LocalMeasureCount;
@@ -187,7 +183,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			var container = SUT.ContainerFromIndex(2) as ListViewItem;
 
-			var border = container.FindFirstChild<Border>(b => b.Name == "ContainerBorder");
+			var border = container.FindFirstDescendant<Border>(b => b.Name == "ContainerBorder");
 			Assert.AreEqual(196, border.ActualWidth, delta: 1);
 
 			hostGrid.Width = 244;
@@ -196,7 +192,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 #if __SKIA__
 		[Ignore("Disabled due to https://github.com/unoplatform/uno-private/issues/878")]
 #endif
@@ -274,7 +270,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			};
 
 			WindowHelper.WindowContent = SUT;
-			var itemsPresenter = await WindowHelper.WaitForNonNull(() => SUT.FindFirstChild<ItemsPresenter>());
+			var itemsPresenter = await WindowHelper.WaitForNonNull(() => SUT.FindFirstDescendant<ItemsPresenter>());
 			itemsPresenter.MinHeight = 310;
 
 			await WindowHelper.WaitForIdle();
@@ -289,7 +285,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(HeightOfTwoItems, initialRect.Y, 1, "HeightOfTwoItems");
 
 			await Task.Delay(2000);
-			var sv = SUT.FindFirstChild<ScrollViewer>();
+			var sv = SUT.FindFirstDescendant<ScrollViewer>();
 			ScrollTo(SUT, 40);
 			await Task.Delay(200); // Allow the scroll to complete
 			double InitialScroll()
@@ -328,7 +324,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			WindowHelper.WindowContent = SUT;
 			// cant use WaitForLoaded here, as the ListView is empty
-			await WindowHelper.WaitForNonNull(() => SUT.FindFirstChild<ItemsPresenter>());
+			await WindowHelper.WaitForNonNull(() => SUT.FindFirstDescendant<ItemsPresenter>());
 			await WindowHelper.WaitForIdle();
 
 			source.Add("Apple");
@@ -383,7 +379,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitForIdle();
 
 			// without ensuring this, we don't have a repro
-			var itemsStackPanel = SUT.FindFirstChild<ItemsStackPanel>();
+			var itemsStackPanel = SUT.FindFirstDescendant<ItemsStackPanel>();
 			Assert.IsNotNull(itemsStackPanel, "Expected ListView to use an ItemsStackPanel for virtualization.");
 
 			var materialized = itemsStackPanel.Children;
@@ -408,41 +404,59 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Works around ScrollIntoView() not implemented for all platforms
 		private static void ScrollTo(ListViewBase listViewBase, double vOffset)
 		{
-			var sv = listViewBase.FindFirstChild<ScrollViewer>();
+			var sv = listViewBase.FindFirstDescendant<ScrollViewer>();
 			Assert.IsNotNull(sv);
 			sv.ChangeView(null, vOffset, null);
 		}
 
 		/// <summary>
-		/// Scroll and wait until at least 1s has elapsed since ScrollViewer.ViewChange or timed out after a given time.
+		/// Scroll and wait until the scroll has ended and at least 1s has elapsed since ScrollViewer.ViewChanged, or timed out after a given time.
 		/// </summary>
-		/// <param name="listViewBase"></param>
-		/// <param name="vOffset"></param>
-		/// <param name="timeoutInMs"></param>
-		/// <returns></returns>
-		private static async Task ScrollToAndWait(ListViewBase listViewBase, double vOffset, int timeoutInMs = 10000)
+		/// <remarks>
+		/// An animated scroll only advances when a frame is presented, so a quiet second alone can be a stalled frame
+		/// (a software-rendered host) rather than the end of the scroll: it has to have raised its final ViewChanged.
+		/// </remarks>
+		private static async Task ScrollToAndWait(ListViewBase listViewBase, double vOffset, int timeoutInMs = 30000)
 		{
-			var sv = listViewBase.FindFirstChild<ScrollViewer>();
+			var sv = listViewBase.FindFirstDescendant<ScrollViewer>();
 
 			var lastScrolled = DateTime.Now;
-			sv.ViewChanged += (s, e) => lastScrolled = DateTime.Now;
-
-			sv.ChangeView(null, vOffset, null);
-
-			var timeout = DateTime.Now.AddMilliseconds(timeoutInMs);
-			while (DateTime.Now < timeout)
+			var ended = false;
+			EventHandler<ScrollViewerViewChangedEventArgs> onViewChanged = (s, e) =>
 			{
-				await WindowHelper.WaitForIdle();
-				if (lastScrolled.AddSeconds(1) < DateTime.Now)
+				lastScrolled = DateTime.Now;
+				ended |= !e.IsIntermediate;
+			};
+			sv.ViewChanged += onViewChanged;
+
+			try
+			{
+				sv.ChangeView(null, vOffset, null);
+
+				var timeout = DateTime.Now.AddMilliseconds(timeoutInMs);
+				while (DateTime.Now < timeout)
 				{
-					return;
+					await WindowHelper.WaitForIdle();
+
+					// Already at the target, a ChangeView raises no ViewChanged at all.
+					var atTarget = Math.Abs(sv.VerticalOffset - Math.Min(vOffset, sv.ScrollableHeight)) < 1;
+					if ((ended || atTarget) && lastScrolled.AddSeconds(1) < DateTime.Now)
+					{
+						return;
+					}
 				}
+
+				Assert.Fail($"The scroll to {vOffset} did not settle within {timeoutInMs}ms (offset {sv.VerticalOffset}, scrollable {sv.ScrollableHeight}, final ViewChanged raised: {ended}).");
+			}
+			finally
+			{
+				sv.ViewChanged -= onViewChanged;
 			}
 		}
 
 		private static async Task ScrollToInIncrements(ListViewBase listViewBase, double vOffset)
 		{
-			var sv = listViewBase.FindFirstChild<ScrollViewer>();
+			var sv = listViewBase.FindFirstDescendant<ScrollViewer>();
 			Assert.IsNotNull(sv);
 			var current = sv.VerticalOffset;
 			if (current == vOffset)

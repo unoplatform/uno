@@ -63,6 +63,13 @@ public partial class ContainerVisual : Visual
 					}
 				}
 			}
+			else if (e.Action is NotifyCollectionChangedAction.Move
+				&& CompositionTarget is { } moveTarget
+				&& e.NewItems?[0] is Visual movedVisual)
+			{
+				// Same place and content, so nothing else reports where the new stacking order changes the pixels.
+				movedVisual.ContributeRemovalDamage(moveTarget);
+			}
 		};
 
 		_gcHandle = GCHandle.Alloc(this, GCHandleType.Weak);
@@ -102,21 +109,45 @@ public partial class ContainerVisual : Visual
 	{
 		_childrenInRenderOrder?.Clear();
 		_hasCustomRenderOrder = false;
-		if (Children.InnerList.Any(c => c.ZIndex != 0))
+
+		var children = Children.InnerList;
+		bool hasZIndex = false, hasDrawnLast = false;
+		foreach (var child in children)
+		{
+			hasZIndex |= child.ZIndex != 0;
+			hasDrawnLast |= child.IsDrawnLast;
+		}
+
+		if (hasZIndex || hasDrawnLast)
 		{
 			_childrenInRenderOrder ??= new List<Visual>();
-			// We need to sort children in ZIndex order
-			foreach (var child in Children.InnerList.OrderBy(c => c.ZIndex))
+			// We need to sort children in ZIndex order, then draw those marked last after all of them
+			foreach (var child in hasZIndex ? children.OrderBy(c => c.ZIndex) : (IEnumerable<Visual>)children)
 			{
-				_childrenInRenderOrder.Add(child);
+				if (!child.IsDrawnLast)
+				{
+					_childrenInRenderOrder.Add(child);
+				}
 			}
+
+			if (hasDrawnLast)
+			{
+				foreach (var child in children)
+				{
+					if (child.IsDrawnLast)
+					{
+						_childrenInRenderOrder.Add(child);
+					}
+				}
+			}
+
 			_hasCustomRenderOrder = true;
 		}
 		IsChildrenRenderOrderDirty = false;
 	}
 
 	/// <remarks>This does NOT take the clipping into account.</remarks>
-	internal virtual bool HitTest(Point relativeLocation) => new Rect(0, 0, Size.X, Size.Y).Contains(relativeLocation);
+	internal virtual bool HitTest(Point relativeLocation) => new Rect(0, 0, EffectiveSize.X, EffectiveSize.Y).Contains(relativeLocation);
 
 	internal Rect? GetArrangeClipPathInElementCoordinateSpace() => GetArrangeClip(out _, out _);
 
@@ -138,11 +169,14 @@ public partial class ContainerVisual : Visual
 		source = rect;
 		if (isAncestorClip)
 		{
-			Matrix4x4.Invert(TotalMatrix, out var totalMatrixInverted);
-			var childToParentTransform = (Parent?.TotalMatrix ?? Matrix4x4.Identity) * totalMatrixInverted;
-			if (!childToParentTransform.IsIdentity)
+			if (GetChildToParentTransform() is not { } matrix)
 			{
-				var matrix = childToParentTransform.ToMatrix3x2();
+				// Not mapped at all rather than mapped wrongly: the clip then narrows nothing.
+				return default;
+			}
+
+			if (!matrix.IsIdentity)
+			{
 				if (matrix.M12 != 0 || matrix.M21 != 0)
 				{
 					mapping = matrix;
@@ -153,6 +187,19 @@ public partial class ContainerVisual : Visual
 		}
 
 		return rect;
+	}
+
+	private Matrix3x2? GetChildToParentTransform()
+	{
+		if (Matrix4x4.Invert(TotalMatrix, out var totalMatrixInverted))
+		{
+			return ((Parent?.TotalMatrix ?? Matrix4x4.Identity) * totalMatrixInverted).ToMatrix3x2();
+		}
+
+		// A TotalMatrix that flattens Z has no inverse, but the clip only needs to undo this visual's own transform on its
+		// plane: the 2D part, unless that is projective or collapses the visual onto a line.
+		var localMatrix = LocalMatrix;
+		return localMatrix.IsPlanarAffine() && Matrix3x2.Invert(localMatrix.ToMatrix3x2(), out var inverted2D) ? inverted2D : null;
 	}
 
 	/// <summary>The arrange clip as a shape, which a rotated ancestor clip needs: its bounding box would let
@@ -213,23 +260,6 @@ public partial class ContainerVisual : Visual
 		return baseClip is null
 			? arrangeClip
 			: IntersectOwned(baseClip, arrangeClip);
-	}
-
-	internal override bool SetMatrixDirtyFromAncestor()
-	{
-		if (base.SetMatrixDirtyFromAncestor())
-		{
-			// We use InnerList to avoid boxing the enumerator.
-			// Currently, VisualCollection.GetEnumerator returns IEnumerator<Visual> instead of a concrete struct type to match WinUI API surface.
-			foreach (var child in Children.InnerList)
-			{
-				child.SetMatrixDirtyFromAncestor();
-			}
-
-			return true;
-		}
-
-		return false;
 	}
 
 	internal override int GetSubTreeVisualCount()

@@ -102,7 +102,7 @@ namespace Microsoft.UI.Xaml.Controls
 			_core.OnUnloadedCore();
 		}
 
-		protected override void OnGotFocus(RoutedEventArgs e) => _core.OnGotFocusCore();
+		protected override void OnGotFocus(RoutedEventArgs e) => _core.OnGotFocusCore(e);
 
 		protected override void OnApplyTemplate()
 		{
@@ -481,6 +481,23 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#endregion
 
+		#region PreventKeyboardDisplayOnProgrammaticFocus DependencyProperty
+
+		public bool PreventKeyboardDisplayOnProgrammaticFocus
+		{
+			get => (bool)GetValue(PreventKeyboardDisplayOnProgrammaticFocusProperty);
+			set => SetValue(PreventKeyboardDisplayOnProgrammaticFocusProperty, value);
+		}
+
+		public static DependencyProperty PreventKeyboardDisplayOnProgrammaticFocusProperty { get; } =
+			DependencyProperty.Register(
+				nameof(PreventKeyboardDisplayOnProgrammaticFocus),
+				typeof(bool),
+				typeof(TextBox),
+				new FrameworkPropertyMetadata(defaultValue: BoolBoxes.False));
+
+		#endregion
+
 		#region IsSpellCheckEnabled DependencyProperty
 
 		public bool IsSpellCheckEnabled
@@ -543,7 +560,10 @@ namespace Microsoft.UI.Xaml.Controls
 				typeof(TextAlignment),
 				typeof(TextBox),
 				new FrameworkPropertyMetadata(
-					TextAlignment.Left,
+					// WinUI registers Left, but a new TextBox reports DetectFromContent (TextBoxBase.h) and only
+					// reports Left after ClearValue. Uno draws Left on the physical left even in a RightToLeft TextBox,
+					// so a cleared box keeps DetectFromContent here: Left there would move right-to-left text.
+					TextAlignment.DetectFromContent,
 					FrameworkPropertyMetadataOptions.AffectsMeasure,
 					(s, e) => ((TextBox)s)?._core.OnTextAlignmentChanged((TextAlignment)e.NewValue)));
 
@@ -562,9 +582,8 @@ namespace Microsoft.UI.Xaml.Controls
 					throw new ArgumentNullException();
 				}
 
-				var actual = (string)this.GetValue(TextProperty);
-				actual = actual.Remove(SelectionStart, SelectionLength);
-				actual = actual.Insert(SelectionStart, value);
+				var text = (string)this.GetValue(TextProperty);
+				var actual = string.Concat(text.AsSpan(0, SelectionStart), value, text.AsSpan(SelectionStart + SelectionLength));
 
 				this.SetValue(TextProperty, actual);
 
@@ -617,6 +636,7 @@ namespace Microsoft.UI.Xaml.Controls
 			base.OnPointerExited(e);
 			_isPointerOver = false;
 			UpdateVisualState();
+			_core.OnPointerExited(e);
 		}
 
 		protected override void OnPointerCaptureLost(PointerRoutedEventArgs e)
@@ -649,6 +669,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			base.OnTapped(e);
 
+			_core.OnTapped(e);
 			OnTappedPartial();
 		}
 

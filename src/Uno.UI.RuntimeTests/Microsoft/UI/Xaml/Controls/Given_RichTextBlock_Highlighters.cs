@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System;
+using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -22,6 +23,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	public class Given_RichTextBlock_Highlighters
 	{
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Highlight_Paints_First_Word_Only()
 		{
 			var SUT = new RichTextBlock
@@ -58,6 +60,101 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
+		public async Task When_Highlighter_Has_No_Brushes()
+		{
+			// Sized to its text, so both checked quarters lie over glyphs: the first inside the
+			// highlighted word, the last inside the other one.
+			var SUT = new RichTextBlock
+			{
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+				FontSize = 24,
+				TextWrapping = TextWrapping.NoWrap,
+				Foreground = new SolidColorBrush(Colors.Black),
+			};
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(new Run { Text = "AAAAAAAAAA BBBBBBBBBB" });
+			SUT.Blocks.Add(paragraph);
+
+			// WinUI paints an unset Background with the theme's TextControlHighlighterBackground.
+			var highlighter = new TextHighlighter();
+			highlighter.Ranges.Add(new TextRange { StartIndex = 0, Length = 10 });
+			SUT.TextHighlighters.Add(highlighter);
+
+			try
+			{
+				await UITestHelper.Load(SUT);
+				var screenshot = await UITestHelper.ScreenShot(SUT);
+
+				var leftQuarter = new System.Drawing.Rectangle(0, 0, screenshot.Width / 4, screenshot.Height);
+				var rightQuarter = new System.Drawing.Rectangle(screenshot.Width * 3 / 4, 0, screenshot.Width / 4, screenshot.Height);
+
+				ImageAssert.HasColorInRectangle(screenshot, leftQuarter, Colors.Yellow, tolerance: 5);
+				ImageAssert.HasColorInRectangle(screenshot, rightQuarter, Colors.Black, tolerance: 5);
+				ImageAssert.DoesNotHaveColorInRectangle(screenshot, rightQuarter, Colors.Yellow, tolerance: 5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// WinUI draws highlighted text with the theme's TextControlHighlighterForeground, black in both themes, when the
+		// highlighter sets no Foreground, and an app can override the resource.
+		[TestMethod]
+		[PlatformSensitive]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Highlighter_Has_No_Foreground(bool overridden)
+		{
+			const string resourceKey = "TextControlHighlighterForeground";
+			var resources = Application.Current.Resources;
+			if (overridden)
+			{
+				resources[resourceKey] = new SolidColorBrush(Colors.Blue);
+			}
+
+			try
+			{
+				// Sized to its text, so both checked quarters lie over glyphs, as in When_Highlighter_Has_No_Brushes.
+				var SUT = new RichTextBlock
+				{
+					HorizontalAlignment = HorizontalAlignment.Left,
+					VerticalAlignment = VerticalAlignment.Top,
+					FontSize = 24,
+					TextWrapping = TextWrapping.NoWrap,
+					Foreground = new SolidColorBrush(Colors.Red),
+				};
+				var paragraph = new Paragraph();
+				paragraph.Inlines.Add(new Run { Text = "MMMMMMMMMM MMMMMMMMMM" });
+				SUT.Blocks.Add(paragraph);
+				var highlighter = new TextHighlighter();
+				highlighter.Ranges.Add(new TextRange { StartIndex = 0, Length = 10 });
+				SUT.TextHighlighters.Add(highlighter);
+
+				await UITestHelper.Load(SUT);
+				var screenshot = await UITestHelper.ScreenShot(SUT);
+				var highlighted = new System.Drawing.Rectangle(0, 0, screenshot.Width / 4, screenshot.Height);
+				var unhighlighted = new System.Drawing.Rectangle(screenshot.Width * 3 / 4, 0, screenshot.Width / 4, screenshot.Height);
+
+				ImageAssert.HasColorInRectangle(screenshot, highlighted, overridden ? Colors.Blue : Colors.Black, tolerance: 5);
+				ImageAssert.DoesNotHaveColorInRectangle(screenshot, highlighted, Colors.Red, tolerance: 5);
+				ImageAssert.HasColorInRectangle(screenshot, unhighlighted, Colors.Red, tolerance: 5);
+			}
+			finally
+			{
+				if (overridden)
+				{
+					resources.Remove(resourceKey);
+				}
+
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Cleared_Highlighter_Is_Mutated_And_ReAdded()
 		{
 			var SUT = new RichTextBlock
@@ -124,6 +221,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		public async Task When_Multiple_Highlighters_All_Paint()
 		{
@@ -181,6 +279,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Highlight_Spans_Second_Paragraph_Across_Separator()
 		{
 			// Global text is "First\r\nSecond"; the second paragraph starts at global offset 7
@@ -209,11 +308,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await UITestHelper.Load(SUT);
 				var screenshot = await UITestHelper.ScreenShot(SUT);
 
-				var topHalf = new System.Drawing.Rectangle(0, 0, screenshot.Width, screenshot.Height / 2);
-				var bottomHalf = new System.Drawing.Rectangle(0, screenshot.Height / 2, screenshot.Width, screenshot.Height / 2);
+				// The rows above the second paragraph's line hold no highlight; the row its top falls in may, as a fill
+				// covers every pixel row it touches. The line box need not be a whole number of pixels.
+				var secondTop = para2.ContentStart!.GetCharacterRect(LogicalDirection.Forward).Top;
+				var firstRowBelow = (int)Math.Ceiling(secondTop);
+				var firstParagraph = new System.Drawing.Rectangle(0, 0, screenshot.Width, (int)Math.Floor(secondTop));
+				var secondParagraph = new System.Drawing.Rectangle(0, firstRowBelow, screenshot.Width, screenshot.Height - firstRowBelow);
 
-				ImageAssert.HasColorInRectangle(screenshot, bottomHalf, Colors.Red, tolerance: 5);
-				ImageAssert.DoesNotHaveColorInRectangle(screenshot, topHalf, Colors.Red, tolerance: 5);
+				ImageAssert.HasColorInRectangle(screenshot, secondParagraph, Colors.Red, tolerance: 5);
+				ImageAssert.DoesNotHaveColorInRectangle(screenshot, firstParagraph, Colors.Red, tolerance: 5);
 			}
 			finally
 			{
@@ -222,6 +325,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		public async Task When_Highlight_Reaches_The_Overflow()
 		{

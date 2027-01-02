@@ -59,6 +59,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		public async Task When_Given_Infinite_Width()
 		{
@@ -102,6 +103,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Background_Color()
 		{
 			if (!ApiInformation.IsTypePresent("Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap, Uno.UI"))
@@ -170,7 +172,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Flipview_Items_Modified()
 		{
 			var itemsSource = new ObservableCollection<string>();
@@ -214,7 +216,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Flipview_DataTemplateSelector()
 		{
 			var dataContext = new When_Flipview_DataTemplateSelector_DataContext();
@@ -374,7 +376,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Navigate_Skips_An_Item()
 		{
 			var flipView = new FlipView
@@ -499,7 +501,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
 		// Skia-WASM: wheel notches are dropped so the index never reaches the last item, see https://github.com/unoplatform/uno/issues/24145
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
+		[PlatformSensitive]
 		public async Task When_ScrollWheel()
 		{
 			var flipView = new FlipView()
@@ -682,7 +685,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// When_TouchMoveMoreThanHalfItem_Then_FlipOneItem counterpart is likewise disabled on Skia.
 		// The same velocity-based snap is flaky on Skia macOS in CI, so it is excluded there too.
 		// See https://github.com/unoplatform/uno/issues/9080.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaMacOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.MacOS)]
+		// The same flakiness shows on the GPU-less WebGPU CI agents.
+		[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
+		[PlatformSensitive]
 		public async Task When_TouchFlick_Then_FlipOneItem()
 		{
 			var flipView = new FlipView()
@@ -714,6 +720,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			var rect = await UITestHelper.Load(flipView);
 
+			// Sizing arms a deferred offset fix. A flick starting before it ran postpones it to the end of the
+			// manipulation, where it suppresses the snap's selection change and scrolls back (as in WinUI).
+			await UITestHelper.WaitFor(() => !flipView.IsFixOffsetPending);
+
 			Assert.AreEqual(0, flipView.SelectedIndex);
 
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
@@ -727,11 +737,73 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			await UITestHelper.WaitForIdle();
 
-			await Task.Delay(2000); //waiting the drag animation to complete
-
-			Assert.AreEqual(1, flipView.SelectedIndex);
+			// Wait for the snap animation rather than a fixed time: it runs on the UI thread, which is slow on a GPU-less agent.
+			await UITestHelper.WaitFor(() => flipView.SelectedIndex == 1, timeoutMS: 10000);
 		}
 #endif
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Item_Replaced_Then_SelectedIndex_Kept(bool useItemsSource)
+		{
+			var source = new ObservableCollection<string> { "a", "b", "c" };
+			var flipView = new FlipView();
+			if (useItemsSource)
+			{
+				flipView.ItemsSource = source;
+			}
+			else
+			{
+				foreach (var item in source)
+				{
+					flipView.Items.Add(item);
+				}
+			}
+
+			void Replace(int index, string item)
+			{
+				if (useItemsSource)
+				{
+					source[index] = item;
+				}
+				else
+				{
+					flipView.Items[index] = item;
+				}
+			}
+
+			try
+			{
+				WindowHelper.WindowContent = flipView;
+				await WindowHelper.WaitForLoaded(flipView);
+
+				flipView.SelectedIndex = 1;
+				await WindowHelper.WaitForIdle();
+
+				var selectionChanges = new List<string>();
+				flipView.SelectionChanged += (_, e) => selectionChanges.Add($"-[{string.Join(",", e.RemovedItems)}]+[{string.Join(",", e.AddedItems)}]");
+
+				Replace(2, "y");
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(1, flipView.SelectedIndex);
+				Assert.AreEqual("b", flipView.SelectedItem);
+				Assert.AreEqual("", string.Join(" ", selectionChanges));
+
+				Replace(1, "x");
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(1, flipView.SelectedIndex);
+				Assert.AreEqual("x", flipView.SelectedItem);
+				Assert.AreEqual("-[b]+[] -[]+[x]", string.Join(" ", selectionChanges));
+				await WindowHelper.WaitFor(() => flipView.ContainerFromIndex(1) is FlipViewItem { Content: "x" }, timeoutMS: 5000, message: "Expected the selected container to show the new item.");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
 	}
 
 #if __SKIA__

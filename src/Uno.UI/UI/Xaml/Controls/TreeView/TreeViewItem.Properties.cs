@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference TreeViewItem.properties.cpp, tag winui3/release/1.4.2
+// MUX Reference TreeViewItem.properties.cpp
 
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
@@ -88,7 +88,7 @@ public partial class TreeViewItem
 	public TreeViewItemTemplateSettings TreeViewItemTemplateSettings
 	{
 		get => (TreeViewItemTemplateSettings)GetValue(TreeViewItemTemplateSettingsProperty);
-		set => SetValue(TreeViewItemTemplateSettingsProperty, value);
+		internal set => SetValue(TreeViewItemTemplateSettingsProperty, value);
 	}
 
 	/// <summary>

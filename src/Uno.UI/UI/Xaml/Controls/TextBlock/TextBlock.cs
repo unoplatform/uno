@@ -1,4 +1,4 @@
-#pragma warning disable CS0109
+﻿#pragma warning disable CS0109
 
 using System;
 using System.Collections.Generic;
@@ -46,7 +46,7 @@ using Microsoft.UI.Xaml.Internal;
 namespace Microsoft.UI.Xaml.Controls
 {
 	[ContentProperty(Name = nameof(Inlines))]
-	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost
+	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost, ISelectedTextSource
 	{
 		private InlineCollection _inlines;
 		private string _inlinesText; // Text derived from the content of Inlines
@@ -85,6 +85,15 @@ namespace Microsoft.UI.Xaml.Controls
 			get => _selection;
 			set
 			{
+#if __SKIA__
+				// Hit-tests read the layout, which only the next measure rebuilds after a text change: keep the selection
+				// inside the current text, whatever layout it came from. A TextBox manages its own display block's selection.
+				if (OwningTextBox is null)
+#endif
+				{
+					value = new Range(Math.Min(value.start, Text.Length), Math.Min(value.end, Text.Length));
+				}
+
 				if (_selection != value)
 				{
 					_selection = value;
@@ -159,11 +168,38 @@ namespace Microsoft.UI.Xaml.Controls
 
 		partial void SetupInlines();
 
-		internal void InvalidateInlines(bool updateText)
+		internal void InvalidateInlines(bool updateText) => InvalidateInlines(updateText, knownText: null);
+
+		internal void InvalidateInlines(
+			string knownText,
+			IReadOnlyList<Inline> removed,
+			IReadOnlyList<Inline> inserted)
+			=> InvalidateInlines(updateText: true, knownText, removed, inserted);
+
+		internal void InvalidateInlinesWithoutTextUpdate(
+			IReadOnlyList<Inline> removed,
+			IReadOnlyList<Inline> inserted)
+			=> InvalidateInlines(updateText: false, knownText: null, removed, inserted);
+
+		private void InvalidateInlines(
+			bool updateText,
+			string knownText,
+			IReadOnlyList<Inline> removed = null,
+			IReadOnlyList<Inline> inserted = null)
 		{
+			if (updateText || removed is not null && inserted is not null)
+			{
+				// Text callbacks and hyperlink discovery must observe the final flattened inline tree.
+				Inlines.InvalidateTraversedTree();
+			}
+
 			if (updateText)
 			{
-				if (Inlines.Count == 1 && Inlines[0] is Run run)
+				if (knownText is not null)
+				{
+					_inlinesText = knownText;
+				}
+				else if (Inlines.Count == 1 && Inlines[0] is Run run)
 				{
 					_inlinesText = run.Text;
 				}
@@ -177,8 +213,18 @@ namespace Microsoft.UI.Xaml.Controls
 					Text = _inlinesText;
 				}
 
-				UpdateHyperlinks();
-				Inlines.InvalidateTraversedTree();
+				if (removed is null || inserted is null)
+				{
+					UpdateHyperlinks();
+				}
+				else
+				{
+					UpdateHyperlinks(removed, inserted);
+				}
+			}
+			else if (removed is not null && inserted is not null)
+			{
+				UpdateHyperlinks(removed, inserted);
 			}
 
 			OnInlinesChangedPartial();
@@ -221,14 +267,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region FontStretch Dependency Property
 
-		public FontStretch FontStretch
-		{
-			get => GetFontStretchValue();
-			set => SetFontStretchValue(value);
-		}
-
 		[GeneratedDependencyProperty(ChangedCallbackName = nameof(OnFontStretchChanged), DefaultValue = FontStretch.Normal, Options = FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsMeasure)]
-		public static DependencyProperty FontStretchProperty { get; } = CreateFontStretchProperty();
+		public partial FontStretch FontStretch { get; set; }
 
 		private void OnFontStretchChanged()
 		{
@@ -337,6 +377,10 @@ namespace Microsoft.UI.Xaml.Controls
 #endif
 			{
 				// On skia, we don't want to set the selection here in case TextBox is managing the selection.
+				// A drag in progress belongs to the previous text: end it. WinUI does so for Text; for an Inlines or Run change it
+				// keeps extending from offset 0.
+				_isPressed = false;
+				_selectionOnPointerPressed = default;
 				Selection = new Range(0, 0);
 			}
 
@@ -662,14 +706,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region TextAlignment Dependency Property
 
-		public new TextAlignment TextAlignment
-		{
-			get => GetTextAlignmentValue();
-			set => SetTextAlignmentValue(value);
-		}
-
 		[GeneratedDependencyProperty(DefaultValue = TextAlignment.Left, ChangedCallback = true, Options = FrameworkPropertyMetadataOptions.AffectsArrange, ChangedCallbackName = nameof(OnTextAlignmentChanged))]
-		public static DependencyProperty TextAlignmentProperty { get; } = CreateTextAlignmentProperty();
+		public new partial TextAlignment TextAlignment { get; set; }
 
 		private void OnTextAlignmentChanged()
 		{
@@ -805,7 +843,7 @@ namespace Microsoft.UI.Xaml.Controls
 				typeof(Thickness),
 				typeof(TextBlock),
 				new FrameworkPropertyMetadata(
-					(Thickness)Thickness.Empty,
+					default(Thickness),
 					FrameworkPropertyMetadataOptions.AffectsMeasure,
 					propertyChangedCallback: (s, e) => ((TextBlock)s).OnPaddingChanged()));
 
@@ -813,6 +851,9 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			OnPaddingChangedPartial();
 			InvalidateTextBlock();
+
+			// The text is drawn offset by the padding, which may leave the parsed layout drawing the same.
+			InvalidateInlineAndRequireRepaint();
 		}
 
 		partial void OnPaddingChangedPartial();
@@ -923,7 +964,12 @@ namespace Microsoft.UI.Xaml.Controls
 		private void OnIsTextTrimmedChanged()
 		{
 			OnIsTextTrimmedChangedPartial();
-			_isTextTrimmedChanged?.Invoke(this, new());
+
+			// WinUI queues this event, so handlers run after the layout pass that changed the value (#26187).
+			if (_isTextTrimmedChanged is not null)
+			{
+				NativeDispatcher.Main.Enqueue(() => _isTextTrimmedChanged?.Invoke(this, new()));
+			}
 		}
 
 		partial void OnIsTextTrimmedChangedPartial();
@@ -1069,6 +1115,9 @@ namespace Microsoft.UI.Xaml.Controls
 				// capture here, and we don't set Handled, so the Holding (long-press -> context menu)
 				// and Tapped/Released gestures still fire. Selection happens in OnPointerReleasedForSelectionFlyout.
 				that._lastPointerDownPoint = e.GetCurrentPoint(null);
+				that._selectionAtFlyoutClosingPress = that.SelectionFlyout is { } selectionFlyout && (selectionFlyout.IsOpen || selectionFlyout.WasDismissedBy(e))
+					? that.Selection
+					: null;
 				// Dismiss the selection flyout on press; the gesture re-shows it (tap) or yields to the context menu (hold).
 				that.DismissSelectionFlyoutForPointerPress();
 				if (!Internal.TextControlFlyoutHelper.IsOpen(that.ContextFlyout))
@@ -1133,7 +1182,22 @@ namespace Microsoft.UI.Xaml.Controls
 					that.Selection = that._selectionOnPointerPressed;
 				}
 
+				// A pan that starts with the finger on the text ends the press here, with no release to consume the record.
+				if (e.CanceledByDirectManipulation)
+				{
+					that._selectionAtFlyoutClosingPress = null;
+				}
+
 				e.Handled = that.AbortHyperlinkCaptures(e.Pointer);
+			}
+		};
+
+		// A press the system cancels gets no release either.
+		private static readonly PointerEventHandler OnPointerCanceled = (sender, e) =>
+		{
+			if (sender is TextBlock that)
+			{
+				that._selectionAtFlyoutClosingPress = null;
 			}
 		};
 
@@ -1211,6 +1275,8 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		private readonly ObservableCollection<Hyperlink> _hyperlinks = new();
+		// Lazy: almost no TextBlock contains a hyperlink.
+		private HashSet<Hyperlink> _hyperlinkSet;
 
 		private void HyperlinksOnCollectionChanged(object sender, NotifyCollectionChangedEventArgs e) => RecalculateSubscribeToPointerEvents();
 
@@ -1237,24 +1303,89 @@ namespace Microsoft.UI.Xaml.Controls
 
 					HyperlinkOver = null;
 					_hyperlinks.Clear();
+					_hyperlinkSet?.Clear();
 				}
 
 				return;
 			}
 
 			HyperlinkOver = null;
-			var previousHyperLinks = _hyperlinks.ToHashSet();
+			var previousHyperLinks = _hyperlinkSet is { Count: > 0 } ? new HashSet<Hyperlink>(_hyperlinkSet) : null;
 			_hyperlinks.Clear();
-			foreach (var hyperlink in Inlines.TraversedTree.preorderTree.OfType<Hyperlink>())
+			_hyperlinkSet?.Clear();
+			foreach (var inline in Inlines.TraversedTree.preorderTree)
 			{
-				_hyperlinks.Add(hyperlink);
-				previousHyperLinks.Remove(hyperlink);
+				if (inline is not Hyperlink hyperlink)
+				{
+					continue;
+				}
+
+				if ((_hyperlinkSet ??= new()).Add(hyperlink))
+				{
+					_hyperlinks.Add(hyperlink);
+				}
+				previousHyperLinks?.Remove(hyperlink);
 			}
 
 			// Make sure to clear the pressed state of removed hyperlinks
-			foreach (var removed in previousHyperLinks)
+			if (previousHyperLinks is not null)
 			{
-				removed.AbortAllPointerState();
+				foreach (var removed in previousHyperLinks)
+				{
+					removed.AbortAllPointerState();
+				}
+			}
+		}
+
+		private void UpdateHyperlinks(IReadOnlyList<Inline> removed, IReadOnlyList<Inline> inserted)
+		{
+			HyperlinkOver = null;
+			List<Hyperlink> changedHyperlinks = null;
+			foreach (var inline in removed)
+			{
+				CollectHyperlinks(inline, ref changedHyperlinks);
+			}
+			if (changedHyperlinks is not null && _hyperlinkSet is not null)
+			{
+				foreach (var hyperlink in changedHyperlinks)
+				{
+					if (_hyperlinkSet.Remove(hyperlink))
+					{
+						_hyperlinks.Remove(hyperlink);
+						hyperlink.AbortAllPointerState();
+					}
+				}
+			}
+
+			changedHyperlinks?.Clear();
+			foreach (var inline in inserted)
+			{
+				CollectHyperlinks(inline, ref changedHyperlinks);
+			}
+			if (changedHyperlinks is not null)
+			{
+				foreach (var hyperlink in changedHyperlinks)
+				{
+					if ((_hyperlinkSet ??= new()).Add(hyperlink))
+					{
+						_hyperlinks.Add(hyperlink);
+					}
+				}
+			}
+		}
+
+		private static void CollectHyperlinks(Inline inline, ref List<Hyperlink> hyperlinks)
+		{
+			if (inline is Hyperlink hyperlink)
+			{
+				(hyperlinks ??= new()).Add(hyperlink);
+			}
+			if (inline is Span span)
+			{
+				foreach (var child in span.Inlines)
+				{
+					CollectHyperlinks(child, ref hyperlinks);
+				}
 			}
 		}
 
@@ -1292,6 +1423,7 @@ namespace Microsoft.UI.Xaml.Controls
 					InsertHandler(PointerEnteredEvent, OnPointerEntered);
 					InsertHandler(PointerExitedEvent, OnPointerExit);
 					InsertHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					InsertHandler(PointerCanceledEvent, OnPointerCanceled);
 					InsertHandler(RightTappedEvent, OnRightTapped);
 				}
 				else
@@ -1302,6 +1434,7 @@ namespace Microsoft.UI.Xaml.Controls
 					RemoveHandler(PointerEnteredEvent, OnPointerEntered);
 					RemoveHandler(PointerExitedEvent, OnPointerExit);
 					RemoveHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					RemoveHandler(PointerCanceledEvent, OnPointerCanceled);
 					RemoveHandler(RightTappedEvent, OnRightTapped);
 				}
 			}
@@ -1310,7 +1443,8 @@ namespace Microsoft.UI.Xaml.Controls
 		private Hyperlink FindHyperlinkAt(PointerRoutedEventArgs e)
 		{
 #if __SKIA__
-			return ParsedText.GetHyperlinkAt(e.GetCurrentPoint(this).Position);
+			// Most text has no link: skip resolving the character under the pointer.
+			return HasHyperlink ? ParsedText.GetHyperlinkAt(e.GetCurrentPoint(this).Position) : null;
 #else
 			return null;
 #endif
@@ -1326,6 +1460,9 @@ namespace Microsoft.UI.Xaml.Controls
 		partial void InvalidateTextBlockPartial();
 
 		protected override AutomationPeer OnCreateAutomationPeer() => new TextBlockAutomationPeer(this);
+
+		// MUX Reference TextBlock_Partial.cpp, commit d505d1ddf
+		internal override string GetPlainText() => Text;
 
 		public override string GetAccessibilityInnerText() => Text;
 
@@ -1344,7 +1481,7 @@ namespace Microsoft.UI.Xaml.Controls
 				var enumerator = _inlines.GetEnumeratorFast();
 				while (enumerator.MoveNext())
 				{
-					((DependencyObject)enumerator.Current).UpdateResourceBindings(updateReason, resourceContextProvider: this);
+					UpdateChildThemeBindings((DependencyObject)enumerator.Current, updateReason, this);
 				}
 			}
 		}
@@ -1394,6 +1531,8 @@ namespace Microsoft.UI.Xaml.Controls
 		private bool _renderSelection;
 		private (int index, CompositionBrush brush)? _caretPaint;
 		private bool _forceFocusedForContextFlyout;
+		private long _textLayoutVersion;
+		private double _textLayoutWidth = double.NaN;
 
 		// Touch-selection grippers (knobs), driven by the shared TextSelectionGripperPresenter. Unlike
 		// TextBox there is no caret/insertion point in a TextBlock, so the grippers only ever appear in
@@ -1402,10 +1541,104 @@ namespace Microsoft.UI.Xaml.Controls
 		private bool _grippersShown;
 		private Microsoft.UI.Input.PointerPoint? _lastPointerDownPoint;
 
+		// The selection when a touch press found the selection flyout open, or closed it on its way in (a transient flyout
+		// passes that press on once closed, see FlyoutBase.WasDismissedBy). A tap that leaves the selection as it was
+		// just closes the flyout, rather than showing it again.
+		private Range? _selectionAtFlyoutClosingPress;
+
 		private (Size availableSize, Size outSize, TextAlignment? alignment) _lastParsedTextCreationValues = (Size.Empty, Size.Empty, TextAlignment.Left);
-		internal IParsedText ParsedText { get; private set; } = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
+		private IParsedText _parsedText = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
+
+		// Draw replays the parsed text, so a new parse (in measure or arrange) is what calls for a repaint; an arrange
+		// that only moves the block keeps its recording.
+		internal IParsedText ParsedText
+		{
+			get => _parsedText;
+			private set
+			{
+				if (!ReferenceEquals(_parsedText, value))
+				{
+					var drawsTheSame = DrawsTheSame(_parsedText, value);
+					_parsedText = value;
+					if (!drawsTheSame)
+					{
+						Visual.Compositor.InvalidateRender(Visual);
+					}
+				}
+			}
+		}
+
+		// A block resized with its container (a card's title) is laid out again at each width, usually into the same lines.
+		// The new layout is always taken; only its recording is kept when it would draw exactly the same. A TextBox reads
+		// the layout's available width for its caret, so its display block always repaints.
+		private bool DrawsTheSame(IParsedText current, IParsedText next)
+			=> OwningTextBox is null
+				&& CustomTextLayout is null
+				&& current is UnicodeText currentText
+				&& next is UnicodeText nextText
+				&& currentText.DrawsLike(nextText);
+
+		private ParagraphLayoutInfo? _endingParagraphLayout;
+		internal ParagraphLayoutInfo? EndingParagraphLayout
+		{
+			get => _endingParagraphLayout;
+			set
+			{
+				if (!ReferenceEquals(_endingParagraphLayout, value))
+				{
+					_endingParagraphLayout = value;
+					InvalidateMeasure();
+				}
+			}
+		}
+
+		private TextAlignment? _endingParagraphAlignment;
+		internal TextAlignment? EndingParagraphAlignment
+		{
+			get => _endingParagraphAlignment;
+			set
+			{
+				if (_endingParagraphAlignment != value)
+				{
+					_endingParagraphAlignment = value;
+					InvalidateMeasure();
+				}
+			}
+		}
+
+		private bool _alignmentIncludesTrailingWhitespace;
+		internal bool AlignmentIncludesTrailingWhitespace
+		{
+			get => _alignmentIncludesTrailingWhitespace;
+			set
+			{
+				if (_alignmentIncludesTrailingWhitespace != value)
+				{
+					_alignmentIncludesTrailingWhitespace = value;
+					InvalidateMeasure();
+				}
+			}
+		}
+
+		private bool _ignoreTrailingCharacterSpacing;
+		internal bool IgnoreTrailingCharacterSpacing
+		{
+			get => _ignoreTrailingCharacterSpacing;
+			set
+			{
+				if (_ignoreTrailingCharacterSpacing != value)
+				{
+					_ignoreTrailingCharacterSpacing = value;
+					InvalidateMeasure();
+				}
+			}
+		}
 
 		internal event EventHandler? DrawingFinished;
+
+		internal long TextLayoutVersion => _textLayoutVersion;
+
+		internal double TextLayoutWidth => _textLayoutWidth;
 
 		public TextBlock()
 		{
@@ -1446,14 +1679,46 @@ namespace Microsoft.UI.Xaml.Controls
 			set => SetValue(SelectionFlyoutProperty, value);
 		}
 
+		// Lays text out as a TextBox does (without the font's line gap), for a copy of a TextBox's text.
+		internal bool ExcludeLineGap { get; init; }
+
 		/// <summary>
 		/// The text-input engine this block renders for, when it is a control's display block rather than a
 		/// standalone <see cref="TextBlock"/>. Typed as the engine, not the control, so it is set for a
 		/// <see cref="PasswordBox"/> as well — the engine drives selection and caret for both.
 		/// </summary>
-		internal TextBoxCore? OwningTextBox { get; init; }
+		internal ITextBoxViewHost? OwningTextBox { get; init; }
 
-		internal bool IsSpellCheckEnabled { get; set; }
+		private bool _isSpellCheckEnabled;
+
+		internal bool IsSpellCheckEnabled
+		{
+			get => _isSpellCheckEnabled;
+			set
+			{
+				if (_isSpellCheckEnabled != value)
+				{
+					_isSpellCheckEnabled = value;
+					// The corrections are computed with the layout.
+					InvalidateMeasure();
+				}
+			}
+		}
+
+		private float _defaultTabStop = 48;
+
+		internal float DefaultTabStop
+		{
+			get => _defaultTabStop;
+			set
+			{
+				if (!_defaultTabStop.Equals(value))
+				{
+					_defaultTabStop = value;
+					InvalidateMeasure();
+				}
+			}
+		}
 
 		private protected override void OnLoaded()
 		{
@@ -1475,7 +1740,13 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			var padding = Padding;
 			var availableSizeWithoutPadding = availableSize.Subtract(padding).AtLeastZero();
+			if (ParsedText is MathParsedText)
+			{
+				ParsedText = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
+			}
 			ParsedText = ParseText(availableSizeWithoutPadding, out var desiredSize);
+			_textLayoutWidth = availableSizeWithoutPadding.Width;
+			_textLayoutVersion++;
 
 			desiredSize = desiredSize.Add(padding);
 
@@ -1498,26 +1769,46 @@ namespace Microsoft.UI.Xaml.Controls
 			return desiredSize;
 		}
 
-		private UnicodeText ParseText(Size availableSizeWithoutPadding, out Size size)
+		private IParsedText ParseText(Size availableSizeWithoutPadding, out Size size)
 		{
 			var isTextBoxOwned = OwningTextBox is not null;
 			var adjustedTextAlignment = GetAdjustedTextAlignment();
-			var ret = new UnicodeText(
-				availableSizeWithoutPadding,
-				Inlines.TraversedTree.leafTree,
-				GetDefaultFontDetails(),
-				MaxLines,
-				(float)LineHeight,
-				LineStackingStrategy,
-				TextLineBounds,
-				FlowDirection,
-				adjustedTextAlignment,
-				TextWrapping,
-				TextTrimming,
-				IsSpellCheckEnabled,
-				this,
-				isTextBoxOwned,
-				out size);
+			var inlines = Inlines.TraversedTree.leafTree;
+			var defaultFontDetails = GetDefaultFontDetails();
+			IParsedText ret = CustomTextLayout is { } customLayout
+				? customLayout.Create(
+					availableSizeWithoutPadding,
+					inlines,
+					defaultFontDetails,
+					this,
+					Foreground,
+					adjustedTextAlignment,
+					out size)
+				: new UnicodeText(
+					availableSizeWithoutPadding,
+					inlines,
+					defaultFontDetails,
+					MaxLines,
+					(float)LineHeight,
+					LineStackingStrategy,
+					TextLineBounds,
+					FlowDirection,
+					adjustedTextAlignment,
+					TextWrapping,
+					TextTrimming,
+					IsSpellCheckEnabled,
+					this,
+					isTextBoxOwned,
+					DefaultTabStop,
+					EndingParagraphLayout,
+					EndingParagraphAlignment,
+					Foreground,
+					AlignmentIncludesTrailingWhitespace,
+					IgnoreTrailingCharacterSpacing,
+					out size,
+					includeLineGap: !isTextBoxOwned && !ExcludeLineGap,
+					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
+					previousLayout: isTextBoxOwned ? null : ParsedText);
 
 			if (isTextBoxOwned)
 			{
@@ -1529,7 +1820,7 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		private TextAlignment? GetAdjustedTextAlignment() =>
-			OwningTextBox is { IsTextAlignmentExplicitlySet: false }
+			OwningTextBox is { IsTextAlignmentDetectedFromContent: true }
 				? null
 				: TextAlignment;
 
@@ -1587,7 +1878,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		protected override Size ArrangeOverride(Size finalSize)
 		{
-			Visual.Compositor.InvalidateRender(Visual);
 			var padding = Padding;
 			var availableSizeWithoutPadding = finalSize.Subtract(padding);
 
@@ -1595,10 +1885,29 @@ namespace Microsoft.UI.Xaml.Controls
 			// Note that MeasureOverride doesn't have these checks. If something in the text block has changed that would
 			// require a re-parse, the ParseText call during the measure pass will catch it. There are no changes that
 			// would require a re-parse that would invalidate arrange but not measure, except TextAlignment, which we explicitly check.
+			// A size change only counts in a dimension the layout used: a single left-aligned line is arranged at any height.
 			var arrangedSize = _lastParsedTextCreationValues.outSize;
-			if (_lastParsedTextCreationValues.availableSize != availableSizeWithoutPadding || _lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
+			var sizeChanged = _lastParsedTextCreationValues.availableSize != availableSizeWithoutPadding
+				&& !(ParsedText is UnicodeText parsed && parsed.IsLayoutValidFor(availableSizeWithoutPadding));
+			if (_lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
 			{
 				ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
+			}
+			else if (sizeChanged)
+			{
+				if (CustomTextLayout is null
+					&& ParsedText is UnicodeText measured
+					&& measured.TryReuseForSize(availableSizeWithoutPadding, out var reused))
+				{
+					// Typically a block arranged at its desired width, narrower than the width it was measured with: its lines
+					// break as they did in measure, so it keeps that layout and only takes the new size, for alignment.
+					ParsedText = reused;
+					_lastParsedTextCreationValues.availableSize = availableSizeWithoutPadding;
+				}
+				else
+				{
+					ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
+				}
 			}
 
 			_lastInlinesArrangeWithPadding = arrangedSize.Add(padding);
@@ -1638,9 +1947,11 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			session.Session.Save();
 			session.Session.Translate((float)Padding.Left, (float)Padding.Top);
-			var highligherters = _renderSelection ? TextHighlighters.Append(new TextHighlighter
+			// Like CTextBlock::UpdateSelectionHighlightColor, a null brush means the default selection color.
+			var selectionHighlightColor = SelectionHighlightColor ?? DefaultBrushes.SelectionHighlightColor;
+			var highligherters = _renderSelection && selectionHighlightColor.Color.A != 0 ? TextHighlighters.Append(new TextHighlighter
 			{
-				Background = SelectionHighlightColor,
+				Background = selectionHighlightColor,
 				Foreground = DefaultBrushes.SelectedTextForegroundColor,
 				Ranges =
 				{
@@ -1699,9 +2010,10 @@ namespace Microsoft.UI.Xaml.Controls
 			Visual.Compositor.InvalidateRender(Visual);
 		}
 
-		partial void InvalidateTextBlockPartial() => InvalidateInlineAndRequireRepaint();
+		// InvalidateTextBlock and an inlines change invalidate measure, and the parse that follows repaints (see ParsedText),
+		// so they do not invalidate the render themselves: a block that is collapsed or not in the tree is not measured
+		// and stays off the compositor.
 		partial void OnForegroundChangedPartial() => InvalidateInlineAndRequireRepaint();
-		partial void OnInlinesChangedPartial() => InvalidateInlineAndRequireRepaint();
 		partial void OnMaxLinesChangedPartial() => InvalidateInlineAndRequireRepaint();
 		partial void OnTextWrappingChangedPartial() => InvalidateInlineAndRequireRepaint();
 		partial void OnLineHeightChangedPartial() => InvalidateInlineAndRequireRepaint();
@@ -1762,7 +2074,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			var start = Math.Min(Selection.start, Selection.end);
 			var end = Math.Max(Selection.start, Selection.end);
-			SelectedText = Text[start..end];
+			SelectedTextCache.OnSelectionChanged(this, SelectedTextProperty);
 
 			if (start == end)
 			{
@@ -1801,7 +2113,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (IsTextSelectionEnabled)
 			{
-				if (GetCharacterIndexAtPoint(e.GetPosition(this), true) is var index and > 1)
+				if (GetCharacterIndexAtPoint(e.GetPosition(this), true) is var index and >= 0)
 				{
 					var chunk = ParsedText.GetWordAt(index, true);
 
@@ -1862,12 +2174,18 @@ namespace Microsoft.UI.Xaml.Controls
 			DependencyProperty.Register(
 				nameof(SelectedText), typeof(string),
 				typeof(TextBlock),
-				new FrameworkPropertyMetadata(string.Empty));
+				new FrameworkPropertyMetadata(string.Empty) { PropMethodCall = SelectedTextCache.PropertyMethod });
 
-		public string SelectedText
+		public string SelectedText => (string)this.GetValue(SelectedTextProperty);
+
+		bool ISelectedTextSource.HasSelection => Selection.start != Selection.end;
+
+		string ISelectedTextSource.BuildSelectedText()
 		{
-			get => (string)this.GetValue(SelectedTextProperty);
-			private set => this.SetValue(SelectedTextProperty, value);
+			var text = Text ?? string.Empty;
+			var start = Math.Min(Math.Min(Selection.start, Selection.end), text.Length);
+			var end = Math.Min(Math.Max(Selection.start, Selection.end), text.Length);
+			return text[start..end];
 		}
 		#endregion
 
@@ -1959,6 +2277,9 @@ namespace Microsoft.UI.Xaml.Controls
 			// Reset the queued flag
 			_isSelectionFlyoutUpdateQueued = false;
 
+			var selectionAtFlyoutClosingPress = _selectionAtFlyoutClosingPress;
+			_selectionAtFlyoutClosingPress = null;
+
 			if (!HasSelectionFlyout() || TextControlFlyoutHelper.IsOpen(ContextFlyout))
 			{
 				return;
@@ -1976,7 +2297,7 @@ namespace Microsoft.UI.Xaml.Controls
 					break;
 				case PointerDeviceType.Pen:
 				case PointerDeviceType.Touch:
-					if (selectionLength > 0)
+					if (selectionLength > 0 && selectionAtFlyoutClosingPress != Selection)
 					{
 						shouldShow = true;
 						showMode = FlyoutShowMode.Transient;
@@ -2098,7 +2419,9 @@ namespace Microsoft.UI.Xaml.Controls
 		// A TextBlock doesn't scroll its own content, so there's nothing to bring into view.
 		void ITextSelectionGripperHost.ScrollForGripper(bool isEndGripper) { }
 
-		void ITextSelectionGripperHost.OnGripperPressed() => DismissSelectionFlyoutForPointerPress();
+		void ITextSelectionGripperHost.OnGripperPressed(PointerRoutedEventArgs args) => DismissSelectionFlyoutForPointerPress();
+
+		void ITextSelectionGripperHost.OnGripperPointerLost() { }
 
 		// Dismiss the selection flyout (the floating copy bar) when a touch interaction begins, so it
 		// doesn't linger next to a context menu opened on the same gesture.
@@ -2114,13 +2437,20 @@ namespace Microsoft.UI.Xaml.Controls
 		// A TextBlock only ever shows Both-mode grippers over a real selection, so there's never a collapsed
 		// caret to re-open the flyout over; allowEmptySelection is irrelevant here.
 		void ITextSelectionGripperHost.QueueGripperSelectionFlyout(PointerRoutedEventArgs args, bool allowEmptySelection)
-			=> QueueUpdateSelectionFlyoutVisibility(args.Pointer.PointerDeviceType, args.GetCurrentPoint(this).Position);
+		{
+			// The only flyout update that no press on the text precedes: a record left by an earlier press isn't this tap's.
+			_selectionAtFlyoutClosingPress = null;
+			QueueUpdateSelectionFlyoutVisibility(args.Pointer.PointerDeviceType, args.GetCurrentPoint(this).Position);
+		}
 
 		// Both grippers sit on the current selection's edges, so tapping either one keeps the selection and
 		// re-shows the grippers/flyout — there's no insertion handle (or editable caret) to re-place, so press
 		// and anchorIndex are unused here.
-		void ITextSelectionGripperHost.OnGripperTapped(Microsoft.UI.Input.PointerPoint press, int anchorIndex)
-			=> ShowGrippers();
+		bool ITextSelectionGripperHost.OnGripperTapped(Microsoft.UI.Input.PointerPoint press, int anchorIndex)
+		{
+			ShowGrippers();
+			return true;
+		}
 		#endregion
 		#endregion
 

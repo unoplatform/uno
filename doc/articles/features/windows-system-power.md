@@ -11,7 +11,7 @@ uid: Uno.Features.WSPower
 
 ## `PowerManager`
 
-**Legend**
+### Legend
 
 * ✔  Supported
 * ✖ Not supported
@@ -47,7 +47,7 @@ For Android, there is one permission you must configure before using this API in
 
 #### Android
 
-`RemainingChargePercentChanged` event is not updated continuously as there is no API that provides such events. It is triggered by system `Low` and `Ok` battery state broadcasts only. The `RemainingChargePercent` property always returns the up-to-date value. For continuous monitoring you can set up periodic polling.
+`RemainingChargePercentChanged` and `BatteryStatusChanged` rely on the Android `ACTION_BATTERY_CHANGED` broadcast, which is only observed while at least one of the two events has a subscriber. Each event is raised only when its value has changed, so periodic polling is not needed. The `RemainingChargePercent` property always returns the up-to-date value.
 
 #### WebAssembly
 

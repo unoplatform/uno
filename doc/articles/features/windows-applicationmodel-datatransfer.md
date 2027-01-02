@@ -44,6 +44,8 @@ private void DataRequested(DataTransferManager sender, DataRequestedEventArgs ar
 }
 ```
 
+On Android, iOS, and WebAssembly, if the text passed to `SetText` exactly matches the original URI string passed to `SetWebLink`, Uno shares the link only once. If the text includes a message, Uno shares both the message and the link.
+
 If you need to prepare the data asynchronously, you can use a deferral:
 
 ```csharp

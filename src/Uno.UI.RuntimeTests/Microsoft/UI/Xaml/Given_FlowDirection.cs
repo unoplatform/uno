@@ -12,6 +12,7 @@ using Windows.UI.Input.Preview.Injection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
@@ -81,6 +82,7 @@ public class Given_FlowDirection
 	private static Rect Get50x50RectAt(double x, double y) => new Rect(new Point(x, y), new Size(50, 50));
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_RTL()
@@ -299,6 +301,7 @@ public class Given_FlowDirection
 #endif
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_RTL_RenderTransform_Translation()
@@ -430,6 +433,7 @@ public class Given_FlowDirection
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_RTL_RenderTransform_Scaling()
@@ -562,6 +566,7 @@ public class Given_FlowDirection
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_RTL_RenderTransform_Composite()
@@ -698,6 +703,133 @@ public class Given_FlowDirection
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	public async Task When_RTL_Element_Overflows_LTR_Slot()
+	{
+		// A right-to-left element at the boundary of a left-to-right layout is the element being mirrored, so its layout clip (the slot on
+		// the left of its parent) must be mirrored along with its content: the visible part is what the element lays out on its left, which
+		// is its last column.
+		using var _ = UITestHelper.ResetWindowContent();
+		var content = new Grid
+		{
+			ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition() },
+		};
+		var first = new Border { Background = new SolidColorBrush(Colors.Red) };
+		var second = new Border { Background = new SolidColorBrush(Colors.Lime) };
+		Grid.SetColumn(second, 1);
+		content.Children.Add(first);
+		content.Children.Add(second);
+
+		var rtlElement = new Border { Width = 200, Height = 40, FlowDirection = FlowDirection.RightToLeft, HorizontalAlignment = HorizontalAlignment.Left, Child = content };
+		var host = new Grid { Width = 100, Height = 40, Background = new SolidColorBrush(Colors.White), Children = { rtlElement } };
+		var root = new Grid { Children = { host }, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+
+		TestServices.WindowHelper.WindowContent = root;
+		await TestServices.WindowHelper.WaitForLoaded(root);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var screenshot = await UITestHelper.ScreenShot(host);
+		ImageAssert.HasColorAt(screenshot, new Point(50, 20), Colors.Lime, tolerance: 20);
+	}
+
+	[TestMethod]
+	[PlatformSensitive]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	public async Task When_RTL_Element_Overflows_Nested_RTL_LTR_RTL()
+	{
+		using var _ = UITestHelper.ResetWindowContent();
+
+		// The innermost element lays out lime on its left (host 0-100) and red on its right (host 100-200), clipped to the 150px slot.
+		var rtlElement = new Border { Width = 200, Height = 40, FlowDirection = FlowDirection.RightToLeft, HorizontalAlignment = HorizontalAlignment.Left, Child = CreateRedLimeColumns() };
+		var ltrHost = new Grid { Width = 150, Height = 40, FlowDirection = FlowDirection.LeftToRight, Background = new SolidColorBrush(Colors.White), Children = { rtlElement } };
+		var rtlOuter = new Grid { Width = 150, Height = 40, FlowDirection = FlowDirection.RightToLeft, Children = { ltrHost } };
+		var root = new Grid { Children = { rtlOuter }, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+
+		TestServices.WindowHelper.WindowContent = root;
+		await TestServices.WindowHelper.WaitForLoaded(root);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		// The outer grid and the LTR host each mirror, so on screen the host is not mirrored: lime then red.
+		var screenshot = await UITestHelper.ScreenShot(rtlOuter);
+		var y = screenshot.Height / 2;
+		ImageAssert.HasColorAt(screenshot, screenshot.Width * 25 / 150, y, Colors.Lime, tolerance: 20);
+		ImageAssert.HasColorAt(screenshot, screenshot.Width * 75 / 150, y, Colors.Lime, tolerance: 20);
+		ImageAssert.HasColorAt(screenshot, screenshot.Width * 125 / 150, y, Colors.Red, tolerance: 20);
+	}
+
+	[TestMethod]
+	[PlatformSensitive]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	public async Task When_RTL_Panel_Overflows_LTR_Slot()
+	{
+		using var _ = UITestHelper.ResetWindowContent();
+
+		// Panels apply their layout clip in the parent's coordinates (an ancestor clip), and WinUI mirrors it there too
+		// (CFrameworkElement::UpdateLayoutClip): the 100px slot at the left of the parent becomes its 100-200 range.
+		var rtlPanel = CreateRedLimeColumns();
+		rtlPanel.Width = 200;
+		rtlPanel.Height = 40;
+		rtlPanel.FlowDirection = FlowDirection.RightToLeft;
+		rtlPanel.HorizontalAlignment = HorizontalAlignment.Left;
+		var host = new Grid { Width = 100, Height = 40, HorizontalAlignment = HorizontalAlignment.Left, Background = new SolidColorBrush(Colors.White), Children = { rtlPanel } };
+		var root = new Grid { Width = 200, Background = new SolidColorBrush(Colors.Blue), Children = { host }, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+
+		TestServices.WindowHelper.WindowContent = root;
+		await TestServices.WindowHelper.WaitForLoaded(root);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var screenshot = await UITestHelper.ScreenShot(root);
+		var y = screenshot.Height / 2;
+		ImageAssert.HasColorAt(screenshot, screenshot.Width * 50 / 200, y, Colors.White, tolerance: 20);
+		ImageAssert.HasColorAt(screenshot, screenshot.Width * 150 / 200, y, Colors.Red, tolerance: 20);
+	}
+
+	[TestMethod]
+	[PlatformSensitive]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	public async Task When_RTL_TextBlock_Overflows_Slot()
+	{
+		// https://github.com/unoplatform/uno/issues/24423
+		using var _ = UITestHelper.ResetWindowContent();
+
+		// Left-to-right text in a right-to-left layout starts at the right edge and overflows on the left, so only its end is visible.
+		var textBlock = new TextBlock { FontSize = 24, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
+		textBlock.Inlines.Add(new Run { Text = "WWWWWWWWWW", Foreground = new SolidColorBrush(Colors.Red) });
+		textBlock.Inlines.Add(new Run { Text = "WWWWWWWW", Foreground = new SolidColorBrush(Colors.Lime) });
+		var host = new Grid { Width = 100, Height = 40, FlowDirection = FlowDirection.RightToLeft, Background = new SolidColorBrush(Colors.White), Children = { textBlock } };
+		var root = new Grid { Children = { host }, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+
+		TestServices.WindowHelper.WindowContent = root;
+		await TestServices.WindowHelper.WaitForLoaded(root);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var screenshot = await UITestHelper.ScreenShot(host);
+		var width = screenshot.Width;
+		var height = screenshot.Height;
+		ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(0, 0, width / 4, height), Colors.Lime, tolerance: 20);
+		ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(width * 3 / 4, 0, width / 4, height), Colors.Lime, tolerance: 20);
+		ImageAssert.DoesNotHaveColorInRectangle(screenshot, new System.Drawing.Rectangle(0, 0, width, height), Colors.Red, tolerance: 20);
+	}
+
+	private static Grid CreateRedLimeColumns()
+	{
+		var grid = new Grid
+		{
+			ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition() },
+		};
+		var second = new Border { Background = new SolidColorBrush(Colors.Lime) };
+		Grid.SetColumn(second, 1);
+		grid.Children.Add(new Border { Background = new SolidColorBrush(Colors.Red) });
+		grid.Children.Add(second);
+		return grid;
+	}
+
+	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_Flyout_Opened_From_RTL_Target()
@@ -813,6 +945,261 @@ public class Given_FlowDirection
 #if SUPPORTS_RTL
 			Assert.IsTrue(presenter.GetFlowDirectionTransform().IsIdentity);
 #endif
+		}
+		finally
+		{
+			flyout.Hide();
+		}
+	}
+
+	private static Rect GetVisualBounds(FrameworkElement element)
+		=> element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24422")]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	[DataRow(FlowDirection.LeftToRight)]
+	[DataRow(FlowDirection.RightToLeft)]
+	public async Task When_MenuFlyout_Shown_At_Point(FlowDirection flowDirection)
+	{
+		// A menu opens towards the trailing side of its point: to the right in left-to-right, to the left in right-to-left.
+		using var _ = UITestHelper.ResetWindowContent();
+		var target = new Border { Width = 200, Height = 200, Background = new SolidColorBrush(Colors.LightGray), FlowDirection = flowDirection };
+		var root = new Grid { Width = 600, Height = 400, Children = { target } };
+		var flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "First item" }, new MenuFlyoutItem { Text = "Second item" } } };
+
+		TestServices.WindowHelper.WindowContent = root;
+		await TestServices.WindowHelper.WaitForLoaded(root);
+
+		var position = new Point(60, 40);
+		flyout.ShowAt(target, new FlyoutShowOptions { Position = position });
+
+		try
+		{
+			var item = (MenuFlyoutItem)flyout.Items[0];
+			await TestServices.WindowHelper.WaitForLoaded(item);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var presenter = item.FindFirstParent<MenuFlyoutPresenter>();
+			Assert.IsNotNull(presenter);
+			var bounds = GetVisualBounds(presenter);
+			var expectedPoint = target.TransformToVisual(null).TransformPoint(position);
+
+			Assert.AreEqual(expectedPoint.Y, bounds.Top, 2, "The menu should open below the point.");
+
+			if (flowDirection is FlowDirection.LeftToRight)
+			{
+				Assert.AreEqual(expectedPoint.X, bounds.Left, 2, "The menu should open towards the right of the point.");
+			}
+			else
+			{
+				Assert.AreEqual(expectedPoint.X, bounds.Right, 2, "The menu should open towards the left of the point.");
+			}
+		}
+		finally
+		{
+			flyout.Hide();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24422")]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	[DataRow(FlyoutPlacementMode.Left, FlowDirection.LeftToRight)]
+	[DataRow(FlyoutPlacementMode.Left, FlowDirection.RightToLeft)]
+	[DataRow(FlyoutPlacementMode.BottomEdgeAlignedLeft, FlowDirection.LeftToRight)]
+	[DataRow(FlyoutPlacementMode.BottomEdgeAlignedLeft, FlowDirection.RightToLeft)]
+	public async Task When_Flyout_Placement_Is_Horizontal(FlyoutPlacementMode placement, FlowDirection flowDirection)
+	{
+		// The side the flyout opens on follows the target's flow direction (Left opens on the right in right-to-left),
+		// but edge alignments like BottomEdgeAlignedLeft stay physical, matching WinUI.
+		using var _ = UITestHelper.ResetWindowContent();
+		var content = new Border { Width = 80, Height = 40, Background = new SolidColorBrush(Colors.Red) };
+		var flyout = new Flyout { Content = content, Placement = placement };
+		var target = new Button { Content = "Target", Width = 200, Height = 60, FlowDirection = flowDirection, Flyout = flyout, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+		var root = new Grid { Width = 600, Height = 400, Children = { target } };
+
+		TestServices.WindowHelper.WindowContent = root;
+		await TestServices.WindowHelper.WaitForLoaded(root);
+
+		flyout.ShowAt(target);
+
+		try
+		{
+			await TestServices.WindowHelper.WaitForLoaded(content);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var presenter = content.FindFirstParent<FlyoutPresenter>();
+			Assert.IsNotNull(presenter);
+			var bounds = GetVisualBounds(presenter);
+			var targetBounds = GetVisualBounds(target);
+			bool isRightToLeft = flowDirection is FlowDirection.RightToLeft;
+
+			if (placement is FlyoutPlacementMode.Left)
+			{
+				if (isRightToLeft)
+				{
+					Assert.IsTrue(bounds.Left >= targetBounds.Right - 1, $"Expected the flyout ({bounds}) on the right of the target ({targetBounds}).");
+				}
+				else
+				{
+					Assert.IsTrue(bounds.Right <= targetBounds.Left + 1, $"Expected the flyout ({bounds}) on the left of the target ({targetBounds}).");
+				}
+			}
+			else
+			{
+				Assert.IsTrue(bounds.Top >= targetBounds.Bottom - 1, $"Expected the flyout ({bounds}) below the target ({targetBounds}).");
+				Assert.AreEqual(targetBounds.Left, bounds.Left, 2, "Expected the flyout to be aligned with the target's physical left edge regardless of flow direction.");
+			}
+		}
+		finally
+		{
+			flyout.Hide();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24422")]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	[DataRow(FlowDirection.LeftToRight, FlyoutPlacementMode.Left)]
+	[DataRow(FlowDirection.LeftToRight, FlyoutPlacementMode.Right)]
+	[DataRow(FlowDirection.RightToLeft, FlyoutPlacementMode.Left)]
+	[DataRow(FlowDirection.RightToLeft, FlyoutPlacementMode.Right)]
+	[DataRow(FlowDirection.LeftToRight, FlyoutPlacementMode.Top)]
+	[DataRow(FlowDirection.RightToLeft, FlyoutPlacementMode.Top)]
+	public async Task When_Flyout_Shown_At_Point_With_Placement(FlowDirection flowDirection, FlyoutPlacementMode placement)
+	{
+		// WinUI places a right-to-left flyout shown at a point by its top-right corner, using the placement offsets of left-to-right.
+		// So Right opens on the left of the point, Left ends one presenter width before the point and Top half a width before it.
+		using var _ = UITestHelper.ResetWindowContent();
+		var content = new Border { Width = 80, Height = 40, Background = new SolidColorBrush(Colors.Red) };
+		var flyout = new Flyout { Content = content, Placement = placement };
+		var target = new Border { Width = 200, Height = 200, Background = new SolidColorBrush(Colors.LightGray), FlowDirection = flowDirection };
+		var root = new Grid { Width = 600, Height = 400, Children = { target } };
+
+		TestServices.WindowHelper.WindowContent = root;
+		await TestServices.WindowHelper.WaitForLoaded(root);
+
+		var position = new Point(100, 100);
+		flyout.ShowAt(target, new FlyoutShowOptions { Position = position });
+
+		try
+		{
+			await TestServices.WindowHelper.WaitForLoaded(content);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var presenter = content.FindFirstParent<FlyoutPresenter>();
+			Assert.IsNotNull(presenter);
+			var bounds = GetVisualBounds(presenter);
+			var expectedPoint = target.TransformToVisual(null).TransformPoint(position);
+
+			var expectedRight = (flowDirection, placement) switch
+			{
+				(FlowDirection.LeftToRight, FlyoutPlacementMode.Left) => expectedPoint.X,
+				(FlowDirection.LeftToRight, FlyoutPlacementMode.Right) => expectedPoint.X + bounds.Width,
+				(FlowDirection.LeftToRight, _) => expectedPoint.X + bounds.Width / 2,
+				(_, FlyoutPlacementMode.Left) => expectedPoint.X - bounds.Width,
+				(_, FlyoutPlacementMode.Right) => expectedPoint.X,
+				_ => expectedPoint.X - bounds.Width / 2,
+			};
+
+			Assert.AreEqual(expectedRight, bounds.Right, 2, $"Unexpected horizontal position for {placement} in {flowDirection}.");
+		}
+		finally
+		{
+			flyout.Hide();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24422")]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	[DataRow(FlowDirection.LeftToRight)]
+	[DataRow(FlowDirection.RightToLeft)]
+	public async Task When_Flyout_Shown_At_Point_Near_Left_Edge(FlowDirection flowDirection)
+	{
+		// Right opens on the left of the point in right-to-left. When it doesn't fit there, it opens towards the right of the
+		// point, like WinUI, instead of being moved to the left edge of the window. Left-to-right opens there anyway.
+		using var _ = UITestHelper.ResetWindowContent();
+		var content = new Border { Width = 80, Height = 40, Background = new SolidColorBrush(Colors.Red) };
+		var flyout = new Flyout { Content = content, Placement = FlyoutPlacementMode.Right };
+		var target = new Border { Width = 200, Height = 200, Background = new SolidColorBrush(Colors.LightGray), FlowDirection = flowDirection, HorizontalAlignment = HorizontalAlignment.Left };
+		var root = new Grid { Children = { target } };
+
+		TestServices.WindowHelper.WindowContent = root;
+		await TestServices.WindowHelper.WaitForLoaded(target);
+
+		// 20 from the left edge of the window, whichever flow direction the target has.
+		var position = new Point(flowDirection is FlowDirection.LeftToRight ? 20 : 180, 100);
+		flyout.ShowAt(target, new FlyoutShowOptions { Position = position });
+
+		try
+		{
+			await TestServices.WindowHelper.WaitForLoaded(content);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var presenter = content.FindFirstParent<FlyoutPresenter>();
+			Assert.IsNotNull(presenter);
+			var bounds = GetVisualBounds(presenter);
+			var rootBounds = GetVisualBounds(root);
+			var expectedPoint = target.TransformToVisual(null).TransformPoint(position);
+
+			Assert.AreEqual(rootBounds.Left + 20, expectedPoint.X, 2, "The point should be near the left edge of the window.");
+			Assert.IsTrue(bounds.Width > 20, $"Test setup: the flyout ({bounds.Width} wide) must not fit on the left of the point.");
+			// Moved inside the window instead, its left edge would be on the window's.
+			Assert.AreEqual(expectedPoint.X, bounds.Left, 2, "The flyout should open towards the right of the point.");
+		}
+		finally
+		{
+			flyout.Hide();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24422")]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	// On WinUI a MenuFlyout is always a windowed popup, which flips against the monitor rather than the window, so it
+	// doesn't flip at the window's edge there. Uno's popups are never windowed: a menu takes the window's branch, as
+	// When_Flyout_Shown_At_Point_Near_Left_Edge does on both.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow(FlowDirection.LeftToRight)]
+	[DataRow(FlowDirection.RightToLeft)]
+	public async Task When_MenuFlyout_Shown_At_Point_Near_Left_Edge(FlowDirection flowDirection)
+	{
+		// A menu that doesn't fit on the left of its point opens towards the right of it, instead of being moved to the left edge of the window.
+		// Left-to-right opens there anyway; right-to-left flips there.
+		using var _ = UITestHelper.ResetWindowContent();
+		var flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "First item" }, new MenuFlyoutItem { Text = "Second item" } } };
+		var target = new Border { Width = 200, Height = 200, Background = new SolidColorBrush(Colors.LightGray), FlowDirection = flowDirection, HorizontalAlignment = HorizontalAlignment.Left };
+		var root = new Grid { Children = { target } };
+
+		TestServices.WindowHelper.WindowContent = root;
+		await TestServices.WindowHelper.WaitForLoaded(target);
+
+		// 20 from the left edge of the window, whichever flow direction the target has.
+		var position = new Point(flowDirection is FlowDirection.LeftToRight ? 20 : 180, 100);
+		flyout.ShowAt(target, new FlyoutShowOptions { Position = position });
+
+		try
+		{
+			var item = (MenuFlyoutItem)flyout.Items[0];
+			await TestServices.WindowHelper.WaitForLoaded(item);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var presenter = item.FindFirstParent<MenuFlyoutPresenter>();
+			Assert.IsNotNull(presenter);
+			var bounds = GetVisualBounds(presenter);
+			var rootBounds = GetVisualBounds(root);
+			var expectedPoint = target.TransformToVisual(null).TransformPoint(position);
+
+			Assert.AreEqual(rootBounds.Left + 20, expectedPoint.X, 2, "The point should be near the left edge of the window.");
+			Assert.IsTrue(bounds.Width > 20, $"Test setup: the menu ({bounds.Width} wide) must not fit on the left of the point.");
+			Assert.AreEqual(expectedPoint.X, bounds.Left, 2, "The menu should open towards the right of the point.");
 		}
 		finally
 		{

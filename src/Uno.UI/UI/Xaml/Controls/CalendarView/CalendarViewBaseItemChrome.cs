@@ -93,13 +93,13 @@ namespace Microsoft.UI.Xaml.Controls
 			return GetFirstChildNoAddRef() != null;
 		}
 
-		// TODO UNO
-		//private void AddTemplateChild(UIElement pUI)
-		//{
-		//	global::System.Diagnostics.Debug.Assert(GetFirstChildNoAddRef() == null);
+		// MUX Reference CalendarViewBaseItemChrome.cpp (CCalendarViewBaseItemChrome::AddTemplateChild), commit edd9171b
+		private protected override void AddTemplateChild(UIElement pUI)
+		{
+			global::System.Diagnostics.Debug.Assert(GetFirstChildNoAddRef() == null);
 
-		//	return InsertChild(0, pUI);
-		//}
+			AddChild(pUI, 0);
+		}
 
 #if false
 		private void RemoveTemplateChild()
@@ -1387,7 +1387,7 @@ namespace Microsoft.UI.Xaml.Controls
 				return pOwner.m_calendarItemCornerRadius;
 			}
 
-			return CornerRadius.None;
+			return default(CornerRadius);
 		}
 		#endregion
 	}
@@ -1450,7 +1450,7 @@ namespace Microsoft.UI.Xaml.Controls
 				return pOwner.m_dayItemCornerRadius;
 			}
 
-			return CornerRadius.None;
+			return default(CornerRadius);
 		}
 		#endregion
 	}

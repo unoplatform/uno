@@ -10,57 +10,17 @@ For contributors, see in-depth documentation on [the internals of ListView](../u
 
 ## Style reuse
 
-This is a stripped-down view of the default style for ListView in Uno:
+`ListView` uses WinUI's default style unchanged, so custom `ListView` styles and templates written for WinUI work as-is.
 
-```xml
-<!-- Default style for Windows.UI.Xaml.Controls.ListView -->
-<not_win:Style TargetType="ListView">
-  <Setter Property="ItemsPanel">
-    <Setter.Value>
-      <ItemsPanelTemplate>
-        <ItemsStackPanel Orientation="Vertical" />
-      </ItemsPanelTemplate>
-    </Setter.Value>
-  </Setter>
-  <Setter Property="Template">
-    <Setter.Value>
-      <ControlTemplate TargetType="ListView">
-        <Border>
-          <ScrollViewer
-              x:Name="ScrollViewer"
-              not_win:Style="{StaticResource ListViewBaseScrollViewerStyle}">
-            <ItemsPresenter/>
-          </ScrollViewer>
-        </Border>
-      </ControlTemplate>
-    </Setter.Value>
-  </Setter>
-</not_win:Style>
-```
+`GridView` uses WinUI's default style too, except that its `ItemsPanel` is a `WrapPanel`: `ItemsWrapGrid` is not implemented yet. `ItemsStackPanel` is supported as on Windows.
 
-As on Windows, the `ItemsPanelTemplate` can be set; `ItemsStackPanel` and `ItemsWrapGrid` are the supported panels, and each of these supports most of the same properties as on Windows.
+### Item chrome
 
-In fact there is only one difference from the Windows style, which is a custom Style on the `ScrollViewer` element. Below is the custom `ScrollViewer` style in its entirety:
+Starting with Uno Platform 7.1, `ListViewItem` and `GridViewItem` draw their hover, selection, focus and multi-select visuals through `ListViewItemPresenter` and `GridViewItemPresenter`, as in WinUI. Compared to earlier versions:
 
-```xml
-<!-- This is an Uno-only Style which removes the ScrollContentPresenter, in order for ListViewBase to use the default Windows style (nearly)
-     while delegating to a native implementation for performance. -->
-<not_win:Style TargetType="ScrollViewer" x:Key="ListViewBaseScrollViewerStyle">
-  <Setter Property="Template">
-    <Setter.Value>
-      <ControlTemplate TargetType="ScrollViewer">
-        <ListViewBaseScrollContentPresenter
-            x:Name="ScrollContentPresenter"
-            Content="{TemplateBinding Content}"
-            ContentTemplate="{TemplateBinding ContentTemplate}"
-            ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"/>
-      </ControlTemplate>
-    </Setter.Value>
-  </Setter>
-</not_win:Style>
-```
-
-This style replaces the internal `ScrollPresenter` with a `ListViewBaseScrollContentPresenter`, for reasons explained below. Custom ListView/GridView styles should modify the ScrollViewer template part's style to the one shown above.
+* The default Fluent item styles no longer use the expanded templates, so hover, selection and multi-select visuals look like WinUI's, and named template parts such as `MultiSelectSquare` no longer exist. `ListViewItemExpanded` still ships and can be set as `ItemContainerStyle`. The Fluent `GridViewItemExpanded` is removed, as WinUI has none, so `{StaticResource GridViewItemExpanded}` resolves to an older, non-Fluent style. Copy the template into your app if you depend on it.
+* `ListViewItemPresenter` and `GridViewItemPresenter` must be the root of the item template, as in WinUI. A retemplate such as `<Grid><ListViewItemPresenter /></Grid>` throws `InvalidOperationException` ("can only be used as the first child in the template") during measure. Make the presenter the template root, or use a plain `ContentPresenter`.
+* `GridViewItem` defaults to `AllowDrop="True"`, as in WinUI. While a drag is over the middle of an item with `AllowDrop="True"` (the center 60% of a `ListViewItem`, 40% of a `GridViewItem`), the item shows its drag-over state and marks `DragOver` handled. So `DragOver` handlers on the list or its ancestors are not called there, and built-in reordering only happens over the edge zones of the item. Register handlers with `AddHandler(UIElement.DragOverEvent, handler, handledEventsToo: true)`, or set `AllowDrop` to `False` in your `ItemContainerStyle`.
 
 ## Performance tips
 

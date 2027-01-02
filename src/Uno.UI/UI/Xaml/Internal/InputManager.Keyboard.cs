@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using Uno.Foundation.Extensibility;
 using Uno.Foundation.Logging;
 using Windows.UI.Core;
+using Windows.UI.Input.Preview.Injection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
@@ -10,6 +11,7 @@ using Windows.System;
 using DirectUI;
 using Microsoft.UI.Xaml.Internal;
 using Uno.UI.Core;
+using Uno.UI.Xaml.Controls;
 using Uno.UI.Xaml.Input;
 
 namespace Uno.UI.Xaml.Core;
@@ -22,6 +24,26 @@ partial class InputManager
 	partial void ConstructKeyboardManager() => Keyboard = new(this);
 
 	partial void InitializeKeyboard(object host) => Keyboard.Init(host);
+
+	#region IInputInjectorTarget
+	void IInputInjectorTarget.InjectKeyDown(KeyEventArgs args) => Keyboard.Inject(args, down: true);
+
+	void IInputInjectorTarget.InjectKeyUp(KeyEventArgs args) => Keyboard.Inject(args, down: false);
+
+	/// <summary>
+	/// Keyboard injection targets the active window, mirroring the foreground-window
+	/// behavior of the Windows implementation.
+	/// </summary>
+	/// <remarks>
+	/// A closed window keeps its last activation state, so it also has to be visible
+	/// to qualify, otherwise injected keys could land in a dead window.
+	/// </remarks>
+	bool IInputInjectorTarget.IsActive
+		=> ContentRoot.GetOwnerWindow() is { Visible: true } window
+			&& window.NativeWrapper?.ActivationState is not (null or CoreWindowActivationState.Deactivated);
+
+	bool IInputInjectorTarget.IsVisible => ContentRoot.GetOwnerWindow() is { Visible: true };
+	#endregion
 
 	internal sealed class KeyboardManager
 	{
@@ -40,7 +62,7 @@ partial class InputManager
 				if (this.Log().IsEnabled(LogLevel.Error))
 				{
 					this.Log().Error(
-						"Failed to initialize the PointerManager: cannot resolve the IUnoKeyboardInputSource.");
+						"Failed to initialize the KeyboardManager: cannot resolve the IUnoKeyboardInputSource.");
 				}
 				return;
 			}
@@ -178,7 +200,8 @@ partial class InputManager
 
 		private void RaiseCharacterReceived(char character, CorePhysicalKeyStatus keyStatus)
 		{
-			var originalSource = GetKeyRoutedSource(FocusManager.GetFocusedElement(_inputManager.ContentRoot.XamlRoot));
+			// MUX Reference KeyboardInputProcessor.cpp ProcessCharacterReceived: unlike GetKeyRoutedSource, the WindowChrome is not unwrapped.
+			var originalSource = GetKeyRoutedSource(FocusManager.GetFocusedElement(_inputManager.ContentRoot.XamlRoot), unwrapWindowChrome: false);
 
 			var routedArgs = new CharacterReceivedRoutedEventArgs(originalSource, character, keyStatus)
 			{
@@ -188,12 +211,50 @@ partial class InputManager
 			originalSource.RaiseEvent(UIElement.CharacterReceivedEvent, routedArgs);
 		}
 
-		// A focused text element is not a UIElement; like WinUI's walk through non-public parents, its key
-		// events bubble from the control whose inline tree holds it.
-		private UIElement GetKeyRoutedSource(object focusedElement)
-			=> focusedElement as UIElement
+		// MUX Reference KeyboardInputProcessor.cpp GetKeyRoutedSource
+		private UIElement GetKeyRoutedSource(object focusedElement, bool unwrapWindowChrome = true)
+		{
+			var visualTree = _inputManager.ContentRoot.VisualTree;
+
+			// Set the source as the public visual root if the focus isn't set or focus is on the root ScrollViewer.
+			if (focusedElement is null || focusedElement == visualTree.RootScrollViewer)
+			{
+				var publicRoot = visualTree.PublicRootVisual;
+				if (unwrapWindowChrome && publicRoot is WindowChrome windowChrome)
+				{
+					publicRoot = windowChrome.Content as UIElement;
+				}
+
+				return publicRoot ?? visualTree.RootElement;
+			}
+
+			// A focused text element is not a UIElement; like WinUI's walk through non-public parents, its key
+			// events bubble from the control whose inline tree holds it.
+			return focusedElement as UIElement
 				?? (focusedElement as TextElement)?.GetContainingFrameworkElement()
-				?? _inputManager.ContentRoot.VisualTree.RootElement;
+				?? visualTree.RootElement;
+		}
+
+		/// <summary>
+		/// Entry point for <see cref="InputInjector.InjectKeyboardInput"/>, joining the pipeline at
+		/// the same place a host does so injected keys get focus routing, accelerators and text input.
+		/// </summary>
+		internal void Inject(KeyEventArgs args, bool down)
+		{
+			if (_inputManager.ContentRoot.XamlRoot is null)
+			{
+				// FocusManager.GetFocusedElement throws on a null XamlRoot. Injection is an
+				// automation API, so a diagnosable no-op beats throwing out of a startup race.
+				if (this.Log().IsEnabled(LogLevel.Warning))
+				{
+					this.Log().Warn("Ignoring injected key: the content root is not attached to a window yet.");
+				}
+
+				return;
+			}
+
+			OnKey(args, down);
+		}
 
 		/// <summary>
 		/// ONLY USE THIS FOR TESTS

@@ -28,6 +28,7 @@ namespace Windows.Storage
 			private readonly Guid _id;
 			private readonly string _fileName;
 			private readonly StorageFolder? _parent;
+			private readonly bool _isReadOnly;
 
 			public NativeStorageFile(NativeStorageItemInfo nativeStorageItem, StorageFolder? parent)
 				: base(SystemPath.Combine(parent?.Path ?? string.Empty, nativeStorageItem.Name ?? string.Empty))
@@ -40,6 +41,7 @@ namespace Windows.Storage
 				_id = nativeStorageItem.Id;
 				_fileName = nativeStorageItem.Name ?? string.Empty;
 				_parent = parent;
+				_isReadOnly = nativeStorageItem.IsReadOnly;
 			}
 
 			public override StorageProvider Provider => StorageProviders.WasmNative;
@@ -74,7 +76,15 @@ namespace Windows.Storage
 			}
 
 			public override async Task<IRandomAccessStreamWithContentType> OpenAsync(CancellationToken ct, FileAccessMode accessMode, StorageOpenOptions options)
-				=> new RandomAccessStreamWithContentType(await FileRandomAccessStream.CreateNativeAsync(_id, accessMode), ContentType);
+			{
+				if (_isReadOnly && accessMode != FileAccessMode.Read)
+				{
+					throw new UnauthorizedAccessException(
+						$"The file '{Name}' is read-only: this browser gives a dropped folder's contents through file entries, which can be read but not changed.");
+				}
+
+				return new RandomAccessStreamWithContentType(await FileRandomAccessStream.CreateNativeAsync(_id, accessMode), ContentType);
+			}
 
 			public override Task<StorageStreamTransaction> OpenTransactedWriteAsync(CancellationToken ct, StorageOpenOptions option) => throw NotSupported();
 

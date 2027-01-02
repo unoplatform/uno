@@ -60,11 +60,44 @@ namespace Windows.Globalization
 			};
 		}
 
-		private static string GetDefaultClock() =>
-			// Windows.System.UserProfile.GlobalizationPreferences.Clocks.FirstOrDefault();
-			new DateTime(1983, 9, 9, 13, 0, 0).ToString("g", CultureInfo.CurrentCulture).Contains("PM")
-				? ClockIdentifiers.TwelveHour
-				: ClockIdentifiers.TwentyFourHour;
+		// Like Windows, decide from the culture's time format ('h' is a 12-hour clock, 'H' a 24-hour one),
+		// not from its formatted output, whose AM/PM designator varies by culture ("p.m.", "오후", ...).
+		private static string GetDefaultClock()
+		{
+			var format = CultureInfo.CurrentCulture.DateTimeFormat;
+			var hourSpecifier = FindHourSpecifier(format.LongTimePattern) ?? FindHourSpecifier(format.ShortTimePattern);
+
+			return hourSpecifier == 'h' ? ClockIdentifiers.TwelveHour : ClockIdentifiers.TwentyFourHour;
+		}
+
+		// Returns the first 'h' or 'H' of a custom format pattern, skipping quoted literals and escaped characters.
+		private static char? FindHourSpecifier(string pattern)
+		{
+			for (var i = 0; i < pattern.Length; i++)
+			{
+				var c = pattern[i];
+				if (c is '\'' or '"')
+				{
+					for (i++; i < pattern.Length && pattern[i] != c; i++)
+					{
+						if (pattern[i] == '\\')
+						{
+							i++;
+						}
+					}
+				}
+				else if (c == '\\')
+				{
+					i++;
+				}
+				else if (c is 'h' or 'H')
+				{
+					return c;
+				}
+			}
+
+			return null;
+		}
 
 		private static string GetClock(string clock)
 		{
@@ -424,7 +457,12 @@ namespace Windows.Globalization
 		public int NumberOfSecondsInThisMinute => 60;
 
 		public int FirstEra => _calendar.Eras.First();
-		public int FirstYearInThisEra => _calendar.MinSupportedDateTime.Year;
+		// Note: MinSupportedDateTime is a System.DateTime whose .Year is the proleptic Gregorian
+		// year. We must project it through the underlying calendar so the value is expressed in
+		// the same era-year numbering as the Year property (e.g. Hebrew 5343, not Gregorian 1583).
+		// Returning a Gregorian year here makes CalendarView decade math clamp to an out-of-range
+		// value and throw when it is later assigned back via SetUnit.
+		public int FirstYearInThisEra => _calendar.GetYear(_calendar.MinSupportedDateTime);
 		public int FirstMonthInThisYear => 1;
 		public int FirstDayInThisMonth => 1;
 		public int FirstPeriodInThisDay => 1;
@@ -433,7 +471,9 @@ namespace Windows.Globalization
 		public int FirstSecondInThisMinute => 0;
 
 		public int LastEra => _calendar.Eras.Last();
-		public int LastYearInThisEra => _calendar.MaxSupportedDateTime.Year;
+		// See FirstYearInThisEra: project through the calendar so this is an era-year (e.g. Hebrew
+		// 5999) rather than the proleptic Gregorian year (2239) of MaxSupportedDateTime.
+		public int LastYearInThisEra => _calendar.GetYear(_calendar.MaxSupportedDateTime);
 		public int LastMonthInThisYear => _calendar.GetMonthsInYear(Year);
 		public int LastDayInThisMonth => _calendar.GetDaysInMonth(Year, Month, Era);
 		public int LastPeriodInThisDay => _clock == ClockIdentifiers.TwentyFourHour ? 1 : 2;

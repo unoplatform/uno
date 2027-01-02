@@ -32,7 +32,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.Repeater
 	{
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_NoScrollViewer_Then_ShowMoreThanFirstItem()
 		{
 			var sut = new ItemsRepeater
@@ -401,6 +401,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.Repeater
 
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24479")]
 		public async Task When_ItemSignificantlyTaller_Then_VirtualizeProperly()
@@ -486,9 +487,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.Repeater
 
 		[TestMethod]
 		[RunsOnUIThread]
-		// SkiaWasm excluded: render-loop-driven ChangeView smooth-scroll stalls under the headless xvfb browser (flaky). #23524
+		// Wasm excluded: render-loop-driven ChangeView smooth-scroll stalls under the headless xvfb browser (flaky). #23524
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23524")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 #if !__SKIA__
 		[Ignore("Fails due to async native scrolling.")]
 #endif
@@ -518,7 +519,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.Repeater
 
 			await UITestHelper.WaitFor(
 				() => sut.MaterializedItems.Contains(lastItem),
-				timeoutMS: 5000,
+				// The scroll crosses 300 items; a software-rendered emulator realizes them slowly.
+				timeoutMS: 15000,
 				message: "ChangeView should have scrolled to the last item");
 			sut.MaterializedItems.Should().Contain(lastItem);
 		}
@@ -549,6 +551,43 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.Repeater
 					Assert.AreEqual("Item_2", items[1].Text);
 					Assert.AreEqual("Item_3", items[2].Text);
 				});
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_No_Layout_Set_Then_Default_StackLayout_Grows_Cache()
+		{
+			var repeater = new ItemsRepeater
+			{
+				ItemsSource = Enumerable.Range(0, 100).ToArray(),
+				ItemTemplate = XamlHelper.LoadXaml<DataTemplate>("""
+					<DataTemplate>
+						<Border Height="20" />
+					</DataTemplate>
+				"""),
+			};
+			var scroller = new ScrollViewer
+			{
+				Width = 200,
+				Height = 100,
+				Content = repeater,
+			};
+
+			TestServices.WindowHelper.WindowContent = scroller;
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(scroller);
+				Assert.IsNull(repeater.Layout);
+
+				await UITestHelper.WaitFor(
+					() => repeater.TryGetElement(8) is not null,
+					timeoutMS: 5000,
+					message: "The default StackLayout cache buffer should grow beyond the immediate viewport.");
 			}
 			finally
 			{
@@ -1240,6 +1279,559 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.Repeater
 		public sealed class Issue21668_ItemsHolder
 		{
 			public ObservableCollection<string>? Items { get; set; }
+		}
+
+		#endregion
+
+		#region uno-private#2561 - a custom Microsoft.UI.Xaml.IElementFactory as ItemTemplate
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_ItemTemplate_Is_Custom_ElementFactory_Then_Items_Are_Realized()
+		{
+			var factory = new RecordingElementFactory();
+			var items = new[] { "Item_0", "Item_1", "Item_2" };
+			var sut = new ItemsRepeater
+			{
+				ItemsSource = items,
+				ItemTemplate = factory,
+			};
+
+			TestServices.WindowHelper.WindowContent = sut;
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(sut);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				for (var i = 0; i < items.Length; i++)
+				{
+					var element = sut.TryGetElement(i) as TextBlock;
+					Assert.IsNotNull(element, $"Item {i} was not realized.");
+					Assert.AreEqual(items[i], element.Text);
+				}
+
+				var requested = factory.GetCalls.Select(c => c.Data).Distinct().ToArray();
+				CollectionAssert.AreEquivalent(items, requested, $"GetElement Data: {string.Join(", ", factory.GetCalls.Select(c => c.Data))}");
+				Assert.IsTrue(factory.GetCalls.All(c => ReferenceEquals(c.Parent, sut)), "GetElement should receive the repeater as Parent.");
+
+				var realized = Enumerable.Range(0, items.Length).Select(i => sut.TryGetElement(i)).ToArray();
+				sut.ItemsSource = new[] { "Other" };
+
+				await TestHelper.RetryAssert(() =>
+				{
+					var recycled = factory.RecycleCalls.Select(c => c.Element).ToArray();
+					foreach (var element in realized)
+					{
+						Assert.AreEqual(1, recycled.Count(r => ReferenceEquals(r, element)), $"'{(element as TextBlock)?.Text}' should be recycled exactly once.");
+					}
+					Assert.IsTrue(factory.RecycleCalls.All(c => ReferenceEquals(c.Parent, sut)), "RecycleElement should receive the repeater as Parent.");
+					Assert.AreEqual("Other", (sut.TryGetElement(0) as TextBlock)?.Text);
+				});
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_ItemTemplate_Changes_From_Custom_ElementFactory_Then_Its_Elements_Go_Back_To_It()
+		{
+			var factory = new RecordingElementFactory();
+			var items = new[] { "Item_0", "Item_1", "Item_2" };
+			var sut = new ItemsRepeater
+			{
+				ItemsSource = items,
+				ItemTemplate = factory,
+			};
+
+			TestServices.WindowHelper.WindowContent = sut;
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(sut);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				var realized = Enumerable.Range(0, items.Length).Select(i => sut.TryGetElement(i)).ToArray();
+				Assert.IsTrue(realized.All(e => e is TextBlock), "The custom factory should realize every item.");
+
+				sut.ItemTemplate = (DataTemplate)XamlReader.Load("""
+					<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+						<Border>
+							<TextBlock Text="{Binding}" />
+						</Border>
+					</DataTemplate>
+					""");
+
+				await TestHelper.RetryAssert(() =>
+				{
+					// The repeater resets before switching, so the old elements go back to the old factory.
+					CollectionAssert.IsSubsetOf(realized, factory.RecycleCalls.Select(c => c.Element).ToArray(), "Every element the custom factory realized should be recycled into it.");
+					var texts = Enumerable.Range(0, items.Length).Select(i => ((sut.TryGetElement(i) as Border)?.Child as TextBlock)?.Text).ToArray();
+					CollectionAssert.AreEqual(items, texts, $"Realized from the DataTemplate: [{string.Join(", ", texts)}]");
+				});
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_ItemTemplate_Is_Custom_ElementFactory_Then_Args_Are_Cleared_After_Each_Call()
+		{
+			global::Microsoft.UI.Xaml.ElementFactoryGetArgs? getArgs = null;
+			var factory = new RecordingElementFactory(onGet: args => getArgs = args);
+			var sut = new ItemsRepeater
+			{
+				ItemsSource = new[] { "Item_0", "Item_1" },
+				ItemTemplate = factory,
+			};
+
+			TestServices.WindowHelper.WindowContent = sut;
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(sut);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				// So that the args don't keep the last item, or the repeater, alive.
+				Assert.IsNotNull(getArgs, "GetElement was not called.");
+				Assert.IsNull(getArgs.Data);
+				Assert.IsNull(getArgs.Parent);
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_NonVirtualizing_Layout_Resets_Then_Custom_ElementFactory_Recycles_Without_Parent()
+		{
+			var factory = new RecordingElementFactory();
+			var items = new[] { "Item_0", "Item_1", "Item_2" };
+			var sut = new ItemsRepeater
+			{
+				Layout = new StackNonVirtualizingLayout(),
+				ItemsSource = items,
+				ItemTemplate = factory,
+			};
+
+			TestServices.WindowHelper.WindowContent = sut;
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(sut);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				var realized = Enumerable.Range(0, items.Length).Select(i => sut.TryGetElement(i)).ToArray();
+				var texts = realized.Select(e => (e as TextBlock)?.Text).ToArray();
+				CollectionAssert.AreEqual(items, texts, $"Realized: [{string.Join(", ", texts)}]");
+
+				// A non-virtualizing layout clears every element and then empties Children, so the repeater
+				// recycles without an owner: Parent is null, so the factory doesn't hand the elements back to it.
+				sut.ItemsSource = new[] { "Other" };
+
+				await TestHelper.RetryAssert(() =>
+				{
+					foreach (var element in realized)
+					{
+						var calls = factory.RecycleCalls.Where(c => ReferenceEquals(c.Element, element)).ToArray();
+						Assert.AreEqual(1, calls.Length, $"'{(element as TextBlock)?.Text}' should be recycled exactly once.");
+						Assert.IsNull(calls[0].Parent, $"'{(element as TextBlock)?.Text}' should be recycled without a Parent, got {calls[0].Parent?.GetType().Name}.");
+					}
+					Assert.AreEqual("Other", (sut.TryGetElement(0) as TextBlock)?.Text);
+				});
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_ItemsView_ItemTemplate_Is_Custom_ElementFactory_Then_Items_Are_Realized()
+		{
+			var sut = new ItemsView
+			{
+				Height = 200,
+				ItemsSource = new[] { "Item_0", "Item_1", "Item_2" },
+				ItemTemplate = new RecordingElementFactory(data => new ItemContainer { Child = new TextBlock { Text = $"{data}" } }),
+			};
+
+			TestServices.WindowHelper.WindowContent = sut;
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(sut);
+
+				await TestHelper.RetryAssert(() =>
+				{
+					// A no-op RecycleElement leaves recycled containers in the tree, so read the realized ones.
+					var repeater = sut.GetAllChildren().OfType<ItemsRepeater>().Single();
+					var texts = Enumerable.Range(0, 3).Select(i => ((repeater.TryGetElement(i) as ItemContainer)?.Child as TextBlock)?.Text).ToArray();
+					CollectionAssert.AreEqual(new[] { "Item_0", "Item_1", "Item_2" }, texts, $"Realized: [{string.Join(", ", texts)}]");
+				});
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_Custom_ElementFactory_Delegates_To_DataTemplate_Then_Items_Are_Realized()
+		{
+			var template = (DataTemplate)XamlReader.Load("""
+				<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+					<TextBlock Text="{Binding}" />
+				</DataTemplate>
+				""");
+			var items = new[] { "Item_0", "Item_1", "Item_2" };
+			var sut = new ItemsRepeater
+			{
+				ItemsSource = items,
+				ItemTemplate = new DelegatingElementFactory(template),
+			};
+
+			TestServices.WindowHelper.WindowContent = sut;
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(sut);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				var texts = Enumerable.Range(0, items.Length).Select(i => (sut.TryGetElement(i) as TextBlock)?.Text).ToArray();
+				CollectionAssert.AreEqual(items, texts, $"Realized: [{string.Join(", ", texts)}]");
+
+				sut.ItemsSource = new[] { "Other" };
+
+				await TestHelper.RetryAssert(() =>
+				{
+					var element = sut.TryGetElement(0) as TextBlock;
+					Assert.AreEqual("Other", element?.Text, $"Element 0: {element?.GetType().Name ?? "<none>"}, DataContext '{element?.DataContext}'");
+				});
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+#if HAS_UNO // RecyclingElementFactory and RecyclePool are not public in WinUI 3.
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_ItemsView_ItemTemplate_Is_RecyclingElementFactory_Then_Items_Are_Realized()
+		{
+			var template = (DataTemplate)XamlReader.Load("""
+				<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+					<ItemContainer>
+						<TextBlock Text="{Binding}" />
+					</ItemContainer>
+				</DataTemplate>
+				""");
+			var sut = new ItemsView
+			{
+				Height = 200,
+				ItemsSource = new[] { "Item_0", "Item_1", "Item_2" },
+				// ItemsView.ItemTemplate is an IElementFactory: this compiles because ElementFactory implements it, as WinUI's does.
+				ItemTemplate = new RecyclingElementFactory
+				{
+					RecyclePool = new RecyclePool(),
+					Templates = new Dictionary<string, DataTemplate> { ["item"] = template },
+				},
+			};
+
+			TestServices.WindowHelper.WindowContent = sut;
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(sut);
+
+				await TestHelper.RetryAssert(() =>
+				{
+					var repeater = sut.GetAllChildren().OfType<ItemsRepeater>().Single();
+					var texts = Enumerable.Range(0, 3).Select(i => ((repeater.TryGetElement(i) as ItemContainer)?.Child as TextBlock)?.Text).ToArray();
+					CollectionAssert.AreEqual(new[] { "Item_0", "Item_1", "Item_2" }, texts, $"Realized: [{string.Join(", ", texts)}]");
+				});
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_ItemTemplate_Is_ElementFactoryShim_Then_Items_Are_Realized_And_Recycled()
+		{
+			var factory = new RecordingElementFactoryShim();
+			var items = new[] { "Item_0", "Item_1", "Item_2" };
+			var sut = new ItemsRepeater
+			{
+				ItemsSource = items,
+				ItemTemplate = factory,
+			};
+
+			TestServices.WindowHelper.WindowContent = sut;
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(sut);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				var texts = Enumerable.Range(0, items.Length).Select(i => (sut.TryGetElement(i) as TextBlock)?.Text).ToArray();
+				CollectionAssert.AreEqual(items, texts, $"Realized: [{string.Join(", ", texts)}]");
+				Assert.IsTrue(factory.GetCalls.All(c => ReferenceEquals(c.Parent, sut)), "GetElement should receive the repeater as Parent.");
+
+				var realized = Enumerable.Range(0, items.Length).Select(i => sut.TryGetElement(i)).ToArray();
+				sut.ItemsSource = new[] { "Other" };
+				await TestServices.WindowHelper.WaitForIdle();
+
+				CollectionAssert.IsSubsetOf(realized, factory.RecycleCalls.ToArray(), "Every element realized for the old source should be recycled.");
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		// WinUI throws "ItemTemplate cannot be changed during layout" here. Uno's dynamic template update
+		// (ItemsRepeater.Templates.cs) swaps the new template in during layout, through its own copy of
+		// the template resolution.
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_ItemTemplate_Set_To_Custom_ElementFactory_During_Layout_Then_It_Realizes_The_Next_Items()
+		{
+			var template = (DataTemplate)XamlReader.Load("""
+				<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+					<Border>
+						<TextBlock Text="{Binding}" />
+					</Border>
+				</DataTemplate>
+				""");
+			var factory = new RecordingElementFactory();
+			var sut = new ItemsRepeater
+			{
+				ItemsSource = new[] { "Item_0", "Item_1", "Item_2" },
+				ItemTemplate = template,
+			};
+
+			// ElementPrepared is raised from the measure pass, while the layout is in progress.
+			void OnElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+			{
+				sut.ElementPrepared -= OnElementPrepared;
+				sut.ItemTemplate = factory;
+			}
+			sut.ElementPrepared += OnElementPrepared;
+
+			TestServices.WindowHelper.WindowContent = sut;
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(sut);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				Assert.AreSame(factory, sut.ItemTemplate);
+				var requested = factory.GetCalls.Select(c => c.Data).ToArray();
+				CollectionAssert.IsSubsetOf(new[] { "Item_1", "Item_2" }, requested, $"GetElement Data: [{string.Join(", ", requested)}]");
+
+				sut.ItemsSource = new[] { "Other" };
+
+				await TestHelper.RetryAssert(() => Assert.AreEqual("Other", (sut.TryGetElement(0) as TextBlock)?.Text));
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		// An IElementFactoryShim that isn't an ElementFactory, so it reaches the controls through ElementFactoryShimAdapter.
+		private sealed class RecordingElementFactoryShim : IElementFactoryShim
+		{
+			public List<(object? Data, UIElement? Parent)> GetCalls { get; } = new();
+
+			public List<UIElement?> RecycleCalls { get; } = new();
+
+			public UIElement GetElement(global::Microsoft.UI.Xaml.Controls.ElementFactoryGetArgs args)
+			{
+				GetCalls.Add((args.Data, args.Parent));
+				return new TextBlock { Text = $"{args.Data}" };
+			}
+
+			public void RecycleElement(global::Microsoft.UI.Xaml.Controls.ElementFactoryRecycleArgs args)
+				=> RecycleCalls.Add(args.Element);
+		}
+#endif
+
+		// A vertical stack. The MUX tests' NonVirtualStackLayout is a *.mux.cs file, which the WinUI head doesn't compile.
+		private sealed partial class StackNonVirtualizingLayout : NonVirtualizingLayout
+		{
+#if HAS_UNO
+			protected internal override Size MeasureOverride(NonVirtualizingLayoutContext context, Size availableSize)
+#else
+			protected override Size MeasureOverride(NonVirtualizingLayoutContext context, Size availableSize)
+#endif
+			{
+				double width = 0, height = 0;
+				foreach (var element in context.Children)
+				{
+					element.Measure(availableSize);
+					width = Math.Max(width, element.DesiredSize.Width);
+					height += element.DesiredSize.Height;
+				}
+
+				return new Size(width, height);
+			}
+
+#if HAS_UNO
+			protected internal override Size ArrangeOverride(NonVirtualizingLayoutContext context, Size finalSize)
+#else
+			protected override Size ArrangeOverride(NonVirtualizingLayoutContext context, Size finalSize)
+#endif
+			{
+				double offset = 0;
+				foreach (var element in context.Children)
+				{
+					element.Arrange(new Rect(0, offset, element.DesiredSize.Width, element.DesiredSize.Height));
+					offset += element.DesiredSize.Height;
+				}
+
+				return finalSize;
+			}
+		}
+
+		// A factory that hands each call to a DataTemplate, through DataTemplate's own IElementFactory implementation.
+		private sealed partial class DelegatingElementFactory(DataTemplate template) : global::Microsoft.UI.Xaml.IElementFactory
+		{
+			public UIElement GetElement(global::Microsoft.UI.Xaml.ElementFactoryGetArgs args) => template.GetElement(args);
+
+			public void RecycleElement(global::Microsoft.UI.Xaml.ElementFactoryRecycleArgs args) => template.RecycleElement(args);
+		}
+
+		private sealed partial class RecordingElementFactory : global::Microsoft.UI.Xaml.IElementFactory
+		{
+			private readonly Func<object?, UIElement> _create;
+			private readonly Action<global::Microsoft.UI.Xaml.ElementFactoryGetArgs>? _onGet;
+
+			public RecordingElementFactory(Func<object?, UIElement>? create = null, Action<global::Microsoft.UI.Xaml.ElementFactoryGetArgs>? onGet = null)
+			{
+				_create = create ?? (data => new TextBlock { Text = $"{data}" });
+				_onGet = onGet;
+			}
+
+			public List<(object? Data, UIElement? Parent)> GetCalls { get; } = new();
+
+			public List<(UIElement? Element, UIElement? Parent)> RecycleCalls { get; } = new();
+
+			public UIElement GetElement(global::Microsoft.UI.Xaml.ElementFactoryGetArgs args)
+			{
+				GetCalls.Add((args.Data, args.Parent));
+				_onGet?.Invoke(args);
+				return _create(args.Data);
+			}
+
+			public void RecycleElement(global::Microsoft.UI.Xaml.ElementFactoryRecycleArgs args)
+				=> RecycleCalls.Add((args.Element, args.Parent));
+		}
+
+		#endregion
+
+		#region Cached page re-entry
+
+		[TestMethod]
+		[RunsOnUIThread]
+		// WinAppSDK excluded: Frame.Navigate triggers a fatal 0xC0000005 access violation. https://github.com/unoplatform/uno/issues/23477
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_CachedPage_NavigatedBack_Then_RealizedItemsFillViewport()
+		{
+			var frame = new Frame { Width = 300, Height = 500 };
+			TestServices.WindowHelper.WindowContent = frame;
+
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(frame);
+
+				frame.Navigate(typeof(CachedRepeaterPage));
+				var page = (CachedRepeaterPage)frame.Content;
+				await TestServices.WindowHelper.WaitFor(() => page.Repeater.IsLoaded);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				CachedRepeaterPage.RealizedBottom(page).Should().BeGreaterThanOrEqualTo(page.Scroller.ViewportHeight, "items should fill the viewport on first load");
+
+				frame.Navigate(typeof(EmptyPage));
+				await TestServices.WindowHelper.WaitFor(() => !page.Repeater.IsLoaded);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				frame.GoBack();
+				frame.Content.Should().BeSameAs(page);
+				await TestServices.WindowHelper.WaitFor(() => page.Repeater.IsLoaded);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				CachedRepeaterPage.RealizedBottom(page).Should().BeGreaterThanOrEqualTo(page.Scroller.ViewportHeight, "items should fill the viewport after navigating back");
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		public sealed partial class CachedRepeaterPage : Page
+		{
+			public CachedRepeaterPage()
+			{
+				NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Required;
+
+				Repeater = new ItemsRepeater
+				{
+					ItemsSource = Enumerable.Range(0, 10).Select(i => $"Item {i}").ToArray(),
+					Layout = new StackLayout { Spacing = 12 },
+					ItemTemplate = (DataTemplate)XamlReader.Load("""
+						<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+							<Border Height="150" Background="LightSteelBlue">
+								<TextBlock Text="{Binding}" />
+							</Border>
+						</DataTemplate>
+						"""),
+				};
+				Scroller = new ScrollViewer
+				{
+					Padding = new Thickness(20, 16, 20, 20),
+					Content = new StackPanel
+					{
+						Spacing = 12,
+						Children =
+						{
+							new Border { Height = 60 },
+							Repeater,
+						},
+					},
+				};
+				Content = Scroller;
+			}
+
+			public ItemsRepeater Repeater { get; }
+
+			public ScrollViewer Scroller { get; }
+
+			// Bottom of the lowest realized element, relative to the repeater. Recycled elements are parked at negative offsets.
+			public static double RealizedBottom(CachedRepeaterPage page)
+			{
+				var bottom = 0.0;
+				var count = VisualTreeHelper.GetChildrenCount(page.Repeater);
+				for (var i = 0; i < count; i++)
+				{
+					if (VisualTreeHelper.GetChild(page.Repeater, i) is FrameworkElement { ActualHeight: > 0 } child
+						&& child.ActualOffset.Y > -1000)
+					{
+						bottom = Math.Max(bottom, child.ActualOffset.Y + child.ActualHeight);
+					}
+				}
+
+				return bottom;
+			}
+		}
+
+		public sealed partial class EmptyPage : Page
+		{
 		}
 
 		#endregion

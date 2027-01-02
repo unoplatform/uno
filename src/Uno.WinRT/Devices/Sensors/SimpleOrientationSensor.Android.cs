@@ -14,6 +14,7 @@ using Android.Database;
 using Android.OS;
 using System.Threading.Tasks;
 using System.Threading;
+using Uno.Devices.Sensors.Helpers;
 
 namespace Windows.Devices.Sensors
 {
@@ -48,6 +49,7 @@ namespace Windows.Devices.Sensors
 			{
 				if (_defaultDeviceOrientation == Orientation.Undefined)
 				{
+					// Activity-bound: the window service must come from a visual context.
 					var context = ContextHelper.Current;
 
 					if (context != null)
@@ -78,7 +80,7 @@ namespace Windows.Devices.Sensors
 		partial void Initialize()
 		{
 			var mainLooper = Looper.MainLooper;
-			var context = ContextHelper.Current;
+			var context = ContextHelper.ApplicationContext;
 
 			// Thread pool is used to avoid startup
 			// cost of threads creation.
@@ -121,7 +123,7 @@ namespace Windows.Devices.Sensors
 		partial void StartListeningOrientationChanged()
 		{
 			var mainLooper = Looper.MainLooper;
-			var context = ContextHelper.Current;
+			var context = ContextHelper.ApplicationContext;
 
 			// Thread pool is used to avoid startup
 			// cost of threads creation.
@@ -164,7 +166,7 @@ namespace Windows.Devices.Sensors
 
 		partial void StopListeningOrientationChanged()
 		{
-			var context = ContextHelper.Current;
+			var context = ContextHelper.ApplicationContext;
 
 			if (Application.Context.GetSystemService(Context.SensorService) is SensorManager sensorManager)
 			{
@@ -278,7 +280,7 @@ namespace Windows.Devices.Sensors
 			{
 				try
 				{
-					return Settings.System.GetInt(ContextHelper.Current.ContentResolver, Settings.System.AccelerometerRotation, 0) == 1;
+					return Settings.System.GetInt(ContextHelper.ApplicationContext.ContentResolver, Settings.System.AccelerometerRotation, 0) == 1;
 				}
 				catch (SettingNotFoundException)
 				{
@@ -309,7 +311,7 @@ namespace Windows.Devices.Sensors
 		{
 			private Action<int> _orientationChanged;
 
-			public SimpleOrientationEventListener(Action<int> orientationChanged) : base(ContextHelper.Current, SensorDelay.Normal)
+			public SimpleOrientationEventListener(Action<int> orientationChanged) : base(ContextHelper.ApplicationContext, SensorDelay.Normal)
 			{
 				_orientationChanged = orientationChanged;
 			}
@@ -332,15 +334,15 @@ namespace Windows.Devices.Sensors
 
 			public void OnSensorChanged(SensorEvent? e)
 			{
-				if (e?.Sensor?.Type != _gravitySensorType || e?.Values == null)
+				if (e is null || e.Sensor?.Type != _gravitySensorType || SensorHelpers.CopyValues(e) is not { Length: >= 3 } values)
 				{
 					return;
 				}
 
 				// All units are negatives compared to iOS : https://developer.android.com/reference/android/hardware/SensorEvent#values
-				var gravityX = -(double)e.Values[0];
-				var gravityY = -(double)e.Values[1];
-				var gravityZ = -(double)e.Values[2];
+				var gravityX = -(double)values[0];
+				var gravityY = -(double)values[1];
+				var gravityZ = -(double)values[2];
 
 				var simpleOrientation = ToSimpleOrientation(gravityX, gravityY, gravityZ, _threshold, _simpleOrientationSensor._currentOrientation);
 				_simpleOrientationSensor.SetCurrentOrientation(simpleOrientation);

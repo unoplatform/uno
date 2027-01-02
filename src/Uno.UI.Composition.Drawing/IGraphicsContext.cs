@@ -25,11 +25,16 @@ internal interface ISwapChain : IGraphicsContext
 	/// <summary>
 	/// Acquires the color target for the next frame. The swapchain caches the target while the requested size is
 	/// unchanged and recreates it on resize (or when it becomes invalid), so callers may acquire every frame.
+	/// Null skips the frame: nothing is drawn or presented, and the recorded frame is kept for a later request.
 	/// </summary>
-	IRenderTarget AcquireRenderTarget(int width, int height);
+	IRenderTarget? AcquireRenderTarget(int width, int height);
 
-	/// <summary>Presents the frame rendered into the last-acquired target to the window.</summary>
-	void Present();
+	/// <summary>
+	/// Presents the frame rendered into the last-acquired target to the window. <paramref name="damage"/> holds the
+	/// device-pixel regions the frame repainted, for a window system that takes partial damage: null when the whole
+	/// target was repainted (or nothing was drawn), empty when nothing changed.
+	/// </summary>
+	void Present(Windows.Foundation.Rect[]? damage);
 
 	/// <summary>
 	/// True when this swapchain keeps the previous frame's pixels at the same size, letting the compositor repaint
@@ -37,6 +42,16 @@ internal interface ISwapChain : IGraphicsContext
 	/// whose back buffer is undefined each frame returns false (the default), forcing a full repaint.
 	/// </summary>
 	bool PreservesContents => false;
+
+	/// <summary>
+	/// False while the GPU is too far behind the frames already presented to take another, so the host skips this
+	/// frame opportunity and asks for the next one. Lets a swapchain whose platform does not pace submissions (the
+	/// browser's) keep a slow GPU from queueing frames without bound.
+	/// </summary>
+	bool IsReadyForFrame => true;
+
+	/// <summary>What this context renders with, for diagnostics.</summary>
+	GraphicsDescription Description => new(Kind);
 }
 
 /// <summary>

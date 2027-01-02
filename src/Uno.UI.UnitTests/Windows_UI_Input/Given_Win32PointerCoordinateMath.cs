@@ -1,5 +1,5 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Uno.UI.Runtime.Skia.Win32;
+using Uno.UI.Runtime.Win32;
 
 namespace Uno.UI.Tests.Windows_UI_Input;
 
@@ -7,10 +7,20 @@ namespace Uno.UI.Tests.Windows_UI_Input;
 /// Tests for <see cref="Win32PointerCoordinateMath"/>, the pure part of the pointer screen-to-client
 /// conversion (GetPointerDeviceRects and ScreenToClient themselves need a live device and HWND).
 /// </summary>
-[TestClass]
+[UITestClass]
 public class Given_Win32PointerCoordinateMath
 {
 	private const double Tolerance = 0.01;
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25264")]
+	[DataRow(2_147_483, 2_147_483_000L)]
+	[DataRow(2_147_484, 2_147_484_000L)]
+	[DataRow(-1, 4_294_967_295_000L)]
+	public void When_MessageTime_Then_ConvertsWithoutSignedOverflow(int messageTime, long expected)
+	{
+		Assert.AreEqual((ulong)expected, Win32PointerCoordinateMath.ToTimestampInMicroseconds(messageTime));
+	}
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24716")]

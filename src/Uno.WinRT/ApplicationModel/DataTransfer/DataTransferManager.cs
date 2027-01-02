@@ -60,6 +60,10 @@ namespace Windows.ApplicationModel.DataTransfer
 			}
 		}
 
+		// Omit fallback text only when the same URI will be shared separately.
+		internal static string? GetSharedText(string? text, Uri? uri) =>
+			string.Equals(text, uri?.OriginalString, StringComparison.Ordinal) ? null : text;
+
 		internal static async Task<Uri?> GetSharedUriAsync(DataPackageView view)
 		{
 			if (view.Contains(StandardDataFormats.Uri))

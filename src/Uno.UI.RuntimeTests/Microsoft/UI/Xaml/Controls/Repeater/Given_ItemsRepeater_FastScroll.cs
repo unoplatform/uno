@@ -31,6 +31,9 @@ public class Given_ItemsRepeater_FastScroll
 	private const double OffsetTolerance = 0.5;
 	private const double OverlapTolerance = 0.5;
 
+	// Recycled elements can retain large negative offsets while virtualized; they are not part of the realized viewport snapshot.
+	private const double RecycledElementOffsetYThreshold = -1000;
+
 	private const string ItemTemplateXaml = """
 		<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
 			<Border Height="{Binding Height}" Background="{Binding Background}" />
@@ -42,6 +45,12 @@ public class Given_ItemsRepeater_FastScroll
 	private const string ItemTemplateHorizontalXaml = """
 		<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
 			<Border Width="{Binding Height}" Background="{Binding Background}" />
+		</DataTemplate>
+		""";
+
+	private const string ItemTemplateSquareXaml = """
+		<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+			<Border Width="{Binding Height}" Height="{Binding Height}" Background="{Binding Background}" />
 		</DataTemplate>
 		""";
 
@@ -63,7 +72,7 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ScrollIncrementallyToBottomAndBack_Then_FirstItemFlushAtZero()
 	{
 		// Regression for a chat-style scenario: after navigating up/down through a list of items
@@ -139,7 +148,7 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_RealizedItemGrows_Then_LayoutRemainsConsistent()
 	{
 		const double OriginalHeight = 60;
@@ -204,6 +213,8 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
+	// Intermittently kills the WinAppSDK app with an unhandled LayoutCycleException or COMException (Element not found).
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ScrolledThroughList_Then_ExtentAccommodatesRealContent()
 	{
 		// The pre-fix symptom: the clamp caused StackLayout to report an ExtentHeight smaller than
@@ -231,7 +242,7 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_BottomClickedFromInitialState_Then_LastItemFlushAtViewportBottom()
 	{
 		// Reproduces issue #23041 / studio.live#1333: clicking "Bottom" once on a freshly-loaded
@@ -391,6 +402,10 @@ public class Given_ItemsRepeater_FastScroll
 		{
 			var before = sut.Scroller.VerticalOffset;
 			mouse.WheelDown();
+			// On a software-rendered device the tick can still be pending when the UI first goes idle; wait for it to
+			// start moving, then let it settle. A snap-back still fails below, since the settled offset is compared.
+			await TestServices.WindowHelper.WaitFor(() => sut.Scroller.VerticalOffset > before + 0.5, timeoutMS: 5000,
+				message: $"Single wheel-down tick #{i + 1} on multi-template content never moved the offset from {before:F2}.");
 			await UITestHelper.WaitForIdle(waitForCompositionAnimations: true);
 			var after = sut.Scroller.VerticalOffset;
 			offsetsAfterEachTick.Add(after);
@@ -474,7 +489,284 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_ScrollingForward_Then_ExtentOriginRemainsStable()
+	{
+#if HAS_UNO
+		var sut = CreateMixedTemplateSut(itemCount: 150, viewport: new Size(360, 600));
+		try
+		{
+			await LoadAsync(sut);
+
+			var state = GetStackLayoutState(sut.Repeater);
+			var initialOrigin = state._lastReportedExtentMajorStart;
+			double.IsNaN(initialOrigin).Should().BeFalse();
+
+			for (var targetOffset = 200.0; targetOffset <= 1600.0; targetOffset += 200.0)
+			{
+				sut.Scroller.ChangeView(null, targetOffset, null, disableAnimation: true);
+				await TestServices.WindowHelper.WaitForIdle();
+				sut.Repeater.UpdateLayout();
+				await TestServices.WindowHelper.WaitForIdle();
+
+				state._lastReportedExtentMajorStart.Should().BeApproximately(
+					initialOrigin,
+					OffsetTolerance,
+					$"forward scrolling to {targetOffset:F0} must not shift the StackLayout extent origin");
+			}
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+#else
+		Assert.Inconclusive("Uno-specific extent-origin state is unavailable on native WinUI.");
+#endif
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_ItemsSourceReplaced_Then_ExtentOriginIsReset()
+	{
+#if HAS_UNO
+		var sut = CreateMixedTemplateSut(itemCount: 150, viewport: new Size(360, 600));
+		await LoadAsync(sut);
+		await ScrollInStepsAsync(sut, 1200);
+
+		var state = GetStackLayoutState(sut.Repeater);
+		double.IsNaN(state._lastReportedExtentMajorStart).Should().BeFalse();
+
+		var replacement = new ObservableCollection<ItemModel>(
+			Enumerable.Range(0, 150)
+				.Select(i => new ItemModel(1000 + i, 48, ColorForIndex(i))));
+		sut.Repeater.ItemsSource = replacement;
+
+		double.IsNaN(state._lastReportedExtentMajorStart).Should().BeTrue(
+			"source replacement raises Reset and must invalidate the origin derived from the old item sizes");
+
+		sut.Scroller.ChangeView(null, 0, null, disableAnimation: true);
+		await TestServices.WindowHelper.WaitForIdle();
+		sut.Repeater.UpdateLayout();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		double.IsNaN(state._lastReportedExtentMajorStart).Should().BeFalse(
+			"the replacement source must establish a new origin during its first layout");
+		var first = sut.Repeater.TryGetElement(0) as FrameworkElement;
+		first.Should().NotBeNull();
+		first!.TransformToVisual(sut.Scroller).TransformPoint(new Point(0, 0)).Y
+			.Should().BeApproximately(0, OffsetTolerance);
+#else
+		Assert.Inconclusive("Uno-specific extent-origin state is unavailable on native WinUI.");
+#endif
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26406")]
+	// The held extent origin and exact extent/offset values such as 3516/1120 are Uno-specific.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_ItemsAboveViewportAreRemoved_Then_ExtentShrinksAndScrollOffsetReanchors()
+	{
+		var source = new ObservableCollection<string>(Enumerable.Range(0, 100).Select(i => $"I{i}"));
+		var template = (DataTemplate)XamlReader.Load(
+			"""
+			<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+				<Border Height="40"><TextBlock Text="{Binding}" /></Border>
+			</DataTemplate>
+			""");
+		var repeater = new ItemsRepeater
+		{
+			ItemsSource = source,
+			Layout = new StackLayout { Spacing = 4 },
+			ItemTemplate = template,
+		};
+		var scroller = new ScrollViewer
+		{
+			Width = 300,
+			Height = 300,
+			Content = repeater,
+		};
+
+		try
+		{
+			TestServices.WindowHelper.WindowContent = scroller;
+			await TestServices.WindowHelper.WaitForIdle();
+			await TestServices.WindowHelper.WaitForLoaded(repeater);
+
+			scroller.ChangeView(null, 2000, null, disableAnimation: true);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			scroller.VerticalOffset.Should().BeApproximately(2000, OffsetTolerance);
+			scroller.ExtentHeight.Should().BeApproximately(4396, OffsetTolerance);
+
+			for (var i = 0; i < 20; i++)
+			{
+				source.RemoveAt(0);
+			}
+
+			repeater.UpdateLayout();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			scroller.ExtentHeight.Should().BeApproximately(3516, OffsetTolerance,
+				"removing twenty 44-pixel items must shrink the extent by 880 pixels");
+			repeater.ActualHeight.Should().BeApproximately(3516, OffsetTolerance);
+			scroller.VerticalOffset.Should().BeApproximately(1120, OffsetTolerance,
+				"the item anchored at the viewport top must remain visually stable after the extent shrinks");
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23041")]
+	// The held extent origin is Uno-specific.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_ItemsAppendedMidScroll_Then_RealizedItemsKeepRepeaterLocalY()
+	{
+		var sut = CreateHighVarianceSut(itemCount: 200, viewport: new Size(300, 600));
+		try
+		{
+			await LoadAsync(sut);
+			await ScrollInStepsAsync(sut, 2400);
+
+			var before = CaptureRealizedRepeaterLocalY(sut);
+
+			var nextId = sut.Source.Count;
+			for (var i = 0; i < 20; i++)
+			{
+				sut.Source.Add(new ItemModel(nextId + i, i % 4 == 0 ? 180 : 48, ColorForIndex(nextId + i)));
+			}
+
+			sut.Repeater.UpdateLayout();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			AssertRealizedItemsKeepRepeaterLocalY(sut, before, "appending past the end");
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23041")]
+	// The held extent origin is Uno-specific.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_ItemAboveViewportIsReplacedMidScroll_Then_RealizedItemsKeepRepeaterLocalY()
+	{
+		var sut = CreateHighVarianceSut(itemCount: 200, viewport: new Size(300, 600));
+		try
+		{
+			await LoadAsync(sut);
+			await ScrollInStepsAsync(sut, 2400);
+
+			var before = CaptureRealizedRepeaterLocalY(sut);
+			var replaced = sut.Source[0];
+			sut.Source[0] = new ItemModel(1000, replaced.Height, ColorForIndex(1000));
+
+			sut.Repeater.UpdateLayout();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			AssertRealizedItemsKeepRepeaterLocalY(sut, before, "replacing an item above the viewport");
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_OrientationChanges_Then_ExtentOriginUsesNewConfiguration()
+	{
+#if HAS_UNO
+		var sut = CreateOrientationChangeSut(itemCount: 150, viewport: new Size(400, 400));
+		await LoadAsync(sut);
+		await ScrollInStepsAsync(sut, 1200);
+
+		var layout = (StackLayout)sut.Repeater.Layout;
+		var state = GetStackLayoutState(sut.Repeater);
+		state._extentOriginVersion
+			.Should().Be(layout.ExtentOriginVersion);
+
+		layout.Orientation = Orientation.Horizontal;
+		state._extentOriginVersion
+			.Should().NotBe(layout.ExtentOriginVersion,
+				"changing the major axis must invalidate the origin calculated for the previous axis");
+
+		sut.Scroller.ChangeView(1200, 0, null, disableAnimation: true);
+		await TestServices.WindowHelper.WaitForIdle();
+		sut.Repeater.UpdateLayout();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		state._extentOriginVersion
+			.Should().Be(layout.ExtentOriginVersion);
+		AssertNoOverlapHorizontal(sut);
+		foreach (var child in EnumerateRepeaterChildren(sut.Repeater).Where(child => child.ActualWidth > 0))
+		{
+			double.IsFinite(child.ActualOffset.X).Should().BeTrue();
+		}
+#else
+		Assert.Inconclusive("Uno-specific extent-origin state is unavailable on native WinUI.");
+#endif
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_LayoutStateReusedForNewContext_Then_ExtentOriginIsReset()
+	{
+#if HAS_UNO
+		var sharedState = new StackLayoutState();
+		var sharedLayout = new StackLayout();
+		var first = CreateSutWithLayoutState(
+			Enumerable.Range(0, 150)
+				.Select(i => new ItemModel(i, MixedTemplateHeight(i), ColorForIndex(i)))
+				.ToArray(),
+			new Size(360, 600),
+			sharedLayout,
+			sharedState);
+
+		try
+		{
+			await LoadAsync(first);
+			await ScrollInStepsAsync(first, 1200);
+			double.IsNaN(sharedState._lastReportedExtentMajorStart).Should().BeFalse();
+
+			first.Repeater.Layout = new StackLayout();
+			double.IsNaN(sharedState._lastReportedExtentMajorStart).Should().BeTrue(
+				"detaching a layout must invalidate origin state tied to its old context");
+
+			TestServices.WindowHelper.WindowContent = null;
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var second = CreateSutWithLayoutState(
+				Enumerable.Range(0, 150)
+					.Select(i => new ItemModel(1000 + i, 48, ColorForIndex(i)))
+					.ToArray(),
+				new Size(360, 600),
+				sharedLayout,
+				sharedState);
+			await LoadAsync(second);
+
+			double.IsNaN(sharedState._lastReportedExtentMajorStart).Should().BeFalse(
+				"the reused state must establish an origin for the new context");
+			var firstElement = second.Repeater.TryGetElement(0) as FrameworkElement;
+			firstElement.Should().NotBeNull();
+			firstElement!.TransformToVisual(second.Scroller).TransformPoint(new Point(0, 0)).Y
+				.Should().BeApproximately(0, OffsetTolerance);
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+#else
+		Assert.Inconclusive("Uno-specific extent-origin state is unavailable on native WinUI.");
+#endif
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ScrollBarThumbDragged_Then_OffsetTracksRequestMonotonically()
 	{
 		// Reproduces the "scrollbar drag becomes unresponsive" symptom reported on the studio.live
@@ -508,7 +800,7 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ProgrammaticScrollArmsIntent_Then_ThumbDragHolds()
 	{
 #if HAS_UNO
@@ -637,6 +929,69 @@ public class Given_ItemsRepeater_FastScroll
 		return new SutHandle(scroller, repeater, source);
 	}
 
+	private static SutHandle CreateOrientationChangeSut(int itemCount, Size viewport)
+	{
+		var source = new ObservableCollection<ItemModel>(
+			Enumerable.Range(0, itemCount)
+				.Select(i => new ItemModel(i, MixedTemplateHeight(i), ColorForIndex(i))));
+		var template = (DataTemplate)XamlReader.Load(ItemTemplateSquareXaml);
+
+		ItemsRepeater repeater = new()
+		{
+			ItemsSource = source,
+			Layout = new StackLayout { Orientation = Orientation.Vertical },
+			ItemTemplate = template,
+		};
+
+		ScrollViewer scroller = new()
+		{
+			Width = viewport.Width,
+			Height = viewport.Height,
+			Content = repeater,
+			HorizontalScrollBarVisibility = ScrollBarVisibility.Visible,
+			VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
+		};
+
+		return new SutHandle(scroller, repeater, source);
+	}
+
+#if HAS_UNO
+	private static SutHandle CreateSutWithLayoutState(
+		IReadOnlyList<ItemModel> items,
+		Size viewport,
+		StackLayout layout,
+		StackLayoutState layoutState)
+	{
+		var source = new ObservableCollection<ItemModel>(items);
+		var template = (DataTemplate)XamlReader.Load(ItemTemplateXaml);
+		var repeater = new ItemsRepeater
+		{
+			LayoutState = layoutState,
+			Layout = layout,
+			ItemsSource = source,
+			ItemTemplate = template,
+			VerticalAlignment = VerticalAlignment.Bottom,
+		};
+		var scroller = new ScrollViewer
+		{
+			Width = viewport.Width,
+			Height = viewport.Height,
+			Content = repeater,
+			HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+			VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
+		};
+
+		return new SutHandle(scroller, repeater, source);
+	}
+
+	private static StackLayoutState GetStackLayoutState(ItemsRepeater repeater)
+	{
+		var state = repeater.LayoutState as StackLayoutState;
+		state.Should().NotBeNull();
+		return state!;
+	}
+#endif
+
 	private static SutHandle CreateSut(IReadOnlyList<ItemModel> items, Size viewport)
 	{
 		var source = new ObservableCollection<ItemModel>(items);
@@ -684,6 +1039,37 @@ public class Given_ItemsRepeater_FastScroll
 			await TestServices.WindowHelper.WaitForIdle();
 			sut.Repeater.UpdateLayout();
 			await TestServices.WindowHelper.WaitForIdle();
+		}
+	}
+
+	private static (int Id, double Y)[] CaptureRealizedRepeaterLocalY(SutHandle sut)
+	{
+		var realized = EnumerateRepeaterChildren(sut.Repeater)
+			.Where(child => child.DataContext is ItemModel && child.ActualHeight > 0 && child.ActualOffset.Y > RecycledElementOffsetYThreshold)
+			.Select(child =>
+			{
+				var item = (ItemModel)child.DataContext;
+				return (item.Id, Y: child.TransformToVisual(sut.Repeater).TransformPoint(new Point(0, 0)).Y);
+			})
+			.ToArray();
+		realized.Should().NotBeEmpty("scrolling to the middle of the list must leave realized items to observe");
+		return realized;
+	}
+
+	private static void AssertRealizedItemsKeepRepeaterLocalY(
+		SutHandle sut,
+		(int Id, double Y)[] before,
+		string changeDescription)
+	{
+		foreach (var beforeItem in before)
+		{
+			var element = EnumerateRepeaterChildren(sut.Repeater)
+				.FirstOrDefault(child => child.DataContext is ItemModel item && item.Id == beforeItem.Id);
+			element.Should().NotBeNull($"item {beforeItem.Id} must remain realized after {changeDescription}");
+
+			var afterY = element!.TransformToVisual(sut.Repeater).TransformPoint(new Point(0, 0)).Y;
+			afterY.Should().BeApproximately(beforeItem.Y, OffsetTolerance,
+				$"{changeDescription} must not release the held extent origin and move realized item {beforeItem.Id}");
 		}
 	}
 

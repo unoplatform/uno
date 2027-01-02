@@ -18,11 +18,19 @@ internal static class HealthReportFactory
 		string? upstreamError = null,
 		bool forceRootsFallback = false,
 		bool rootsProvided = false,
-		bool hostRespondedNoMcp = false)
+		bool hostRespondedNoMcp = false,
+		ValidationIssue? selectionIssue = null,
+		IReadOnlyList<ValidationIssue>? workspaceWarnings = null,
+		ValidationIssue? tokenIssue = null)
 	{
 		var issues = new List<ValidationIssue>();
 
-		if (!devServerStarted && !hostRespondedNoMcp)
+		if (tokenIssue is not null)
+		{
+			issues.Add(tokenIssue);
+		}
+
+		if (!devServerStarted && !hostRespondedNoMcp && tokenIssue is null)
 		{
 			var remediation = forceRootsFallback && !rootsProvided
 				? "Call uno_app_initialize with the workspaceDirectory path to your Uno workspace folder to initialize the DevServer."
@@ -37,7 +45,13 @@ internal static class HealthReportFactory
 			});
 		}
 
-		if (connectionState == ConnectionState.Reconnecting)
+		if (selectionIssue is not null)
+		{
+			issues.Add(selectionIssue);
+		}
+
+		// No host comes for a selection that is not served: "wait" advice below would be wrong.
+		if (connectionState == ConnectionState.Reconnecting && selectionIssue is null)
 		{
 			issues.Add(new ValidationIssue
 			{
@@ -74,7 +88,7 @@ internal static class HealthReportFactory
 				Remediation = "Check that the DevServer host process started correctly and is listening on the expected port.",
 			});
 		}
-		else if (devServerStarted && !upstreamConnected)
+		else if (devServerStarted && !upstreamConnected && selectionIssue is null)
 		{
 			issues.Add(new ValidationIssue
 			{
@@ -99,6 +113,11 @@ internal static class HealthReportFactory
 					"the SDK version in global.json. Hot Reload and other WebSocket-based features " +
 					"may still work with the current version, but MCP tools require the upgrade.",
 			});
+		}
+
+		if (workspaceWarnings is not null)
+		{
+			issues.AddRange(workspaceWarnings);
 		}
 
 		issues.AddRange(DiscoveryIssueMapper.MapDiscoveryIssues(discovery));

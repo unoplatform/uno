@@ -7,7 +7,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using System.Text;
 using Windows.Foundation;
 using Uno.Extensions;
@@ -42,22 +41,39 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	// fallback into any.
 	// The visual's own target supplies the backend: with two windows open the process-wide factory holds
 	// whichever registered last, so one window would record through the other's device.
-	private static ICommandRecorder CreateRecording(Visual visual)
-		=> ForceFallbackRetainedRendering
-			? new CommandListRecorder()
-			: (visual.CompositionTarget?.Renderer ?? DrawingFactory.Current).CreateRecording();
+	// The backend comes from the session being painted into, not from the visual: a subtree can legitimately be
+	// rendered while detached from any window (offscreen capture, damage tests), and the session is the only
+	// thing that knows which device the result is destined for.
+	private static ICommandRecorder CreateRecording(IDrawingFactory renderer)
+		=> ForceFallbackRetainedRendering ? new CommandListRecorder(renderer) : renderer.CreateRecording();
 
 	private bool _enablePictureCollapsingOptimization;
 	private int _pictureCollapsingOptimizationFrameThreshold;
 	private int _pictureCollapsingOptimizationVisualCountThreshold;
 
 	private CompositionClip? _clip;
+	private CompositionClip? _transitionClip;
 	private Vector2 _anchorPoint = Vector2.Zero; // Backing for scroll offsets
 	private int _zIndex;
-	private (Matrix4x4 matrix, bool isLocalMatrixIdentity) _totalMatrix = (Matrix4x4.Identity, true);
+	private bool _isDrawnLast;
+	private (Matrix4x4 matrix, Matrix4x4 localMatrix) _totalMatrix = (Matrix4x4.Identity, Matrix4x4.Identity);
+	// Scratch stack for the iterative matrix walks, which only run on the UI thread. Rented and returned so a
+	// reentrant walk gets its own.
+	private static Stack<Visual>? _visualStackCache;
+	// One unusually deep walk must not pin its large array for the life of the app.
+	private const int MaxCachedVisualStackCapacity = 1024;
 	// Opaque per-visual retained state owned by the rendering backend (Skia: an SKPicture). _content is
 	// this visual's own painted content; _childrenContent is a collapsed subtree cache.
 	private IRenderRecord? _content;
+
+	/// <summary>This visual's own recorded content, so tests can tell a re-record from a replay.</summary>
+	internal IRenderRecord? RecordedContentForTesting => _content;
+
+	/// <summary>The cached picture this visual's subtree is replayed from instead of being walked, if collapsed.</summary>
+	internal IRenderRecord? ChildrenContentForTesting => _childrenContent;
+
+	/// <summary>The subtree recording the non-analytic drop-shadow fallback replays, if this visual took that path.</summary>
+	internal IRenderRecord? ShadowFallbackContentForTesting => _shadowFallbackContent;
 	private IRenderRecord? _childrenContent;
 	// Placement bookkeeping for _childrenContent: the recording is local-space and survives ancestor moves,
 	// but a replay under a changed matrix must still damage the screen area the subtree left and now covers
@@ -205,7 +221,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 	/// <summary>
 	/// Nothing this visual or its subtree paints may reach the frame. Kept in one place so the paint
-	/// walks below cannot drift apart on which suppression reasons they honor.
+	/// walks below, and the native element walk, cannot drift apart on which suppression reasons they honor.
 	/// </summary>
 	private bool IsRenderSuppressed => Opacity == 0f || !IsVisible || IsArrangePending;
 
@@ -239,11 +255,90 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// <summary>Marks the matrix dirty without invalidating shadow or children-picture caches — the variant
 	/// the ancestor-move cascade uses, since a pure ancestor move keeps every descendant's local-space cache
 	/// valid (see <see cref="SetMatrixDirty"/>).</summary>
-	internal virtual bool SetMatrixDirtyFromAncestor()
+	internal bool SetMatrixDirtyFromAncestor()
 	{
-		var matrixDirty = (_flags & VisualFlags.MatrixDirty) != 0;
+		// A dirty visual's descendants are already dirty, so the cascade can stop here.
+		if (!TryMarkMatrixDirty())
+		{
+			return false;
+		}
+
+		if (this is ContainerVisual { Children.InnerList.Count: > 0 } container)
+		{
+			MarkDescendantMatricesDirty(container);
+		}
+
+		return true;
+	}
+
+	private bool IsMatrixDirty => (_flags & VisualFlags.MatrixDirty) != 0;
+
+	private bool TryMarkMatrixDirty()
+	{
+		if (IsMatrixDirty)
+		{
+			return false;
+		}
+
 		_flags |= VisualFlags.MatrixDirty;
-		return !matrixDirty;
+		return true;
+	}
+
+	// A loop rather than recursion, for the same stack budget as UpdateDirtyAncestorChain. Only a visual with
+	// several non-leaf children needs the stack: leaves are done once marked, and a single branch is followed directly.
+	private static void MarkDescendantMatricesDirty(ContainerVisual root)
+	{
+		Stack<Visual>? pending = null;
+		var current = root;
+		while (current is not null)
+		{
+			ContainerVisual? next = null;
+
+			// InnerList avoids boxing the enumerator: VisualCollection.GetEnumerator returns IEnumerator<Visual> to match WinUI.
+			foreach (var child in current.Children.InnerList)
+			{
+				if (child.TryMarkMatrixDirty() && child is ContainerVisual { Children.InnerList.Count: > 0 } container)
+				{
+					if (next is null)
+					{
+						next = container;
+					}
+					else
+					{
+						pending ??= RentVisualStack();
+						pending.Push(container);
+					}
+				}
+			}
+
+			if (next is null && pending is not null && pending.TryPop(out var visual))
+			{
+				next = (ContainerVisual)visual;
+			}
+
+			current = next;
+		}
+
+		if (pending is not null)
+		{
+			ReturnVisualStack(pending);
+		}
+	}
+
+	private static Stack<Visual> RentVisualStack()
+	{
+		var stack = _visualStackCache ?? new Stack<Visual>();
+		_visualStackCache = null;
+		return stack;
+	}
+
+	private static void ReturnVisualStack(Stack<Visual> stack)
+	{
+		if (stack.Capacity <= MaxCachedVisualStackCapacity)
+		{
+			stack.Clear();
+			_visualStackCache = stack;
+		}
 	}
 
 	/// <summary>
@@ -256,73 +351,131 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	{
 		get
 		{
-			// Due to the layout of the matrices and how they're multiplied, a scaling transform followed by a
-			// translating transform will actually scale the translation. i.e.
-			// MatrixThatTranslatesBy50 * MatrixThatScalesBy2 = MatrixThatScalesBy2ThenTranslatesBy100
-			// This contradicts the traditional linear algebraic definitions, but works out in practice (e.g.
-			// if the canvas is scaled very early, you want all the offsets to scale with it)
-			// https://learn.microsoft.com/en-us/xamarin/xamarin-forms/user-interface/graphics/skiasharp/transforms/matrix
-			if ((_flags & VisualFlags.MatrixDirty) != 0)
+			if (IsMatrixDirty)
 			{
-				_flags &= ~VisualFlags.MatrixDirty;
-
-				var isLocalMatrixIdentity = true;
-
-				// Start out with the final matrix of the parent
-				var matrix = Parent?.TotalMatrix ?? Matrix4x4.Identity;
-
-				// Set the position of the visual on the canvas (i.e. change coordinates system to the "XAML element" one)
-				var totalOffset = GetTotalOffset();
-				var offsetMatrix = new Matrix4x4(
-					1, 0, 0, 0,
-					0, 1, 0, 0,
-					0, 0, 1, 0,
-					totalOffset.X + AnchorPoint.X, totalOffset.Y + AnchorPoint.Y, 0, 1);
-				if (!offsetMatrix.IsIdentity)
+				if (Parent is { IsMatrixDirty: true })
 				{
-					isLocalMatrixIdentity = false;
-					matrix = offsetMatrix * matrix;
+					UpdateDirtyAncestorChain();
 				}
-
-				// Apply the rending transformation matrix (i.e. change coordinates system to the "rendering" one)
-				if (GetTransform() is { IsIdentity: false } transform)
+				else
 				{
-					isLocalMatrixIdentity = false;
-					matrix = transform * matrix;
+					UpdateTotalMatrix();
 				}
-
-				_totalMatrix = (matrix, isLocalMatrixIdentity);
 			}
 
 			return _totalMatrix.matrix;
+		}
+	}
 
-			Matrix4x4 GetTransform()
+	// Each visual needs its parent's up-to-date matrix. Recursing through Parent.TotalMatrix puts one large
+	// frame (several Matrix4x4 locals) per dirty ancestor on the WebAssembly interpreter's fixed 1 MB stack,
+	// on top of the recursive layout and render walks. So the chain is collected first and updated top-down.
+	private void UpdateDirtyAncestorChain()
+	{
+		var chain = RentVisualStack();
+		try
+		{
+			CollectDirtyAncestors(chain);
+			while (chain.TryPop(out var visual))
 			{
-				var transform = TransformMatrix;
-
-				var scale = Scale;
-				if (scale != Vector3.One)
-				{
-					transform *= Matrix4x4.CreateScale(scale, CenterPoint);
-				}
-
-				var orientation = Orientation;
-				if (orientation != Quaternion.Identity)
-				{
-					transform *= Matrix4x4.CreateFromQuaternion(orientation);
-				}
-
-				var rotation = RotationAngle;
-				if (rotation is not 0)
-				{
-					transform *= Matrix4x4.CreateTranslation(-CenterPoint);
-					transform *= Matrix4x4.CreateFromAxisAngle(RotationAxis, rotation);
-					transform *= Matrix4x4.CreateTranslation(CenterPoint);
-				}
-
-				return transform;
+				visual.UpdateTotalMatrix();
 			}
 		}
+		finally
+		{
+			ReturnVisualStack(chain);
+		}
+	}
+
+	// Pushes this visual and its dirty ancestors, nearest first. Dirtiness cascades down the tree, so the
+	// dirty ancestors form one unbroken run ending at the first clean one.
+	private void CollectDirtyAncestors(Stack<Visual> chain)
+	{
+		for (Visual? visual = this; visual is { IsMatrixDirty: true }; visual = visual.Parent)
+		{
+			chain.Push(visual);
+		}
+	}
+
+	private void UpdateTotalMatrix()
+	{
+		// Due to the layout of the matrices and how they're multiplied, a scaling transform followed by a
+		// translating transform will actually scale the translation. i.e.
+		// MatrixThatTranslatesBy50 * MatrixThatScalesBy2 = MatrixThatScalesBy2ThenTranslatesBy100
+		// This contradicts the traditional linear algebraic definitions, but works out in practice (e.g.
+		// if the canvas is scaled very early, you want all the offsets to scale with it)
+		// https://learn.microsoft.com/en-us/xamarin/xamarin-forms/user-interface/graphics/skiasharp/transforms/matrix
+		_flags &= ~VisualFlags.MatrixDirty;
+
+		var localMatrix = Matrix4x4.Identity;
+
+		// Start out with the final matrix of the parent, which callers have already brought up to date.
+		var matrix = Parent?.TotalMatrix ?? Matrix4x4.Identity;
+
+		// Set the position of the visual on the canvas (i.e. change coordinates system to the "XAML element" one)
+		var offsetMatrix = GetOffsetMatrix();
+		if (!offsetMatrix.IsIdentity)
+		{
+			localMatrix = offsetMatrix;
+			matrix = offsetMatrix * matrix;
+		}
+
+		// Apply the rending transformation matrix (i.e. change coordinates system to the "rendering" one)
+		if (GetTransform() is { IsIdentity: false } transform)
+		{
+			localMatrix = transform * localMatrix;
+			matrix = transform * matrix;
+		}
+
+		_totalMatrix = (matrix, localMatrix);
+	}
+
+	// TotalMatrix without the parent's: this visual's own transform and position within its parent.
+	private protected Matrix4x4 LocalMatrix
+	{
+		get
+		{
+			// Reading TotalMatrix recomputes both when dirty.
+			_ = TotalMatrix;
+			return _totalMatrix.localMatrix;
+		}
+	}
+
+	private Matrix4x4 GetOffsetMatrix()
+	{
+		var totalOffset = GetTotalOffset();
+		return new Matrix4x4(
+			1, 0, 0, 0,
+			0, 1, 0, 0,
+			0, 0, 1, 0,
+			totalOffset.X + AnchorPoint.X, totalOffset.Y + AnchorPoint.Y, 0, 1);
+	}
+
+	private Matrix4x4 GetTransform()
+	{
+		var transform = TransformMatrix;
+
+		var scale = Scale;
+		if (scale != Vector3.One)
+		{
+			transform *= Matrix4x4.CreateScale(scale, CenterPoint);
+		}
+
+		var orientation = Orientation;
+		if (orientation != Quaternion.Identity)
+		{
+			transform *= Matrix4x4.CreateFromQuaternion(orientation);
+		}
+
+		var rotation = RotationAngle;
+		if (rotation is not 0)
+		{
+			transform *= Matrix4x4.CreateTranslation(-CenterPoint);
+			transform *= Matrix4x4.CreateFromAxisAngle(RotationAxis, rotation);
+			transform *= Matrix4x4.CreateTranslation(CenterPoint);
+		}
+
+		return transform;
 	}
 
 #if DEBUG
@@ -336,6 +489,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	{
 		_content?.Dispose();
 		_content = null;
+		InvalidatePaintedArea();
 		_flags |= VisualFlags.PaintDirty;
 		InvalidateParentChildrenPicture(false);
 		// Own content feeds ancestor silhouettes; own caches are gated on PaintDirty directly.
@@ -343,10 +497,8 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	}
 
 	/// <summary>
-	/// Discards this visual's and its whole subtree's cached recordings. Used when the active
-	/// <see cref="Microsoft.UI.Xaml.Media.CompositionTarget"/> renderer changes (e.g. the WebGPU device is
-	/// imported asynchronously on WebAssembly, replacing the default Skia renderer): recordings retained by the
-	/// previous backend can't be replayed by the new one, so every visual must re-record under it.
+	/// Discards this visual's and its whole subtree's cached recordings, for when the window's backend is replaced
+	/// and recordings made for the old one can't be replayed by the new one.
 	/// </summary>
 	internal void InvalidatePaintRecursive()
 	{
@@ -394,6 +546,15 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		set => SetProperty(ref _clip, value);
 	}
 
+	/// <summary>
+	/// The clip of the owning element's TransitionTarget, intersected with <see cref="Clip"/> in local coordinates.
+	/// </summary>
+	internal CompositionClip? TransitionClip
+	{
+		get => _transitionClip;
+		set => SetProperty(ref _transitionClip, value);
+	}
+
 	public Vector2 AnchorPoint
 	{
 		get => _anchorPoint;
@@ -419,6 +580,26 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		}
 	}
 
+	/// <summary>
+	/// Drawn after its siblings, whatever their <see cref="ZIndex"/>, as WinUI draws an element's child visual over its
+	/// child elements.
+	/// </summary>
+	internal bool IsDrawnLast
+	{
+		get => _isDrawnLast;
+		set
+		{
+			if (_isDrawnLast != value)
+			{
+				_isDrawnLast = value;
+				if (Parent is ContainerVisual containerVisual)
+				{
+					containerVisual.IsChildrenRenderOrderDirty = true;
+				}
+			}
+		}
+	}
+
 	internal ShadowState? ShadowState { get; set; }
 
 
@@ -429,6 +610,81 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
 
 	partial void OnSizeChanged(Vector2 value)
+	{
+		VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+		OnEffectiveSizeChanged();
+	}
+
+	/// <summary>
+	/// The size this visual renders at: as on WinUI, <see cref="RelativeSizeAdjustment"/> times the parent's rendered
+	/// size is added to <see cref="Size"/>, which itself keeps the value that was set.
+	/// </summary>
+	internal Vector2 EffectiveSize
+		=> _relativeSizeAdjustment == Vector2.Zero || Parent is not { } parent
+			? Size
+			: Size + _relativeSizeAdjustment * parent.EffectiveSize;
+
+	partial void OnRelativeSizeAdjustmentChanged()
+	{
+		VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+		OnEffectiveSizeChanged();
+	}
+
+	partial void OnRelativeOffsetAdjustmentChanged()
+		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+
+	// Children sized or placed relative to this visual follow its rendered size.
+	private void OnEffectiveSizeChanged()
+	{
+		if (this is not ContainerVisual { Children.InnerList: { Count: > 0 } children })
+		{
+			return;
+		}
+
+		foreach (var child in children)
+		{
+			var relativeSize = child._relativeSizeAdjustment != Vector2.Zero;
+			if (relativeSize || child._relativeOffsetAdjustment != Vector3.Zero)
+			{
+				// Also dirties the child's matrix, which holds its relative offset.
+				Compositor.InvalidateRender(child, translationOnly: !relativeSize);
+				VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(child);
+				if (relativeSize)
+				{
+					child.OnEffectiveSizeChanged();
+				}
+			}
+		}
+	}
+
+	// A RenderTransform on any element, including one pruned from the accessibility tree, moves its descendants on
+	// screen. A new translation alone moves them all by the same amount, like an offset does.
+	partial void OnTransformMatrixChanged(Matrix4x4 oldValue, Matrix4x4 newValue)
+	{
+		if (oldValue with { M41 = 0, M42 = 0, M43 = 0 } == newValue with { M41 = 0, M42 = 0, M43 = 0 })
+		{
+			VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+		}
+		else
+		{
+			VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
+		}
+	}
+
+	partial void OnScaleChanged(Vector3 value)
+		=> VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
+
+	partial void OnOrientationChanged(Quaternion value)
+		=> VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
+
+	partial void OnRotationAngleChanged(float value)
+		=> VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
+
+	partial void OnRotationAxisChanged(Vector3 value)
+		=> VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
+
+	// The center of a scale or rotation only moves the subtree.
+	partial void OnCenterPointChanged(Vector3 value)
 		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
 
 	partial void OnIsVisibleChanged(bool value)
@@ -453,40 +709,45 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			return;
 		}
 
-		// Since we're acting as if this visual is a root visual, we undo the parent's TotalMatrix
-		// so that when concatenated with this visual's TotalMatrix, the result is only the transforms
-		// from this visual.
-		// It's important to set the default to the session's current transform, not identity, in case there's
-		// an initial global transformation set (e.g. if the renderer sets scaling for dpi or we're rendering from a VisualSurface)
-		var initialTransform = drawingSession.TotalMatrix;
-		if (Parent?.TotalMatrix is { } parentTotalMatrix)
-		{
-			Matrix4x4.Invert(parentTotalMatrix, out var invertedParentTotalMatrix);
-			initialTransform = invertedParentTotalMatrix * initialTransform;
-		}
-
-		if (offsetOverride is { } offset)
-		{
-			var totalOffset = GetTotalOffset();
-			var translation = Matrix4x4.Identity with { M41 = -(offset.X + totalOffset.X + AnchorPoint.X), M42 = -(offset.Y + totalOffset.Y + AnchorPoint.Y) };
-			initialTransform = translation * initialTransform;
-		}
-
-		_factory.CreateInstance(this,
-						  drawingSession,
-						  ref initialTransform.IsIdentity ? ref Unsafe.NullRef<Matrix4x4>() : ref initialTransform,
-						  opacity: 1.0f,
-						  damage,
-						  out var session);
+		// The walk concatenates each visual's own transform, so it starts from wherever the canvas already is (e.g. scaled
+		// for dpi, or a VisualSurface's transform): there is nothing of the parent's to take back out.
+		_factory.CreateInstance(this, drawingSession, opacity: 1.0f, damage, out var session);
 
 		using (session)
 		{
-			// we set the matrix here similarly to CreateLocalMatrix in case the SetMatrix call there is
-			// omitted.
-			drawingSession.SetMatrix(initialTransform.IsIdentity ? TotalMatrix : TotalMatrix * initialTransform);
+			if (offsetOverride is { } offset)
+			{
+				drawingSession.Concat(GetOffsetOverrideTranslation(offset));
+			}
+
 			// Live (non-recorded) walk: leaf culling is armed and narrows at each rect-shaped clip below.
 			Render(session, applyChildOptimization: true, cullRect: InfiniteClipRect, inheritedClipBounds: InfiniteClipRect);
 		}
+	}
+
+	private Matrix4x4 GetOffsetOverrideTranslation(Vector2 offset)
+	{
+		var totalOffset = GetTotalOffset();
+		var translation = Matrix4x4.Identity with { M41 = -(offset.X + totalOffset.X + AnchorPoint.X), M42 = -(offset.Y + totalOffset.Y + AnchorPoint.Y) };
+		if (Parent is not { } parent)
+		{
+			return translation;
+		}
+
+		// The translation acts in the parent's space, so it is conjugated by the parent's transform. One that flattens Z
+		// has no inverse, but with Z kept apart from X, Y and W the result doesn't depend on M33.
+		var parentMatrix = parent.TotalMatrix;
+		if (!Matrix4x4.Invert(parentMatrix, out var invertedParent))
+		{
+			parentMatrix = parentMatrix with { M13 = 0, M23 = 0, M43 = 0, M31 = 0, M32 = 0, M34 = 0, M33 = 1 };
+			if (!Matrix4x4.Invert(parentMatrix, out invertedParent))
+			{
+				// The parent collapses its plane onto a line, so what it draws has no area to misplace.
+				return translation;
+			}
+		}
+
+		return parentMatrix * translation * invertedParent;
 	}
 
 	/// <summary>
@@ -587,19 +848,17 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 					|| RequiresRepaintOnEveryFrame
 					|| _shadowFallbackOpacity != session.Opacity)
 				{
-					var recording = CreateRecording(this);
-					// child.Render will reapply the total transform matrix, so we need to invert ours.
-					Matrix4x4.Invert(TotalMatrix, out var rootTransform);
-					_factory.CreateInstance(this, recording, ref rootTransform, session.Opacity, session.Damage, out var childSession);
+					var recording = CreateRecording(parentSession.Session.Factory);
+					_factory.CreateInstance(this, recording, session.Opacity, session.Damage, out var childSession);
 					using (childSession)
 					{
 						PaintStep(this, childSession, clipChanged, clipBounds);
 						PostPaintingClipStep(this, in childSession);
 						// No culling inside the recording — it survives ancestor moves, so it must be complete.
 						RenderChildrenStep(this, childSession, applyChildOptimization, cullRect: default, clipChanged, clipBounds);
-						renderData = recording.Finish();
 					}
 
+					renderData = recording.Finish();
 					_shadowFallbackContent?.Dispose();
 					// A descendant can invalidate mid-render (see RenderChildrenStep) — don't cache a stale record.
 					if ((_flags & VisualFlags.ChildrenSKPictureInvalid) == 0)
@@ -669,10 +928,13 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 				{
 					visual._flags &= ~VisualFlags.PaintDirty;
 
-					var recording = CreateRecording(visual);
-					_factory.CreateInstance(visual, recording, ref session.RootTransform, session.Opacity, session.Damage, out var recorderSession);
-					// To debug what exactly gets repainted, replace the following line with `Paint(in session);`
-					visual.Paint(in recorderSession);
+					var recording = CreateRecording(session.Session.Factory);
+					_factory.CreateInstance(visual, recording, session.Opacity, session.Damage, out var recorderSession);
+					using (recorderSession)
+					{
+						// To debug what exactly gets repainted, replace the following line with `Paint(in session);`
+						visual.Paint(in recorderSession);
+					}
 
 					visual._content?.Dispose();
 					visual._content = recording.Finish();
@@ -737,10 +999,8 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			}
 			else
 			{
-				var recording = CreateRecording(visual);
-				// child.Render will reapply the total transform matrix, so we need to invert ours.
-				Matrix4x4.Invert(visual.TotalMatrix, out var rootTransform);
-				_factory.CreateInstance(visual, recording, ref rootTransform, session.Opacity, session.Damage, out var childSession);
+				var recording = CreateRecording(session.Session.Factory);
+				_factory.CreateInstance(visual, recording, session.Opacity, session.Damage, out var childSession);
 				using (childSession)
 				{
 					foreach (var child in visual.GetChildrenInRenderOrder())
@@ -781,9 +1041,16 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		}
 	}
 
-	internal IGeometry GetNativeViewPathAndZOrder(IGeometry clipFromParent, IGeometry clipPath, List<Visual> nativeVisualsInZOrder)
+	/// <param name="nativeElementRegions">
+	/// When not null, receives each native host's own visible area, in the order of <paramref name="nativeVisualsInZOrder"/>:
+	/// its clip minus what is painted after it. Unlike the returned union, an element's area doesn't include the area of
+	/// another element drawn over it, so a host can mask each element on its own.
+	/// </param>
+	internal IGeometry GetNativeViewPathAndZOrder(IGeometry clipFromParent, IGeometry clipPath, List<Visual> nativeVisualsInZOrder, List<(Visual Visual, IGeometry Region)>? nativeElementRegions = null)
 	{
-		if (this is { Opacity: 0 } or { IsVisible: false } || clipFromParent.IsEmpty)
+		// A native element must not show where the paint walks draw nothing, e.g. under an element its parent
+		// hasn't arranged, which keeps its stale offset and size.
+		if (IsRenderSuppressed || clipFromParent.IsEmpty)
 		{
 			return clipPath;
 		}
@@ -796,7 +1063,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		IGeometry localClip;
 		if (planar)
 		{
-			var ownClip = GetPrePaintingClipping() ?? GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, Size.X, Size.Y));
+			var ownClip = GetPrePaintingClipping() ?? GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, EffectiveSize.X, EffectiveSize.Y));
 			var ownClipInParent = ownClip.Transform(localMatrix);
 			ownClip.Release();
 			// clipFromParent belongs to the caller, so it is not released here.
@@ -810,14 +1077,31 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			localClip = clipFromParent;
 		}
 
-		if (IsNativeHostVisual || CanPaint())
+		if (IsNativeHostVisual)
 		{
-			clipPath = clipPath.Combine(localClip, IsNativeHostVisual ? GeometryCombineMode.Union : GeometryCombineMode.Difference);
+			clipPath = clipPath.Combine(localClip, GeometryCombineMode.Union);
+		}
+		else if (CanPaint())
+		{
+			if (nativeElementRegions is null)
+			{
+				clipPath = SubtractPaintedArea(clipPath, localClip, planar ? localMatrix : null);
+			}
+			else
+			{
+				clipPath = SubtractPaintedAreaFromEach(clipPath, nativeElementRegions, localClip, planar ? localMatrix : null);
+			}
 		}
 
 		if (IsNativeHostVisual && !localClip.IsEmpty)
 		{
 			nativeVisualsInZOrder.Add(this);
+
+			if (nativeElementRegions is not null)
+			{
+				localClip.AddRef();
+				nativeElementRegions.Add((this, localClip));
+			}
 		}
 
 		var childClip = localClip;
@@ -831,7 +1115,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 		foreach (var child in GetChildrenInRenderOrder())
 		{
-			clipPath = child.GetNativeViewPathAndZOrder(childClip, clipPath, nativeVisualsInZOrder);
+			clipPath = child.GetNativeViewPathAndZOrder(childClip, clipPath, nativeVisualsInZOrder, nativeElementRegions);
 		}
 
 		if (!ReferenceEquals(childClip, localClip))
@@ -841,6 +1125,115 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 		localClip.Release();
 		return clipPath;
+	}
+
+	/// <summary>
+	/// Cuts what this visual paints out of the native area: the exact painted area when known, otherwise its whole clip.
+	/// </summary>
+	private IGeometry SubtractPaintedArea(IGeometry clipPath, IGeometry localClip, Matrix3x2? localMatrix)
+	{
+		// No native area under this visual: nothing to cut, so no geometry worth building.
+		if (clipPath.IsEmpty || IsRectEmpty(Intersect(clipPath.Bounds, localClip.Bounds)))
+		{
+			return clipPath;
+		}
+
+		// A shadow paints around the visual's own content, anywhere inside its clip.
+		if (ShadowState is not null
+			|| localMatrix is not { } matrix
+			|| !TryGetNativeClipCut(GeometryFlatteningScale.From(matrix), out var cut))
+		{
+			return clipPath.Combine(localClip, GeometryCombineMode.Difference);
+		}
+
+		if (cut is null)
+		{
+			return clipPath;
+		}
+
+		var cutInParent = cut.Transform(matrix);
+		var covered = cutInParent.Combine(localClip, GeometryCombineMode.Intersect);
+		cutInParent.Release();
+
+		// A failed boolean also comes back empty, and cutting nothing would let the native element cover this visual.
+		if (covered.IsEmpty && IsRectEmpty(Intersect(cut.Bounds.Transform(matrix), localClip.Bounds)) is false)
+		{
+			covered.Release();
+			return clipPath.Combine(localClip, GeometryCombineMode.Difference);
+		}
+
+		var result = clipPath.Combine(covered, GeometryCombineMode.Difference);
+		covered.Release();
+		return result;
+	}
+
+	/// <summary>
+	/// As <see cref="SubtractPaintedArea"/>, for the union and each native element's own area at once: the painted area
+	/// is built once, and only the difference is taken per area.
+	/// </summary>
+	private IGeometry SubtractPaintedAreaFromEach(IGeometry clipPath, List<(Visual Visual, IGeometry Region)> regions, IGeometry localClip, Matrix3x2? localMatrix)
+	{
+		// No native area under this visual, in the union or in any element's own area: nothing to cut.
+		var localBounds = localClip.Bounds;
+		var anyUnder = !IsRectEmpty(Intersect(clipPath.Bounds, localBounds));
+		for (var i = 0; !anyUnder && i < regions.Count; i++)
+		{
+			anyUnder = !IsRectEmpty(Intersect(regions[i].Region.Bounds, localBounds));
+		}
+
+		if (!anyUnder)
+		{
+			return clipPath;
+		}
+
+		IGeometry cover;
+		var ownsCover = false;
+		if (ShadowState is not null
+			|| localMatrix is not { } matrix
+			|| !TryGetNativeClipCut(GeometryFlatteningScale.From(matrix), out var cut))
+		{
+			cover = localClip;
+		}
+		else if (cut is null)
+		{
+			return clipPath;
+		}
+		else
+		{
+			var cutInParent = cut.Transform(matrix);
+			var covered = cutInParent.Combine(localClip, GeometryCombineMode.Intersect);
+			cutInParent.Release();
+
+			// A failed boolean also comes back empty, and cutting nothing would let the native element cover this visual.
+			if (covered.IsEmpty && IsRectEmpty(Intersect(cut.Bounds.Transform(matrix), localClip.Bounds)) is false)
+			{
+				covered.Release();
+				cover = localClip;
+			}
+			else
+			{
+				cover = covered;
+				ownsCover = true;
+			}
+		}
+
+		var result = clipPath.Combine(cover, GeometryCombineMode.Difference);
+		for (var i = 0; i < regions.Count; i++)
+		{
+			var (visual, region) = regions[i];
+			if (!region.IsEmpty && !IsRectEmpty(Intersect(region.Bounds, cover.Bounds)))
+			{
+				regions[i] = (visual, region.Combine(cover, GeometryCombineMode.Difference));
+				region.Release();
+			}
+		}
+
+		if (ownsCover)
+		{
+			cover.Release();
+		}
+
+		return result;
 	}
 
 	internal IGeometry GetTotalClipPath(bool skipPostPaintingClipping)
@@ -1096,7 +1489,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		// a sound upper bound when present. Either way, this only short-circuits THIS visual's
 		// contribution — children are still walked, because the Size bound is per-visual, not per-subtree.
 		var canSkipOwnContribution = false;
-		if (visual is { PaintsWithinOwnSize: true, Size: { X: > 0, Y: > 0 } size })
+		if (visual is { PaintsWithinOwnSize: true, EffectiveSize: { X: > 0, Y: > 0 } size })
 		{
 			var sizeRect = GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, size.X, size.Y));
 			var sizeCandidate = sizeRect.Transform(toRoot);
@@ -1177,6 +1570,13 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			Offset.Z + ArrangeOffset.Z
 		);
 
+		if (_relativeOffsetAdjustment != Vector3.Zero && Parent is { } parent)
+		{
+			var parentSize = parent.EffectiveSize;
+			total.X += _relativeOffsetAdjustment.X * parentSize.X;
+			total.Y += _relativeOffsetAdjustment.Y * parentSize.Y;
+		}
+
 		if (IsTranslationEnabled && Properties.TryGetVector3("Translation", out var translation) == CompositionGetValueStatus.Succeeded)
 		{
 			// WARNING: DO NOT change this to plain "return Offset + translation;"
@@ -1198,9 +1598,19 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// or null when it has none. Release, not Dispose: the reference may be one taken on a cached geometry, whose
 	/// creator still holds the Dispose.</summary>
 	internal virtual IGeometry? GetPrePaintingClipping()
-		=> Clip is null
+	{
+		var clip = Clip is null
 			? null
 			: Clip.GetClipPath(this) ?? GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, 0, 0));
+
+		if (_transitionClip is null)
+		{
+			return clip;
+		}
+
+		var transitionClip = _transitionClip.GetClipPath(this) ?? GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, 0, 0));
+		return clip is null ? transitionClip : IntersectOwned(clip, transitionClip);
+	}
 
 	/// <summary>Intersects two owned clip references, releasing both in favour of the result.</summary>
 	private protected static IGeometry IntersectOwned(IGeometry a, IGeometry b)
@@ -1212,7 +1622,11 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	}
 
 	/// <summary>Applies this visual's pre-painting clipping (its <see cref="Clip"/> and any layout/corner clip) to the drawing session.</summary>
-	internal virtual void ApplyPrePaintingClipping(IDrawingSession session) => Clip?.ApplyClip(this, session);
+	internal virtual void ApplyPrePaintingClipping(IDrawingSession session)
+	{
+		Clip?.ApplyClip(this, session);
+		_transitionClip?.ApplyClip(this, session);
+	}
 
 	/// <summary>
 	/// True when this visual renders nothing inside <paramref name="cullRect"/> (root-space AABB of the
@@ -1240,7 +1654,8 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 		// Under perspective the footprint is not the affine one, so culling against that approximation would
 		// drop content that is actually on screen.
-		if (!new Rect(0, 0, Math.Max(0f, Size.X), Math.Max(0f, Size.Y)).TryTransformBounds(TotalMatrix, out var bounds))
+		var size = EffectiveSize;
+		if (!new Rect(0, 0, Math.Max(0f, size.X), Math.Max(0f, size.Y)).TryTransformBounds(TotalMatrix, out var bounds))
 		{
 			return false;
 		}
@@ -1273,7 +1688,16 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 	/// <summary>The local-space rect bounds of this visual's pre-painting clips when they are rect-shaped
 	/// (used only to narrow the culling rect), or <c>null</c> when unknown.</summary>
-	private protected virtual Rect? GetLocalCullClipBounds() => Clip?.GetBounds(this);
+	private protected virtual Rect? GetLocalCullClipBounds()
+	{
+		var bounds = Clip?.GetBounds(this);
+		if (_transitionClip?.GetBounds(this) is not { } transitionBounds)
+		{
+			return bounds;
+		}
+
+		return bounds is { } b ? Intersect(b, transitionBounds) : transitionBounds;
+	}
 
 	/// <summary>This clipping won't affect the visual itself, but its children.</summary>
 	/// <summary>Clipping that affects this visual's children but not itself, as a reference the caller owns and
@@ -1307,8 +1731,6 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// </summary>
 	private void CreateLocalSession(in PaintingSession parentSession, out PaintingSession session)
 	{
-		ref var rootTransform = ref parentSession.RootTransform;
-
 		var opacity = Opacity == 1.0f ? parentSession.Opacity : parentSession.Opacity * Opacity;
 
 		// MUX Reference hwwalk.cpp, ShouldOverrideRenderOpacity.
@@ -1317,43 +1739,14 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			opacity = 1.0f;
 		}
 
-		_factory.CreateInstance(this, parentSession.Session, ref rootTransform, opacity, parentSession.Damage, out session);
+		_factory.CreateInstance(this, parentSession.Session, opacity, parentSession.Damage, out session);
 
-		if ((_flags & VisualFlags.MatrixDirty) != 0 || !_totalMatrix.isLocalMatrixIdentity)
+		// Concatenated onto what the walk has accumulated, so a subtree draws relative to wherever it is drawn, even under
+		// a matrix that flattens Z and has no inverse. The session's save undoes it on dispose.
+		if (LocalMatrix is { IsIdentity: false } localMatrix)
 		{
-			Matrix4x4 totalMatrix;
-
-			if (Unsafe.IsNullRef(ref rootTransform))
-			{
-				totalMatrix = TotalMatrix;
-			}
-			else
-			{
-				totalMatrix = TotalMatrix * rootTransform;
-			}
-
-			if (!_totalMatrix.isLocalMatrixIdentity)
-			{
-				session.Session.SetMatrix(totalMatrix);
-			}
+			session.Session.Concat(localMatrix);
 		}
-#if DEBUG
-		else
-		{
-			var actual = parentSession.Session.TotalMatrix;
-			var expected = Unsafe.IsNullRef(ref rootTransform) ? TotalMatrix : TotalMatrix * rootTransform;
-			var diff = actual - expected;
-			// Due to the limited precision of doubles, instead of comparing the two matrices directly we compare the Frobenius norm of their difference to zero
-			var frobeniusSquared =
-				diff.M11 * diff.M11 + diff.M12 * diff.M12 + diff.M13 * diff.M13 + diff.M14 * diff.M14 +
-				diff.M21 * diff.M21 + diff.M22 * diff.M22 + diff.M23 * diff.M23 + diff.M24 * diff.M24 +
-				diff.M31 * diff.M31 + diff.M32 * diff.M32 + diff.M33 * diff.M33 + diff.M34 * diff.M34 +
-				diff.M41 * diff.M41 + diff.M42 * diff.M42 + diff.M43 * diff.M43 + diff.M44 * diff.M44;
-			Debug.Assert(Unsafe.IsNullRef(ref rootTransform)
-				? actual == TotalMatrix
-				: CompositionMathHelpers.IsCloseRealZero(frobeniusSquared, 1e-5f));
-		}
-#endif
 	}
 
 	internal void PrintSubtree(StringBuilder sb, int indent = 0)

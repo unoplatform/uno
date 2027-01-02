@@ -33,8 +33,6 @@ Creating an Uno Platform project is done by following these steps:
 
     > [!TIP]
     > For a detailed overview of the Uno Platform project wizard and all its options, see the [Wizard guide](xref:Uno.GettingStarted.UsingWizard).
-    > [!NOTE]
-    > Starting with Uno.Sdk 6.0, [Skia rendering](xref:Uno.Development.HowItWorks) is now the default rendering engine in Uno Platform templates for iOS/Android/WebAssembly. If you prefer native rendering instead, you can switch this setting in the `Features` tab under `Renderer`.
 
 1. Click the create button and wait for the solution to load.
 
@@ -206,7 +204,9 @@ If you see an **"Invalid Codesign Key"** dialog when running, click **Set Codesi
 
 ### [**WinUI/WinAppSDK**](#tab/winui)
 
-Select the **MyUnoApp (WinAppSDK Unpackaged)** debug profile, then click the green arrow or the debug button.
+Select the **MyUnoApp (WinAppSDK Packaged)** debug profile, then click the green arrow or the debug button.
+
+The **MyUnoApp (WinAppSDK Unpackaged)** profile starts the app without a package, so the project needs `<WindowsPackageType>None</WindowsPackageType>`, as described in [Un-packaged application support](xref:Uno.Features.WinAppSDK#un-packaged-application-support). Without it, the app fails at startup.
 
 ![A view of the Rider taskbar for WinAppSDK](Assets/quick-start/run-winappsdk-rider.png)
 

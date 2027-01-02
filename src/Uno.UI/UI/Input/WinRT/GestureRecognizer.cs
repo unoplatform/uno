@@ -71,6 +71,60 @@ namespace Windows.UI.Input
 		[EditorBrowsable(EditorBrowsableState.Advanced)]
 		public GestureRecognizerSuspiciousCases PatchCases { get; set; } = WinRTFeatureConfiguration.GestureRecognizer._defaultPatchSuspiciousCases;
 
+		/// <summary>
+		/// Reports every pointer move as a manipulation delta, instead of accumulating until the
+		/// per-device delta threshold is crossed.
+		/// </summary>
+		/// <remarks>
+		/// Set for the direct-manipulation (scrolling) recognizer only. The threshold exists to bound the
+		/// volume of public ManipulationDelta events, but on the scroll path it acts as a motion quantizer:
+		/// content does not move until 2 logical px have accumulated, then jumps by the whole amount. A slow
+		/// drag therefore advances every other frame. Inertia already bypasses the threshold for the same reason.
+		/// </remarks>
+		internal bool ReportsUnquantizedDeltas { get; init; }
+
+		/// <summary>
+		/// Never reports a touch or pen hold as a tap, even when <see cref="GestureSettings.RightTap"/> is not enabled.
+		/// </summary>
+		/// <remarks>
+		/// Set for UIElement recognizers (unless opted out with <see cref="WinRTFeatureConfiguration.GestureRecognizer.SuppressTapOnHold"/>):
+		/// on WinUI, Tapped and Holding are mutually exclusive and a touch or pen hold is followed by a RightTapped.
+		/// It also makes a press for which Holding was raised a hold, for the right-tap too. Other recognizers keep detecting holds from the timestamps only.
+		/// </remarks>
+		internal bool SuppressesTapOnHold { get; init; }
+
+		/// <summary>
+		/// Measures the tap, double-tap, hold and drag-start ranges on the <see cref="PointerPoint.RawPosition"/>
+		/// instead of the <see cref="PointerPoint.Position"/>.
+		/// </summary>
+		/// <remarks>
+		/// Set for UIElement recognizers: they get positions relative to the element, which can move along with the pointer
+		/// (e.g. content scrolled through manipulation events), while the raw position is relative to the window.
+		/// On WinUI, the recognizer of an element gets positions relative to the root.
+		/// </remarks>
+		internal bool MeasuresTapRangeInWindow { get; init; }
+
+		// The press (pointer and down timestamp) for which a UIElement recognizer last raised Holding.
+		// A single slot: when two fingers hold at once, the first one's release falls back to its timestamps.
+		private static (PointerIdentifier Pointer, ulong Timestamp) _lastHeldPress;
+
+		// The gestures whose holding timer is running; per UI thread, like the timers themselves.
+		[ThreadStatic]
+		private static List<Gesture> _pendingHolds;
+
+		private static List<Gesture> PendingHolds => _pendingHolds ??= new();
+
+		/// <summary>
+		/// Determines whether a press is a hold: it lasted longer than <see cref="HoldMinDelayMicroseconds"/>,
+		/// or a UIElement recognizer already raised Holding for it (the holding timer can elapse before the pointer timestamps do).
+		/// </summary>
+		internal static bool IsHold(PointerIdentifier pointer, ulong pressedTimestamp, ulong currentTimestamp)
+			=> IsLongPress(pressedTimestamp, currentTimestamp)
+				|| _lastHeldPress == (pointer, pressedTimestamp);
+
+		internal static bool IsLongPress(ulong pressedTimestamp, ulong currentTimestamp)
+			=> currentTimestamp - pressedTimestamp > HoldMinDelayMicroseconds;
+
 		internal bool IsDragging => _manipulation?.IsDragManipulation ?? false;
 
 		/// <summary>
@@ -91,6 +145,11 @@ namespace Windows.UI.Input
 		}
 
 		public void ProcessDownEvent(global::Microsoft.UI.Input.PointerPoint value)
+			=> ProcessDownEvent(value, isPartOfDoubleTap: false, source: null);
+
+		/// <param name="isPartOfDoubleTap">Whether this press is the second press of a double-tap of two presses on the same element that another recognizer raises.</param>
+		/// <param name="source">An identity of the element the press hit, compared by reference, which must not keep the element alive. Null (an app-owned recognizer) never makes a double-tap one of the same element.</param>
+		internal void ProcessDownEvent(global::Microsoft.UI.Input.PointerPoint value, bool isPartOfDoubleTap, object source)
 		{
 			// Must be evaluated before the manipulation is updated below, as a press which lands while the
 			// manipulation is coasting aborts it.
@@ -107,10 +166,9 @@ namespace Windows.UI.Input
 			}
 
 			// Create a Gesture responsible to recognize single-pointer gestures
-			var gesture = new Gesture(this, value);
-			if (gesture.IsCompleted)
+			var gesture = new Gesture(this, value, isPartOfDoubleTap, source);
+			if (gesture.IsDoubleTap)
 			{
-				// This usually means that the gesture already detected a double tap
 				if (previousGesture != null)
 				{
 					_gestures.Remove(value.Pointer);
@@ -206,6 +264,17 @@ namespace Windows.UI.Input
 			_manipulation?.Complete();
 		}
 
+		/// <summary>
+		/// Makes the given press part of a double-tap that another recognizer raised for two presses on the same element.
+		/// </summary>
+		internal void JoinDoubleTap(PointerIdentifier pointerId)
+		{
+			if (_gestures.TryGetValue(pointerId, out var gesture))
+			{
+				gesture.JoinDoubleTap();
+			}
+		}
+
 		/// <returns>The set of events that can be raised by this recognizer for this pointer ID</returns>
 		internal GestureSettings PreventEvents(PointerIdentifier pointerId, GestureSettings events)
 		{
@@ -245,13 +314,32 @@ namespace Windows.UI.Input
 
 		#region Tap (includes DoubleTap and RightTap)
 		private (ulong id, ulong ts, Point position) _lastSingleTap;
+		private object _lastSingleTapSource;
 
 		public event TypedEventHandler<GestureRecognizer, TappedEventArgs> Tapped;
 		public event TypedEventHandler<GestureRecognizer, RightTappedEventArgs> RightTapped;
 		public event TypedEventHandler<GestureRecognizer, HoldingEventArgs> Holding;
 
 		public bool CanBeDoubleTap(global::Microsoft.UI.Input.PointerPoint value)
-			=> _gestureSettings.HasFlag(GestureSettings.DoubleTap) && Gesture.IsMultiTapGesture(_lastSingleTap, value);
+			=> _gestureSettings.HasFlag(GestureSettings.DoubleTap) && IsMultiTapGesture(value);
+
+		/// <summary>
+		/// Whether this recognizer would pair the given press with its last tap as a double-tap of two presses on the given source.
+		/// </summary>
+		internal bool CanBeDoubleTapOfSameSource(global::Microsoft.UI.Input.PointerPoint value, object source)
+			=> CanBeDoubleTap(value) && ReferenceEquals(source, _lastSingleTapSource);
+
+		private bool IsMultiTapGesture(global::Microsoft.UI.Input.PointerPoint down)
+		{
+			if (_lastSingleTap.ts == 0) // i.e. no previous tap to compare with
+			{
+				return false;
+			}
+
+			return _lastSingleTap.id == GetPointerIdentifier(down)
+				&& down.Timestamp - _lastSingleTap.ts <= MultiTapMaxDelayMicroseconds
+				&& !IsOutOfTapRange(_lastSingleTap.position, GetTapRangePosition(down));
+		}
 		#endregion
 
 		#region Dragging
@@ -267,6 +355,9 @@ namespace Windows.UI.Input
 		private static readonly CheckButton LeftButton = (global::Microsoft.UI.Input.PointerPoint point) => point.Properties.IsLeftButtonPressed;
 		private static readonly CheckButton RightButton = (global::Microsoft.UI.Input.PointerPoint point) => point.Properties.IsRightButtonPressed;
 		private static readonly CheckButton BarrelButton = (global::Microsoft.UI.Input.PointerPoint point) => point.Properties.IsBarrelButtonPressed;
+
+		private Point GetTapRangePosition(global::Microsoft.UI.Input.PointerPoint point)
+			=> MeasuresTapRangeInWindow ? point.RawPosition : point.Position;
 
 		private static ulong GetPointerIdentifier(global::Microsoft.UI.Input.PointerPoint point)
 		{

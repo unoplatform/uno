@@ -2,6 +2,7 @@
 
 using System;
 using System.Linq;
+using System.Threading;
 using System.Collections.Generic;
 using SampleControl.Entities;
 using Microsoft.UI.Xaml.Data;
@@ -207,8 +208,12 @@ namespace SampleControl.Presentation
 			get => _categories;
 			set
 			{
+				var selected = _selectedCategory;
 				_categories = value;
 				RaisePropertyChanged();
+
+				// After the bindings: WinUI's ListView drops its selection on a new ItemsSource and writes null back.
+				RemapSelectedCategory(selected);
 			}
 		}
 
@@ -260,13 +265,6 @@ namespace SampleControl.Presentation
 #if !HAS_UNO
 				return "WinUI";
 #else
-				var renderingType =
-#if __SKIA__
-					"Skia";
-#else
-					"Native";
-#endif
-
 				string targetPlatform;
 				if (OperatingSystem.IsAndroid())
 				{
@@ -301,16 +299,27 @@ namespace SampleControl.Presentation
 					targetPlatform = "Unknown";
 				}
 
-				return $"{renderingType} {targetPlatform}";
+				return RenderingInfo.Current is { } rendering
+					? $"{RenderingInfo.GetRendererName(rendering)} {targetPlatform}"
+					: targetPlatform;
 #endif
 			}
 		}
+
+		/// <summary>The graphics API, library and GPU in use; empty until the renderer is known, and on WinUI.</summary>
+		public static string RenderingDetails
+#if HAS_UNO
+			=> RenderingInfo.Current is { } rendering ? RenderingInfo.GetDetails(rendering) : "";
+#else
+			=> "";
+#endif
 
 		public static string DefaultAppTitle
 		{
 			get
 			{
-				var appTitle = $"Uno Samples ({TargetPlatform})";
+				var details = RenderingDetails;
+				var appTitle = $"Uno Samples ({TargetPlatform}{(details.Length > 0 ? ": " : "")}{details})";
 
 				var repositoryPath = RepositoryPath;
 				appTitle += $" [{repositoryPath}]";
@@ -435,6 +444,10 @@ namespace SampleControl.Presentation
 			}
 		}
 
+		/// <summary>
+		/// Whether the current sample is a favorite. Setting a value that differs from the persisted state
+		/// persists it, so a TwoWay toggle button needs no command. Rapid toggles are serialised and the last one wins.
+		/// </summary>
 		public bool IsFavoritedSample
 		{
 			get => _isFavoritedSample;
@@ -442,6 +455,11 @@ namespace SampleControl.Presentation
 			{
 				_isFavoritedSample = value;
 				RaisePropertyChanged();
+
+				if (CurrentSelectedSample is { } sample && value != IsPersistedFavorite(sample))
+				{
+					_ = PersistRequestedFavoriteAsync(sample);
+				}
 			}
 		}
 
@@ -578,8 +596,7 @@ namespace SampleControl.Presentation
 			{
 				if (value)
 				{
-					SetRootTheme(ElementTheme.Dark);
-					RaisePropertyChanged();
+					SetAppTheme(ElementTheme.Dark);
 				}
 			}
 		}
@@ -591,8 +608,7 @@ namespace SampleControl.Presentation
 			{
 				if (value)
 				{
-					SetRootTheme(ElementTheme.Light);
-					RaisePropertyChanged();
+					SetAppTheme(ElementTheme.Light);
 				}
 			}
 		}
@@ -604,10 +620,17 @@ namespace SampleControl.Presentation
 			{
 				if (value)
 				{
-					SetRootTheme(ElementTheme.Default);
-					RaisePropertyChanged();
+					SetAppTheme(ElementTheme.Default);
 				}
 			}
+		}
+
+		private void RaiseThemeFlagsChanged()
+		{
+			RaisePropertyChanged(nameof(IsAppThemeDark));
+			RaisePropertyChanged(nameof(IsAppThemeLight));
+			RaisePropertyChanged(nameof(IsAppThemeSystem));
+			RaisePropertyChanged(nameof(AppThemeIndex));
 		}
 
 		private ElementTheme GetRootTheme()
