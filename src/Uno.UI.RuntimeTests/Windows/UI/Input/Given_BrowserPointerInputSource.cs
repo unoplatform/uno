@@ -140,13 +140,39 @@ public class Given_BrowserPointerInputSource
 		CollectionAssert.AreEqual(new[] { 1 }, deltas);
 	}
 
-	private static List<int> RaiseWheelEvents(double wheelDeltaX, double wheelDeltaY, int count)
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24703")]
+	[DataRow(true)]
+	[DataRow(false)]
+	public void When_WheelDelta_Held_Back_Then_Result_Follows_Last_Raised_Event(bool handled)
+	{
+		// The third tick is the first one raised, and the ones after it only add to the remainder.
+		var results = new List<int>();
+		RaiseWheelEvents(wheelDeltaX: 0, wheelDeltaY: -0.4, count: 4, handled, results);
+		RaiseWheelEvents(wheelDeltaX: 0.4, wheelDeltaY: 0, count: 4, handled, results);
+
+		const int Ok = 0;
+		const int PreventDefault = 2;
+		var raised = handled ? PreventDefault : Ok;
+
+		// Until the app has seen a wheel event, the browser must not act on the input it has not received yet.
+		CollectionAssert.AreEqual(
+			new[] { PreventDefault, PreventDefault, raised, raised, PreventDefault, PreventDefault, raised, raised },
+			results);
+	}
+
+	private static List<int> RaiseWheelEvents(double wheelDeltaX, double wheelDeltaY, int count, bool handled = false, List<int>? results = null)
 	{
 		var type = ResolveBrowserPointerInputSourceType();
 		var source = CreateUninitializedSource(type);
 
 		var deltas = new List<int>();
-		TypedEventHandler<object, PointerEventArgs> handler = (_, e) => deltas.Add(e.CurrentPoint.Properties.MouseWheelDelta);
+		TypedEventHandler<object, PointerEventArgs> handler = (_, e) =>
+		{
+			deltas.Add(e.CurrentPoint.Properties.MouseWheelDelta);
+			e.Handled = handled;
+		};
 
 		var wheelChanged = type.GetEvent("PointerWheelChanged")!;
 		wheelChanged.AddEventHandler(source, handler);
@@ -156,7 +182,7 @@ public class Given_BrowserPointerInputSource
 			var onNativeEvent = type.GetMethod("OnNativeEvent", BindingFlags.NonPublic | BindingFlags.Static)!;
 			for (var i = 0; i < count; i++)
 			{
-				onNativeEvent.Invoke(null, new object[]
+				var result = onNativeEvent.Invoke(null, new object[]
 				{
 					source,
 					(byte)Wheel,
@@ -176,6 +202,7 @@ public class Given_BrowserPointerInputSource
 					wheelDeltaY,
 					/* hasRelatedTarget */ false,
 				});
+				results?.Add((int)result!);
 			}
 		}
 		finally
