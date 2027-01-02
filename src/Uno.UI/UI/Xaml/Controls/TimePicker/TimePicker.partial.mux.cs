@@ -81,8 +81,8 @@ partial class TimePicker
 		this.DefaultStyleKey = typeof(TimePicker);
 		m_is12HourClock = false;
 		m_reactionToSelectionChangeAllowed = false;
-		m_defaultTime = new TimeSpan(GetNullTimeSentinelValue());
-		m_currentTime = new TimeSpan(GetNullTimeSentinelValue());
+		m_defaultTime = new TimeSpan(NullTimeSentinelValue);
+		m_currentTime = new TimeSpan(NullTimeSentinelValue);
 		PrepareState();
 #if HAS_UNO
 		Unloaded += OnUnloaded;
@@ -281,7 +281,7 @@ partial class TimePicker
 
 				// When SelectedTime is set to null, we set Time to a sentinel value that also represents null,
 				// and vice-versa.
-				if (newValue.Ticks != GetNullTimeSentinelValue())
+				if (newValue.Ticks != NullTimeSentinelValue)
 				{
 					{
 						m_isPropagatingTime = true;
@@ -402,7 +402,7 @@ partial class TimePicker
 		// Create and populate the selected value changed event args
 		var selectedValueChangedEventArgs = new TimePickerSelectedValueChangedEventArgs();
 
-		if (oldValue.Ticks != GetNullTimeSentinelValue())
+		if (oldValue.Ticks != NullTimeSentinelValue)
 		{
 			selectedValueChangedEventArgs.OldTime = oldValue;
 		}
@@ -411,7 +411,7 @@ partial class TimePicker
 			selectedValueChangedEventArgs.OldTime = null;
 		}
 
-		if (newValue.Ticks != GetNullTimeSentinelValue())
+		if (newValue.Ticks != NullTimeSentinelValue)
 		{
 			selectedValueChangedEventArgs.NewTime = newValue;
 		}
@@ -486,7 +486,7 @@ partial class TimePicker
 
 		// Check the value of time, we do not accept negative timespan values
 		// except for the null-time sentinel value.
-		if (time.Ticks == GetNullTimeSentinelValue())
+		if (time.Ticks == NullTimeSentinelValue)
 		{
 			coercedTime = time;
 			return coercedTime;
@@ -1592,18 +1592,17 @@ partial class TimePicker
 
 	private static TimeSpan GetNullTimeSentinel()
 	{
-		return new TimeSpan(GetNullTimeSentinelValue());
+		return new TimeSpan(NullTimeSentinelValue);
 	}
 
-	private static long GetNullTimeSentinelValue()
-	{
-		return -1;
-	}
+	// TODO Uno specific: WinUI has a GetNullTimeSentinelValue function. ILLink inlines that as a longer instruction without
+	// widening the short branches around it, which made OnPropertyChanged2 invalid in trimmed apps.
+	private const long NullTimeSentinelValue = -1;
 
 #if false // Unused in WinUI
 	private TimeSpan GetCurrentTime()
 	{
-		if (m_currentTime.Ticks == GetNullTimeSentinelValue())
+		if (m_currentTime.Ticks == NullTimeSentinelValue)
 		{
 			var calendar = CreateNewCalendar(s_strTwelveHourClock);
 			calendar.SetToNow();
