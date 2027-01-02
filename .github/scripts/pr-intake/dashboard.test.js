@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { run } = require('./dashboard');
+const { run, resolvePullNumbers } = require('./dashboard');
 const { DASHBOARD_MARKER, parseState } = require('./state');
 
 const GOOD_BODY = '**GitHub Issue:** closes #1\n\n## PR Type:\n- [x] 🐞 Bugfix\n';
@@ -89,7 +89,14 @@ function fakeGitHub({ pr = makePr(), files = ['src/a.cs', 'src/Uno.UI.RuntimeTes
 const core = { info() { }, warning() { } };
 const repo = { owner: 'unoplatform', repo: 'uno' };
 const prEvent = pr => ({ eventName: 'pull_request_target', repo, payload: { pull_request: pr } });
-const runWith = (github, context, env = {}) => run({ github, context, core, env, overrides: { sleep: async () => { }, now: '2026-12-02T00:00:00Z' } });
+/** Same as the workflow: resolve the PRs of the event, then one run per PR. */
+async function runWith(github, context, env = {}) {
+	const outcomes = [];
+	for (const number of await resolvePullNumbers({ github, context, env })) {
+		outcomes.push(await run({ github, context, core, env: { ...env, PR_NUMBER: String(number) }, overrides: { sleep: async () => { }, now: '2026-12-02T00:00:00Z' } }));
+	}
+	return outcomes;
+}
 
 test('a passing PR gets a dashboard comment and a success status', async () => {
 	const pr = makePr();
@@ -221,14 +228,37 @@ test('the author can waive a check; the waiver is stored and shown', async () =>
 	assert.equal(github.calls.statuses.at(-1).state, 'success', 'waiver survives later events');
 });
 
-test('a stranger cannot waive; they get a reply', async () => {
+test('a stranger cannot waive, and gets no reply to spam the PR with', async () => {
 	const pr = makePr({ body: '## PR Type:\n- [x] 🐞 Bugfix\n' });
 	const github = fakeGitHub({ pr });
 	await runWith(github, commentEvent('/intake ignore "Issue linked" "nah"', 'mallory'));
 	const dashboard = github.comments.find(c => c.body.includes(DASHBOARD_MARKER));
 	assert.deepEqual(parseState(dashboard.body).waivers, {});
-	assert.ok(github.calls.created.some(b => /Only the PR author or a maintainer/.test(b)));
+	assert.equal(github.calls.created.length, 1, 'only the dashboard');
+	assert.deepEqual(github.calls.reactions, []);
 	assert.equal(github.calls.statuses.at(-1).state, 'failure');
+});
+
+test('the author gets a reply to a wrong command', async () => {
+	const github = fakeGitHub();
+	await runWith(github, commentEvent('/intake ignore "nope" "x"'));
+	assert.ok(github.calls.created.some(b => /Unknown check/.test(b)));
+});
+
+test('a command whose own run was replaced in the queue is handled by the next run, once', async () => {
+	const pr = makePr({ body: '## PR Type:\n- [x] 🐞 Bugfix\n' });
+	const github = fakeGitHub({ pr });
+	await runWith(github, prEvent(pr));
+	github.comments.push({ id: 500, body: '/intake ignore "Issue linked" "Tracked internally"', user: { login: 'alice', type: 'User' } });
+	const ciDone = { eventName: 'check_run', repo, payload: { check_run: { name: 'Uno.UI - CI', head_sha: 'abc123', pull_requests: [{ number: 7 }] } } };
+	await runWith(github, ciDone);
+	assert.equal(github.calls.statuses.at(-1).state, 'success');
+
+	github.comments.push({ id: 501, body: '/intake unignore "Issue linked"', user: { login: 'alice', type: 'User' } });
+	await runWith(github, ciDone);
+	await runWith(github, prEvent(pr));
+	assert.equal(github.calls.statuses.at(-1).state, 'failure', 'the old ignore is not applied again');
+	assert.deepEqual(github.calls.reactions, ['+1', '+1']);
 });
 
 test('a maintainer can waive on someone else\'s PR', async () => {
@@ -268,9 +298,14 @@ test('check_run on a fork PR finds the PR by head SHA', async () => {
 	const pr = makePr();
 	const github = fakeGitHub({ pr, searchItems: [{ number: 7 }] });
 	await runWith(github, prEvent(pr));
+	assert.deepEqual(await resolvePullNumbers({ github, env: {}, context: { eventName: 'check_run', repo, payload: { check_run: { head_sha: 'other', pull_requests: [] } } } }), [], 'a PR that only mentions the SHA');
 	const event = { eventName: 'check_run', repo, payload: { check_run: { name: 'Uno.UI - CI', head_sha: 'abc123', pull_requests: [] } } };
 	const outcomes = await runWith(github, event);
 	assert.equal(outcomes.length, 1);
+});
+
+test('a PR number that is not a number is rejected', async () => {
+	await assert.rejects(runWith(fakeGitHub(), { eventName: 'workflow_dispatch', repo, payload: {} }, { PR_NUMBER: '7; x' }), /PR number/);
 });
 
 test('stacked PRs pass the target-branch check', async () => {
