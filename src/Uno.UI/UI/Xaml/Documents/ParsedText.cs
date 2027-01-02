@@ -1101,9 +1101,11 @@ internal readonly struct ParsedText : IParsedText
 	public bool IsBaseDirectionRightToLeft => false;
 
 	// This text isn't spell-checked, so it has no squiggles to draw.
-	public void DrawSpellCheckSquiggles(IDrawingSession session, Color color)
+	public void AddSpellCheckSquiggles(List<SpellCheckSquiggle> squiggles, int firstLine, int lineCount)
 	{
 	}
+
+	public bool HasSpellCheckSquiggles => false;
 
 	internal int LineCount => _renderLines.Count;
 
