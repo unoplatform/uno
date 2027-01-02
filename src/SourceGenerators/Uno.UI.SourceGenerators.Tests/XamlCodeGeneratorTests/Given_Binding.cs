@@ -1139,4 +1139,64 @@ public class Given_Binding
 
 		await test.RunAsync();
 	}
+
+	// Only the value member is an observation root. WinUI rejects the nested type path, so it's covered here
+	// rather than in a page compiled for WinAppSDK: it has to generate code that compiles.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/12608")]
+	public async Task When_Static_XBind_Root_Is_Value_Or_Nested_Type()
+	{
+		var xamlFile = new XamlFile("MainPage.xaml", """
+			<Page x:Class="TestRepro.MainPage"
+				xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+				xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+				xmlns:local="using:TestRepro">
+				<StackPanel>
+					<TextBlock Text="{x:Bind local:StaticData.Item.Name, Mode=OneWay}" />
+					<TextBlock Text="{x:Bind local:StaticData.Nested.Item.Name, Mode=OneWay}" />
+				</StackPanel>
+			</Page>
+			""");
+
+		var test = new Verify.Test(xamlFile)
+		{
+			TestState =
+			{
+				Sources =
+				{
+					"""
+					using Microsoft.UI.Xaml.Controls;
+
+					namespace TestRepro
+					{
+						public class Item
+						{
+							public string Name { get; set; }
+						}
+
+						public static class StaticData
+						{
+							public static Item Item { get; } = new();
+
+							public static class Nested
+							{
+								public static Item Item { get; } = new();
+							}
+						}
+
+						public sealed partial class MainPage : Page
+						{
+							public MainPage()
+							{
+								this.InitializeComponent();
+							}
+						}
+					}
+					"""
+				}
+			}
+		}.AddGeneratedSources();
+
+		await test.RunAsync();
+	}
 }

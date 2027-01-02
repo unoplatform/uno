@@ -75,6 +75,7 @@ namespace Microsoft.UI.Xaml.Data
 		}
 
 		private BindingPath[] _updateSources;
+		private readonly BindingPath[] _staticUpdateSources;
 
 		public string TargetName => TargetPropertyDetails.Property.Name;
 
@@ -191,6 +192,17 @@ namespace Microsoft.UI.Xaml.Data
 					.XBindPropertyPaths
 					.Select(p => new BindingPath(path: p, fallbackValue: null, forAnimations: false, allowPrivateMembers: true)
 					{
+					})
+					.ToArray();
+			}
+
+			if (ParentBinding.XBindStaticPropertyPaths is { } staticPropertyPaths)
+			{
+				_staticUpdateSources = staticPropertyPaths
+					.Paths
+					.Select(path => new BindingPath(path: path, fallbackValue: null, forAnimations: false, allowPrivateMembers: true)
+					{
+						DataContext = staticPropertyPaths.Source
 					})
 					.ToArray();
 			}
@@ -395,6 +407,7 @@ namespace Microsoft.UI.Xaml.Data
 
 				// If this is not an x:Bind
 				&& _updateSources is null
+				&& _staticUpdateSources is null
 
 				// If there's a valid DataContext
 				&& GetWeakDataContext() is { IsAlive: true } weakDataContext)
@@ -680,22 +693,26 @@ namespace Microsoft.UI.Xaml.Data
 							bindingPath.SetWeakDataContext(weakDataContext);
 						}
 					}
-
-					_subscription.Disposable = new DisposableAction(() =>
-					{
-						foreach (var bindingPath in _updateSources)
-						{
-							bindingPath.Expression = null;
-						}
-					});
-
 				}
 				else
 				{
 					_bindingPath.Expression = this;
 					_bindingPath.SetWeakDataContext(weakDataContext);
-					_subscription.Disposable = new DisposableAction(() => _bindingPath.Expression = null);
 				}
+
+				// Static update sources have their DataContext pre-set to the static root objects.
+				// We only need to set their Expression to enable change notifications.
+				if (_staticUpdateSources != null)
+				{
+					foreach (var bindingPath in _staticUpdateSources)
+					{
+						bindingPath.Expression = this;
+					}
+				}
+
+				// A single subscription detaches every source, so that suspending or re-applying
+				// the binding stops the static-rooted sources as well.
+				_subscription.Disposable = new DisposableAction(ClearUpdateSourceExpressions);
 			}
 			else
 			{
@@ -724,6 +741,29 @@ namespace Microsoft.UI.Xaml.Data
 			}
 
 			_isBindingSuspended = false;
+		}
+
+		private void ClearUpdateSourceExpressions()
+		{
+			if (_updateSources != null)
+			{
+				foreach (var bindingPath in _updateSources)
+				{
+					bindingPath.Expression = null;
+				}
+			}
+			else
+			{
+				_bindingPath.Expression = null;
+			}
+
+			if (_staticUpdateSources != null)
+			{
+				foreach (var bindingPath in _staticUpdateSources)
+				{
+					bindingPath.Expression = null;
+				}
+			}
 		}
 
 		internal void OnValueChanged(object o)
@@ -1012,6 +1052,13 @@ namespace Microsoft.UI.Xaml.Data
 					foreach (var updateSource in _updateSources)
 					{
 						updateSource.Dispose();
+					}
+				}
+				if (_staticUpdateSources is not null)
+				{
+					foreach (var staticUpdateSource in _staticUpdateSources)
+					{
+						staticUpdateSource.Dispose();
 					}
 				}
 			}
