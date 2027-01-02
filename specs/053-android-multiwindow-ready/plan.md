@@ -73,6 +73,16 @@ Known gaps of the live multi-window follow-up, each still process-wide or main-w
   main window, as nothing else does yet. Returning to the main task later then adopts that same
   window. Telling the real main task apart would need state persisted across process death;
   until then the restored windows share one wrapper.
+- An activity declared `SingleTask`, which the protocol activation docs ask for, can't host a secondary
+  window: Android ignores `NewDocument | MultipleTask` for it and hands the intent to the running
+  instance, so the window never opens. The samples app declares it too.
+- Activating the main window after its activity finished doesn't bring it back; the next launch does.
+- Activating a secondary window that is already shown doesn't bring its task to the front
+  (`MoveTaskToFront` needs the `REORDER_TASKS` permission).
+- Android silently drops a secondary window launched from the background. Activating the window again
+  once the app is in the foreground asks for it anew.
+- The foldable spanning helper belongs to the activity that created it, so a secondary window reports
+  no spanning.
 
 The de-singletoning work keeps `SupportsMultipleWindows` **`false`**; the follow-up above flips
 it to `true`. Definition of done for the de-singletoning is **per-window instances everywhere,
