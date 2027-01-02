@@ -459,6 +459,12 @@ namespace Microsoft.UI.Xaml.Controls
 				Scroller?.OnPresenterZoomed(_zoomFactor);
 			}
 
+			// Touch and pen pans, their fling and chained pans all set the offsets here.
+			if (updated && options.IsTouch)
+			{
+				Scroller?.ShowScrollIndicatorForManipulation();
+			}
+
 			return success;
 		}
 

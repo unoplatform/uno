@@ -211,6 +211,34 @@ public partial class Given_VisualStateManager
 		}
 	}
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24769")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI ends transitions at once when the system turns animations off, as on CI agents.
+	public async Task When_Transition_Interrupted_Then_Run_Again_State_Entered_Once()
+	{
+		var (control, _) = await LoadStatesControl();
+		var group = VisualStateManager.GetVisualStateGroups((FrameworkElement)VisualTreeHelper.GetChild(control, 0))[0];
+		VisualStateManager.GoToState(control, "Idle", false);
+		var entered = 0;
+		group.CurrentStateChanged += (s, e) => entered += e.NewState?.Name == "AfterTransition" ? 1 : 0;
+
+		// The ScrollViewer's indicators run the same transition this way at each pointer move during its hold.
+		for (var i = 0; i < 3; i++)
+		{
+			VisualStateManager.GoToState(control, "AfterTransition", true);
+			await UITestHelper.WaitForIdle();
+			VisualStateManager.GoToState(control, "Idle", true);
+		}
+
+		VisualStateManager.GoToState(control, "AfterTransition", true);
+		await UITestHelper.WaitForIdle();
+		VisualStateManager.GoToState(control, "AfterTransition", false); // Completes the running transition.
+
+		await UITestHelper.WaitFor(() => entered > 0, message: "The transition should complete.");
+		await UITestHelper.WaitForIdle();
+		Assert.AreEqual(1, entered, "The interrupted transitions should not enter the state again when the transition completes.");
+	}
+
 	private static async Task<(Control control, FrameworkElement bar)> LoadStatesControl()
 	{
 		var root = new When_GoToState_Current_State();
