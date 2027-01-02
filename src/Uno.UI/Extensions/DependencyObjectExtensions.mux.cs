@@ -24,7 +24,7 @@ namespace Uno.UI.Extensions
 		internal static DependencyObject? GetParentInternal(this DependencyObject dependencyObject, bool publicParentOnly = true)
 		{
 			//TODO Uno: Currently we return any parent, regardless of its "publicness".
-			return VisualTreeHelper.GetParent(dependencyObject);
+			return VisualTreeHelper.GetParentCore(dependencyObject);
 			// If the parent is for the inheritance context only the m_pParent field is being repurposed to store
 			// a weakref and is invalid.
 			// If we're asking for the public parent we don't return a parent if it's marked nonpublic

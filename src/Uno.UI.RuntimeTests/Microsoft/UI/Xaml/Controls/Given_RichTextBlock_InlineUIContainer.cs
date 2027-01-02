@@ -1,4 +1,5 @@
 #if HAS_UNO
+using System;
 using System.Linq;
 #endif
 using System.Threading.Tasks;
@@ -10,8 +11,10 @@ using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Uno.UI.DevTools.Input;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
+using Windows.UI.Input.Preview.Injection;
 using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
@@ -311,5 +314,33 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = null;
 			}
 		}
+
+#if HAS_UNO
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27070")]
+		public async Task When_Child_Is_Right_Clicked_ContextRequested_Is_Raised()
+		{
+			var button = new Button { Content = "Embedded" };
+			var SUT = CreateSUT(button, before: "A", after: "B");
+			var contextRequested = 0;
+			button.ContextRequested += (_, _) => contextRequested++;
+
+			using var _ = UITestHelper.ResetWindowContent();
+			await UITestHelper.Load(SUT);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using (var mouse = injector.GetMouse())
+			{
+				mouse.PressRight(button.GetAbsoluteCenter());
+				mouse.ReleaseRight();
+			}
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(1, contextRequested, "Right-clicking a control inside an InlineUIContainer should raise ContextRequested.");
+		}
+#endif
 	}
 }

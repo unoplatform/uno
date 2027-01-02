@@ -162,7 +162,7 @@ namespace Microsoft.UI.Xaml
 				{
 					return true;
 				}
-				current = (current as FrameworkElement)?.Parent ?? Media.VisualTreeHelper.GetParent(current);
+				current = (current as FrameworkElement)?.Parent ?? Media.VisualTreeHelper.GetParentCore(current);
 			}
 			return false;
 		}
@@ -494,7 +494,7 @@ namespace Microsoft.UI.Xaml
 							break;
 						}
 					}
-					current = (current as FrameworkElement)?.Parent ?? Media.VisualTreeHelper.GetParent(current);
+					current = (current as FrameworkElement)?.Parent ?? Media.VisualTreeHelper.GetParentCore(current);
 				}
 			}
 
