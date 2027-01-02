@@ -1485,16 +1485,20 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	{
 		foreach (var contentPresenter in _nativeHosts)
 		{
-			double finalOpacity = 1;
-			UIElement parent = contentPresenter;
-			while (parent is not null)
-			{
-				finalOpacity *= parent.Opacity;
-				parent = parent.GetParent() as UIElement;
-			}
-
-			contentPresenter._nativeElementHostingExtension!.Value.ChangeNativeElementOpacity(contentPresenter.Content, finalOpacity);
+			contentPresenter._nativeElementHostingExtension!.Value.ChangeNativeElementOpacity(contentPresenter.Content, contentPresenter.GetNativeElementOpacity());
 		}
+	}
+
+	/// <summary>The opacity of a hosted native element: nothing else applies the opacity of its ancestors to it.</summary>
+	internal double GetNativeElementOpacity()
+	{
+		double opacity = 1;
+		for (UIElement element = this; element is not null; element = element.GetParent() as UIElement)
+		{
+			opacity *= element.Opacity;
+		}
+
+		return opacity;
 	}
 
 	/// <remarks>
