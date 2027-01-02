@@ -748,23 +748,33 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 			// - Member resources should be all processed prior the resolution can began.
 			var delayedResolutionList = new List<DependencyObject>();
 
-			foreach (var child in unknownContent.Objects)
+			// The dictionary is the XAML scope of what it declares, as for compiled XAML: a style captures it, and a
+			// {StaticResource} to an earlier sibling (a BasedOn style) resolves in it before the dictionary is attached.
+			ResourceResolver.PushSourceToScope(rd);
+			try
 			{
-				var childInstance = LoadObject(child, rootInstance);
-				var resourceKey = GetResourceKey(child);
-				var styleTargetType = childInstance is Style
-					? GetResourceTargetType(child) ?? throw new InvalidOperationException($"No target type was specified (Line {child.LineNumber}:{child.LinePosition}")
-					: default;
-
-				if ((resourceKey ?? styleTargetType) is { } key)
+				foreach (var child in unknownContent.Objects)
 				{
-					rd.Add(key, childInstance);
-				}
+					var childInstance = LoadObject(child, rootInstance);
+					var resourceKey = GetResourceKey(child);
+					var styleTargetType = childInstance is Style
+						? GetResourceTargetType(child) ?? throw new InvalidOperationException($"No target type was specified (Line {child.LineNumber}:{child.LinePosition}")
+						: default;
 
-				if (HasAnyResourceMarkup(child) && childInstance is DependencyObject provider)
-				{
-					delayedResolutionList.Add(provider);
+					if ((resourceKey ?? styleTargetType) is { } key)
+					{
+						rd.Add(key, childInstance);
+					}
+
+					if (HasAnyResourceMarkup(child) && childInstance is DependencyObject provider)
+					{
+						delayedResolutionList.Add(provider);
+					}
 				}
+			}
+			finally
+			{
+				ResourceResolver.PopSourceFromScope();
 			}
 
 			// Delay resolve static resources. Theme resources are resolved here too, so a reference to a sibling
