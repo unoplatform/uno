@@ -985,6 +985,44 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			ctl3.ArrangeCount.Should().Be(1);
 		}
 
+		// Layout doesn't measure anything below a collapsed element until that one is visible, as on WinUI (measured).
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow("Self")]
+		[DataRow("Parent")]
+		[DataRow("GrandParent")]
+		public async Task When_Invalidated_In_A_Collapsed_Element_Then_It_Is_Measured_Once_Visible(string collapsed)
+		{
+			var sut = new MeasureAndArrangeCounter();
+			var parent = new Border { Child = sut };
+			var grandParent = new StackPanel { Children = { parent } };
+			var sibling = new MeasureAndArrangeCounter();
+			var root = new StackPanel { Children = { grandParent, sibling } };
+			await UITestHelper.Load(root, r => r.IsLoaded);
+			UIElement element = collapsed switch { "Self" => sut, "Parent" => parent, _ => grandParent };
+			element.Visibility = Visibility.Collapsed;
+			root.UpdateLayout();
+
+			sut.MeasureCount = 0;
+			for (var i = 0; i < 2; i++)
+			{
+				sibling.MeasureCount = 0;
+				sut.InvalidateMeasure();
+				sibling.InvalidateMeasure();
+				root.UpdateLayout();
+				Assert.AreEqual(1, sibling.MeasureCount, "a visible element beside it is measured");
+				Assert.AreEqual(0, sut.MeasureCount, "nothing in the collapsed element is measured");
+			}
+
+			element.Visibility = Visibility.Visible;
+			root.UpdateLayout();
+			Assert.AreEqual(1, sut.MeasureCount, "it is measured once visible");
+
+			sut.InvalidateMeasure();
+			root.UpdateLayout();
+			Assert.AreEqual(2, sut.MeasureCount, "a later invalidation reaches it");
+		}
+
 #if __SKIA__
 		[TestMethod]
 		[RunsOnUIThread]
