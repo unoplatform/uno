@@ -43,7 +43,8 @@ internal partial class ContextMenuProcessor
 	/// <remarks>
 	/// Ported from WinUI ContextMenuProcessor.cpp:28-44
 	/// </remarks>
-	public void ProcessContextRequestOnKeyboardInput(
+	/// <returns>Whether the key raised a ContextRequested that was handled (a context menu opened, for instance).</returns>
+	public bool ProcessContextRequestOnKeyboardInput(
 		DependencyObject source,
 		VirtualKey virtualKey,
 		VirtualKeyModifiers modifierKeys)
@@ -52,8 +53,10 @@ internal partial class ContextMenuProcessor
 			virtualKey == VirtualKey.Application ||
 			virtualKey == VirtualKey.GamepadMenu)
 		{
-			RaiseContextRequestedEvent(source, new Point(-1, -1), isTouchInput: false);
+			return RaiseContextRequestedEvent(source, new Point(-1, -1), isTouchInput: false);
 		}
+
+		return false;
 	}
 
 	/// <summary>
@@ -70,7 +73,7 @@ internal partial class ContextMenuProcessor
 	/// handled by UIElement.InvokeClassHandler called from RaiseEvent, so we just need
 	/// to raise the event here.
 	/// </remarks>
-	public void RaiseContextRequestedEvent(
+	public bool RaiseContextRequestedEvent(
 		DependencyObject source,
 		Point point,
 		bool isTouchInput)
@@ -99,6 +102,8 @@ internal partial class ContextMenuProcessor
 		{
 			_isContextMenuOnHolding = true;
 		}
+
+		return args.Handled;
 	}
 
 	/// <summary>
