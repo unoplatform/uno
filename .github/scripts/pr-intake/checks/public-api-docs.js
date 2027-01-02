@@ -1,6 +1,6 @@
 'use strict';
 
-const { pass, fail, skip } = require('./helpers');
+const { pass, fail, pending, skip } = require('./helpers');
 
 // Product code only: no generated stubs, tests, samples, generators or build scripts.
 const PRODUCT_FILE = /^src\/.*\.cs$/;
@@ -43,7 +43,10 @@ module.exports = {
 		const unoApi = [];
 		for (const { file, names } of candidates) {
 			const content = await ctx.getFileContent(file.filename);
-			const namespace = NAMESPACE.exec(content ?? '')?.[1];
+			if (!content) {
+				return pending(`Could not read ${file.filename} to check its namespace`);
+			}
+			const namespace = NAMESPACE.exec(content)?.[1];
 			if (namespace && !WINUI_NAMESPACE.test(namespace)) {
 				unoApi.push(`\`${namespace}\`: ${names.slice(0, 5).map(n => `\`${n}\``).join(', ')}`);
 			}

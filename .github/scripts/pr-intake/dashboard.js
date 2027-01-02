@@ -62,12 +62,14 @@ async function latestCheckRuns({ github, owner, repo, sha }) {
 	const runs = await github.paginate(github.rest.checks.listForRef, { owner, repo, ref: sha, filter: 'latest', per_page: 100 });
 	const byName = new Map();
 	for (const run of runs) {
-		const seen = byName.get(run.name);
+		// Per app, so a run with the same name from another app can't hide the real one.
+		const key = `${run.app?.slug}/${run.name}`;
+		const seen = byName.get(key);
 		if (!seen || new Date(run.started_at ?? 0) > new Date(seen.started_at ?? 0)) {
-			byName.set(run.name, run);
+			byName.set(key, run);
 		}
 	}
-	return [...byName.values()].map(r => ({ name: r.name, status: r.status, conclusion: r.conclusion, url: r.html_url, started_at: r.started_at }));
+	return [...byName.values()].map(r => ({ name: r.name, app: r.app?.slug, status: r.status, conclusion: r.conclusion, url: r.html_url, started_at: r.started_at }));
 }
 
 async function findStackParent({ github, owner, repo, baseRef }) {
@@ -132,7 +134,7 @@ async function buildContext({ github, owner, repo, pr, config }) {
 		},
 		files: files.map(f => ({ filename: f.filename, status: f.status, additions: f.additions, deletions: f.deletions, patch: f.patch })),
 		prType: parsePrType(pr.body),
-		ci: summarizeCi(checkRuns, config.ciCheckNames),
+		ci: summarizeCi(checkRuns.filter(r => r.app === config.ciAppSlug), config.ciCheckNames),
 		checkRuns,
 		stackParent: baseAllowed ? null : await findStackParent({ github, owner, repo, baseRef: pr.base.ref }),
 		getFileContent: fileContentLoader({ github, owner, repo, ref: pr.head.sha }),

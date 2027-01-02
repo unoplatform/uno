@@ -5,7 +5,7 @@ const { pass, fail, skip, stripComments, isDocsOnly } = require('./helpers');
 const REFERENCES = [
 	/(?:^|[^\w/#&])#(\d+)\b/, // #123
 	/\b[\w.-]+\/[\w.-]+#(\d+)\b/, // owner/repo#123
-	/https?:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/(\d+)\b/i,
+	/https?:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/(\d+)\b/i,
 ];
 
 function findIssueReference(body) {
