@@ -393,6 +393,8 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		TestServices.InputHelper.Tap(listView);
 
 		await WaitForEvent(suggestionChosenEvent);
+		// The list covers the button and closes only after SuggestionChosen.
+		await TestServices.WindowHelper.WaitForIdle();
 
 		// Ensure the close down the SIP and clear the content.
 		LOG_OUTPUT("CanRaiseSuggestionChosenEvent: Tap on the button1.");
@@ -1436,6 +1438,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 	private async Task PerformValidateTraverseSuggestionList(VerticalAlignment verticalAlign, bool goDownFirst)
 	{
 		AutoSuggestBox autoSuggestBox = null;
+		int textChangedCount = 0;
 		var gotFocusEvent = new TaskCompletionSource<bool>();
 		var textChangedEvent = new TaskCompletionSource<bool>();
 		var popupOpenedEvent = new TaskCompletionSource<bool>();
@@ -1452,7 +1455,12 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			autoSuggestBox.ItemsSource = suggestionList;
 
 			autoSuggestBox.GotFocus += (s, e) => gotFocusEvent.TrySetResult(true);
-			autoSuggestBox.TextChanged += (s, e) => textChangedEvent.TrySetResult(true);
+			// One handler: with two, a single event can complete two waits.
+			autoSuggestBox.TextChanged += (s, e) =>
+			{
+				textChangedCount++;
+				textChangedEvent.TrySetResult(true);
+			};
 
 			rootPanel.Children.Add(autoSuggestBox);
 			TestServices.WindowHelper.WindowContent = rootPanel;
@@ -1476,17 +1484,8 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		await WaitForEvent(textChangedEvent);
 		await WaitForEvent(popupOpenedEvent);
 
-		int textChangedCount = 0;
+		textChangedCount = 0;
 		textChangedEvent = new TaskCompletionSource<bool>();
-
-		await RunOnUIThread(() =>
-		{
-			autoSuggestBox.TextChanged += (s, e) =>
-			{
-				textChangedCount++;
-				textChangedEvent.TrySetResult(true);
-			};
-		});
 
 		// Go in one direction, for the length of the list, and wait for textChangedEvent
 		for (int i = 0; i < suggestionList.Count; i++)

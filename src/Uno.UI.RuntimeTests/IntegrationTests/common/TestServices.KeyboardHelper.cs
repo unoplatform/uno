@@ -189,7 +189,7 @@ namespace Private.Infrastructure
 								await RaiseOnElementDispatcherAsync(element, mainEvent, keyArgs);
 							}
 
-							// Browser synthetic key events do not perform native Tab traversal.
+							// In a browser, Tab on the last element leaves the page. The ported tests expect it to wrap around.
 							if (keyDownCodePos == 0 && vKey == VirtualKey.Tab && !keyArgs.Handled && OperatingSystem.IsBrowser())
 							{
 								await MoveFocusForBrowserTabAsync(
@@ -368,7 +368,10 @@ namespace Private.Infrastructure
 				async Task MoveFocusForBrowserTabAsync(FocusNavigationDirection direction)
 				{
 					await element.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
-						FocusManager.TryMoveFocus(direction, new FindNextElementOptions { SearchRoot = element.XamlRoot.Content }));
+					{
+						FindNextElementOptions options = new() { SearchRoot = element.XamlRoot.Content };
+						(FocusManager.FindNextElement(direction, options) as Control)?.Focus(FocusState.Keyboard);
+					});
 				}
 #endif
 			}
