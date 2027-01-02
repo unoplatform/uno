@@ -2,6 +2,7 @@
 
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference dxaml\phone\lib\TimePickerFlyoutPresenter_Partial.h
 
 using System;
 using System.Collections.Generic;
@@ -41,8 +42,10 @@ partial class TimePickerFlyoutPresenter
 
 	private bool _reactionToSelectionChangeAllowed;
 
-	//// Reference to a Button for invoking the TimePickerFlyout in the form factor APISet
-	//private ButtonBase? _tpFlyoutButton;
+#if false // Unused in WinUI
+	// Reference to a Button for invoking the TimePickerFlyout in the form factor APISet
+	private ButtonBase? _tpFlyoutButton;
+#endif
 
 	private IList<object>? _tpHourSource;
 	private IList<object>? _tpMinuteSource;
@@ -71,6 +74,12 @@ partial class TimePickerFlyoutPresenter
 
 	// Reference to the title presenter
 	private TextBlock? _tpTitlePresenter;
+
+#if false // Unused in WinUI
+	// Reference to the Header content presenter. We need this to collapse the visibility
+	// when the Header and HeaderTemplate are null.
+	private UIElement? _tpHeaderPresenter;
+#endif
 
 	// Reference to background border
 	private Border? _tpBackgroundBorder;
@@ -102,10 +111,12 @@ partial class TimePickerFlyoutPresenter
 	// of creating new calendars.
 	private Calendar? _tpCalendar;
 
+#if false // Unused in WinUI
 	// This DateTimeFormatter will be used over and over when updating the
 	// FlyoutButton content property
-	//private DateTimeFormatter? _tpTimeFormatter;
-	//private string? _strTimeFormatterClockIdentifier;
+	private DateTimeFormatter? _tpTimeFormatter;
+	private string? _strTimeFormatterClockIdentifier;
+#endif
 
 	// Properties pulled from owner TimePickerFlyout
 	private string _clockIdentifier = "";

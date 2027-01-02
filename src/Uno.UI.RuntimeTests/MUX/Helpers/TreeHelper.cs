@@ -174,15 +174,9 @@ internal static class TreeHelper
 
 	internal static IEnumerable<Popup> GetOpenPopups(DependencyObject element)
 	{
-#if WINAPPSDK
-		return VisualTreeHelper.GetOpenPopups(Window.Current);
-#else
 		return VisualTreeHelper.GetOpenPopupsForXamlRoot(GetXamlRoot(element));
-#endif
-
 	}
 
-#if !WINAPPSDK
 	internal static XamlRoot GetXamlRoot(DependencyObject obj)
 	{
 		XamlRoot xamlRoot = default;
@@ -204,5 +198,4 @@ internal static class TreeHelper
 		}
 		return xamlRoot;
 	}
-#endif
 }

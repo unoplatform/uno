@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -10,9 +11,11 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Tests.Common;
 using MUXControlsTestApp.Utilities;
 using Private.Infrastructure;
 using SamplesApp.UITests;
+using Uno.Disposables;
 using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.RuntimeTests.MUX.Helpers;
@@ -329,6 +332,41 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/15256")]
 		public async Task When_Flyout_Closed_FlyoutBase_Closed_Managed() => await When_Flyout_Closed_FlyoutBase_Closed_Invoked(false);
 
+		// The system dialog can't be driven from here, so this raises what its listener calls when a time is set.
+		[TestMethod]
+		[PlatformSensitive]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
+		public async Task When_Time_Picked_In_Native_Dialog_TimeChanged_Is_Raised_Once()
+		{
+			var oldTime = new TimeSpan(9, 30, 0);
+			var newTime = new TimeSpan(10, 45, 0);
+			var timePicker = new TimePicker { SelectedTime = oldTime, UseNativeStyle = true };
+			var changes = new List<(TimeSpan OldTime, TimeSpan NewTime)>();
+			timePicker.TimeChanged += (s, e) => changes.Add((e.OldTime, e.NewTime));
+
+			await UITestHelper.Load(timePicker);
+			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
+
+			Assert.HasCount(1, FlyoutBase.OpenFlyouts);
+			var flyout = (TimePickerFlyout)FlyoutBase.OpenFlyouts[0];
+			try
+			{
+				var onTimeSet = flyout.GetType().GetMethod("AdjustAndSaveTime", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+				Assert.IsNotNull(onTimeSet, "AdjustAndSaveTime should exist on the native flyout");
+				onTimeSet.Invoke(flyout, new object[] { newTime.Hours, newTime.Minutes });
+				await TestServices.WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(newTime, timePicker.Time);
+				Assert.AreEqual(newTime, timePicker.SelectedTime);
+				CollectionAssert.AreEqual(new[] { (oldTime, newTime) }, changes);
+			}
+			finally
+			{
+				flyout.Hide();
+				await TestServices.WindowHelper.WaitForIdle();
+			}
+		}
+
 		private async Task When_Flyout_Closed_FlyoutBase_Closed_Invoked(bool useNative)
 		{
 			// Open flyout, close it via method or via native dismiss, check if event on flyoutbase was invoked
@@ -481,6 +519,33 @@ currentItemCount, $"Should have visible items during fast scrolling at position 
 				await ControlHelper.ClickFlyoutCloseButton(timePicker, false /* isAccept */);
 				await TestServices.WindowHelper.WaitForIdle();
 			}
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // TimePicker.FlyoutPresenterStyle is Uno-only
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task When_Flyout_Opened_Default_Shadow_Follows_Presenter_Style(bool isDefaultShadowEnabled)
+		{
+			var timePicker = new TimePicker();
+#if HAS_UNO
+			var style = new Style(typeof(TimePickerFlyoutPresenter));
+			style.Setters.Add(new Setter(TimePickerFlyoutPresenter.IsDefaultShadowEnabledProperty, isDefaultShadowEnabled));
+			timePicker.UseNativeStyle = false;
+			timePicker.FlyoutPresenterStyle = style;
+#endif
+			await UITestHelper.Load(timePicker);
+			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
+
+			var presenter = await DateTimePickerHelper.GetOpenTimePickerFlyoutPresenter();
+			var hasShadow = presenter.Shadow is ThemeShadow;
+			var elevation = presenter.Translation.Z;
+
+			await ControlHelper.ClickFlyoutCloseButton(timePicker, false /* isAccept */);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(isDefaultShadowEnabled, hasShadow);
+			Assert.AreEqual(isDefaultShadowEnabled ? 32f : 0f, elevation);
 		}
 
 		class MyContext

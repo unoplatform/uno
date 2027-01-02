@@ -2,6 +2,7 @@
 
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference dxaml\xcp\dxaml\lib\TimePicker_Partial.h
 
 //  Abstract:
 //      Represents TimePicker control. TimePicker is a XAML UI control that allows
@@ -103,7 +104,6 @@ partial class TimePicker
 
 	// Events and references used to respond to Window.Activated
 	private readonly SerialDisposable m_windowActivatedHandler = new();
-	// private readonly SerialDisposable m_loadedEventHandler = new();
 
 	// The default Time value if no Time is set.
 	private TimeSpan m_defaultTime;

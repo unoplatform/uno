@@ -1,5 +1,6 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference dxaml\phone\lib\TimePickerFlyout_Partial.cpp
 
 using System;
 using Uno.Disposables;
@@ -25,49 +26,32 @@ partial class TimePickerFlyout
 	private const string s_strHourFormat = "{hour.integer(1)}";
 	private const long s_timeSpanTicksPerMinute = TimeSpan.TicksPerMinute;
 	private const long s_timeSpanTicksPerHour = TimeSpan.TicksPerHour;
-	//private const long s_timeSpanTicksPerDay = TimeSpan.TicksPerDay;
+#if false // Unused in WinUI
+	private const long s_timeSpanTicksPerDay = TimeSpan.TicksPerDay;
+#endif
 
 	/// <summary>
 	/// Represents a control that allows a user to pick a time value.
 	/// </summary>
 	public TimePickerFlyout()
 	{
-		_asyncOperationManager = new FlyoutAsyncOperationManager<TimeSpan?>(this, () => default); // TODO:MZ: Which params should be here?
 		InitializeImpl();
 	}
-
-	//~TimePickerFlyout()
-	//{
-	//    ASYNCTRACE("TimePickerFlyout deructor called.");
-	//}
 
 	private void InitializeImpl()
 	{
 		FlyoutBase spFlyoutBase = this;
-
-		// base.InitializeImpl();
-
-		//(GetActivationFactory(
-		//		 stringReference(RuntimeClass_Microsoft_UI_Xaml_Controls_Primitives_PickerFlyoutBase),
-		//		 &spInnerFactory));
-		//(spInnerFactory.CreateInstance(
-		//		 (ITimePickerFlyout*)(this),
-		//		 &spInnerInspectable,
-		//		 &spInnerInstance));
-
-		//(SetComposableBasePointers(
-		//		 spInnerInspectable,
-		//		 spInnerFactory));
-
-		//(QueryInterface(
-		//	__uuidof(FlyoutBase),
-		//	&spFlyoutBase));
 
 		spFlyoutBase.Opening += OnOpening;
 
 		spFlyoutBase.Opened += OnOpened;
 
 		spFlyoutBase.Closed += OnClosed;
+
+		_asyncOperationManager = new FlyoutAsyncOperationManager<TimeSpan?>(
+			this,
+			// Cancellation value provider function
+			() => null);
 
 		{
 			spFlyoutBase.UsePickerFlyoutTheme = true;
@@ -99,15 +83,19 @@ partial class TimePickerFlyout
 	protected override Control CreatePresenter()
 	{
 		_tpPresenter = new TimePickerFlyoutPresenter();
+#if HAS_UNO
+		// TODO Uno specific: The presenter can be styled per flyout.
 		if (TimePickerFlyoutPresenterStyle is not null)
 		{
 			_tpPresenter.Style = TimePickerFlyoutPresenterStyle;
 		}
-		// TODO: Uno specific: This is a workaround to avoid the popup to be shown at the wrong position briefly #15031
+
+		// TODO Uno specific: Avoid the popup being shown at the wrong position briefly #15031
 		if (_tpTarget is not null)
 		{
 			_tpPresenter.Opacity = 0.0;
 		}
+#endif
 
 		return _tpPresenter;
 	}
@@ -145,8 +133,10 @@ partial class TimePickerFlyout
 		{
 			var point = DateTimePickerFlyoutHelper.CalculatePlacementPosition(_tpTarget, _tpPresenter);
 			PlaceFlyoutForDateTimePicker(point);
-			// TODO: Uno specific: This is a workaround to avoid the popup to be shown at the wrong position briefly #15031
+#if HAS_UNO
+			// TODO Uno specific: Avoid the popup being shown at the wrong position briefly #15031
 			_tpPresenter.Opacity = 1.0;
+#endif
 		}
 
 		//Hook up OnAcceptClick and OnDismissClick event handlers:
