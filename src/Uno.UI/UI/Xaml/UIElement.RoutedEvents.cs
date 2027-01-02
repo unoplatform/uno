@@ -1102,12 +1102,9 @@ namespace Microsoft.UI.Xaml
 		/// </remarks>
 		private void InvokeClassHandler(RoutedEvent routedEvent, RoutedEventArgs args)
 		{
-			// WinUI dispatches every class handler (the OnXxx overrides, ContextRequested included) through
-			// CEventManager::RaiseUIElementEvents / RaiseControlEvents, both of which drop the callback's
-			// HRESULT: a failing class handler neither aborts the raise nor stops the bubbling. Mirror that
-			// for all class handlers -- e.g. ItemsRepeater rejecting a BringIntoViewRequested that targets
-			// the repeater itself, which WinUI throws on too and swallows here (uno#21421).
-			// This covers overrides only; event subscriptions run through InvokeHandlers and still propagate.
+			// WinUI's CEventManager::RaiseUIElementEvents / RaiseControlEvents drop the class handler's HRESULT, so a
+			// failing override doesn't stop the route, e.g. ItemsRepeater rejecting a request that targets itself (uno#21421).
+			// Event subscriptions don't come through here: their exceptions are still reported by InvokeAppHandler.
 			try
 			{
 				InvokeClassHandlerCore(routedEvent, args);
