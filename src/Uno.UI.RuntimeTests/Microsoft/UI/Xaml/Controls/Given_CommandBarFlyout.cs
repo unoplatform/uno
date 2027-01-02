@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -126,6 +127,82 @@ public class Given_CommandBarFlyout
 		}
 	}
 #endif
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22633")]
+	public async Task When_Reopened_Collapsed_After_Expanded_Then_Width_Is_Collapsed()
+	{
+		var flyout = new CommandBarFlyout();
+		flyout.PrimaryCommands.Add(new AppBarButton { Icon = new SymbolIcon(Symbol.Home) });
+		flyout.SecondaryCommands.Add(new AppBarButton { Label = "A rather long secondary command" });
+
+		var button = new Button { Content = "Open CommandBarFlyout" };
+		await UITestHelper.Load(button);
+		CommandBarFlyoutCommandBar commandBar = null;
+
+		try
+		{
+			var contentRoot = await Show(FlyoutShowMode.Transient);
+			await TestServices.WindowHelper.WaitFor(() => contentRoot.ActualWidth > 0);
+			await TestServices.WindowHelper.WaitForIdle();
+			var collapsedWidth = contentRoot.ActualWidth;
+
+			// The collapse transition ends after the flyout closed, and only then holds or releases the width.
+			var collapsed = false;
+			var layoutRoot = (FrameworkElement)commandBar.FindVisualChildByName("LayoutRoot");
+			var expansionStates = VisualStateManager.GetVisualStateGroups(layoutRoot).Single(g => g.Name == "ExpansionStates");
+			foreach (var transition in expansionStates.Transitions.Where(t => t.To == "Collapsed"))
+			{
+				transition.Storyboard.Completed += (s, e) => collapsed = true;
+			}
+
+			await Hide();
+
+			contentRoot = await Show(FlyoutShowMode.Standard);
+			await TestServices.WindowHelper.WaitFor(() => contentRoot.ActualWidth > collapsedWidth + 1, 5000, "The flyout should be wider when expanded.");
+			await TestServices.WindowHelper.WaitForIdle();
+			await Hide();
+			await TestServices.WindowHelper.WaitFor(() => collapsed, 5000, "The collapse transition should end.");
+
+			contentRoot = await Show(FlyoutShowMode.Transient);
+			await TestServices.WindowHelper.WaitFor(
+				() => contentRoot.ActualWidth,
+				collapsedWidth,
+				width => $"The flyout reopened with a width of {width} instead of {collapsedWidth}.",
+				(actual, expected) => Math.Abs(actual - expected) <= 1,
+				timeoutMS: 5000);
+		}
+		finally
+		{
+			flyout.Hide();
+			await TestServices.WindowHelper.WaitForIdle();
+			TestServices.WindowHelper.WindowContent = null;
+		}
+
+		async Task<FrameworkElement> Show(FlyoutShowMode showMode)
+		{
+			flyout.ShowAt(button, new FlyoutShowOptions { ShowMode = showMode });
+			await TestServices.WindowHelper.WaitFor(() => flyout.IsOpen);
+
+			await TestServices.WindowHelper.WaitFor(() =>
+				(commandBar = VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot)
+					.Select(p => (p.Child as FlyoutPresenter)?.Content as CommandBarFlyoutCommandBar)
+					.FirstOrDefault(c => c is not null)) is not null);
+			await TestServices.WindowHelper.WaitFor(() => commandBar.IsOpen == (showMode == FlyoutShowMode.Standard));
+
+			FrameworkElement contentRoot = null;
+			await TestServices.WindowHelper.WaitFor(() =>
+				(contentRoot = commandBar.FindVisualChildByName("ContentRoot") as FrameworkElement) is not null);
+			return contentRoot;
+		}
+
+		async Task Hide()
+		{
+			flyout.Hide();
+			await TestServices.WindowHelper.WaitFor(() => !flyout.IsOpen);
+			await TestServices.WindowHelper.WaitForIdle();
+		}
+	}
 
 	// CommandBarFlyout first-open flash — kahua-private #480. Commands are logical-only at open time
 	// (reparented under the presenter only on the next layout pass), so a {ThemeResource} brush must

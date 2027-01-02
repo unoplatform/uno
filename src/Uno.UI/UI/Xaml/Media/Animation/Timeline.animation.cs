@@ -76,7 +76,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 			private string[] GetTraceProperties() => _owner?.GetTraceProperties();
 
-			private void ClearValue() => _owner?.ClearValue();
 			private void SetValue(object value) => _owner?.SetValue(value);
 			private object GetValue() => _owner?.GetValue();
 			private bool NeedsRepeat(Stopwatch activeDuration, int replayCount) => _owner?.NeedsRepeat(activeDuration, replayCount) ?? false;
@@ -119,8 +118,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 				_animator?.Cancel(); // stop could be called before the initialization
 				_startingValue = null;
-				ClearValue();
-				_owner?.ReleaseControlOfTarget();
+				_owner?.ClearValueAndReleaseControl();
 				State = TimelineState.Stopped;
 			}
 
@@ -344,8 +342,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				{
 					State = TimelineState.Stopped;
 
-					ClearValue();
-					_owner?.ReleaseControlOfTarget();
+					_owner?.ClearValueAndReleaseControl();
 				}
 
 				_owner.OnCompleted();
@@ -360,7 +357,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				// Failed - Put back the initial state, and don't try to replay.
 				State = TimelineState.Stopped;
 
-				ClearValue();
+				_owner?.ClearValueAndReleaseControl();
 
 				_owner.OnFailed();
 			}
