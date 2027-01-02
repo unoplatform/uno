@@ -619,7 +619,7 @@ In this sample application, you will be adopting the Model-View-ViewModel (MVVM)
     ```
 
     > [!NOTE]
-    > As **WASM** is currently single-threaded, the **Uno.WASM** implementation of `DispatcherQueue.HasThreadAccess` always returns `false` by default. This default has been chosen to prevent live-locking for certain frameworks that expect a multi-threaded environment. This app overrides that default WASM behavior here via conditional compilation and always invokes the callback directly on WASM.
+    > In the default single-threaded **WASM** configuration, the **Uno.WASM** implementation of `DispatcherQueue.HasThreadAccess` always returns `false`. This behavior has been chosen to prevent live-locking for certain frameworks that expect a multi-threaded environment. This app overrides that default WASM behavior here via conditional compilation and always invokes the callback directly on WASM. For the opt-in multithreading configuration, see [WebAssembly Multithreading](xref:Uno.Features.WasmMultithreading).
 
     In XAML applications, control bindings should only be updated on the UI thread, therefore this code uses the value of **hasThreadAccess** to determine if the callback can be directly invoked. If not, the **DispatcherQueue.TryEnqueue** method is used to execute the callback on the UI Thread. This method is used when setting properties and whenever bound collections are updated, to ensure the collection views (such as GridView, ListView, etc.) are updated.
 

@@ -26,8 +26,6 @@ See the [migration guide](xref:Uno.Development.MigratingToUno7) if you are upgra
 
 .NET code [must be Ahead-Of-Time (AOT) compiled to run on iOS](https://learn.microsoft.com/xamarin/ios/internals/limitations), as a fundamental platform limitation. As a result, a few APIs that require runtime code generation (eg `System.Reflection.Emit`) do not work. This includes code that uses the `dynamic` keyword.
 
-### WebAssembly is single-threaded
+### WebAssembly is single-threaded by default
 
-Currently, WebAssembly code in the browser executes on a single thread. This limitation is expected to be lifted in the future, but for now, code that expects additional threads to be available may not function as expected.
-
-[This GitHub issue](https://github.com/unoplatform/uno/issues/2302) tracks support for multi-threading on WebAssembly in Uno Platform.
+By default, WebAssembly code in the browser executes on a single thread, and code that expects additional threads to be available may not function as expected. Opt-in multithreading is available for `net10.0-browserwasm` through `WasmEnableThreads`, but the underlying .NET feature is still experimental. See [WebAssembly Multithreading](xref:Uno.Features.WasmMultithreading) for its requirements and limitations.
