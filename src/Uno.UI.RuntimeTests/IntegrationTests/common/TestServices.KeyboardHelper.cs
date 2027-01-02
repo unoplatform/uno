@@ -190,7 +190,7 @@ namespace Private.Infrastructure
 							}
 
 							// Browser synthetic key events do not perform native Tab traversal.
-							if (keyDownCodePos == 0 && vKey == VirtualKey.Tab && OperatingSystem.IsBrowser())
+							if (keyDownCodePos == 0 && vKey == VirtualKey.Tab && !keyArgs.Handled && OperatingSystem.IsBrowser())
 							{
 								await MoveFocusForBrowserTabAsync(
 									activeModifiers.HasFlag(VirtualKeyModifiers.Shift)

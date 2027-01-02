@@ -1749,7 +1749,119 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 		}
 
+#if !WINAPPSDK // GetTemplateChild is protected in UWP while public in Uno.
 		[TestMethod]
+		public async Task When_TextBoxStyle_Changes_Then_Old_Setters_Are_Removed()
+		{
+			static Style CreateStyle(params (DependencyProperty Property, object Value)[] setters)
+			{
+				var style = new Style(typeof(TextBox));
+				foreach (var (property, value) in setters)
+				{
+					style.Setters.Add(new Setter(property, value));
+				}
+
+				return style;
+			}
+
+			var unstyled = new AutoSuggestBox { Width = 200 };
+			var SUT = new AutoSuggestBox
+			{
+				Width = 200,
+				TextBoxStyle = CreateStyle(
+					(Control.BackgroundProperty, new SolidColorBrush(Microsoft.UI.Colors.Green)),
+					(FrameworkElement.MarginProperty, new Thickness(5))),
+			};
+			await UITestHelper.Load(new StackPanel { Children = { unstyled, SUT } });
+			var unstyledTextBox = (TextBox)unstyled.GetTemplateChild("TextBox");
+			var textBox = (TextBox)SUT.GetTemplateChild("TextBox");
+			Assert.AreEqual(Microsoft.UI.Colors.Green, ((SolidColorBrush)textBox.Background).Color);
+
+			SUT.TextBoxStyle = CreateStyle((Control.BackgroundProperty, new SolidColorBrush(Microsoft.UI.Colors.Red)));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(Microsoft.UI.Colors.Red, ((SolidColorBrush)textBox.Background).Color);
+			Assert.AreEqual(unstyledTextBox.Margin, textBox.Margin);
+
+			SUT.ClearValue(AutoSuggestBox.TextBoxStyleProperty);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual((unstyledTextBox.Background as SolidColorBrush)?.Color, (textBox.Background as SolidColorBrush)?.Color);
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Template_Reapplied_While_List_Is_Above_Then_List_Has_Items()
+		{
+			var SUT = new AutoSuggestBox
+			{
+				VerticalAlignment = VerticalAlignment.Bottom,
+				ItemsSource = new List<string> { "a1", "a2", "a3" },
+			};
+
+			try
+			{
+				await UITestHelper.Load(new Border { Height = WindowHelper.XamlRoot.Size.Height - 50, Child = SUT }, b => b.IsLoaded);
+
+				SUT.IsSuggestionListOpen = true;
+				await WindowHelper.WaitForIdle();
+				var list = (ListView)SUT.GetTemplateChild("SuggestionsList");
+				Assert.AreEqual("a3", list.Items[0], "The list should open above, in reverse order");
+
+				SUT.IsSuggestionListOpen = false;
+				var template = SUT.Template;
+				SUT.Template = null;
+				SUT.Template = template;
+				SUT.ApplyTemplate();
+				await WindowHelper.WaitForIdle();
+
+				var newList = (ListView)SUT.GetTemplateChild("SuggestionsList");
+				Assert.AreNotSame(list, newList);
+				SUT.IsSuggestionListOpen = true;
+				await WindowHelper.WaitForIdle();
+				CollectionAssert.AreEqual(new[] { "a3", "a2", "a1" }, newList.Items.ToArray());
+			}
+			finally
+			{
+				SUT.IsSuggestionListOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		public async Task When_App_Overrides_OverlayCornerRadius_Then_Popup_Uses_It()
+		{
+			const string Key = "OverlayCornerRadius";
+			var SUT = new AutoSuggestBox { Width = 200, ItemsSource = new List<string> { "a1", "a2" } };
+			var resources = Application.Current.Resources;
+			var hadOverride = resources.Keys.Contains(Key);
+			var previous = hadOverride ? resources[Key] : null;
+			resources[Key] = new CornerRadius(3);
+			try
+			{
+				await UITestHelper.Load(SUT);
+				AutoSuggestBoxHelper.SetKeepInteriorCornersSquare(SUT, true);
+				SUT.IsSuggestionListOpen = true;
+				await WindowHelper.WaitForIdle();
+
+				var radius = ((Border)SUT.GetTemplateChild("SuggestionsContainer")).CornerRadius;
+				Assert.AreEqual(3, Math.Max(radius.TopLeft, radius.BottomLeft));
+			}
+			finally
+			{
+				SUT.IsSuggestionListOpen = false;
+				if (hadOverride)
+				{
+					resources[Key] = previous;
+				}
+				else
+				{
+					resources.Remove(Key);
+				}
+			}
+		}
+#endif
+
+		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		public async Task When_CanTabOutWhileSuggestionListIsOpen_MUX_Parity()
 		{

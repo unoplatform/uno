@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -24,6 +25,7 @@ using static Private.Infrastructure.TestServices;
 namespace Microsoft.UI.Xaml.Tests.Enterprise.AutoSuggestBoxTests;
 
 [TestClass]
+[PlatformSensitive]
 public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 {
 	// Helper class matching SuggestionListObject from C++
@@ -150,7 +152,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			autoSuggestBox.Text = "Test String";
 		});
 
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
 		VERIFY_IS_TRUE(textChangedEvent.Task.IsCompleted);
 	}
 
@@ -210,7 +212,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 
 		LOG_OUTPUT("Button Tap operation to show the Flyout.");
 		TestServices.InputHelper.Tap(button);
-		await Task.WhenAny(flyoutOpenedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(flyoutOpenedEvent);
 
 		await TestServices.WindowHelper.WaitForIdle();
 		await RunOnUIThread(() =>
@@ -218,14 +220,14 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			autoSuggestBox.Text = "Test String";
 		});
 		await TestServices.WindowHelper.WaitForIdle();
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
 
 		await RunOnUIThread(() =>
 		{
 			LOG_OUTPUT("RootPanel Tap operation to close the Flyout.");
 			flyout.Hide();
 		});
-		await Task.WhenAny(flyoutClosedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(flyoutClosedEvent);
 	}
 
 	[TestMethod]
@@ -362,14 +364,14 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		LOG_OUTPUT("CanRaiseSuggestionChosenEvent: Tap on ASB.");
 		TestServices.InputHelper.Tap(textBox);
 
-		await Task.WhenAny(gotFocusEvent.Task, Task.Delay(5000));
+		await WaitForEvent(gotFocusEvent);
 
 		// Keyboard input "R" to show the suggestion list.
 		LOG_OUTPUT("CanRaiseSuggestionChosenEvent: Keyboard Input - R");
 		await TestServices.KeyboardHelper.PressKeySequence("$d$_shift#$d$_r#$u$_r#$u$_shift");
 
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
-		await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
+		await WaitForEvent(popupOpenedEvent);
 
 		await TestServices.WindowHelper.WaitForIdle();
 
@@ -390,13 +392,13 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		LOG_OUTPUT("CanRaiseSuggestionChosenEvent: Tap on the suggestion list.");
 		TestServices.InputHelper.Tap(listView);
 
-		await Task.WhenAny(suggestionChosenEvent.Task, Task.Delay(5000));
+		await WaitForEvent(suggestionChosenEvent);
 
 		// Ensure the close down the SIP and clear the content.
 		LOG_OUTPUT("CanRaiseSuggestionChosenEvent: Tap on the button1.");
 		TestServices.InputHelper.Tap(button1);
 
-		await Task.WhenAny(gotFocusButtonEvent.Task, Task.Delay(5000));
+		await WaitForEvent(gotFocusButtonEvent);
 
 		await TestServices.WindowHelper.WaitForIdle();
 	}
@@ -447,7 +449,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 
 		await TestServices.KeyboardHelper.Enter();
 
-		await Task.WhenAny(querySubmittedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(querySubmittedEvent);
 		VERIFY_IS_TRUE(querySubmittedEvent.Task.IsCompleted);
 	}
 
@@ -508,10 +510,6 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 	[TestMethod]
 	public async Task ValidateAutoSuggestBoxWorksWithoutQueryButton()
 	{
-		// TODO UNO: This test requires loading a custom XAML template file.
-		// Original C++ uses LoadXamlFileOnUIThread to load AutoSuggestBoxWithoutQueryButton.xaml
-		// For now, we'll create the ASB without a query button programmatically.
-
 		AutoSuggestBox autoSuggestBox = null;
 		Popup popup = null;
 		var gotFocusEvent = new TaskCompletionSource<bool>();
@@ -525,8 +523,23 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 
 		await RunOnUIThread(() =>
 		{
-			autoSuggestBox = new AutoSuggestBox();
-			// No QueryIcon set, so QueryButton will be collapsed
+			// Uno specific: the C++ test loads AutoSuggestBoxWithoutQueryButton.xaml, which still has a QueryButton.
+			autoSuggestBox = (AutoSuggestBox)XamlReader.Load(
+				"""
+				<AutoSuggestBox xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+				  <AutoSuggestBox.TextBoxStyle>
+				    <Style TargetType='TextBox'>
+				      <Setter Property='Template'>
+				        <Setter.Value>
+				          <ControlTemplate TargetType='TextBox'>
+				            <ScrollViewer x:Name='ContentElement' />
+				          </ControlTemplate>
+				        </Setter.Value>
+				      </Setter>
+				    </Style>
+				  </AutoSuggestBox.TextBoxStyle>
+				</AutoSuggestBox>
+				""");
 
 			autoSuggestBox.GotFocus += (s, e) =>
 			{
@@ -559,6 +572,10 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 
 		await RunOnUIThread(() =>
 		{
+			var textBox = (TextBox)autoSuggestBox.GetTemplateChild("TextBox");
+			VERIFY_IS_NOT_NULL(textBox.GetTemplateChild("ContentElement"));
+			VERIFY_IS_NULL(textBox.GetTemplateChild("QueryButton"));
+
 			popup = (Popup)autoSuggestBox.GetTemplateChild("SuggestionsPopup");
 
 			popup.Opened += (s, e) =>
@@ -574,28 +591,28 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			autoSuggestBox.Focus(FocusState.Programmatic);
 		});
 
-		await Task.WhenAny(gotFocusEvent.Task, Task.Delay(5000));
+		await WaitForEvent(gotFocusEvent);
 
 		await TestServices.WindowHelper.WaitForIdle();
 
 		await TestServices.KeyboardHelper.PressKeySequence("$d$_t#$u$_t");
 
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
-		await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
+		await WaitForEvent(popupOpenedEvent);
 
 		await TestServices.WindowHelper.WaitForIdle();
 
 		await TestServices.KeyboardHelper.Down();
 
-		await Task.WhenAny(suggestionChosenEvent.Task, Task.Delay(5000));
+		await WaitForEvent(suggestionChosenEvent);
 
 		// Reset for the second wait
 		textChangedEvent = new TaskCompletionSource<bool>();
 
 		await TestServices.KeyboardHelper.Enter();
 
-		await Task.WhenAny(querySubmittedEvent.Task, Task.Delay(5000));
-		await Task.WhenAny(popupClosedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(querySubmittedEvent);
+		await WaitForEvent(popupClosedEvent);
 
 		await TestServices.WindowHelper.WaitForIdle();
 	}
@@ -700,14 +717,14 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			autoSuggestBox.Focus(FocusState.Programmatic);
 		});
 
-		await Task.WhenAny(gotFocusEvent.Task, Task.Delay(5000));
+		await WaitForEvent(gotFocusEvent);
 
 		await TestServices.WindowHelper.WaitForIdle();
 
 		await TestServices.KeyboardHelper.PressKeySequence("$d$_t#$u$_t");
 
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
-		await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
+		await WaitForEvent(popupOpenedEvent);
 
 		await TestServices.WindowHelper.WaitForIdle();
 
@@ -722,8 +739,8 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			TestServices.InputHelper.Tap(firstSuggestion);
 		});
 
-		await Task.WhenAny(querySubmittedEvent.Task, Task.Delay(5000));
-		await Task.WhenAny(popupClosedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(querySubmittedEvent);
+		await WaitForEvent(popupClosedEvent);
 
 		await TestServices.WindowHelper.WaitForIdle();
 	}
@@ -855,7 +872,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 
 		// Type a key to trigger TextChanged callback
 		await TestServices.KeyboardHelper.PressKeySequence("W");
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
 		await TestServices.WindowHelper.WaitForIdle();
 
 		await RunOnUIThread(() =>
@@ -927,7 +944,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		await TestServices.KeyboardHelper.PressKeySequence("a");
 
 		// Wait for the suggestion list to appear.
-		await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(popupOpenedEvent);
 		await TestServices.WindowHelper.WaitForIdle();
 
 		// We expect 5 suggestions
@@ -956,7 +973,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		VERIFY_IS_FALSE(popupClosedFired); // The Popup should not have closed at any point.
 
 		TestServices.InputHelper.Tap(suggestionsList);
-		await Task.WhenAny(popupClosedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(popupClosedEvent);
 		await TestServices.WindowHelper.WaitForIdle();
 
 		// The suggestion list should not re-appear after selecting an item.
@@ -1006,7 +1023,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		TestServices.InputHelper.Tap(asb);
 		await TestServices.WindowHelper.WaitForIdle();
 		await TestServices.KeyboardHelper.PressKeySequence("asb scroll wheel");
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
 		await TestServices.WindowHelper.WaitForIdle();
 
 		await RunOnUIThread(() =>
@@ -1024,11 +1041,10 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		{
 			var text = asb.Text;
 			int itemNumber = 0;
-			if (text.StartsWith("item ") && int.TryParse(text.Substring(5), out itemNumber))
-			{
-				// The scroll wheel should take us past the 50th item
-				VERIFY_IS_GREATER_THAN(itemNumber, 50);
-			}
+			VERIFY_IS_TRUE(text.StartsWith("item ") && int.TryParse(text.Substring(5), out itemNumber), $"Unexpected text: {text}");
+
+			// The scroll wheel should take us past the 50th item
+			VERIFY_IS_GREATER_THAN(itemNumber, 50);
 		});
 
 		await TestServices.WindowHelper.WaitForIdle();
@@ -1097,15 +1113,17 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			autoSuggestBox.Focus(FocusState.Programmatic);
 		});
 
-		await Task.WhenAny(asbGotFocusEvent.Task, Task.Delay(5000));
+		await WaitForEvent(asbGotFocusEvent);
 
 		// Type "R" to show the suggestion list
 		string keySequence = "R";
 		await TestServices.KeyboardHelper.PressKeySequence(keySequence);
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
-		await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
+		await WaitForEvent(popupOpenedEvent);
 
 		textChangedEvent = new TaskCompletionSource<bool>();
+		int textChangedCount = 0;
+		await RunOnUIThread(() => autoSuggestBox.TextChanged += (s, e) => textChangedCount++);
 
 		// Navigate in one direction
 		if (goDownFirst)
@@ -1116,7 +1134,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		{
 			await TestServices.KeyboardHelper.Up();
 		}
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
 
 		textChangedEvent = new TaskCompletionSource<bool>();
 
@@ -1129,11 +1147,20 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		{
 			await TestServices.KeyboardHelper.Up();
 		}
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
 
 		await TestServices.KeyboardHelper.Enter();
-		await Task.WhenAny(suggestionChosenEvent.Task, Task.Delay(5000));
-		await Task.WhenAny(popupClosedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(suggestionChosenEvent);
+		await WaitForEvent(popupClosedEvent);
+
+		await RunOnUIThread(() =>
+		{
+			// The second key goes back to the text box, which gets the typed text back.
+			VERIFY_ARE_EQUAL(keySequence, autoSuggestBox.Text);
+
+			// The keyboard loops, so each Up/Down changes the text.
+			VERIFY_ARE_EQUAL(2, textChangedCount);
+		});
 
 		await TestServices.WindowHelper.WaitForIdle();
 	}
@@ -1182,16 +1209,16 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			autoSuggestBox.Focus(FocusState.Programmatic);
 		});
 
-		await Task.WhenAny(gotFocusEvent.Task, Task.Delay(5000));
+		await WaitForEvent(gotFocusEvent);
 
 		// Type "R" to show the suggestion list and then "Escape" to close it.
 		string keySequence = "R";
 		await TestServices.KeyboardHelper.PressKeySequence(keySequence);
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
-		await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
+		await WaitForEvent(popupOpenedEvent);
 
 		await TestServices.KeyboardHelper.Escape();
-		await Task.WhenAny(popupClosedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(popupClosedEvent);
 
 		await RunOnUIThread(() =>
 		{
@@ -1212,16 +1239,16 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		// and then "Escape" to close the suggestion list.
 		await TestServices.KeyboardHelper.PressKeySequence("e");
 		keySequence += "e";
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
-		await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
+		await WaitForEvent(popupOpenedEvent);
 
 		textChangedEvent = new TaskCompletionSource<bool>();
 
 		await TestServices.KeyboardHelper.Down();
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
 
 		await TestServices.KeyboardHelper.Escape();
-		await Task.WhenAny(popupClosedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(popupClosedEvent);
 
 		await RunOnUIThread(() =>
 		{
@@ -1302,8 +1329,8 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 
 		// Type "R" to show the suggestion list
 		await TestServices.KeyboardHelper.PressKeySequence("R");
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
-		await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
+		await WaitForEvent(popupOpenedEvent);
 
 		if (goToFirstSuggestion)
 		{
@@ -1314,7 +1341,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		await TestServices.KeyboardHelper.Enter();
 		await TestServices.WindowHelper.WaitForIdle();
 
-		await Task.WhenAny(querySubmittedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(querySubmittedEvent);
 		VERIFY_IS_TRUE(querySubmittedEvent.Task.IsCompleted);
 	}
 
@@ -1356,8 +1383,8 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 
 		// Type "R" to show the suggestion list
 		await TestServices.KeyboardHelper.PressKeySequence("R");
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
-		await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
+		await WaitForEvent(popupOpenedEvent);
 
 		await TestServices.WindowHelper.WaitForIdle();
 
@@ -1381,7 +1408,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			});
 		}
 
-		await Task.WhenAny(querySubmittedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(querySubmittedEvent);
 		VERIFY_IS_TRUE(querySubmittedEvent.Task.IsCompleted);
 	}
 
@@ -1433,12 +1460,12 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			autoSuggestBox.Focus(FocusState.Programmatic);
 		});
 
-		await Task.WhenAny(gotFocusEvent.Task, Task.Delay(5000));
+		await WaitForEvent(gotFocusEvent);
 
 		// Type "R" to show the suggestion list.
 		await TestServices.KeyboardHelper.PressKeySequence("R");
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
-		await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
+		await WaitForEvent(popupOpenedEvent);
 
 		int textChangedCount = 0;
 		textChangedEvent = new TaskCompletionSource<bool>();
@@ -1463,7 +1490,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			{
 				await TestServices.KeyboardHelper.Up();
 			}
-			await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
+			await WaitForEvent(textChangedEvent);
 			textChangedEvent = new TaskCompletionSource<bool>();
 		}
 
@@ -1476,7 +1503,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		{
 			await TestServices.KeyboardHelper.Up();
 		}
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
 		textChangedEvent = new TaskCompletionSource<bool>();
 
 		// Go in the opposite direction, for the length of the list
@@ -1490,7 +1517,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			{
 				await TestServices.KeyboardHelper.Up();
 			}
-			await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
+			await WaitForEvent(textChangedEvent);
 			textChangedEvent = new TaskCompletionSource<bool>();
 		}
 
@@ -1503,10 +1530,13 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		{
 			await TestServices.KeyboardHelper.Up();
 		}
-		await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(textChangedEvent);
+
+		// TextChanged is raised as many times as we go Up/Down.
+		VERIFY_ARE_EQUAL(2 * (suggestionList.Count + 1), textChangedCount);
 
 		await TestServices.KeyboardHelper.Enter();
-		await Task.WhenAny(popupClosedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(popupClosedEvent);
 
 		await TestServices.WindowHelper.WaitForIdle();
 	}
@@ -1560,7 +1590,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			asb.Focus(FocusState.Programmatic);
 		});
 
-		await Task.WhenAny(gotFocusEvent.Task, Task.Delay(5000));
+		await WaitForEvent(gotFocusEvent);
 
 		if (suggestionListOpen)
 		{
@@ -1571,8 +1601,8 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			});
 
 			await TestServices.KeyboardHelper.PressKeySequence("S");
-			await Task.WhenAny(textChangedEvent.Task, Task.Delay(5000));
-			await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+			await WaitForEvent(textChangedEvent);
+			await WaitForEvent(popupOpenedEvent);
 		}
 
 		// Try to tab away
@@ -1582,7 +1612,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		if (!suggestionListOpen)
 		{
 			// Should be able to move away when suggestion list is closed
-			await Task.WhenAny(buttonGotFocusEvent.Task, Task.Delay(5000));
+			await WaitForEvent(buttonGotFocusEvent);
 			await RunOnUIThread(() =>
 			{
 				var focusedElement = FocusManager.GetFocusedElement(TestServices.WindowHelper.WindowContent.XamlRoot);
@@ -1662,11 +1692,11 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 
 		// Type "t" to show the suggestion list.
 		await TestServices.KeyboardHelper.PressKeySequence("$d$_t#$u$_t");
-		await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(popupOpenedEvent);
 
 		// Hit escape to hide the suggestion list.
 		await TestServices.KeyboardHelper.Escape();
-		await Task.WhenAny(popupClosedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(popupClosedEvent);
 	}
 
 	[TestMethod]
@@ -1728,7 +1758,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		await TestServices.WindowHelper.WaitForIdle();
 		await TestServices.KeyboardHelper.PressKeySequence("I");
 
-		await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(popupOpenedEvent);
 		await TestServices.WindowHelper.WaitForIdle();
 
 		await RunOnUIThread(() =>
@@ -1738,7 +1768,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 
 		// Close the popup
 		await TestServices.KeyboardHelper.Escape();
-		await Task.WhenAny(popupClosedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(popupClosedEvent);
 		await TestServices.WindowHelper.WaitForIdle();
 
 		await RunOnUIThread(() =>
@@ -1820,7 +1850,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 
 			// Type "S" to show the suggestion list
 			await TestServices.KeyboardHelper.PressKeySequence(expectedText);
-			await Task.WhenAny(popupOpenedEvent.Task, Task.Delay(5000));
+			await WaitForEvent(popupOpenedEvent);
 			await TestServices.WindowHelper.WaitForIdle();
 
 			await RunOnUIThread(() =>
@@ -1972,7 +2002,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		await TestServices.WindowHelper.WaitForIdle();
 
 		LOG_OUTPUT("Waiting for Page Loaded event.");
-		await Task.WhenAny(pageLoadedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(pageLoadedEvent);
 
 		LOG_OUTPUT("Page ready.");
 		await RunOnUIThread(() =>
@@ -1995,7 +2025,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 		await TestServices.KeyboardHelper.Enter();
 
 		LOG_OUTPUT("Waiting for ASB QuerySubmitted event.");
-		await Task.WhenAny(querySubmittedEvent.Task, Task.Delay(5000));
+		await WaitForEvent(querySubmittedEvent);
 		VERIFY_IS_TRUE(querySubmittedEvent.Task.IsCompleted);
 
 		LOG_OUTPUT("Waiting for Window Idle.");
@@ -2008,6 +2038,13 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 	#endregion
 
 	#region Helper Methods
+
+	// Fails on a timeout, like Event::WaitForDefault.
+	private static async Task WaitForEvent(TaskCompletionSource<bool> completion, [CallerArgumentExpression(nameof(completion))] string name = null)
+	{
+		await Task.WhenAny(completion.Task, Task.Delay(5000));
+		VERIFY_IS_TRUE(completion.Task.IsCompleted, $"{name} was not raised");
+	}
 
 	// Helper method to find visual child by name
 	private static T FindVisualChildByName<T>(DependencyObject parent, string name) where T : FrameworkElement

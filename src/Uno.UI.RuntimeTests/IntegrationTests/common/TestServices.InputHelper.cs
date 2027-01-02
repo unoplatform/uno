@@ -147,18 +147,6 @@ namespace Private.Infrastructure
 
 			public static void ScrollMouseWheel(UIElement cv, int i)
 			{
-#if HAS_UNO
-				MUXControlsTestApp.Utilities.RunOnUIThread.Execute(() =>
-				{
-					if (cv is not ListViewBase list || list.Items.Count == 0)
-					{
-						throw new InvalidOperationException("Failed to find the scrollable list.");
-					}
-
-					list.ScrollIntoView(list.Items[list.Items.Count / 2]);
-					list.UpdateLayout();
-				});
-#else
 				EnsureInputInjectorSupported();
 				Mouse mouse = null;
 				MUXControlsTestApp.Utilities.RunOnUIThread.Execute(() =>
@@ -174,7 +162,6 @@ namespace Private.Infrastructure
 					MUXControlsTestApp.Utilities.RunOnUIThread.Execute(() => mouse.Wheel(Math.Sign(i) * 120));
 					Thread.Sleep(1);
 				}
-#endif
 			}
 
 			public static void LeftMouseClick(UIElement element)
