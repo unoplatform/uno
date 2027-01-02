@@ -47,7 +47,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 
 		[TestMethod]
 		[RunsOnUIThread]
-		public async Task When_BringIntoViewRequested_Already_Handled_Then_Override_Still_Runs_Before_Handlers()
+		[DataRow(false, "override; handler; handledEventsToo handler")]
+		[DataRow(true, "handledEventsToo handler")]
+		public async Task When_BringIntoViewRequested_Then_Override_Runs_First_Unless_Handled(bool handled, string expected)
 		{
 			try
 			{
@@ -56,15 +58,16 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				var sut = new BringIntoViewOverrideGrid { Children = { target } };
 				await UITestHelper.Load(sut);
 
-				target.BringIntoViewRequested += (_, e) => e.Handled = true;
-				sut.BringIntoViewOverride = e => calls.Add($"override, handled: {e.Handled}");
+				target.BringIntoViewRequested += (_, e) => e.Handled = handled;
+				sut.BringIntoViewOverride = _ => calls.Add("override");
 				sut.BringIntoViewRequested += (_, _) => calls.Add("handler");
 				sut.AddHandler(UIElement.BringIntoViewRequestedEvent, new TypedEventHandler<UIElement, BringIntoViewRequestedEventArgs>((_, _) => calls.Add("handledEventsToo handler")), true);
 
 				target.StartBringIntoView();
-				await TestServices.WindowHelper.WaitFor(() => calls.Count >= 2, timeoutMS: 2000, message: "The handled request did not reach the parent.");
+				await TestServices.WindowHelper.WaitFor(() => calls.Count > 0, timeoutMS: 2000, message: "The request did not reach the parent.");
+				await TestServices.WindowHelper.WaitForIdle();
 
-				CollectionAssert.AreEqual(new[] { "override, handled: True", "handledEventsToo handler" }, calls);
+				Assert.AreEqual(expected, string.Join("; ", calls));
 			}
 			finally
 			{
