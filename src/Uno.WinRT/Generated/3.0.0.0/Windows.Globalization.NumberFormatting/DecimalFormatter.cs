@@ -16,16 +16,7 @@ public partial class DecimalFormatter : global::Windows.Globalization.NumberForm
 	// Skipping already declared property Languages
 	// Skipping already declared property NumberRounder
 	// Skipping already declared property NumeralSystem
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public string ResolvedGeographicRegion
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Globalization.NumberFormatting.DecimalFormatter", "ResolvedGeographicRegion");
-		}
-	}
-#endif
+	// Skipping already declared property ResolvedGeographicRegion
 	// Skipping already declared property ResolvedLanguage
 	// Skipping already declared property SignificantDigits
 	// Skipping already declared method Windows.Globalization.NumberFormatting.DecimalFormatter.DecimalFormatter()
@@ -38,20 +29,8 @@ public partial class DecimalFormatter : global::Windows.Globalization.NumberForm
 	// Skipping already declared method Windows.Globalization.NumberFormatting.DecimalFormatter.FormatInt(long)
 	// Skipping already declared method Windows.Globalization.NumberFormatting.DecimalFormatter.FormatUInt(ulong)
 	// Skipping already declared method Windows.Globalization.NumberFormatting.DecimalFormatter.FormatDouble(double)
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public long? ParseInt(string text)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Globalization.NumberFormatting.DecimalFormatter", "ParseInt(string text)");
-	}
-#endif
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public ulong? ParseUInt(string text)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Globalization.NumberFormatting.DecimalFormatter", "ParseUInt(string text)");
-	}
-#endif
+	// Skipping already declared method Windows.Globalization.NumberFormatting.DecimalFormatter.ParseInt(string)
+	// Skipping already declared method Windows.Globalization.NumberFormatting.DecimalFormatter.ParseUInt(string)
 	// Skipping already declared method Windows.Globalization.NumberFormatting.DecimalFormatter.ParseDouble(string)
 	// Forced skipping of method Windows.Globalization.NumberFormatting.DecimalFormatter.FractionDigits.get
 	// Forced skipping of method Windows.Globalization.NumberFormatting.DecimalFormatter.FractionDigits.set
