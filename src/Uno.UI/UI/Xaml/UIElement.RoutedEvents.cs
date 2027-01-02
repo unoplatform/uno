@@ -1102,16 +1102,20 @@ namespace Microsoft.UI.Xaml
 		/// </remarks>
 		private void InvokeClassHandler(RoutedEvent routedEvent, RoutedEventArgs args)
 		{
-			// WinUI's CEventManager::RaiseUIElementEvents / RaiseControlEvents drop the class handler's HRESULT, so a
-			// failing override doesn't stop the route, e.g. ItemsRepeater rejecting a request that targets itself (uno#21421).
-			// Event subscriptions don't come through here: their exceptions are still reported by InvokeAppHandler.
+			// A failing override doesn't stop the route in WinUI. For a plain UIElement its HRESULT is just dropped
+			// (CEventManager::RaiseUIElementEvents), e.g. ItemsRepeater rejecting a request that targets itself (uno#21421).
+			// For a Control it is reported as unhandled first (DXamlCore::FireEvent), see InvokeAppHandler.
 			try
 			{
 				InvokeClassHandlerCore(routedEvent, args);
 			}
-			catch (Exception error)
+			catch (Exception error) when (this is not Control || Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions)
 			{
-				if (this.Log().IsEnabled(LogLevel.Error))
+				if (this is Control)
+				{
+					Application.Current.RaiseUnhandledExceptionOrThrow(error, this);
+				}
+				else if (this.Log().IsEnabled(LogLevel.Error))
 				{
 					this.Log().LogError($"Class handler for {routedEvent.Name} on {GetType()} failed; continuing the event route.", error);
 				}
