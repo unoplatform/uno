@@ -306,6 +306,7 @@ internal static class Win32UIAutomationInterop
 
 	// UIA error HRESULTs
 	internal const int UIA_E_ELEMENTNOTAVAILABLE = unchecked((int)0x80040201);
+	internal const int E_UNEXPECTED = unchecked((int)0x8000FFFF);
 
 	// Win32 helpers for coordinate conversion
 
@@ -353,7 +354,8 @@ internal static class Win32UIAutomationInterop
 	internal static extern int UiaRaiseStructureChangedEvent(
 		[MarshalAs(UnmanagedType.Interface)] IRawElementProviderSimple provider,
 		StructureChangeType structureChangeType,
-		[MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_I4)] int[]? runtimeId);
+		[MarshalAs(UnmanagedType.LPArray)] int[]? runtimeId,
+		int runtimeIdLen);
 
 	// Returns true when one or more UIA clients are listening for events. WinUI gates the
 	// StructureChanged registration (CUIElement::EnterPCScene / LeavePCScene) on the equivalent

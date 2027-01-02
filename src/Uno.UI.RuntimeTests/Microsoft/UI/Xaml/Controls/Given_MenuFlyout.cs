@@ -17,6 +17,7 @@ using Windows.UI;
 using Windows.UI.ViewManagement;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
@@ -41,6 +42,117 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	[RunsOnUIThread]
 	public class Given_MenuFlyout
 	{
+		// The presenter's own MinWidth is 0, so that only the template setting can widen the menu.
+		private const string FlyoutContentMinWidthPresenterStyle =
+			"""
+			<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+				   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+				   TargetType="MenuFlyoutPresenter">
+				<Setter Property="MinWidth" Value="0" />
+				<Setter Property="Template">
+					<Setter.Value>
+						<ControlTemplate TargetType="MenuFlyoutPresenter">
+							<ScrollViewer x:Name="MenuFlyoutPresenterScrollViewer"
+										  MinWidth="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.FlyoutContentMinWidth}">
+								<ItemsPresenter />
+							</ScrollViewer>
+						</ControlTemplate>
+					</Setter.Value>
+				</Setter>
+			</Style>
+			""";
+
+		[TestMethod]
+		[RequiresFullWindow]
+		[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/587")]
+		public async Task When_Opened_First_Time_Then_FlyoutContentMinWidth_Is_Theme_Minimum()
+		{
+			var button = new Button { Content = "Anchor" };
+			var item = new MenuFlyoutItem { Text = "A" };
+			var flyout = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)XamlReader.Load(FlyoutContentMinWidthPresenterStyle) };
+			flyout.Items.Add(item);
+
+			try
+			{
+				await UITestHelper.Load(button);
+				flyout.ShowAt(button);
+				await UITestHelper.WaitForLoaded(item);
+
+				var presenter = item.FindFirstAncestor<MenuFlyoutPresenter>();
+				var expected = (double)Application.Current.Resources["FlyoutThemeMinWidth"];
+
+				Assert.AreEqual(expected, presenter.TemplateSettings.FlyoutContentMinWidth);
+				Assert.IsGreaterThanOrEqualTo(expected, presenter.ActualWidth);
+			}
+			finally
+			{
+				flyout.Hide();
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/587")]
+		public async Task When_SubMenu_Opened_First_Time_Then_FlyoutContentMinWidth_Is_Theme_Minimum()
+		{
+			var button = new Button { Content = "Anchor" };
+			var subItem = new MenuFlyoutSubItem { Text = "Sub" };
+			var item = new MenuFlyoutItem { Text = "A" };
+			subItem.Items.Add(item);
+			var flyout = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)XamlReader.Load(FlyoutContentMinWidthPresenterStyle) };
+			flyout.Items.Add(subItem);
+
+			try
+			{
+				await UITestHelper.Load(button);
+				flyout.ShowAt(button);
+				await UITestHelper.WaitForLoaded(subItem);
+
+				((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(subItem).GetPattern(PatternInterface.ExpandCollapse)).Expand();
+				await UITestHelper.WaitForLoaded(item);
+
+				var presenter = item.FindFirstAncestor<MenuFlyoutPresenter>();
+
+				Assert.AreEqual((double)Application.Current.Resources["FlyoutThemeMinWidth"], presenter.TemplateSettings.FlyoutContentMinWidth);
+			}
+			finally
+			{
+				flyout.Hide();
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/587")]
+		public async Task When_Presenter_Resources_Define_FlyoutThemeMinWidth_Then_It_Is_Used()
+		{
+			var button = new Button { Content = "Anchor" };
+			var item = new MenuFlyoutItem { Text = "A" };
+			var flyout = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)XamlReader.Load(FlyoutContentMinWidthPresenterStyle) };
+			flyout.Items.Add(item);
+
+			try
+			{
+				await UITestHelper.Load(button);
+				flyout.ShowAt(button);
+				await UITestHelper.WaitForLoaded(item);
+
+				var presenter = item.FindFirstAncestor<MenuFlyoutPresenter>();
+				presenter.Resources["FlyoutThemeMinWidth"] = 150d;
+
+				flyout.Hide();
+				await WindowHelper.WaitForIdle();
+				flyout.ShowAt(button);
+				await UITestHelper.WaitForLoaded(item);
+
+				Assert.AreEqual(150d, presenter.TemplateSettings.FlyoutContentMinWidth);
+			}
+			finally
+			{
+				flyout.Hide();
+			}
+		}
+
 		[TestMethod]
 		[RequiresFullWindow]
 		public async Task When_Toggle_IsEnabled_Via_Binding()
@@ -159,7 +271,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)] // tvOS: see uno-private#2337
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
 		public async Task Verify_MenuBarItem_Bounds()
 		{
 			var flyoutItem = new MenuFlyoutItem { Text = "Open..." };
@@ -382,7 +494,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitForLoaded(SUT);
 
 
-				var button = SUT.FindFirstChild<Button>();
+				var button = SUT.FindFirstDescendant<Button>();
 				flyout = (MenuFlyout)button.Flyout;
 
 				flyout.ShowAt(button);
@@ -485,7 +597,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresFullWindow]
 		[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/480")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
 		public async Task When_Flyout_Menu_Uses_Owner_Subtree_Theme_Light_Under_Dark_App()
 		{
 #if HAS_UNO
@@ -569,7 +681,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RequiresFullWindow]
 		[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/480")]
 		// Skia-WASM: the item resolves the application theme instead of the owner's subtree theme, see https://github.com/unoplatform/uno/issues/24143
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaWasm)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Wasm)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
 		public async Task When_MenuFlyout_Item_Uses_Owner_Subtree_Theme_Light_Under_Dark_App()
 		{
 #if HAS_UNO
@@ -678,7 +790,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresFullWindow]
 		// Skia-WASM: the item resolves the application theme instead of the owner's subtree theme, see https://github.com/unoplatform/uno/issues/24143
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaWasm)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Wasm)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
 		[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/480")]
 		public async Task When_MenuFlyout_Opens_First_Time_Foreground_Should_Not_Flash_Wrong_Theme()
 		{

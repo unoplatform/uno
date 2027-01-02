@@ -11,11 +11,7 @@ using Windows.UI;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
-#if WINAPPSDK
 using Uno.UI.Extensions;
-#else
-using Uno.UI;
-#endif
 using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
@@ -25,7 +21,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 	public class Given_FrameworkElement_ThemeResources
 	{
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		// Not [RequiresFullWindow]/UseApplicationLightTheme: this test sets WindowContent=null mid-run,
 		// which nulls XamlRoot.Content in full-window mode (breaking UseDarkTheme). It runs embedded and
 		// relies on the host staying Light (IsAppThemeLight + the UseDarkTheme restore fix) for determinism.
@@ -63,7 +59,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ComboBox_Theme_Changed()
 		{
 			var comboBox = new ComboBox() { PlaceholderText = "combo" };
@@ -80,7 +76,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[RequiresFullWindow]
 		public async Task When_ComboBox_Theme_Changed_After_First_Open()
 		{
@@ -110,7 +106,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 
 				Assert.AreEqual(expectedForeground, (firstItem.Foreground as SolidColorBrush)?.Color);
 
-				var popup = comboBox.FindFirstChild<Popup>();
+				var popup = comboBox.FindFirstDescendant<Popup>();
 				var popupBorder = popup.Child as Border;
 				Assert.IsNotNull(popupBorder);
 				var acrylicBrush = popupBorder.Background as AcrylicBrush;

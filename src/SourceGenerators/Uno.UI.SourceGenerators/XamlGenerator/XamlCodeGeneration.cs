@@ -177,6 +177,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			}
 
 			_generatorContext = context;
+			_isDesignTimeBuild = Helpers.DesignTimeHelper.IsDesignTime(context);
 			InitTelemetry(context);
 
 			_metadataHelper = new RoslynMetadataHelper(context);
@@ -308,7 +309,6 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			}
 
 			_isWasm = context.GetMSBuildPropertyValue("DefineConstantsProperty")?.Contains("__WASM__") ?? false;
-			_isDesignTimeBuild = Helpers.DesignTimeHelper.IsDesignTime(context);
 
 			StringSymbol = GetSpecialTypeSymbolAsLazy(SpecialType.System_String);
 			ObjectSymbol = GetSpecialTypeSymbolAsLazy(SpecialType.System_Object);
@@ -462,7 +462,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				// Parse XAML files
 				var xamlParser = new XamlFileParser(_excludeXamlNamespaces, _includeXamlNamespaces, excludeXamlNamespaces, includeXamlNamespaces, _metadataHelper, _enableImplicitXamlNamespaces, implicitPrefixes);
 				var xamlFiles = xamlParser
-					.ParseFiles(_xamlSources, _projectDirectory, ct)
+					.ParseFiles(_xamlSources, _projectDirectory, _targetPath, ct)
 					.OrderBy(file => file.UniqueID)
 					.ToArray();
 

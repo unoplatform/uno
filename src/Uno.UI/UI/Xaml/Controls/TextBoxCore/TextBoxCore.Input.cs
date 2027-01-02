@@ -7,6 +7,7 @@ using Windows.System;
 using Windows.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Input;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Internal;
@@ -15,6 +16,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Uno.Extensions;
 using Uno.Foundation.Extensibility;
+using Uno.Foundation.Logging;
 using Uno.UI;
 using Uno.UI.Dispatching;
 using Uno.UI.Helpers;
@@ -66,12 +68,18 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	// will be one "run"/"action". However, there are some arbitrary exceptions, so that is only a rule of thumb.
 	private bool _currentlyTyping;
 	private bool _suppressCurrentlyTyping;
+	private bool _isApplyingNativeInput;
 	private SelectionDetails _selectionWhenTypingStarted;
 	private string _textWhenTypingStarted;
+	// Whether the open typing run has changed the text; a run whose keys were all refused or cancelled is no undo step.
+	private bool _hasTypingRunChangedText;
 
 	private int _historyIndex;
 	private (int start, int length, bool isBackward) _lastNotifiedSelection = (-1, -1, false);
 	private readonly List<HistoryRecord> _history = new(); // the selection of an action is what was selected right before it happened. Might turn out to be unnecessary.
+
+	// The undo step of the deletion that OnKeyDownSkia is applying, recorded only once the deletion is applied.
+	private HistoryRecord? _pendingHistoryRecord;
 
 	private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(0.5) };
 	private ScrollViewer _imeScrollViewer;
@@ -118,7 +126,65 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	ContentControl ITextBoxViewHost.ContentElement => _contentElement;
 
-	string ITextBoxViewHost.ProcessTextInput(string newText, int selectionStart, int selectionLength) => ProcessTextInput(newText);
+	// An edit the platform's input field already applied, with the caret it left there. Like a key the TextBox handles,
+	// it extends the current typing run: its own caret move doesn't end the run, so undo takes back the whole of it.
+	internal void ApplyNativeInput(string text, int selectionStart, int selectionLength)
+	{
+		_isApplyingNativeInput = true;
+		try
+		{
+			// Pending so the text change itself lands the caret here instead of passing through 0.
+			SetPendingSelection(selectionStart, selectionLength);
+
+			// The native caret belongs to the native text, so a refused edit keeps the TextBox's own selection.
+			if (TextBoxView.UpdateTextFromNative(text))
+			{
+				SelectInternal(selectionStart, selectionLength);
+			}
+			else
+			{
+				// The next text change mustn't land on the refused edit's caret.
+				_pendingSelection = null;
+			}
+		}
+		finally
+		{
+			_isApplyingNativeInput = false;
+		}
+	}
+
+	// The platform's input field already applied this edit. It is typing, undoable like a key the TextBox handles, and a
+	// read-only TextBox refuses it (TextBoxView then puts its text back in the field).
+	string ITextBoxViewHost.ProcessTextInput(string newText, int selectionStart, int selectionLength, out bool applied)
+	{
+		if (IsReadOnly)
+		{
+			applied = false;
+			return Text;
+		}
+
+		var textBefore = Text;
+		var startsTypingRun = !_currentlyTyping;
+		TrySetCurrentlyTyping(true);
+		var clearHistoryOnTextChanged = _clearHistoryOnTextChanged;
+		_clearHistoryOnTextChanged = false;
+		try
+		{
+			var text = ProcessTextInput(newText, out applied);
+			if (startsTypingRun && text == textBefore)
+			{
+				// A refused edit (MaxLength, BeforeTextChanging) isn't typing: its run would record an undo step that
+				// changes nothing.
+				_currentlyTyping = false;
+			}
+
+			return text;
+		}
+		finally
+		{
+			_clearHistoryOnTextChanged = clearHistoryOnTextChanged;
+		}
+	}
 
 	bool ITextBoxViewHost.IsComposing => IsComposing;
 
@@ -126,7 +192,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	int ITextBoxViewHost.CompositionUnderlineLength => CompositionUnderlineLength;
 
-	bool ITextBoxViewHost.IsTextAlignmentSetToDefault => !IsTextAlignmentExplicitlySet;
+	bool ITextBoxViewHost.IsTextAlignmentDetectedFromContent => TextAlignment is TextAlignment.DetectFromContent;
 
 	private TextViewEditor _editorField;
 
@@ -155,15 +221,26 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	void ITextViewEditorHost.TrySetCurrentlyTyping(bool value) => TrySetCurrentlyTyping(value);
 
-	void ITextViewEditorHost.CommitReplace(string oldText, string newText, int caret) => CommitAction(new ReplaceAction(oldText, newText, caret));
+	// The editor works out a deletion before OnKeyDownSkia applies it, so its undo step waits for the deletion to be applied.
+	void ITextViewEditorHost.CommitReplace(string oldText, string newText, int caret)
+		=> _pendingHistoryRecord = CreateHistoryRecord(new ReplaceAction(oldText, newText, caret));
 
-	void ITextViewEditorHost.CommitDelete(string oldText, string newText, int selectionStart, int selectionLength) => CommitAction(new DeleteAction(oldText, newText, selectionStart, selectionLength));
+	void ITextViewEditorHost.CommitDelete(string oldText, string newText, int selectionStart, int selectionLength)
+		=> _pendingHistoryRecord = CreateHistoryRecord(new DeleteAction(oldText, newText, selectionStart, selectionLength));
 
 	static TextBoxCore()
 	{
 		_platformCtrlKey = Uno.UI.Helpers.DeviceTargetHelper.PlatformCommandModifier;
 		_ = ApiExtensibility.CreateInstance(null, out _textBoxNotificationsSingleton);
 		InitializeIme();
+	}
+
+	// Test hook: replaces the platform notifications (e.g. the Android soft keyboard and autofill) until disposed.
+	internal static IDisposable SetNotificationsProviderForTesting(ITextBoxNotificationsProviderSingleton provider)
+	{
+		var original = _textBoxNotificationsSingleton;
+		_textBoxNotificationsSingleton = provider;
+		return Disposable.Create(() => _textBoxNotificationsSingleton = original);
 	}
 
 	internal CaretDisplayMode CaretMode
@@ -231,12 +308,15 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 		try
 		{
-			var content = Clipboard.GetContent();
-			CanPasteClipboardContent = content?.Contains(StandardDataFormats.Text) ?? false;
+			CanPasteClipboardContent = Clipboard.IsTextAvailable();
 		}
-		catch
+		catch (Exception error)
 		{
 			CanPasteClipboardContent = false;
+			if (this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().Debug($"Unable to query clipboard text availability: {error}");
+			}
 		}
 	}
 
@@ -285,7 +365,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	}
 
 	// Ported from: TextBoxBase.cpp pattern for applying text replacement (similar to PasteFromClipboardPartial)
-	private void ReplaceWithSuggestion(int replaceStart, int replaceEnd, string suggestion)
+	internal void ReplaceWithSuggestion(int replaceStart, int replaceEnd, string suggestion)
 	{
 		if (IsReadOnly)
 		{
@@ -295,14 +375,12 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		TrySetCurrentlyTyping(false);
 
 		var oldText = Text;
-		var newText = oldText.Remove(replaceStart, replaceEnd - replaceStart).Insert(replaceStart, suggestion);
+		var newText = string.Concat(oldText.AsSpan(0, replaceStart), suggestion, oldText.AsSpan(replaceEnd));
+		var caret = replaceStart + suggestion.Length;
+		var record = CreateHistoryRecord(new ReplaceAction(oldText, newText, caret));
 
-		CommitAction(new ReplaceAction(oldText, newText, replaceStart + suggestion.Length));
-
-		_clearHistoryOnTextChanged = false;
-		_pendingSelection = (replaceStart + suggestion.Length, 0);
-		ProcessTextInput(newText);
-		_clearHistoryOnTextChanged = true;
+		_pendingSelection = (caret, 0);
+		ProcessTextInputKeepingHistory(newText, record);
 	}
 
 	private void OnClipboardContentChanged(object sender, object e)
@@ -326,17 +404,17 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 		if (newValue)
 		{
+			_hasTypingRunChangedText = false;
 			_textWhenTypingStarted = Text;
 			_selectionWhenTypingStarted = (
 				_selection.start,
 				_selection.length,
 				_selection.selectionEndsAtTheStart);
 		}
-		else
+		else if (_hasTypingRunChangedText)
 		{
-			_historyIndex++;
-			_history.RemoveAllAt(_historyIndex);
-			_history.Add(new HistoryRecord(
+			// A run whose keys MaxLength or a handler all refused changed nothing, so it is no undo step and keeps Redo.
+			CommitRecord(new HistoryRecord(
 				new ReplaceAction(_textWhenTypingStarted, Text, _selection.start),
 				_selectionWhenTypingStarted.start,
 				_selectionWhenTypingStarted.length,
@@ -348,11 +426,15 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	partial void OnUnloadedPartial()
 	{
+		_textBoxNotificationsSingleton?.OnLeaveVisualTree(this);
 		EndImeSession();
 		DetachImeGeometryTracking();
 		// Unload can happen mid-drag without an intervening blur (e.g. ListView/ItemsRepeater
 		// recycling), which would otherwise strand IsCaretDragActive permanently true.
 		CancelCaretDrag();
+		EndCaretLoupe();
+		CancelDeferredTouchFlyout();
+		_iosHoldTimer?.Stop();
 		_forceFocusedVisualState = false;
 		_timer.Stop();
 		_gripperPresenter?.Hide();
@@ -362,6 +444,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	partial void OnLoadedPartial()
 	{
+		_textBoxNotificationsSingleton?.OnEnteredVisualTree(this);
 		if (_imeGeometryTrackingRequested)
 		{
 			AttachImeGeometryTracking();
@@ -456,6 +539,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 				_gripperPresenter ??= new TextSelectionGripperPresenter(this);
 			}
 
+			TextBoxView.AttachSpellCheckSquiggles(ContentElement);
 			TextBoxView.SetTextNative(Text);
 		}
 
@@ -531,19 +615,19 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	partial void OnFocusStateChangedPartial(FocusState focusState, bool initial)
 	{
 		_clipboardChangeSubscription.Disposable = null;
-		TextBoxView?.OnFocusStateChanged(focusState);
 
 		if (focusState != FocusState.Unfocused)
 		{
 			CaretMode = CaretDisplayMode.ThumblessCaretShowing;
-			_textBoxNotificationsSingleton?.OnFocused(this);
-			StartImeSession();
+			RequestPlatformTextInput(focusState);
 			UpdateCanPasteClipboardContent();
 			Clipboard.ContentChanged += OnClipboardContentChanged;
 			_clipboardChangeSubscription.Disposable = Disposable.Create(() => Clipboard.ContentChanged -= OnClipboardContentChanged);
 		}
 		else
 		{
+			TextBoxView?.OnFocusStateChanged(focusState);
+
 			// Ported from: TextBoxBase.cpp UpdateFocusState (lines 4996-5008)
 			// Check if focus is moving to a text control flyout before deciding to unfocus.
 			_forceFocusedVisualState = ShouldForceFocusedVisualState();
@@ -560,8 +644,11 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 		if (focusState == FocusState.Unfocused && !_forceFocusedVisualState)
 		{
+			IsSoftwareKeyboardSuppressed = false;
 			EndImeSession();
 			TrySetCurrentlyTyping(false);
+			EndCaretLoupe();
+			CancelDeferredTouchFlyout();
 			CaretMode = CaretDisplayMode.ThumblessCaretHidden;
 			if (SelectionFlyout?.IsOpen == true)
 			{
@@ -574,6 +661,102 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			_timer.Stop();
 		}
 		UpdateDisplaySelection();
+	}
+
+	private bool _isPlatformTextInputRequestPending;
+	private bool _isPendingPlatformTextInputFromTap;
+
+	// A TextBox focused while a pointer release is processed can lose the focus before the release completes (e.g. a ScrollViewer focuses
+	// its first TextBox before a Tapped handler moves the focus away, like in WinUI). Opening the soft keyboard right away would flash it.
+	private void RequestPlatformTextInput(FocusState focusState, bool fromTap = false)
+	{
+		if (_isPlatformTextInputRequestPending)
+		{
+			_isPendingPlatformTextInputFromTap |= fromTap;
+			return;
+		}
+
+#if UNO_HAS_MANAGED_POINTERS
+		if (Owner.XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.TryDeferUntilReleaseCompleted(OnPointerReleaseCompleted) is true)
+		{
+			_isPlatformTextInputRequestPending = true;
+			_isPendingPlatformTextInputFromTap = fromTap;
+			if (this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().Debug("Platform text input deferred until the pointer release has completed.");
+			}
+
+			return;
+		}
+#endif
+
+		StartPlatformTextInput(focusState, fromTap);
+	}
+
+	private void OnPointerReleaseCompleted()
+	{
+		var fromTap = _isPendingPlatformTextInputFromTap;
+		_isPlatformTextInputRequestPending = false;
+		_isPendingPlatformTextInputFromTap = false;
+		if (FocusState is not FocusState.Unfocused and var focusState)
+		{
+			StartPlatformTextInput(focusState, fromTap);
+		}
+		else if (this.Log().IsEnabled(LogLevel.Debug))
+		{
+			this.Log().Debug("Platform text input not started: the focus moved away before the pointer release completed.");
+		}
+	}
+
+	// Tapping an already-focused TextBox re-shows the soft keyboard the user may have hidden. Deferred for the same reason: a Tapped handler can still move the focus away.
+	private void NotifyFocusedAgain()
+	{
+		if (_isPlatformTextInputRequestPending)
+		{
+			return;
+		}
+
+		// A tap opens the keyboard a programmatic focus kept hidden, as WinUI does from OnTappedCore. The focus origin can't
+		// tell: refocusing the focused box only updates it when the coerced focus state changes, so it stays programmatic.
+		if (IsSoftwareKeyboardSuppressed)
+		{
+			RequestPlatformTextInput(FocusState, fromTap: true);
+			return;
+		}
+
+#if UNO_HAS_MANAGED_POINTERS
+		if (Owner.XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.TryDeferUntilReleaseCompleted(OnFocusedAgainReleaseCompleted) is true)
+		{
+			return;
+		}
+#endif
+
+		_textBoxNotificationsSingleton?.OnFocused(this);
+	}
+
+	private void OnFocusedAgainReleaseCompleted()
+	{
+		if (FocusState is not FocusState.Unfocused)
+		{
+			_textBoxNotificationsSingleton?.OnFocused(this);
+		}
+	}
+
+	/// <summary>
+	/// Whether the current focus keeps the software keyboard hidden (<c>PreventKeyboardDisplayOnProgrammaticFocus</c>).
+	/// </summary>
+	internal bool IsSoftwareKeyboardSuppressed { get; private set; }
+
+	private void StartPlatformTextInput(FocusState focusState, bool fromTap = false)
+	{
+		// FocusState is coerced to the last input device: the focus request's own state tells whether it was programmatic.
+		var origin = fromTap
+			? FocusState.Pointer
+			: VisualTree.GetFocusManagerForElement(Owner)?.GetRealFocusStateForFocusedElement() ?? focusState;
+		IsSoftwareKeyboardSuppressed = _host.PreventKeyboardDisplayOnProgrammaticFocus && origin == FocusState.Programmatic;
+		TextBoxView?.OnFocusStateChanged(origin, IsSoftwareKeyboardSuppressed);
+		_textBoxNotificationsSingleton?.OnFocused(this);
+		StartImeSession(origin);
 	}
 
 	// Ported from: TextBoxBase.cpp ShouldForceFocusedVisualState (lines 5286-5290)
@@ -616,7 +799,10 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	partial void SelectPartial(int start, int length)
 	{
-		TrySetCurrentlyTyping(false);
+		if (!_isApplyingNativeInput)
+		{
+			TrySetCurrentlyTyping(false);
+		}
 
 		if (!_inSelectInternal)
 		{
@@ -631,7 +817,12 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 		// Even when using Skia TextBox, we may need to call Select,
 		// which will update the native input in case of Wasm Skia for example.
-		TextBoxView?.Select(start, length);
+		// Not while the platform loupe shows (a caret or handle drag): on iOS, moving the first responder's selection
+		// makes UIKit dismiss the loupe. EndCaretLoupe syncs the final selection once the drag is over.
+		if (!_isLoupeActive)
+		{
+			TextBoxView?.Select(start, length);
+		}
 
 		if (length == 0 && CaretMode == CaretDisplayMode.CaretWithThumbsBothEndsShowing)
 		{
@@ -647,7 +838,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			_timer.Start(); // restart
 		}
 
-		if (selectionChanged)
+		if (selectionChanged && !_inSelectInternal)
 		{
 			UpdateScrolling();
 		}
@@ -985,6 +1176,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		var text = Text;
 		var shift = args.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Shift);
 		var ctrl = args.KeyboardModifiers.HasFlag(_platformCtrlKey);
+		var command = DeviceTargetHelper.IsCommandShortcut(args.KeyboardModifiers);
 		switch (args.Key)
 		{
 			case VirtualKey.Escape:
@@ -993,10 +1185,10 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 					args.Handled = true;
 				}
 				return;
-			case VirtualKey.Z when ctrl:
-			case VirtualKey.Y when ctrl:
+			case VirtualKey.Z when command:
+			case VirtualKey.Y when command:
 			case VirtualKey.Delete when !IsReadOnly:
-			case VirtualKey.A when ctrl:
+			case VirtualKey.A when command:
 				if (!HasPointerCapture)
 				{
 					args.Handled = true;
@@ -1041,6 +1233,9 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			// TODO: PageUp/Down
 			case VirtualKey.Back when !IsReadOnly:
 				KeyDownBack(args, ref text, ctrl, shift, ref selectionStart, ref selectionLength);
+
+				// This pass only works out Handled on a copy of the text; OnKeyDownSkia records the step of the deletion it applies.
+				_pendingHistoryRecord = null;
 				break;
 		}
 	}
@@ -1069,18 +1264,17 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		var text = Text;
 		var start = Math.Min(selectionStart, selectionStart + selectionLength);
 		var end = Math.Max(selectionStart, selectionStart + selectionLength);
-		text = text[..start] + e.Character + text[end..];
+		var character = e.Character;
+		text = string.Concat(text.AsSpan(0, start), new ReadOnlySpan<char>(in character), text.AsSpan(end));
 
-		_suppressCurrentlyTyping = true;
-		_clearHistoryOnTextChanged = false;
 		_pendingSelection = (start + 1, 0);
-		ProcessTextInput(text);
-		_clearHistoryOnTextChanged = true;
-		_suppressCurrentlyTyping = false;
+		ProcessTextInputKeepingHistory(text);
 	}
 
 	private void OnKeyDownSkia(KeyRoutedEventArgs args)
 	{
+		_pendingHistoryRecord = null;
+
 		if (SelectionFlyout?.IsOpen == true)
 		{
 			SelectionFlyout.Hide();
@@ -1102,32 +1296,33 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		var text = Text;
 		var shift = args.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Shift);
 		var ctrl = args.KeyboardModifiers.HasFlag(_platformCtrlKey);
+		var command = DeviceTargetHelper.IsCommandShortcut(args.KeyboardModifiers);
 		// Text commands: always return from this switch, never break
 		switch (args.Key)
 		{
-			case VirtualKey.Z when ctrl:
+			case VirtualKey.Z when command:
 				if (!HasPointerCapture)
 				{
 					args.Handled = true;
 					Undo();
 				}
 				return;
-			case VirtualKey.Y when ctrl:
+			case VirtualKey.Y when command:
 				if (!HasPointerCapture)
 				{
 					args.Handled = true;
 					Redo();
 				}
 				return;
-			case VirtualKey.X when ctrl:
+			case VirtualKey.X when command:
 				CutSelectionToClipboard();
 				return;
-			case VirtualKey.V when ctrl:
+			case VirtualKey.V when command:
 			case VirtualKey.Insert when shift:
 				PasteFromClipboard(); // async so doesn't actually do anything right now
 				return;
-			case VirtualKey.C when ctrl:
-			case VirtualKey.Insert when ctrl:
+			case VirtualKey.C when command:
+			case VirtualKey.Insert when command:
 				CopySelectionToClipboard();
 				return;
 			case VirtualKey.Escape:
@@ -1198,7 +1393,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			case VirtualKey.Delete when !IsReadOnly:
 				KeyDownDelete(args, ref text, ctrl, shift, ref selectionStart, ref selectionLength);
 				break;
-			case VirtualKey.A when ctrl:
+			case VirtualKey.A when command:
 				if (!HasPointerCapture)
 				{
 					args.Handled = true;
@@ -1243,7 +1438,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 						key = '\r';
 					}
 
-					text = text[..start] + key + text[end..];
+					text = string.Concat(text.AsSpan(0, start), new ReadOnlySpan<char>(in key), text.AsSpan(end));
 					selectionStart = start + 1;
 					selectionLength = 0;
 					break;
@@ -1259,16 +1454,14 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 		var caretXOffset = _caretXOffset;
 
-		_suppressCurrentlyTyping = true;
-		_clearHistoryOnTextChanged = false;
 		if (!HasPointerCapture)
 		{
 			_pendingSelection = (selectionStart, selectionLength);
 		}
 
-		ProcessTextInput(text);
-		_clearHistoryOnTextChanged = true;
-		_suppressCurrentlyTyping = false;
+		var record = _pendingHistoryRecord;
+		_pendingHistoryRecord = null;
+		ProcessTextInputKeepingHistory(text, record);
 
 		// don't change the caret offset when moving up and down
 		if (args.Key is VirtualKey.Up or VirtualKey.Down)
@@ -1310,18 +1503,57 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	/// Takes a possibly-negative selection length, indicating a selection that goes backwards.
 	/// This makes the calculations a lot more natural.
 	/// </summary>
-	internal void SelectInternal(int selectionStart, int selectionLength)
+	internal bool SelectInternal(int selectionStart, int selectionLength)
 	{
+		// Clamp both ends the same way Select does, so the direction and caret offset describe
+		// the selection that actually gets applied.
+		var textLength = Text.Length;
+		var anchor = Math.Min(selectionStart, textLength);
+		var caret = Math.Min(selectionStart + selectionLength, textLength);
+		var normalizedStart = Math.Min(anchor, caret);
+		var normalizedLength = Math.Abs(caret - anchor);
+
+		var originalSelection = _selection;
+		var originalCaretXOffset = _caretXOffset;
+		var rangeChanges = normalizedStart != originalSelection.start || normalizedLength != originalSelection.length;
+
 		_inSelectInternal = true;
-		_selection.selectionEndsAtTheStart = selectionLength < 0;
-		if (DisplayBlockInlines is { }) // this check is important because on start up, the Inlines haven't been created yet.
+		try
 		{
-			_caretXOffset = selectionLength >= 0 ?
-				(float)TextBoxView.DisplayBlock.ParsedText.GetRectForIndex(selectionStart + selectionLength).Left :
-				(float)TextBoxView.DisplayBlock.ParsedText.GetRectForIndex(selectionStart + selectionLength).Right;
+			// The native overlay reads IsBackwardSelection during Select, before this method returns.
+			// Publish the direction first, then restore it below if SelectionChanging rejects the update.
+			_selection.selectionEndsAtTheStart = caret < anchor;
+			if (DisplayBlockInlines is { })
+			{
+				var caretRect = TextBoxView.DisplayBlock.ParsedText.GetRectForIndex(caret);
+				_caretXOffset = (float)(caret >= anchor ? caretRect.Left : caretRect.Right);
+			}
+
+			if (!Select(normalizedStart, normalizedLength))
+			{
+				_selection = originalSelection;
+				_caretXOffset = originalCaretXOffset;
+				return false;
+			}
+
+			if (rangeChanges)
+			{
+				// SelectPartial already refreshed the display; scrolling waits for the final direction.
+				UpdateScrolling();
+			}
+			else if (_selection.selectionEndsAtTheStart != originalSelection.selectionEndsAtTheStart || _caretXOffset != originalCaretXOffset)
+			{
+				// Select is a no-op when only the direction flips, but the caret moved to the other end.
+				UpdateDisplaySelection();
+				UpdateScrolling();
+			}
+
+			return true;
 		}
-		Select(Math.Min(selectionStart, selectionStart + selectionLength), Math.Abs(selectionLength));
-		_inSelectInternal = false;
+		finally
+		{
+			_inSelectInternal = false;
+		}
 	}
 
 	private void TimerOnTick(object sender, object e)
@@ -1372,6 +1604,8 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	partial void OnTextChangedPartial()
 	{
 		CancelCompositionOnExternalChange();
+		_touchMultiTapAnchor = null;
+		_hasTypingRunChangedText |= _currentlyTyping;
 
 		// Ported from: TextBoxBase.cpp TxNotify EN_CHANGE (line 3113)
 		// Close the selection flyout when text changes.
@@ -1395,11 +1629,18 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		ImeSessionCoordinator.UpdateSession(this, ImeSessionUpdate.TextAndSelection);
 	}
 
-	private string RemoveLF(string baseString)
+	private string RemoveLF(string baseString, bool adjustPendingSelection)
 	{
+		// It only rewrites \n and \r\n, both of which contain a \n: without one, the text is returned as is.
+		var firstLineFeed = baseString.IndexOf('\n');
+		if (firstLineFeed < 0)
+		{
+			return baseString;
+		}
 
-		var builder = new StringBuilder();
-		for (int i = 0; i < baseString.Length; i++)
+		var builder = new StringBuilder(baseString.Length);
+		builder.Append(baseString, 0, Math.Max(0, firstLineFeed - 1));
+		for (int i = Math.Max(0, firstLineFeed - 1); i < baseString.Length; i++)
 		{
 			var c = baseString[i];
 			if (c == '\n')
@@ -1408,7 +1649,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			}
 			else if (c == '\r' && i + 1 < baseString.Length && baseString[i + 1] == '\n')
 			{
-				if (_pendingSelection is { } selection)
+				if (adjustPendingSelection && _pendingSelection is { } selection)
 				{
 					var (start, end) = (selection.start, selection.start + selection.length);
 					if (start > i)
@@ -1486,14 +1727,56 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	/// Adds a new Action at the present point in history and deletes the old "future"
 	/// </summary>
 	private void CommitAction(TextBoxAction action)
+		=> CommitRecord(CreateHistoryRecord(action));
+
+	/// <summary>
+	/// The undo step of <paramref name="action"/>, with the selection from before the action.
+	/// </summary>
+	private HistoryRecord CreateHistoryRecord(TextBoxAction action)
+		=> new(action, _selection.start, _selection.length, _selection.selectionEndsAtTheStart);
+
+	/// <summary>
+	/// Adds <paramref name="record"/> at the present point in history and deletes the old "future".
+	/// </summary>
+	private void CommitRecord(HistoryRecord record)
 	{
 		_historyIndex++;
 		_history.RemoveAllAt(_historyIndex);
-		_history.Add(new HistoryRecord(action, _selection.start, _selection.length, _selection.selectionEndsAtTheStart));
+		_history.Add(record);
+	}
+
+	/// <summary>
+	/// Applies user input whose undo step the caller or a typing run records: the text change neither clears the history nor
+	/// ends the typing run, and an IME composition doesn't take it for an outside change.
+	/// </summary>
+	/// <param name="record">The edit's own undo step, recorded only if the edit is applied, or null when a typing run records
+	/// the edit.</param>
+	/// <returns>Whether the edit was applied: MaxLength or a BeforeTextChanging handler can refuse it.</returns>
+	private bool ProcessTextInputKeepingHistory(string newText, HistoryRecord? record = null)
+	{
+		var (clearHistoryOnTextChanged, suppressCurrentlyTyping) = (_clearHistoryOnTextChanged, _suppressCurrentlyTyping);
+		_clearHistoryOnTextChanged = false;
+		_suppressCurrentlyTyping = true;
+		try
+		{
+			ProcessTextInput(newText, out var applied);
+			if (applied && record is { } appliedRecord)
+			{
+				CommitRecord(appliedRecord);
+			}
+
+			return applied;
+		}
+		finally
+		{
+			_clearHistoryOnTextChanged = clearHistoryOnTextChanged;
+			_suppressCurrentlyTyping = suppressCurrentlyTyping;
+		}
 	}
 
 	internal void Undo()
 	{
+		_pendingHistoryRecord = null;
 		TrySetCurrentlyTyping(false);
 		if (_historyIndex == 0 || HasPointerCapture)
 		{
@@ -1503,59 +1786,80 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		var currentAction = _history[_historyIndex];
 		_historyIndex--;
 
+		var clearHistoryOnTextChanged = _clearHistoryOnTextChanged;
 		_clearHistoryOnTextChanged = false;
-		switch (currentAction.Action)
+		try
 		{
-			case ReplaceAction r:
-				// remember that we use the possibly-negative format in _pendingSelection
-				_pendingSelection = currentAction.SelectionEndsAtTheStart ?
-					(currentAction.SelectionStart + currentAction.SelectionLength, -currentAction.SelectionLength) :
-					(currentAction.SelectionStart, currentAction.SelectionLength);
-				ProcessTextInput(r.OldText);
-				break;
-			case DeleteAction d:
-				_pendingSelection = (d.UndoSelectionStart, d.UndoSelectionLength);
-				ProcessTextInput(d.OldText);
-				break;
-			case SentinelAction:
-				break;
-			default:
-				global::System.Diagnostics.CI.Assert(false, "TextBoxActions are not exhaustively switch-matched.");
-				break;
+			switch (currentAction.Action)
+			{
+				case ReplaceAction r:
+					// remember that we use the possibly-negative format in _pendingSelection
+					_pendingSelection = currentAction.SelectionEndsAtTheStart ?
+						(currentAction.SelectionStart + currentAction.SelectionLength, -currentAction.SelectionLength) :
+						(currentAction.SelectionStart, currentAction.SelectionLength);
+					ProcessTextInput(r.OldText, limitToMaxLength: false);
+					break;
+				case DeleteAction d:
+					_pendingSelection = (d.UndoSelectionStart, d.UndoSelectionLength);
+					ProcessTextInput(d.OldText, limitToMaxLength: false);
+					break;
+				case SentinelAction:
+					break;
+				default:
+					global::System.Diagnostics.CI.Assert(false, "TextBoxActions are not exhaustively switch-matched.");
+					break;
+			}
 		}
-		_clearHistoryOnTextChanged = true;
+		finally
+		{
+			_clearHistoryOnTextChanged = clearHistoryOnTextChanged;
+		}
 	}
 
 	internal void Redo()
 	{
+		_pendingHistoryRecord = null;
 		if (_historyIndex == _history.Count - 1 || HasPointerCapture)
+		{
+			// With nothing to redo, a typing run goes on.
+			return;
+		}
+
+		// Ending an open typing run first commits it, which deletes the "future" this would redo.
+		TrySetCurrentlyTyping(false);
+		if (_historyIndex == _history.Count - 1)
 		{
 			return;
 		}
 
-		TrySetCurrentlyTyping(false);
-
 		_historyIndex++;
 		var currentAction = _history[_historyIndex];
 
+		var clearHistoryOnTextChanged = _clearHistoryOnTextChanged;
 		_clearHistoryOnTextChanged = false;
-		switch (currentAction.Action)
+		try
 		{
-			case ReplaceAction r:
-				_pendingSelection = (r.caretIndexAfterReplacement, 0); // we always have an empty selection here.
-				ProcessTextInput(r.NewText);
-				break;
-			case DeleteAction d:
-				_pendingSelection = (Math.Min(d.UndoSelectionStart, d.UndoSelectionStart + d.UndoSelectionLength), 0);
-				ProcessTextInput(d.NewText);
-				break;
-			case SentinelAction:
-				break;
-			default:
-				global::System.Diagnostics.CI.Assert(false, "TextBoxActions are not exhaustively switch-matched.");
-				break;
+			switch (currentAction.Action)
+			{
+				case ReplaceAction r:
+					_pendingSelection = (r.caretIndexAfterReplacement, 0); // we always have an empty selection here.
+					ProcessTextInput(r.NewText, limitToMaxLength: false);
+					break;
+				case DeleteAction d:
+					_pendingSelection = (Math.Min(d.UndoSelectionStart, d.UndoSelectionStart + d.UndoSelectionLength), 0);
+					ProcessTextInput(d.NewText, limitToMaxLength: false);
+					break;
+				case SentinelAction:
+					break;
+				default:
+					global::System.Diagnostics.CI.Assert(false, "TextBoxActions are not exhaustively switch-matched.");
+					break;
+			}
 		}
-		_clearHistoryOnTextChanged = true;
+		finally
+		{
+			_clearHistoryOnTextChanged = clearHistoryOnTextChanged;
+		}
 	}
 
 	internal bool IsDelegatingFocusToTemplateChild()
@@ -1648,9 +1952,24 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	void ITextSelectionGripperHost.MoveGripperCaret(int index) => Select(index, 0);
 
-	void ITextSelectionGripperHost.ScrollForGripper(bool isEndGripper) => UpdateScrolling(isEndGripper);
+	void ITextSelectionGripperHost.ScrollForGripper(bool isEndGripper)
+	{
+		UpdateScrolling(isEndGripper);
 
-	void ITextSelectionGripperHost.OnGripperPressed() => DismissSelectionFlyoutForPointerPress();
+		// Called on every handle move, so it doubles as the drag tick for the iOS magnifier.
+		UpdateCaretLoupe(isEndGripper ? SelectionStart + SelectionLength : SelectionStart);
+	}
+
+	void ITextSelectionGripperHost.OnGripperPressed(PointerRoutedEventArgs args)
+	{
+		// A tap on a handle toggles the menu, like a tap on the selection (see OnGripperTapped).
+		_selectionFlyoutOpenAtPress = IsSelectionFlyoutOpenAtPress(args);
+		// A handle press is a new touch too: drop a menu still waiting on the previous tap.
+		CancelDeferredTouchFlyout();
+		DismissSelectionFlyoutForPointerPress();
+	}
+
+	void ITextSelectionGripperHost.OnGripperPointerLost() => EndCaretLoupe();
 
 	// Dismiss the selection flyout (the floating copy/paste bar) when a touch interaction begins, so it
 	// doesn't linger next to a context menu opened on the same gesture.
@@ -1658,6 +1977,8 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	void ITextSelectionGripperHost.RequestGripperContextMenu(PointerRoutedEventArgs args)
 	{
+		EndCaretLoupe();
+
 		// Ported from TextBoxBase.cpp OnGripperHeld: a held gripper opens the context flyout.
 		var contextArgs = new ContextRequestedEventArgs();
 		contextArgs.SetGlobalPoint(args.GetCurrentPoint(null).Position);
@@ -1665,35 +1986,90 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	}
 
 	void ITextSelectionGripperHost.QueueGripperSelectionFlyout(PointerRoutedEventArgs args, bool allowEmptySelection)
-		=> QueueUpdateSelectionFlyoutVisibility(
+	{
+		// The handle interaction is over (released), so the magnifier goes away.
+		EndCaretLoupe();
+
+		if (_suppressGripperTapFlyout)
+		{
+			// The tap hid the menu (see OnGripperTapped).
+			_suppressGripperTapFlyout = false;
+			_deferGripperTapFlyout = false;
+			return;
+		}
+
+		if (_deferGripperTapFlyout)
+		{
+			// A triple-tap may still follow this double-tap (see OnGripperTapped).
+			_deferGripperTapFlyout = false;
+			QueueDeferredTouchFlyout(args.GetCurrentPoint(Owner).Position, forSelection: true);
+			return;
+		}
+
+		QueueUpdateSelectionFlyoutVisibility(
 			args.Pointer.PointerDeviceType,
 			args.GetCurrentPoint(Owner).Position,
 			// The single insertion handle only exists under the mobile (iOS/Android) conventions; tapping it
 			// re-opens the flyout even over a collapsed caret. Desktop never gets the empty-selection flyout.
 			allowEmptySelection: allowEmptySelection && TouchSelectionConvention != TouchTextSelectionConvention.Desktop);
+	}
 
-	void ITextSelectionGripperHost.OnGripperTapped(PointerPoint press, int anchorIndex)
+	bool ITextSelectionGripperHost.OnGripperTapped(PointerPoint press, int anchorIndex)
 	{
-		// The insertion handle (EndOnly gripper) sits over the character it points at, so the second tap of
-		// a double-tap lands on the handle instead of the text. Fold it into the same multi-tap counter as
-		// OnPointerReleasedPartial (press-to-press) so the double-tap still selects the word.
-		var repeatedPresses = _lastPointerDown.point is { } previous && IsTouchMultiTap(previous, press)
-			? _lastPointerDown.repeatedPresses + 1
-			: 0;
-		_lastPointerDown = (press, repeatedPresses);
+		var displayBlock = TextBoxView.DisplayBlock;
+		var anchorRect = displayBlock.ParsedText.GetRectForIndex(anchorIndex);
+		// Without an inverse (a singular transform), the tap counts as one at the handle.
+		var fingerPoint = ToTouchTextPoint(displayBlock.TransformToVisual(null).Inverse?.TransformPoint(press.Position) ?? new Point(anchorRect.X, anchorRect.Y));
 
-		// Act on the character the handle points at, not the finger's position on the thumb (which hangs below
-		// the caret line and would jump the caret to the end of the text).
-		if (TouchSelectionConvention != TouchTextSelectionConvention.Desktop && repeatedPresses >= 1)
+		// The insertion handle's thumb hangs over the line below the caret. A tap there, as quick after the tap on the
+		// text as a double-tap, is meant for that line's text. Any other tap is on the handle, which shows the paste
+		// flyout (native Android).
+		var isMobile = TouchSelectionConvention != TouchTextSelectionConvention.Desktop;
+		var tapsTextBelow = isMobile
+			&& _caretMode == CaretDisplayMode.CaretWithThumbsOnlyEndShowing
+			&& QuicklyFollowsTextTap(press)
+			&& GetTextLineTop(fingerPoint) != anchorRect.Y;
+		// Anywhere else on the handle, the tap is on the handle's line, under the finger.
+		var textPoint = tapsTextBelow ? fingerPoint : new Point(fingerPoint.X, anchorRect.Y + anchorRect.Height / 2);
+
+		// The insertion handle (EndOnly gripper) sits over the character it points at, so the taps of a double-tap
+		// can land on the handle instead of the text. Fold them into the same multi-tap counter as
+		// OnPointerReleasedPartial (press-to-press) so the double-tap still selects the word.
+		var repeatedPresses = CountTouchPress(press, textPoint, GetCharacterIndexAt(textPoint), onHandle: !tapsTextBelow);
+
+		if (TouchSelectionConvention == TouchTextSelectionConvention.iOS && repeatedPresses >= 2)
 		{
-			TouchSelectWordAt(anchorIndex);
+			// After a double-tap the word's handles sit over it, so the third tap of a triple-tap often lands on one.
+			TouchSelectParagraphAt(anchorIndex);
+		}
+		else if (isMobile && repeatedPresses >= 1 && _touchMultiTapAnchor is { } anchor)
+		{
+			TouchSelectWordAt(anchor.character);
+
+			// iOS: a triple-tap may follow, so the flyout must not open (and swallow it) yet.
+			_deferGripperTapFlyout = TouchSelectionConvention == TouchTextSelectionConvention.iOS;
+		}
+		else if (tapsTextBelow)
+		{
+			TouchTap(textPoint, wasFocused: true);
 		}
 		else if (_caretMode != CaretDisplayMode.CaretWithThumbsBothEndsShowing)
 		{
+			// Act on the character the handle points at, not the finger's position on the thumb (which hangs below
+			// the caret line and would jump the caret to the end of the text).
 			TouchTapAt(anchorIndex);
+		}
+		else if (TouchSelectionConvention == TouchTextSelectionConvention.iOS)
+		{
+			// Native iOS: a handle sits over its selection (a short word is mostly covered by them), so a tap on one
+			// toggles the edit menu like a tap on the selection. Opening waits out the multi-tap window.
+			_suppressGripperTapFlyout = _selectionFlyoutOpenAtPress;
+			_deferGripperTapFlyout = !_selectionFlyoutOpenAtPress;
 		}
 		// Both thumbs showing: the tap grabbed a selection edge, so keep the selection (native iOS/Android)
 		// instead of collapsing it to a caret. The presenter re-shows the selection flyout on release.
+
+		return !tapsTextBelow;
 	}
 	#endregion
 

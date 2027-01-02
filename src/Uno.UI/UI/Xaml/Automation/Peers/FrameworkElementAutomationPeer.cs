@@ -14,6 +14,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Rect = Windows.Foundation.Rect;
 using Uno.UI.Xaml.Core.Scaling;
+using Microsoft.UI.Xaml.Media;
 
 
 
@@ -24,7 +25,7 @@ namespace Microsoft.UI.Xaml.Automation.Peers;
 public partial class FrameworkElementAutomationPeer : AutomationPeer
 {
 	private string m_LocalizedControlType;
-	private string m_ClassName;
+	private string m_ClassName = string.Empty;
 	private ScrollItemAdapter m_spScrollItemAdapter;
 
 	private AutomationControlType m_ControlType = AutomationControlType.Custom;
@@ -88,8 +89,7 @@ public partial class FrameworkElementAutomationPeer : AutomationPeer
 		return automationId;
 	}
 
-	//UNO TODO: GetAutomationControlType should be protected override
-	internal new AutomationControlType GetAutomationControlType()
+	private protected override AutomationControlType GetAutomationControlTypeImpl()
 	{
 		// If AutomationProperties.AutomationControlType is set, we'll return that value.
 		// Otherwise, we'll fall back to the GetAutomationControlTypeCore override.
@@ -101,7 +101,7 @@ public partial class FrameworkElementAutomationPeer : AutomationPeer
 		}
 		else
 		{
-			return base.GetAutomationControlType();
+			return base.GetAutomationControlTypeImpl();
 		}
 	}
 
@@ -207,8 +207,7 @@ public partial class FrameworkElementAutomationPeer : AutomationPeer
 		return base.GetLabeledByCore();
 	}
 
-	//UNO TODO: GetLocalizedControlType should be protected override
-	internal new string GetLocalizedControlType()
+	private protected override string GetLocalizedControlTypeImpl()
 	{
 		//If AutomationProperties.LocalizedControlType is set, we'll return that value.
 		//Otherwise, we'll fall back to the GetLocalizedControlTypeCore override.
@@ -222,7 +221,7 @@ public partial class FrameworkElementAutomationPeer : AutomationPeer
 		else
 		{
 			// Otherwise, fallback to the base class implementation
-			return base.GetLocalizedControlType();
+			return base.GetLocalizedControlTypeImpl();
 		}
 	}
 
@@ -554,6 +553,12 @@ public partial class FrameworkElementAutomationPeer : AutomationPeer
 	/// </param>
 	/// <returns>True if the child element is acceptable.</returns>
 	private protected virtual bool ChildIsAcceptable(UIElement element)
+		=> IsAcceptableAutomationChild(element);
+
+	/// <summary>
+	/// The base <see cref="ChildIsAcceptable"/> rule, shared with tree walks that cross elements without a peer.
+	/// </summary>
+	internal static bool IsAcceptableAutomationChild(UIElement element)
 	{
 		var childIsAcceptable = element != null;
 
@@ -619,8 +624,8 @@ public partial class FrameworkElementAutomationPeer : AutomationPeer
 		{
 			/// We get our name by aggregating the name of all our children.
 			/// See <see cref="FeatureConfiguration.AutomationPeer.UseSimpleAccessibility" /> for details.
-			return string.Join(", ", view
-				.EnumerateAllChildren()
+			return string.Join(", ", VisualTreeHelper
+				.EnumerateRawDescendants(view)
 				.OfType<IFrameworkElement>()
 				.Where(child => child.Visibility == Visibility.Visible)
 				.Select(child =>

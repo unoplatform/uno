@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.ApplicationModel;
+using Windows.ApplicationModel.Core;
 using Windows.ApplicationModel.Activation;
 using Windows.UI.Core;
 using Windows.UI.Popups;
@@ -42,6 +43,9 @@ using DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue;
 using DispatcherQueuePriority = Microsoft.UI.Dispatching.DispatcherQueuePriority;
 using LaunchActivatedEventArgs = Microsoft.UI.Xaml.LaunchActivatedEventArgs;
 using SampleControl.Presentation;
+using Microsoft.Windows.AppLifecycle;
+// Windows.ApplicationModel has an unrelated AppInstance of its own.
+using AppInstance = Microsoft.Windows.AppLifecycle.AppInstance;
 #else
 using DispatcherQueue = Windows.System.DispatcherQueue;
 using DispatcherQueuePriority = Windows.System.DispatcherQueuePriority;
@@ -93,6 +97,11 @@ namespace SamplesApp
 #if !HAS_UNO
 			UnhandledException += App_UnhandledException;
 #endif
+
+#if HAS_UNO
+			AppInstance.GetCurrent().Activated += OnAppInstanceActivated;
+#endif
+
 			// Fix language for UI tests
 			Thread.CurrentThread.CurrentCulture = new CultureInfo("en-US");
 			Thread.CurrentThread.CurrentUICulture = new CultureInfo("en-US");
@@ -110,8 +119,8 @@ namespace SamplesApp
 			this.InitializeComponent();
 
 #if !WINAPPSDK
-			this.Suspending += OnSuspending;
-			this.Resuming += OnResuming;
+			CoreApplication.Suspending += OnSuspending;
+			CoreApplication.Resuming += OnResuming;
 #endif
 #if __SKIA__ && !UNO_ISLANDS
 			DispatcherQueue.GetForCurrentThread().TryEnqueue(DispatcherQueuePriority.Low, () =>
@@ -141,23 +150,12 @@ namespace SamplesApp
 		/// will be used such as when the application is launched to open a specific file.
 		/// </summary>
 		/// <param name="e">Details about the launch request and process.</param>
-		protected
-#if HAS_UNO
-			internal
-#endif
-		override void OnLaunched(LaunchActivatedEventArgs e)
+		protected override void OnLaunched(LaunchActivatedEventArgs e)
 		{
 #if __SKIA__ && !UNO_ISLANDS
 			_gotOnLaunched = true;
 #endif
 			EnsureMainWindow();
-
-#if __WASM__
-			DispatcherQueue.Main.TryEnqueue(
-				DispatcherQueuePriority.High,
-				() => InitWasmSampleRunner()
-			);
-#endif
 
 			SetupAndroidEnvironment();
 
@@ -201,6 +199,9 @@ namespace SamplesApp
 			ActivateMainWindow();
 
 			SetWindowTitle();
+#if HAS_UNO
+			ReportLaunchActivation();
+#endif
 			HandleLaunchArguments(e);
 
 			Console.WriteLine("Done loading " + sw.Elapsed);
@@ -212,10 +213,45 @@ namespace SamplesApp
 
 #if !WINAPPSDK
 			ApplicationView.GetForCurrentView().Title = appTitle;
+			if (RenderingInfo.Current is null)
+			{
+				UpdateWindowTitleOnceRendererIsKnown(appTitle);
+			}
 #else
 			MainWindow!.Title = appTitle;
 #endif
 		}
+
+#if HAS_UNO
+		// Android negotiates its renderer once its surface exists, however long that takes. Nothing renders before then,
+		// so the first frame means the renderer is known.
+		private static void UpdateWindowTitleOnceRendererIsKnown(string initialTitle)
+		{
+			if (MainWindow?.RootElement?.XamlRoot?.VisualTree.ContentRoot.CompositionTarget is not { } compositionTarget)
+			{
+				return;
+			}
+
+			var dispatcherQueue = MainWindow.DispatcherQueue;
+			compositionTarget.FrameRendered += OnFrameRendered;
+
+			void OnFrameRendered()
+			{
+				compositionTarget.FrameRendered -= OnFrameRendered;
+				dispatcherQueue.TryEnqueue(() =>
+				{
+					SampleChooserViewModel.Instance?.OnRendererKnown();
+
+					// The test runner writes its progress to the title; leave that alone.
+					var view = ApplicationView.GetForCurrentView();
+					if (view.Title == initialTitle)
+					{
+						view.Title = SampleChooserViewModel.DefaultAppTitle;
+					}
+				});
+			}
+		}
+#endif
 
 		[MemberNotNull(nameof(_mainWindow))]
 		private void EnsureMainWindow()
@@ -318,32 +354,54 @@ namespace SamplesApp
 		}
 #endif
 
-#if !WINAPPSDK
-		protected
 #if HAS_UNO
-			internal
-#endif
-			override async void OnActivated(IActivatedEventArgs e)
+		private void OnAppInstanceActivated(object? sender, AppActivationArguments args)
 		{
-			base.OnActivated(e);
+			// An activation delivered into the running app: the window already exists, so only the
+			// payload needs handling. No dialog for the URLs the runtime tests open (Given_Window), as
+			// on iOS it is a native alert that would outlive the test.
+			var isRuntimeTestUrl = args.Data is ProtocolActivatedEventArgs { Uri.Host: "runtime-tests" };
+			ReportActivation(args, "Application activated", showDialog: !isRuntimeTestUrl);
+		}
 
-			EnsureMainWindow();
-			InitializeFrame();
-			ActivateMainWindow();
+		/// <summary>
+		/// Reports the activation the app was started with, if any. Called from OnLaunched, which is
+		/// where a WinAppSDK-shaped app discovers how it was activated.
+		/// </summary>
+		private void ReportLaunchActivation()
+			=> ReportActivation(AppInstance.GetCurrent().GetActivatedEventArgs(), "Application launched", showDialog: false);
 
-			if (e.Kind == ActivationKind.Protocol)
+		private async void ReportActivation(AppActivationArguments arguments, string title, bool showDialog)
+		{
+			try
 			{
-				var protocolActivatedEventArgs = (ProtocolActivatedEventArgs)e;
-				var dlg = new MessageDialog(
-					$"PreviousState - {e.PreviousExecutionState}, " +
-					$"Uri - {protocolActivatedEventArgs.Uri}",
-					"Application activated via protocol");
-				if (ApiInformation.IsMethodPresent("Windows.UI.Popups.MessageDialog, Uno", nameof(MessageDialog.ShowAsync)))
+				var detail = DescribeActivation(arguments);
+				Console.WriteLine($"{title}: Kind - {arguments.Kind}, {detail}");
+
+				// Only for an activation delivered into the running app. Reporting at launch would pop a
+				// dialog on every run, including the CI runs driven by launch arguments.
+				if (showDialog &&
+					ApiInformation.IsMethodPresent("Windows.UI.Popups.MessageDialog, Uno.WinRT", nameof(MessageDialog.ShowAsync)))
 				{
-					await dlg.ShowAsync();
+					await new MessageDialog($"Kind - {arguments.Kind}, {detail}", title).ShowAsync();
 				}
 			}
+			catch (Exception ex)
+			{
+				// async void from an activation callback: a second dialog while one is open throws,
+				// and an unobserved throw here would take the process with it.
+				Console.WriteLine($"Reporting an activation failed: {ex}");
+			}
 		}
+
+		internal static string DescribeActivation(AppActivationArguments arguments) => arguments.Kind switch
+		{
+			ExtendedActivationKind.Protocol when arguments.Data is ProtocolActivatedEventArgs protocolArgs =>
+				$"Uri - {protocolArgs.Uri}, PreviousState - {protocolArgs.PreviousExecutionState}",
+			ExtendedActivationKind.Launch when arguments.Data is global::Windows.ApplicationModel.Activation.LaunchActivatedEventArgs launchArgs =>
+				$"Arguments - {launchArgs.Arguments}",
+			_ => arguments.Data?.GetType().Name ?? "(no data)",
+		};
 #endif
 
 		private void ActivateMainWindow()
@@ -445,22 +503,6 @@ namespace SamplesApp
 				return;
 			}
 
-			if (!string.IsNullOrEmpty(args))
-			{
-				try
-				{
-					var dlg = new MessageDialog(args, "Launch arguments");
-					await dlg.ShowAsync();
-				}
-				catch (Exception ex)
-				{
-					// ContentDialog.ShowAsync() can fail this early in startup (e.g. before the
-					// window is associated with a visual tree); this dialog is a debug affordance,
-					// not critical path, so don't let it take the app down.
-					_log?.Error($"Could not show the launch-arguments dialog for '{args}' - {ex}");
-				}
-			}
-
 			if (SampleControl.Presentation.SampleChooserViewModel.Instance is { } vm && vm.CurrentSelectedSample is null)
 			{
 				try
@@ -491,7 +533,7 @@ namespace SamplesApp
 		/// </summary>
 		/// <param name="sender">The source of the suspend request.</param>
 		/// <param name="e">Details about the suspend request.</param>
-		private void OnSuspending(object sender, SuspendingEventArgs e)
+		private void OnSuspending(object? sender, SuspendingEventArgs e)
 		{
 			_isSuspended = true;
 
@@ -627,6 +669,13 @@ namespace SamplesApp
 			Uno.UI.FeatureConfiguration.ToolTip.UseToolTips = true;
 			Uno.UI.FeatureConfiguration.DependencyProperty.ValidatePropertyOwnerOnReadWrite = true;
 
+			// Surface latent crashes that would otherwise be silently swallowed during Uno
+			// Platform development. Apps are still free to flip these off, but for SamplesApp
+			// (and the runtime-tests host) we want all errors to be visible.
+			Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions = true;
+			Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateDispatcherExceptions = true;
+			Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = true;
+
 			Uno.UI.FeatureConfiguration.Font.DefaultTextFontFamily = "ms-appx:///Uno.Fonts.OpenSans/Fonts/OpenSans.ttf";
 #endif
 #if __ANDROID__
@@ -644,8 +693,13 @@ namespace SamplesApp
 		static void ParseCommandLineFeatureFlags()
 		{
 #if HAS_UNO
+#if __APPLE_UIKIT__
+			// Environment.GetCommandLineArgs() is empty on iOS/tvOS.
+			var commandLineArgs = Foundation.NSProcessInfo.ProcessInfo.Arguments;
+#else
 			var commandLineArgs = Environment.GetCommandLineArgs();
-			if (commandLineArgs.Length == 1)
+#endif
+			if (commandLineArgs.Length <= 1)
 			{
 				return;
 			}

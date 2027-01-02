@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,17 +51,18 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 	}
 
 	/// <summary>
-	/// Set to true when the monitor has scanned for solutions and found none.
-	/// Reset to false when a solution is found. Used by HealthService to report
-	/// a clear message to the agent.
+	/// Set to true when the monitor has no solution to launch: the scan found none and the workspace
+	/// resolution selected none that exists, or an explicitly selected solution is missing (even when the scan
+	/// found others, which never replace it). Reset to false when a solution is found. Used by HealthService
+	/// to report a clear message to the agent.
 	/// </summary>
 	public bool SolutionNotFound { get; private set; }
 
 	/// <summary>
-	/// The list of solution files discovered during the last scan, stored as
-	/// paths relative to <see cref="_currentDirectory"/>. Exposed via
-	/// <see cref="HealthService"/> so the MCP agent can see which solutions
-	/// were found.
+	/// The solution files of the last scan, plus the resolved solution when the depth-limited scan did not
+	/// reach it, stored as paths relative to <see cref="_currentDirectory"/> (a selection outside that
+	/// directory starts with <c>..</c>). Exposed via <see cref="HealthService"/> so the MCP agent can see
+	/// which solutions were found.
 	/// </summary>
 	public IReadOnlyList<string> DiscoveredSolutions { get; private set; } = [];
 
@@ -74,6 +76,9 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 	private int _noHostDiscoveryCount;
 	private const int MaxNoHostRetries = 3;
 
+	// While a selection is missing nothing launches and the loop rescans every cycle: warn once until it exists again.
+	private bool _missingSelectionWarned;
+
 	/// <summary>
 	/// Set to <c>true</c> when the host responds to HTTP on the expected port but the
 	/// <c>/mcp</c> endpoint is not available (404/400 on every probe attempt). This
@@ -82,6 +87,34 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 	/// Reset on stop and at the beginning of each readiness cycle to avoid stale diagnostics.
 	/// </summary>
 	public bool HostRespondedNoMcp { get; private set; }
+
+	/// <summary>
+	/// Set when the personal access token stops the monitor: a devserver for the solution runs with another sign-in
+	/// (it is neither reused nor duplicated), or the project's host is too old for tokens.
+	/// </summary>
+	public ValidationIssue? TokenIssue { get; private set; }
+
+	/// <summary>The one place <see cref="TokenIssue"/> is set; it is cleared only when monitoring restarts.</summary>
+	private void ReportTokenIssue(ValidationIssue issue)
+	{
+		_logger.LogError("{Message}", issue.Message);
+		TokenIssue = issue;
+	}
+
+	/// <summary>The add-in entry points discovery resolved; null when it couldn't, and the host would find them itself.</summary>
+	internal static IEnumerable<string>? ResolvedAddIns(DiscoveryInfo? discovery)
+		=> discovery is null || discovery.PackagesJsonPath is null || discovery.AddInDiscoveryFailed
+			? null
+			: discovery.AddIns.Select(a => a.EntryPointDll);
+
+	/// <summary>The devserver registered on <paramref name="port"/> under another sign-in, unless it is <paramref name="ownProcessId"/>.</summary>
+	private static AmbientRegistry.DevServerRegistration? SignedInOtherwiseOnPort(AmbientRegistry ambient, int port, int? ownProcessId)
+		=> port > 0 && ambient.GetActiveDevServerForPort(port) is { } existing && existing.ProcessId != ownProcessId && HasAnotherSignIn(existing)
+			? existing
+			: null;
+
+	private static bool HasAnotherSignIn([NotNullWhen(true)] AmbientRegistry.DevServerRegistration? existing)
+		=> existing is not null && !PlatformToken.IsSameSignIn(existing.CredentialFingerprint);
 
 	internal void StartMonitoring(string currentDirectory, int port, List<string> forwardedArgs,
 		WorkspaceResolution? workspaceResolution = null)
@@ -96,6 +129,8 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 		_currentDirectory = currentDirectory;
 		_workspaceResolution = workspaceResolution;
 		_noHostDiscoveryCount = 0;
+		_missingSelectionWarned = false;
+		SolutionNotFound = false;
 		NotAnUnoWorkspace = false;
 
 		var forwardedArgsDisplay = string.Join(" ", _forwardedArgs);
@@ -141,6 +176,8 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 		_serverProcess = null;
 		_adoptedServerPid = null;
 		HostRespondedNoMcp = false;
+		SolutionNotFound = false;
+		TokenIssue = null;
 	}
 
 	private async Task RunMonitor(CancellationToken ct)
@@ -165,12 +202,25 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 					solutionFiles.Length,
 					_currentDirectory);
 
-				SolutionNotFound = solutionFiles.Length == 0;
-				DiscoveredSolutions = solutionFiles
+				// Decided before the no-solution gate: a resolved solution the scan cannot reach still launches (#25524).
+				var solution = DetermineSolutionToLaunch(solutionFiles, _workspaceResolution);
+				LogTimeline("determine-solution.complete", monitorCycleStopwatch.ElapsedMilliseconds,
+					solution ?? "<none>");
+				WarnIfSolutionWasNotChosen(solutionFiles, solution);
+
+				SolutionNotFound = solution is null;
+				IEnumerable<string> discoveredSolutions = solutionFiles;
+				// The result is either a scanned instance or the selection the scan missed: ordinal is enough.
+				if (solution is not null && !solutionFiles.Contains(solution, StringComparer.Ordinal))
+				{
+					discoveredSolutions = discoveredSolutions.Append(solution);
+				}
+
+				DiscoveredSolutions = discoveredSolutions
 					.Select(f => Path.GetRelativePath(_currentDirectory, f))
 					.ToArray();
 
-				if (solutionFiles.Length != 0)
+				if (solution is not null)
 				{
 					// Run full discovery to get DiscoveryInfo (used by health reports)
 					var discoveryStopwatch = System.Diagnostics.Stopwatch.StartNew();
@@ -221,11 +271,6 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 							_logger.LogDebug($"Using user-specified port {port}");
 						}
 
-						var solution =
-							DetermineSolutionToLaunch(solutionFiles, _workspaceResolution);
-						LogTimeline("determine-solution.complete", monitorCycleStopwatch.ElapsedMilliseconds,
-							solution ?? "<none>");
-
 						_logger.LogTrace(
 							"DevServerMonitor launching server from {HostPath} in {WorkingDirectory} on port {Port}",
 							hostPath,
@@ -235,6 +280,13 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 							await StartProcess(hostPath, port, _currentDirectory, solution, ct, enableMajorRollForward: discovery.HostRequiresMajorRollForward);
 						LogTimeline("start-process.complete", monitorCycleStopwatch.ElapsedMilliseconds,
 							$"success={success};port={effectivePort}");
+						if (!success && TokenIssue is not null)
+						{
+							// Retrying can't change another devserver's sign-in or the host's version.
+							ServerFailed?.Invoke();
+							break;
+						}
+
 						if (!success)
 						{
 							retryCount++;
@@ -277,8 +329,13 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 						if (readinessResult == MonitorDecisions.ReadinessProbeResult.ProcessExited
 							&& !string.IsNullOrWhiteSpace(solution))
 						{
-							var fallbackAmbient = new AmbientRegistry(_logger);
-							var existing = fallbackAmbient.GetActiveDevServerForPath(solution);
+							var existing = new AmbientRegistry(_logger).GetActiveDevServerForPath(solution);
+							if (HasAnotherSignIn(existing))
+							{
+								// Not adopted: the next start reports it.
+								existing = null;
+							}
+
 							if (MonitorDecisions.ShouldAttemptAmbientFallback(
 								readinessResult, solution, existing?.Port, effectivePort))
 							{
@@ -379,6 +436,23 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 						// Update remoteEndpoint in case effectivePort changed via AmbientRegistry fallback
 						remoteEndpoint = $"http://localhost:{effectivePort}/mcp";
 
+						// Ours exited (it could not bind the port), so whatever answered the probe is not our devserver.
+						if (_serverProcess is { HasExited: true })
+						{
+							_logger.LogWarning("The devserver exited while another process answered on port {Port}; not using it.", effectivePort);
+							ServerFailed?.Invoke();
+							break;
+						}
+
+						// A host signed in otherwise that took the port while ours started may have answered the probe.
+						if (SignedInOtherwiseOnPort(new AmbientRegistry(_logger), effectivePort, _serverProcess?.Id ?? _adoptedServerPid) is { } onPort)
+						{
+							ReportTokenIssue(HostTokenSupport.SignInMismatchIssue(PlatformToken.SignInMismatchMessage(onPort.ProcessId, onPort.Port)));
+							TerminateServerProcess();
+							ServerFailed?.Invoke();
+							break;
+						}
+
 						_logger.LogTrace("DevServerMonitor detected ready server at {Endpoint}; raising ServerStarted",
 							remoteEndpoint);
 						ServerStarted?.Invoke(remoteEndpoint);
@@ -423,6 +497,13 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 		}
 	}
 
+	/// <summary>
+	/// The solution the host is launched with. The resolved <see cref="WorkspaceResolution.SelectedSolutionPath"/>
+	/// wins whenever the file exists: the scanned path when the rescan lists it (it keeps the on-disk casing), the
+	/// selected path itself otherwise, since the rescan is depth-limited. The first scanned solution in sorted order
+	/// is used only when no existing solution is resolved, and never in place of an explicit selection
+	/// (<see cref="WorkspaceResolution.IsExplicitSolutionSelection"/>): a missing one launches nothing.
+	/// </summary>
 	internal static string? DetermineSolutionToLaunch(IReadOnlyList<string> solutionFiles,
 		WorkspaceResolution? workspaceResolution)
 	{
@@ -436,11 +517,59 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 			{
 				return matchingSolution;
 			}
+
+			if (File.Exists(selectedSolutionPath))
+			{
+				return selectedSolutionPath;
+			}
+
+			if (workspaceResolution.IsExplicitSolutionSelection)
+			{
+				return null;
+			}
 		}
 
 		return solutionFiles
 			.OrderBy(PathComparison.Normalize, StringComparer.Ordinal)
 			.FirstOrDefault();
+	}
+
+	// A fallback is logged once per launch attempt: a healthy host keeps the loop from coming back here, and the
+	// no-host path stops after MaxNoHostRetries cycles. A missing selection launches nothing and the loop keeps
+	// rescanning, so it is logged once until the selection exists again.
+	internal void WarnIfSolutionWasNotChosen(IReadOnlyList<string> solutionFiles, string? solution)
+	{
+		if (solution is not null)
+		{
+			_missingSelectionWarned = false;
+		}
+
+		var selectedSolutionPath = _workspaceResolution?.SelectedSolutionPath;
+		if (!string.IsNullOrWhiteSpace(selectedSolutionPath))
+		{
+			if (solution is null)
+			{
+				if (!_missingSelectionWarned)
+				{
+					_missingSelectionWarned = true;
+					_logger.LogWarning(
+						"The selected solution {SelectedSolution} does not exist; no DevServer is launched until it does or another solution is selected",
+						selectedSolutionPath);
+				}
+			}
+			else if (!PathComparison.PathsEqual(solution, selectedSolutionPath))
+			{
+				_logger.LogWarning(
+					"The selected solution {SelectedSolution} no longer exists; launching {Solution} instead",
+					selectedSolutionPath, solution);
+			}
+		}
+		else if (solutionFiles.Count > 1)
+		{
+			_logger.LogWarning(
+				"No solution was selected and {Count} were found in {Directory}; launching {Solution}. Select one with uno_app_select_solution.",
+				solutionFiles.Count, _currentDirectory, solution);
+		}
 	}
 
 	private async Task<MonitorDecisions.ReadinessProbeResult> WaitForServerReadyAsync(int port, CancellationToken ct)
@@ -609,6 +738,12 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 		if (!string.IsNullOrWhiteSpace(solution))
 		{
 			var existing = ambient.GetActiveDevServerForPath(solution);
+			if (HasAnotherSignIn(existing))
+			{
+				ReportTokenIssue(HostTokenSupport.SignInMismatchIssue(PlatformToken.SignInMismatchMessage(existing.ProcessId, existing.Port)));
+				return (false, 0);
+			}
+
 			if (existing is not null)
 			{
 				_logger.LogInformation(
@@ -619,6 +754,23 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 				_adoptedServerPid = existing.ProcessId;
 				return (true, existing.Port);
 			}
+		}
+
+		// Another solution's devserver already on the port would answer the readiness probe in place of ours.
+		if (SignedInOtherwiseOnPort(ambient, port, ownProcessId: null) is { } onPort)
+		{
+			ReportTokenIssue(HostTokenSupport.SignInMismatchIssue(PlatformToken.SignInMismatchMessage(onPort.ProcessId, onPort.Port)));
+			return (false, 0);
+		}
+
+		// Checked after reuse, as the CLI's start does: a devserver signed in otherwise is reported first.
+		var addInsValue = ResolvedAddIns(_lastDiscoveryInfo) is { } resolved
+			? string.Join(";", resolved.Distinct(StringComparer.OrdinalIgnoreCase))
+			: null;
+		if (HostTokenSupport.Refusal(hostPath, HostTokenSupport.SplitAddIns(HostTokenSupport.EffectiveAddIns(addInsValue, _forwardedArgs)), _logger) is { } refusal)
+		{
+			ReportTokenIssue(HostTokenSupport.TooOldIssue(refusal));
+			return (false, 0);
 		}
 
 		// Write .csproj.user files for Hot Reload port sync
@@ -651,21 +803,12 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 			args.Add(solution);
 		}
 
-		// Use add-ins from the discovery info (already resolved in RunMonitor)
-		try
+		// The add-ins checked above, from the discovery info (already resolved in RunMonitor); an empty list is kept.
+		if (addInsValue is not null)
 		{
-			if (_lastDiscoveryInfo?.AddIns is { Count: > 0 } addIns)
-			{
-				var addInsValue = string.Join(";",
-					addIns.Select(a => a.EntryPointDll).Distinct(StringComparer.OrdinalIgnoreCase));
-				args.Add("--addins");
-				args.Add(addInsValue);
-				_logger.LogDebug("Resolved {Count} add-in(s) for server process", addIns.Count);
-			}
-		}
-		catch (Exception ex)
-		{
-			_logger.LogWarning(ex, "Add-in resolution failed, server will use MSBuild fallback");
+			args.Add("--addins");
+			args.Add(addInsValue.Length == 0 ? StartCommandHandler.SafeModeAddInsValue : addInsValue);
+			_logger.LogDebug("Resolved add-in(s) for server process: {AddIns}", addInsValue);
 		}
 
 		args.AddRange(_forwardedArgs);
@@ -675,6 +818,7 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 		// the AI agent — and steals incoming JSON-RPC messages, causing random hangs.
 		var startInfo =
 			DevServerProcessHelper.CreateDotnetProcessStartInfo(hostPath, args, workingDirectory, redirectOutput: true, redirectInput: true, enableMajorRollForward: enableMajorRollForward);
+		PlatformToken.HandOn(startInfo);
 
 		_logger.LogDebug("Starting server process: {File} {Args}", startInfo.FileName,
 			startInfo.Arguments);

@@ -34,7 +34,8 @@ namespace Uno.UI.Runtime
 		private readonly CoreDragDropManager _manager;
 
 		private NativeDrop? _pendingNativeDrop;
-		private DataPackage? _pendingDataPackage;
+		private CoreDragInfo? _pendingDragInfo;
+		private DropContent? _pendingDropContent;
 
 		private BrowserDragDropExtension()
 		{
@@ -44,10 +45,11 @@ namespace Uno.UI.Runtime
 		}
 
 		/// <inheritdoc />
-		void IDragDropExtension.StartNativeDrag(CoreDragInfo info, Action<DataPackageOperation> onCompleted)
+		bool IDragDropExtension.StartNativeDrag(CoreDragInfo info, Action<DataPackageOperation> onCompleted)
 		{
 			// There is no way to programmatically initiate a DragAndDrop in browsers.
 			// We instead have to rely on the native drag and drop support.
+			return false;
 		}
 
 		[Preserve]
@@ -58,6 +60,7 @@ namespace Uno.UI.Runtime
 			string allowedOperations,
 			string acceptedOperation,
 			string dataItems,
+			bool hasFiles,
 			double timestamp,
 			double x,
 			double y,
@@ -112,9 +115,11 @@ namespace Uno.UI.Runtime
 						}
 
 						var allowed = ToDataPackageOperation(allowedOperations);
-						var data = CreateDataPackage(id, dataItems);
-						Instance._pendingDataPackage = data;
+						var content = new DropContent();
+						var data = CreateEnterDataPackage(id, dataItems, hasFiles, content);
 						var info = new CoreDragInfo(drop, data.GetView(), allowed);
+						Instance._pendingDragInfo = info;
+						Instance._pendingDropContent = content;
 
 						if (_log.IsEnabled(LogLevel.Debug))
 						{
@@ -132,7 +137,8 @@ namespace Uno.UI.Runtime
 							if (Instance._pendingNativeDrop?.Id == drop.Id)
 							{
 								Instance._pendingNativeDrop = null;
-								Instance._pendingDataPackage = null;
+								Instance._pendingDragInfo = null;
+								Instance._pendingDropContent = null;
 							}
 						});
 						Instance._manager.DragStarted(info);
@@ -149,7 +155,11 @@ namespace Uno.UI.Runtime
 						break;
 
 					case "drop" when Instance._pendingNativeDrop != null:
-						var view = Instance._pendingDataPackage!.GetView();
+						// The drop's own item list replaces the one seen at enter, which can be partial.
+						var dropPackage = CreateDropDataPackage(id, dataItems);
+						var view = dropPackage.GetView();
+						Instance._pendingDropContent!.View = view;
+						Instance._pendingDragInfo!.UpdateData(view);
 						foreach (var availableFormat in view.AvailableFormats)
 						{
 							// start all async fetchers before the drop event returns since the browser
@@ -174,7 +184,89 @@ namespace Uno.UI.Runtime
 			}
 		}
 
-		private static DataPackage CreateDataPackage(int id, string dataItems)
+		// Keep in sync with ToNativeOperation()
+		private static readonly Task<string> _copyTask = Task.FromResult("copy");
+		private static readonly Task<string> _linkTask = Task.FromResult("link");
+		private static readonly Task<string> _moveTask = Task.FromResult("move");
+		private static readonly Task<string> _noneTask = Task.FromResult("none");
+
+		[JSExport]
+		public static Task<string> OnNativeDropEventAsync(
+			string eventName,
+			string allowedOperations,
+			string acceptedOperation,
+			string dataItems,
+			bool hasFiles,
+			double timestamp,
+			double x,
+			double y,
+			int id,
+			int buttons,
+			bool shift,
+			bool ctrl,
+			bool alt) =>
+				OnNativeDropEvent(
+						eventName,
+						allowedOperations,
+						acceptedOperation,
+						dataItems,
+						hasFiles,
+						timestamp,
+						x,
+						y,
+						id,
+						buttons,
+						shift,
+						ctrl,
+						alt) switch
+				{
+					"copy" => _copyTask,
+					"link" => _linkTask,
+					"move" => _moveTask,
+					_ => _noneTask
+				};
+
+		// The package handed out at enter offers what the browser shows then. Its data can only be read at the drop, so each format reads the
+		// drop's package, which is built from the drop's own item list.
+		private static DataPackage CreateEnterDataPackage(int id, string dataItems, bool hasFiles, DropContent content)
+		{
+			var package = new DataPackage();
+			var formats = GetFormats(id, dataItems).Select(format => format.formatId);
+
+			if (hasFiles)
+			{
+				formats = formats.Append(StandardDataFormats.StorageItems);
+			}
+
+			foreach (var formatId in formats.Distinct())
+			{
+				package.SetDataProvider(
+					formatId,
+					async ct => await (content.View ?? throw new InvalidOperationException("The data of a drag from outside the app can only be read at the drop."))
+						.GetDataAsync(formatId));
+			}
+
+			return package;
+		}
+
+		private static DataPackage CreateDropDataPackage(int id, string dataItems)
+		{
+			var package = new DataPackage();
+
+			foreach (var (formatId, provider) in GetFormats(id, dataItems))
+			{
+				package.SetDataProvider(formatId, provider);
+			}
+
+			package.Destroyed += (sender, args) =>
+			{
+				NativeMethods.RemoveId(id);
+			};
+
+			return package;
+		}
+
+		private static IEnumerable<(string formatId, FuncAsync<object> provider)> GetFormats(int id, string dataItems)
 		{
 			if (dataItems is null)
 			{
@@ -191,7 +283,6 @@ namespace Uno.UI.Runtime
 			//		as we don't have any way to properly retrieve the data.
 			//		We however support to propagate any "string" that does not have a standard MIME type so we don't restrict too much applications.
 
-			var package = new DataPackage();
 			var entries = JsonHelper.Deserialize<DataEntry[]>(dataItems, DragDropSerializationContext.Default);
 
 			var files = entries.Where(entry => entry.kind.Equals("file", StringComparison.OrdinalIgnoreCase)).ToList();
@@ -202,36 +293,23 @@ namespace Uno.UI.Runtime
 				var ids = files
 					.Select(item => item.id)
 					.ToArray();
-				package.SetDataProvider(
-					StandardDataFormats.StorageItems,
-					async ct => await RetrieveFiles(ct, id, ids));
+				yield return (StandardDataFormats.StorageItems, async ct => await RetrieveFiles(ct, id, ids));
 
 				// There is no kind for image, but when we drag and drop an image from a browser to another one, we sometimes get it as a file.
-				var image = files.FirstOrDefault(file => file.type.StartsWith("image/", StringComparison.OrdinalIgnoreCase));
+				var image = files.FirstOrDefault(file => !file.isDirectory && file.type.StartsWith("image/", StringComparison.OrdinalIgnoreCase));
 				if (image.type != null)
 				{
-					package.SetDataProvider(
+					yield return (
 						StandardDataFormats.Bitmap,
-						async ct => RandomAccessStreamReference.CreateFromFile((IStorageFile)(await RetrieveFiles(ct, id, image.id)).Single()));
+						async ct => RandomAccessStreamReference.CreateFromFile((IStorageFile)((await RetrieveFiles(ct, id, image.id)).SingleOrDefault()
+							?? throw new InvalidOperationException("The dropped image could not be read: the browser gave no file for it."))));
 				}
 			}
 
-			if (texts.Any())
+			foreach (var text in texts)
 			{
-				foreach (var text in texts)
-				{
-					var (formatId, provider) = GetTextProvider(id, text.id, text.type);
-
-					package.SetDataProvider(formatId, provider);
-				}
+				yield return GetTextProvider(id, text.id, text.type);
 			}
-
-			package.Destroyed += (sender, args) =>
-			{
-				NativeMethods.RemoveId(id);
-			};
-
-			return package;
 		}
 
 		private static (string formatId, FuncAsync<object> provider) GetTextProvider(int id, int textId, string type)
@@ -253,7 +331,9 @@ namespace Uno.UI.Runtime
 		{
 			var infosRaw = await NativeMethods.RetrieveFilesAsync(id, itemsIds);
 			var infos = JsonHelper.Deserialize<NativeStorageItemInfo[]>(infosRaw, DragDropSerializationContext.Default);
-			var items = infos.Select(StorageFile.GetFromNativeInfo).ToList();
+			var items = infos
+				.Select(info => info.IsFile ? (IStorageItem)StorageFile.GetFromNativeInfo(info) : StorageFolder.GetFromNativeInfo(info, null))
+				.ToList();
 
 			return items;
 		}
@@ -353,9 +433,17 @@ namespace Uno.UI.Runtime
 
 			/// <inheritdoc />
 			public Point GetPosition(object? relativeTo)
-				=> relativeTo == null
-					? new Point(x, y)
-					: ((UIElement)relativeTo).TransformToVisual(null).Inverse.TransformPoint(new Point(x, y));
+			{
+				if (relativeTo is null)
+				{
+					return new Point(x, y);
+				}
+
+				var absolutePosition = new Point(x, y);
+				return ((UIElement)relativeTo).TransformToVisual(null).TryTransformInverse(absolutePosition, out var position)
+					? position
+					: absolutePosition;
+			}
 		}
 
 		private struct DataEntry
@@ -369,11 +457,20 @@ namespace Uno.UI.Runtime
 
 			[global::System.Text.Json.Serialization.JsonIncludeAttribute]
 			public string type;
+
+			// Known only at the drop.
+			[global::System.Text.Json.Serialization.JsonIncludeAttribute]
+			public bool isDirectory;
 #pragma warning restore CS0649 // error CS0649: Field 'DragDropExtension.DataEntry.kind' is never assigned to, and will always have its default value null
 
 			/// <inheritdoc />
 			public override string ToString()
 				=> $"[#{id}: {kind} {type}]";
+		}
+
+		private sealed class DropContent
+		{
+			public DataPackageView? View { get; set; }
 		}
 
 		[JsonSerializable(typeof(DataEntry[]))]

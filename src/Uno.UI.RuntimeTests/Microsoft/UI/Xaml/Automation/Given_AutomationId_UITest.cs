@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using SamplesApp.UITests;
 using Uno.UI.RuntimeTests.Helpers;
@@ -16,7 +17,7 @@ public class Given_AutomationId_UITest : SampleControlUITestBase
 	private const string SampleName = "UITests.Shared.Windows_UI.Xaml_Automation.AutomationProperties_AutomationId";
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // RunAsync + pointer injection are only supported on Skia/WASM runtime hosts.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // RunAsync + pointer injection are only supported on Skia/WASM runtime hosts.
 	public async Task When_ItemTemplate_Sets_AutomationId()
 	{
 		using var _ = UITestHelper.ResetWindowContent();
@@ -37,7 +38,7 @@ public class Given_AutomationId_UITest : SampleControlUITestBase
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // RunAsync + pointer injection are only supported on Skia/WASM runtime hosts.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // RunAsync + pointer injection are only supported on Skia/WASM runtime hosts.
 	[DataRow("Item01", "Item 01", DisplayName = "Item01")]
 	[DataRow("Item02", "Item 02", DisplayName = "Item02")]
 	[DataRow("Item03", "Item 03", DisplayName = "Item03")]
@@ -53,6 +54,10 @@ public class Given_AutomationId_UITest : SampleControlUITestBase
 
 		var target = FindByAutomationId(automationId);
 		Assert.IsNotNull(target, $"No element exposes the AutomationId '{automationId}'.");
+
+		// The list sits below the fixture controls, so on small screens it starts outside the viewport.
+		target.Element.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+		await UITestHelper.WaitForIdle();
 
 		var bounds = target.Rect;
 		App.TapCoordinates(bounds.CenterX, bounds.CenterY);

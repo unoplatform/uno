@@ -178,13 +178,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 	#region BackgroundSizing DepedencyProperty
 	[GeneratedDependencyProperty(DefaultValue = default(BackgroundSizing), ChangedCallback = true)]
-	public static DependencyProperty BackgroundSizingProperty { get; } = CreateBackgroundSizingProperty();
-
-	public BackgroundSizing BackgroundSizing
-	{
-		get => GetBackgroundSizingValue();
-		set => SetBackgroundSizingValue(value);
-	}
+	public partial BackgroundSizing BackgroundSizing { get; set; }
 	private void OnBackgroundSizingChanged(DependencyPropertyChangedEventArgs e)
 	{
 		this.UpdateBackgroundSizing();
@@ -330,14 +324,8 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 	#region FontStretch
 
-	public FontStretch FontStretch
-	{
-		get => GetFontStretchValue();
-		set => SetFontStretchValue(value);
-	}
-
 	[GeneratedDependencyProperty(ChangedCallbackName = nameof(OnFontStretchChanged), DefaultValue = FontStretch.Normal, Options = FrameworkPropertyMetadataOptions.Inherits)]
-	public static DependencyProperty FontStretchProperty { get; } = CreateFontStretchProperty();
+	public partial FontStretch FontStretch { get; set; }
 	#endregion
 
 	#region TextWrapping Dependency Property
@@ -581,25 +569,43 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	private static CornerRadius GetCornerRadiusDefaultValue() => default(CornerRadius);
 
 	[GeneratedDependencyProperty(ChangedCallback = true)]
-	public static DependencyProperty CornerRadiusProperty { get; } = CreateCornerRadiusProperty();
+	public partial CornerRadius CornerRadius { get; set; }
 
-	public CornerRadius CornerRadius
-	{
-		get => GetCornerRadiusValue();
-		set => SetCornerRadiusValue(value);
-	}
-
-	private void OnCornerRadiusChanged(CornerRadius oldValue, CornerRadius newValue)
+	private protected virtual void OnCornerRadiusChanged(CornerRadius oldValue, CornerRadius newValue)
 	{
 		this.UpdateCornerRadius();
 	}
 
 	#endregion
 
+	// MUX Reference ContentPresenter.cpp (CContentPresenter::ApplyTemplate), tag winui3/release/2.5.1
+	// The implicit Content/ContentTemplate bindings are set up from the measure pass, before the template expands,
+	// so the first layout already presents the templated parent's content.
+	private protected override void ApplyTemplate(out bool addedVisuals)
+	{
+		SetDefaultTemplateBindings();
+		base.ApplyTemplate(out addedVisuals);
+
+		// MUX Reference framework.cpp (CFrameworkElement::InvokeApplyTemplate): OnApplyTemplate runs from measure too.
+		// Uno-specific: Uno's presenter never reports added visuals here, so it runs once, shared with the Loaded fallback.
+		if (!_appliedTemplate)
+		{
+			_appliedTemplate = true;
+			OnApplyTemplate();
+		}
+	}
+
 	protected override void OnApplyTemplate()
 	{
 		base.OnApplyTemplate();
 
+		// Uno-specific: also runs on Loaded, for a templated parent assigned after the first measure.
+		SetDefaultTemplateBindings();
+	}
+
+	// The per-property DefaultValue/IsPropertyTemplateBound checks make this safe to run repeatedly.
+	private void SetDefaultTemplateBindings()
+	{
 		// Applying the template will not delete existing visuals. This will be done conditionally
 		// when the template is invalidated.
 		// Uno specific: since we don't call this early enough, we have to comment out the condition
@@ -632,8 +638,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 				pdpTarget = ContentPresenter.ContentTemplateSelectorProperty;
 				global::System.Diagnostics.Debug.Assert(pdpTarget is { });
 				var store = ((DependencyObject)this);
-				if (store.GetCurrentHighestValuePrecedence(pdpTarget) == DependencyPropertyValuePrecedences.DefaultValue &&
-					!store.IsPropertyTemplateBound(pdpTarget))
+				if (CanHookUpToTemplatedParent(pdpTarget))
 				{
 					DependencyProperty pdpSource = ContentControl.ContentTemplateSelectorProperty;
 					global::System.Diagnostics.Debug.Assert(pdpSource is { });
@@ -644,8 +649,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 				pdpTarget = ContentPresenter.ContentTemplateProperty;
 				global::System.Diagnostics.Debug.Assert(pdpTarget is { });
-				if (store.GetCurrentHighestValuePrecedence(pdpTarget) == DependencyPropertyValuePrecedences.DefaultValue &&
-					!store.IsPropertyTemplateBound(pdpTarget))
+				if (CanHookUpToTemplatedParent(pdpTarget))
 				{
 					DependencyProperty pdpSource = ContentControl.ContentTemplateProperty;
 					global::System.Diagnostics.Debug.Assert(pdpSource is { });
@@ -656,8 +660,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 				pdpTarget = ContentPresenter.ContentProperty;
 				global::System.Diagnostics.Debug.Assert(pdpTarget is { });
-				if (store.GetCurrentHighestValuePrecedence(pdpTarget) == DependencyPropertyValuePrecedences.DefaultValue &&
-					!store.IsPropertyTemplateBound(pdpTarget))
+				if (CanHookUpToTemplatedParent(pdpTarget))
 				{
 					DependencyProperty pdpSource = ContentControl.ContentProperty;
 					global::System.Diagnostics.Debug.Assert(pdpSource is { });
@@ -721,11 +724,28 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 	protected virtual void OnContentChanged(object oldValue, object newValue)
 	{
+		DataTemplate resolvedTemplate = null;
+		var isTemplateResolved = false;
+		var contentTemplate = ContentTemplate;
+		var contentTemplateSelector = ContentTemplateSelector;
+
 		if (oldValue is View || newValue is View)
 		{
 			// Make sure not to reuse the previous Content as a ContentTemplateRoot (i.e., in case there's no data template)
 			// If setting Content to a new View, recreate the template
 			ContentTemplateRoot = null;
+		}
+		else if (ContentTemplateRoot is not null)
+		{
+			// WinUI drops the outgoing template child (CContentPresenter::Invalidate) before the new content becomes
+			// the DataContext (CContentPresenter::ApplyTemplate), so the old tree never rebinds to the new content.
+			resolvedTemplate = ResolveContentTemplateOrPendingSelector();
+			isTemplateResolved = true;
+
+			if (!Equals(resolvedTemplate, _dataTemplateUsedLastUpdate))
+			{
+				ContentTemplateRoot = null;
+			}
 		}
 
 		// We need to overrides the local value of DataContext with Content's value here.
@@ -740,7 +760,18 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 		TryRegisterNativeElement(oldValue, newValue);
 
-		SetUpdateTemplate();
+		// The DataContext change runs bindings synchronously, which can change the template inputs or set Content
+		// again, so the template resolved above is only reused if they are unchanged.
+		isTemplateResolved &= ReferenceEquals(Content, newValue)
+			&& ReferenceEquals(ContentTemplate, contentTemplate)
+			&& ReferenceEquals(ContentTemplateSelector, contentTemplateSelector);
+
+		SetUpdateTemplate(resolvedTemplate, isTemplateResolved);
+
+		// The root can be materialized before this Content matches the templated parent's (it is for
+		// ListViewItem/GridViewItem), so the report made when the root changed may have been skipped.
+		// MUX: CContentPresenter::SetValue (ContentPresenter_Content).
+		ReportContentTemplateRootToTemplatedParent();
 	}
 
 	private void TrySetDataContextFromContent(object value)
@@ -968,7 +999,10 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		}
 	}
 
-	public void UpdateContentTemplateRoot()
+	public void UpdateContentTemplateRoot() => UpdateContentTemplateRoot(resolvedTemplate: null, isTemplateResolved: false);
+
+	/// <param name="resolvedTemplate">The template already resolved by the caller, so the selector is not run twice.</param>
+	private void UpdateContentTemplateRoot(DataTemplate resolvedTemplate, bool isTemplateResolved)
 	{
 		if (Visibility == Visibility.Collapsed)
 		{
@@ -982,7 +1016,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		}
 
 		//ContentTemplate/ContentTemplateSelector will only be applied to a control with no Template, normally the innermost element
-		var dataTemplate = this.ResolveContentTemplate();
+		var dataTemplate = isTemplateResolved ? resolvedTemplate : ResolveContentTemplateOrPendingSelector();
 
 		// Subscribe to template updates so presenter can refresh when factory changes (when feature is activated)
 		if (TemplateManager.IsDataTemplateDynamicUpdateEnabled)
@@ -1025,6 +1059,43 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 		IsUsingDefaultTemplate = ContentTemplateRoot is ImplicitTextBlock;
 	}
+
+	// The template the presenter applies: its own, else the one its templated parent's selector will provide once hooked up.
+	private DataTemplate ResolveContentTemplateOrPendingSelector()
+		=> this.ResolveContentTemplate() ?? ResolveTemplateFromPendingSelectorHookUp();
+
+	/// <summary>
+	/// The templated parent's ContentTemplateSelector is hooked up during the presenter's first measure pass
+	/// (via ApplyTemplate), but Content can arrive earlier as soon as the control template is materialized.
+	/// Resolve what that hook-up will provide rather than materializing a throwaway ImplicitTextBlock placeholder
+	/// before the first measure.
+	/// Calling the selector speculatively means it runs twice per container (here and once hooked up); fine for cached templates.
+	/// </summary>
+	private DataTemplate ResolveTemplateFromPendingSelectorHookUp()
+	{
+		if (_appliedTemplate
+			|| IsNativeHost
+			|| Content is null
+			|| ContentTemplateSelector is not null
+			|| GetTemplatedParent() is not ContentControl { ContentTemplateSelector: { } selector } templatedParent
+			|| !CanHookUpToTemplatedParent(ContentTemplateSelectorProperty))
+		{
+			return null;
+		}
+
+		// Once hooked up too, the templated parent's ContentTemplate takes precedence over its selector.
+		if (templatedParent.ContentTemplate is not null && CanHookUpToTemplatedParent(ContentTemplateProperty))
+		{
+			return null;
+		}
+
+		return DataTemplateHelper.ResolveTemplate(null, selector, Content, this);
+	}
+
+	// MUX: IsPropertyDefault(pdpTarget) && !IsPropertyTemplateBound(pdpTarget) in CContentPresenter::ApplyTemplate.
+	private bool CanHookUpToTemplatedParent(DependencyProperty property)
+		=> this.GetCurrentHighestValuePrecedence(property) == DependencyPropertyValuePrecedences.DefaultValue
+			&& !this.IsPropertyTemplateBound(property);
 
 	private void SetContentTemplateRootToPlaceholder()
 	{
@@ -1093,7 +1164,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 	protected override Size ArrangeOverride(Size finalSize)
 	{
-		var child = this.FindFirstChild();
+		var child = GetTemplateChildNoRef();
 
 		if (child != null)
 		{
@@ -1191,7 +1262,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		var padding = Padding;
 		var borderThickness = BorderThickness;
 
-		var child = this.FindFirstChild();
+		var child = GetTemplateChildNoRef();
 		Size measuredSize = default;
 		if (child is not null)
 		{
@@ -1241,9 +1312,18 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	partial void DetachNativeElement(object content);
 
 
-	private void SetUpdateTemplate()
+	internal bool SuppressSetUpdateTemplate { get; set; }
+
+	internal void SetUpdateTemplate() => SetUpdateTemplate(resolvedTemplate: null, isTemplateResolved: false);
+
+	private void SetUpdateTemplate(DataTemplate resolvedTemplate, bool isTemplateResolved)
 	{
-		UpdateContentTemplateRoot();
+		if (SuppressSetUpdateTemplate)
+		{
+			return;
+		}
+
+		UpdateContentTemplateRoot(resolvedTemplate, isTemplateResolved);
 		SetUpdateTemplatePartial();
 	}
 
@@ -1267,6 +1347,20 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	private Rect? _lastArrangeRect;
 
 	internal static bool HasNativeElements() => _nativeHosts.Count > 0;
+
+	/// <summary>The content of the native host whose visual is <paramref name="visual"/>, or null.</summary>
+	internal static object GetNativeHostContent(Visual visual)
+	{
+		foreach (var host in _nativeHosts)
+		{
+			if (host.Visual == visual)
+			{
+				return host.Content;
+			}
+		}
+
+		return null;
+	}
 
 	partial void InitializePlatform()
 	{
@@ -1359,6 +1453,51 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		}
 	}
 
+	/// <summary>
+	/// Called by the platform's native element hosting when the hosted native element (or one of its
+	/// descendants) takes platform keyboard focus.
+	/// </summary>
+	/// <remarks>
+	/// The pointer press that moved platform focus never reaches XAML, so the previously focused element would
+	/// keep XAML focus (and e.g. a TextBox its caret) while the keystrokes go to the native element.
+	/// XAML focus moves to the nearest focusable ancestor, or is cleared if there is none.
+	/// Uno specific: WinUI keeps the focused element in that last case and marks its window as unfocused instead.
+	/// The platforms don't say what moved focus, so the move is reported as <see cref="FocusState.Pointer"/>,
+	/// which draws no keyboard focus visual around the native element.
+	/// </remarks>
+	internal void OnNativeElementGotFocus()
+	{
+		if (!_nativeElementAttached || Uno.UI.Xaml.Core.VisualTree.GetFocusManagerForElement(this) is not { } focusManager)
+		{
+			return;
+		}
+
+		focusManager.OnNativeElementGotFocus(this, FindNativeElementFocusTarget());
+	}
+
+	/// <summary>
+	/// Called by the platform's native element hosting when the hosted native element loses platform focus to something outside XAML.
+	/// </summary>
+	internal void OnNativeElementLostFocus()
+		=> Uno.UI.Xaml.Core.VisualTree.GetFocusManagerForElement(this)?.OnNativeElementLostFocus(this);
+
+	internal bool IsNativeElementAttached => _nativeElementAttached;
+
+	internal UIElement FindNativeElementFocusTarget()
+	{
+		for (var parent = VisualTreeHelper.GetParent(this); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+		{
+			if (Uno.UI.Xaml.Input.FocusProperties.IsFocusable(parent))
+			{
+				return Uno.UI.Xaml.Input.FocusSelection.ShouldUpdateFocus(parent, FocusState.Pointer)
+					? parent as UIElement
+					: null;
+			}
+		}
+
+		return null;
+	}
+
 	private Size MeasureNativeElement(Size childMeasuredSize, Size availableSize)
 	{
 		global::System.Diagnostics.Debug.Assert(IsNativeHost);
@@ -1393,7 +1532,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	/// <remarks>
 	/// <see cref="nativeVisualsInZOrder"/> is read-only and won't be modified.
 	/// </remarks>
-	internal static void OnNativeHostsRenderOrderChanged(List<Visual> nativeVisualsInZOrder)
+	internal static void OnNativeHostsRenderOrderChanged(CompositionTarget compositionTarget, List<Visual> nativeVisualsInZOrder)
 	{
 		var rentedArray = ArrayPool<(int, ContentPresenter)>.Shared.Rent(_nativeHosts.Count);
 		using var _ = new DisposableStruct<(int, ContentPresenter)[]>(static rentedArray => ArrayPool<(int, ContentPresenter)>.Shared.Return(rentedArray, clearArray: true), rentedArray);
@@ -1401,11 +1540,15 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		var count = 0;
 		foreach (var host in _nativeHosts)
 		{
-			rentedArray[count++] = (nativeVisualsInZOrder.IndexOf(host.Visual), host);
+			// The list only covers the window of `compositionTarget`: another window's hosts are not missing from it.
+			if (host.Visual.CompositionTarget == compositionTarget)
+			{
+				rentedArray[count++] = (nativeVisualsInZOrder.IndexOf(host.Visual), host);
+			}
 		}
-		new Span<(int, ContentPresenter)>(rentedArray, 0, _nativeHosts.Count).Sort((one, two) => one.Item1 - two.Item1);
+		new Span<(int, ContentPresenter)>(rentedArray, 0, count).Sort((one, two) => one.Item1 - two.Item1);
 
-		for (var index = 0; index < _nativeHosts.Count; index++)
+		for (var index = 0; index < count; index++)
 		{
 			var host = rentedArray[index].Item2;
 			var order = rentedArray[index].Item1;
@@ -1450,6 +1593,14 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	private void ArrangeNativeElement()
 	{
 		var arrangeRect = this.GetAbsoluteBoundsRect();
+
+		// An element arranged at a non-finite offset (e.g. Canvas.Left = NaN) isn't rendered, and a
+		// NaN frame must not reach the native view (UIKit throws on it).
+		if (!double.IsFinite(arrangeRect.X) || !double.IsFinite(arrangeRect.Y))
+		{
+			return;
+		}
+
 		if (_lastArrangeRect != arrangeRect)
 		{
 			_lastArrangeRect = arrangeRect;

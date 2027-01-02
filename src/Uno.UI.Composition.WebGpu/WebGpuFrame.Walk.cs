@@ -1,12 +1,12 @@
-// The walk: one pass over a frame's command tree. Matrices and clips compose top-down, every draw lands in the pass's
+﻿// The walk: one pass over a frame's command tree. Matrices and clips compose top-down, every draw lands in the pass's
 // shared buffers as a device-space op, a replayed recording of plain draws comes from its arena entry, and a layer
 // pushes a target, walks its content there, and pops as one textured draw.
 #nullable disable
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using Uno.WebGpu.Native;
-using static Uno.WebGpu.Native.WGPU;
+using Silk.NET.WebGPU;
+using Buffer = Silk.NET.WebGPU.Buffer;
 using WColor = Windows.UI.Color;
 
 namespace Uno.UI.Composition.WebGpu;
@@ -17,30 +17,30 @@ internal sealed unsafe partial class WebGpuFrame
 	// the recording's space through m. Consecutive commands share their clip arrays, so the last result is kept.
 	private struct ClipComposer
 	{
-		private Vector4 _aabb; private ClipEntry[] _entries; private PathClip[] _paths; private bool _inert, _has;
+		private Vector4 _aabb; private ClipEntries _entries; private PathClip[] _paths; private bool _inert, _has;
 		private ClipData _out;
 
-		public ClipData Compose(in ClipData outer, in ClipData c, in Matrix3x2 m, in Matrix3x2 inv, bool direct)
+		public ClipData Compose(WebGpuFrame frame, in ClipData outer, in ClipData c, in Matrix3x2 m, in Matrix3x2 inv, bool direct)
 		{
-			if (_has && c.Aabb == _aabb && ReferenceEquals(c.Entries, _entries) && ReferenceEquals(c.Paths, _paths) && c.ScissorInert == _inert) { return _out; }
+			if (_has && c.Aabb == _aabb && c.Entries.SameAs(_entries) && ReferenceEquals(c.Paths, _paths) && c.ScissorInert == _inert) { return _out; }
 			_aabb = c.Aabb; _entries = c.Entries; _paths = c.Paths; _inert = c.ScissorInert; _has = true;
-			_out = ComposeClip(outer, c, m, inv, direct);
+			_out = frame.ComposeClip(outer, c, m, inv, direct);
 			return _out;
 		}
 	}
 
 	// True when the clip constrains nothing: the root of a frame, or a replay site inside such a recording.
-	private static bool IsNone(in ClipData c) => c.Entries is null && c.Paths is null && !IsFiniteAabb(c.Aabb);
+	private static bool IsNone(in ClipData c) => c.Entries.IsEmpty && c.Paths is null && !IsFiniteAabb(c.Aabb);
 
 	// `direct` = the matrix is the identity and the outer clip is none, so the command's own clip is the answer.
-	private static ClipData ComposeClip(in ClipData outer, in ClipData c, in Matrix3x2 m, in Matrix3x2 inv, bool direct)
+	private ClipData ComposeClip(in ClipData outer, in ClipData c, in Matrix3x2 m, in Matrix3x2 inv, bool direct)
 	{
 		if (direct) { return c; }
 		bool identity = m.IsIdentity;
 		var r = outer;
 		// The command's containment proof covers its own recorded clip; the replay site's can still cut it.
 		r.ScissorInert = c.ScissorInert && outer.ScissorInert;
-		r.Coverage = 0; r.CoverageFiltered = false; r.AabbInClipU = false; r.ScissorLoadBearing = false;
+		r.Coverage = null; r.CoverageFiltered = false; r.AabbInClipU = false; r.ScissorLoadBearing = false;
 		if (IsFiniteAabb(c.Aabb))
 		{
 			var a = identity ? c.Aabb : TransformBounds(c.Aabb, m);
@@ -49,11 +49,8 @@ internal sealed unsafe partial class WebGpuFrame
 		// The command's entries keep their shape and gain the way back from device space into the recording's.
 		if (c.Entries is { Length: > 0 } es)
 		{
-			int n = outer.Entries?.Length ?? 0;
-			var arr = new ClipEntry[n + es.Length];
-			if (n > 0) { Array.Copy(outer.Entries, arr, n); }
-			for (int i = 0; i < es.Length; i++) { arr[n + i] = identity ? es[i] : es[i].Under(inv); }
-			r.Entries = arr;
+			r.Entries = ClipEntries.Extend(FrameArena, outer.Entries, es.Length, out var tail);
+			for (int i = 0; i < es.Length; i++) { tail[i] = identity ? es[i] : es[i].Under(inv); }
 		}
 		if (c.Paths is { Length: > 0 } ps)
 		{
@@ -144,33 +141,35 @@ internal sealed unsafe partial class WebGpuFrame
 						// A run of rects sharing a clip is one draw: their verts are contiguous in the pass buffer. One whose
 						// edges miss the pixel grid leaves the run - the solid pipeline writes binary coverage, so only the
 						// rounded-rect pipeline's SDF can antialias it.
-						var cd = composer.Compose(outer, rc0.Clip, m, inv, direct);
 						int j = ci; uint start = (uint)(_solid.Count / VertexStride.Solid);
+						var runClip = rc0.Clip;
 						while (j < cmds.Count && cmds[j] is RectCommand rcj && (j == ci || ClipDataEquals(rcj.Clip, rc0.Clip)))
 						{
 							var (p0, p1, p2, p3) = identity ? (rcj.P0, rcj.P1, rcj.P2, rcj.P3) : (Map(rcj.P0, m), Map(rcj.P1, m), Map(rcj.P2, m), Map(rcj.P3, m));
 							if (!PixelAligned(p0, p1, p2, p3)) { break; }
 							AppendSolidRect(_solid, p0, p1, p2, p3, rcj.Color.R / 255f, rcj.Color.G / 255f, rcj.Color.B / 255f, rcj.Color.A / 255f);
+							JoinRunClip(ref runClip, rcj.Clip);
 							j++;
 						}
+						var cd = composer.Compose(this, outer, runClip, m, inv, direct);
 						if (j == ci)
 						{
 							var (a0, a1, a2, a3) = identity ? (rc0.P0, rc0.P1, rc0.P2, rc0.P3) : (Map(rc0.P0, m), Map(rc0.P1, m), Map(rc0.P2, m), Map(rc0.P3, m));
 							var ast = (uint)(_rrect.Count / VertexStride.RoundedRect);
 							AppendAaRect(_rrect, rc0.Color, a0, a1, a2, a3);
-							var aop = DrawOp.Shared(DrawKind.RoundedRect, ast, 6, IntPtr.Zero, cd, MakeClipBg(cd));
+							var aop = DrawOp.Shared(DrawKind.RoundedRect, ast, 6, null, cd, MakeClipBg(cd));
 							aop.Bounds = AaRect(a0, a1, a2, a3);
-							if (rc0.Color.A == 255 && ClipIsPlain(cd)) { aop.Cover = aop.Bounds; }
+							if (rc0.Color.A == 255 && ClipIsPlain(cd)) { aop.Cover = aop.Bounds; aop.Fill = rc0.Color; }
 							ops.Add(aop);
 							break;
 						}
-						var sop = DrawOp.Shared(DrawKind.Solid, start, (uint)((j - ci) * 6), IntPtr.Zero, cd, MakeClipBg(cd));
+						var sop = DrawOp.Shared(DrawKind.Solid, start, (uint)((j - ci) * 6), null, cd, MakeClipBg(cd));
 						// Only a run of one: a longer run's rects need not tile the box they share, so its box is not painted.
 						if (j == ci + 1)
 						{
 							var (s0, s1, s2, s3) = identity ? (rc0.P0, rc0.P1, rc0.P2, rc0.P3) : (Map(rc0.P0, m), Map(rc0.P1, m), Map(rc0.P2, m), Map(rc0.P3, m));
 							sop.Bounds = AaRect(s0, s1, s2, s3);
-							if (rc0.Color.A == 255 && ClipIsPlain(cd)) { sop.Cover = sop.Bounds; }
+							if (rc0.Color.A == 255 && ClipIsPlain(cd)) { sop.Cover = sop.Bounds; sop.Fill = rc0.Color; }
 						}
 						ops.Add(sop);
 						ci = j - 1;
@@ -179,13 +178,14 @@ internal sealed unsafe partial class WebGpuFrame
 				case CmdKind.RoundedRect:
 					{
 						var rri = (RoundedRectCmd)cmd;
-						var cd = composer.Compose(outer, rri.Clip, m, inv, direct);
+						var cd = composer.Compose(this, outer, rri.Clip, m, inv, direct);
 						uint st = (uint)(_rrect.Count / VertexStride.RoundedRect);
 						var (r0, r1, r2, r3) = identity ? (rri.P0, rri.P1, rri.P2, rri.P3) : (Map(rri.P0, m), Map(rri.P1, m), Map(rri.P2, m), Map(rri.P3, m));
 						var rn = (uint)AppendRrect(_rrect, rri, r0, r1, r2, r3);
-						var rop = DrawOp.Shared(DrawKind.RoundedRect, st, rn, IntPtr.Zero, cd, MakeClipBg(cd));
+						var rop = DrawOp.Shared(DrawKind.RoundedRect, st, rn, null, cd, MakeClipBg(cd));
 						rop.Bounds = AaRect(r0, r1, r2, r3);
 						rop.Cover = OpaqueRrect(rri) ? Meet(RrectCover(rri, rop.Bounds), ClipInner(cd)) : default;
+						if (rop.Cover != default) { rop.Fill = rri.Color; }
 						ops.Add(rop);
 						break;
 					}
@@ -193,14 +193,14 @@ internal sealed unsafe partial class WebGpuFrame
 					{
 						var pc = (PathCmd)cmd;
 						if (_emitStats) { StatWalkPaths++; }
-						var cd = composer.Compose(outer, pc.Clip, m, inv, direct);
+						var cd = composer.Compose(this, outer, pc.Clip, m, inv, direct);
 						BuildSimpleOp(direct ? pc : Under(pc, m, identity, cd), ops, null, atlasScale: Vector2.One);
 						break;
 					}
 				case CmdKind.Image:
 					{
 						var im = (ImageCmd)cmd;
-						var cd = composer.Compose(outer, im.Clip, m, inv, direct);
+						var cd = composer.Compose(this, outer, im.Clip, m, inv, direct);
 						if (identity) { EmitImage(im, im.P0, im.P1, im.P2, im.P3, cd, ops); }
 						else { EmitImage(im, Map(im.P0, m), Map(im.P1, m), Map(im.P2, m), Map(im.P3, m), cd, ops); }
 						break;
@@ -208,21 +208,21 @@ internal sealed unsafe partial class WebGpuFrame
 				case CmdKind.Gradient:
 					{
 						var gc = (GradientCmd)cmd;
-						var cd = composer.Compose(outer, gc.Clip, m, inv, direct);
+						var cd = composer.Compose(this, outer, gc.Clip, m, inv, direct);
 						EmitGradient(gc, m, identity, cd, ops);
 						break;
 					}
 				case CmdKind.Shadow:
 					{
 						var sh = (ShadowCmd)cmd;
-						var cd = composer.Compose(outer, sh.Clip, m, inv, direct);
+						var cd = composer.Compose(this, outer, sh.Clip, m, inv, direct);
 						EmitShadow(direct ? sh : Under(sh, m, identity, cd), ops);
 						break;
 					}
 				case CmdKind.Layer:
 					{
 						var lyr = (LayerCmd)cmd;
-						var cd = composer.Compose(outer, lyr.Clip, m, inv, direct);
+						var cd = composer.Compose(this, outer, lyr.Clip, m, inv, direct);
 						EmitLayer(lyr, m, outer, cd, ops);
 						break;
 					}
@@ -230,7 +230,7 @@ internal sealed unsafe partial class WebGpuFrame
 					{
 						var bk = (BackdropCmd)cmd;
 						// A backdrop splits the pass here so it samples the framebuffer resolved so far (see EncodeBackdropSegment).
-						var cd = composer.Compose(outer, bk.Clip, m, inv, direct);
+						var cd = composer.Compose(this, outer, bk.Clip, m, inv, direct);
 						var view = direct ? bk : new BackdropCmd { Effect = bk.Effect, Opacity = bk.Opacity, Clip = cd };
 						int bi = _backdrops.Count; _backdrops.Add(view);
 						ops.Add(DrawOp.Backdrop(bi, cd));
@@ -264,7 +264,8 @@ internal sealed unsafe partial class WebGpuFrame
 	// One textured quad: into the pass's shared quad buffer per frame, else into a buffer the recording owns.
 	private void EmitImage(ImageCmd im, Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, in ClipData cd, List<DrawOp> ops, OwnedResources owned = null)
 	{
-		var dst = owned is null ? _quadVerts : new VertBuf();
+		var dst = owned is null ? _quadVerts : Scratch;
+		if (owned is not null) { Scratch.Clear(); }
 		var first = (uint)(dst.Count / VertexStride.Quad);
 		AppendQuad(dst, p0, p1, p2, p3, im.U0, im.V0, im.U1, im.V1);
 		var iop = QuadOp(DrawKind.Image, dst, first, ImageBg(im, owned), cd, owned);
@@ -278,7 +279,7 @@ internal sealed unsafe partial class WebGpuFrame
 		ops.Add(iop);
 	}
 
-	private DrawOp QuadOp(DrawKind kind, VertBuf verts, uint first, IntPtr group1, in ClipData cd, OwnedResources owned)
+	private DrawOp QuadOp(DrawKind kind, VertBuf verts, uint first, BindGroup* group1, in ClipData cd, OwnedResources owned)
 		=> owned is null
 			? DrawOp.Shared(kind, first, 6, group1, cd, MakeClipBg(cd))
 			: DrawOp.Own(kind, Vbuf(verts, VertexStride.Quad, owned), 6, group1, cd, MakeClipBg(cd, owned));
@@ -302,7 +303,8 @@ internal sealed unsafe partial class WebGpuFrame
 		var (p0, p1, p2, p3) = identity ? (gc.P0, gc.P1, gc.P2, gc.P3) : (Map(gc.P0, m), Map(gc.P1, m), Map(gc.P2, m), Map(gc.P3, m));
 		Span<Vector2> cover = stackalloc Vector2[OctSides * 3];
 		var count = (uint)GradientCover(p0, p1, p2, p3, cd, cover);
-		var dst = owned is null ? _gradVerts : new VertBuf();
+		var dst = owned is null ? _gradVerts : Scratch;
+		if (owned is not null) { Scratch.Clear(); }
 		var first = (uint)(dst.Count / VertexStride.Quad);
 		for (var t = 0; t < count; t++) { dst.Add(cover[t].X); dst.Add(cover[t].Y); dst.Add(0f); dst.Add(0f); }
 		ops.Add(owned is null
@@ -310,9 +312,13 @@ internal sealed unsafe partial class WebGpuFrame
 			: DrawOp.Own(DrawKind.Gradient, Vbuf(dst, VertexStride.Quad, owned), count, gbg, cd, MakeClipBg(cd, owned)));
 	}
 
-	private static float[] TransformedGradient(float[] src, in Matrix3x2 m)
+	// Rent and GradientBg copy the uniform out at once, so one scratch serves every transformed gradient.
+	private float[] _gradientScratch = [];
+
+	private float[] TransformedGradient(float[] src, in Matrix3x2 m)
 	{
-		var u = (float[])src.Clone();
+		var u = _gradientScratch.Length == src.Length ? _gradientScratch : _gradientScratch = new float[src.Length];
+		src.CopyTo(u, 0);
 		var a = Map(new Vector2(u[4], u[5]), m); u[4] = a.X; u[5] = a.Y;
 		float dt = m.M11 * m.M22 - m.M21 * m.M12;
 		if (MathF.Abs(dt) < 1e-12f) { dt = dt < 0 ? -1e-12f : 1e-12f; }
@@ -395,8 +401,42 @@ internal sealed unsafe partial class WebGpuFrame
 		}
 		var rc = ComposeClip(outer, rr.Clip, m, inv, direct);
 		if (Culled(ClampToClip(db, rc))) { return; }
-		if (IsPlain(rr)) { EmitArena(rr, rm, rc, ops); }
+		if (IsPlain(rr) && !CompileLater(rr, rm)) { EmitArena(rr, rm, rc, ops); }
 		else { if (_emitStats) { StatWalkedRecords++; } Walk(rr.Commands, rm, rc, ops); }
+	}
+
+	/// <summary>
+	/// Whether a recording of quads is drawn straight into this frame rather than compiled into the arena. A visual
+	/// resized every frame (a breathing layout, an animated bar) records anew each time, and compiling a recording
+	/// that is gone by the next frame costs far more than drawing its few quads directly. One still around on a later
+	/// frame is compiled then. Only axis-aligned sites: the two routes antialias a rotated edge a little differently.
+	/// </summary>
+	private bool CompileLater(ReplayRefCmd rr, in Matrix3x2 rm)
+	{
+		if (rm.M12 != 0 || rm.M21 != 0 || rr.Data is not { Compiled: null } data || !(data.QuadsOnlyMemo ??= QuadsOnly(rr.Commands)))
+		{
+			return false;
+		}
+
+		if (data.FirstSeenFrame == 0)
+		{
+			data.FirstSeenFrame = _d.FrameSeq;
+		}
+
+		return data.FirstSeenFrame == _d.FrameSeq;
+	}
+
+	private static bool QuadsOnly(List<WebGpuCommand> cmds)
+	{
+		foreach (var c in cmds)
+		{
+			if (c.Kind is not (CmdKind.Rect or CmdKind.RoundedRect or CmdKind.Gradient) || c.Clip.Paths is not null)
+			{
+				return false;
+			}
+		}
+
+		return cmds.Count > 0;
 	}
 
 	// How many stamps one recording keeps: enough for a template replayed at a handful of sites in a frame
@@ -421,43 +461,7 @@ internal sealed unsafe partial class WebGpuFrame
 		if (System.Threading.Interlocked.Decrement(ref e.Refs) > 0) { return; }
 		e.IdleSince = _d.FrameSeq;
 		if (e.ContentKey != 0) { return; }
-		foreach (var st in e.Stamps) { _d.DeferCompiledRelease(null, st.Owned); _d.DeferSiteRelease(st.SiteBg, st.SiteSlot); }
-		_d.DeferCompiledRelease(e.Owned, null);
-	}
-
-	// Every entry that holds atlas slots, for EvictAtlasHolders. Weak: a recording that is collected takes its entry.
-	private static readonly List<WeakReference<WebGpuGeometryCache>> s_atlasHolders = new();
-
-	/// <summary>
-	/// Makes atlas room once an entry was refused for want of it. A slot's UVs are baked into its holder's ops, so
-	/// room is made by retiring whole entries: those not drawn this frame or the last hand back their bags (and with
-	/// them their slots) and rebuild on their next replay. The site slots stay with the entry's final release, the
-	/// one place they are freed. Called before the walk.
-	/// </summary>
-	internal void EvictAtlasHolders()
-	{
-		if (!_d.AtlasStarved) { return; }
-		_d.AtlasStarved = false;
-		_d.AtlasEvictions++;
-		for (var i = s_atlasHolders.Count - 1; i >= 0; i--)
-		{
-			if (!s_atlasHolders[i].TryGetTarget(out var e) || e.Evicted) { s_atlasHolders.RemoveAt(i); continue; }
-			if (!ReferenceEquals(e.Device, _d) || e.SitesFrame >= _d.FrameSeq - 1) { continue; }
-			s_atlasHolders.RemoveAt(i);
-			e.Evicted = true;
-			// Unpooled first, so a holder releasing concurrently takes the unpooled path and frees the site slots.
-			if (e.ContentKey != 0 && s_entryPool.TryGetValue(e.ContentKey, out var pooled) && ReferenceEquals(pooled, e)) { s_entryPool.Remove(e.ContentKey); }
-			e.ContentKey = 0;
-			if (e.Refs <= 0)
-			{
-				// Only the pool held it, and the pool has let it go: nothing else will ever release it.
-				foreach (var st in e.Stamps) { _d.DeferCompiledRelease(null, st.Owned); _d.DeferSiteRelease(st.SiteBg, st.SiteSlot); }
-				_d.DeferCompiledRelease(e.Owned, null);
-				continue;
-			}
-			_d.DeferRelease(e.Owned);
-			foreach (var st in e.Stamps) { _d.DeferRelease(st.Owned); }
-		}
+		e.ReleaseFinal(_d);
 	}
 
 	/// <summary>
@@ -472,8 +476,7 @@ internal sealed unsafe partial class WebGpuFrame
 			var e = kv.Value;
 			if (e.Refs > 0 || !ReferenceEquals(e.Device, _d) || _d.FrameSeq - e.IdleSince < EntryPoolIdleFrames) { continue; }
 			(drop ??= new()).Add(kv.Key);
-			foreach (var st in e.Stamps) { _d.DeferCompiledRelease(null, st.Owned); _d.DeferSiteRelease(st.SiteBg, st.SiteSlot); }
-			_d.DeferCompiledRelease(e.Owned, null);
+			e.ReleaseFinal(_d);
 		}
 		if (drop is not null) { foreach (var k in drop) { s_entryPool.Remove(k); } }
 	}
@@ -505,10 +508,10 @@ internal sealed unsafe partial class WebGpuFrame
 			// two identical recordings different keys and they would never reach the equality check.
 			Mix(c.Clip.ScissorInert ? 1 : 0);
 			if (!c.Clip.ScissorInert) { MixV4(c.Clip.Aabb); }
-			Mix(c.Clip.Coverage);
+			Mix((nint)c.Clip.Coverage);
 			Mix(c.Clip.CoverageFiltered ? 1 : 0);
-			Mix(c.Clip.Entries?.Length ?? 0);
-			if (c.Clip.Entries is { } ents)
+			Mix(c.Clip.Entries.Length);
+			if (c.Clip.Entries is { IsEmpty: false } ents)
 			{
 				foreach (var e in ents)
 				{
@@ -554,7 +557,7 @@ internal sealed unsafe partial class WebGpuFrame
 		if (!a.ScissorInert && !Same(a.Aabb, b.Aabb)) { return false; }
 		if (a.Coverage != b.Coverage || a.CoverageFiltered != b.CoverageFiltered) { return false; }
 		if (a.Paths is not null || b.Paths is not null) { return false; }
-		int an = a.Entries?.Length ?? 0, bn = b.Entries?.Length ?? 0;
+		int an = a.Entries.Length, bn = b.Entries.Length;
 		if (an != bn) { return false; }
 		for (int i = 0; i < an; i++)
 		{
@@ -634,7 +637,7 @@ internal sealed unsafe partial class WebGpuFrame
 			if (_emitStats) { StatPoolHits++; }
 		}
 		bool miss = entry is null;
-		if (miss || entry.Evicted || (entry.StarvedBeforeEviction >= 0 && _d.AtlasEvictions > entry.StarvedBeforeEviction) || AtlasNeedsRebuild(entry, rm))
+		if (miss || AtlasNeedsRebuild(entry, rm))
 		{
 			if (_emitStats) { _statArenaRebuilds++; if (miss) { _statArMiss++; } else { _statArMasks++; } }
 			// Shared entries are released by their last holder (or the pool sweep), never by whoever rebuilds first.
@@ -644,9 +647,10 @@ internal sealed unsafe partial class WebGpuFrame
 			bool hasPath = false; foreach (var c in rr.Commands) { if (c is PathCmd) { hasPath = true; break; } }
 			int atlasBefore = WebGpuCoverage.AtlasHit + WebGpuCoverage.AtlasBaked;
 			int maskBefore = WebGpuCoverage.ClipMasksBaked + WebGpuCoverage.FillMasksBaked + WebGpuCoverage.FillMaskHits;
-			int noRoomBefore = WebGpuCoverage.AtlasNoRoom;
+			int fillBefore = WebGpuCoverage.FillMasksBaked + WebGpuCoverage.FillMaskHits;
 			bool atlasSafe = TryAtlasScale(rm, out var scale);
-			BuildCoalesced(rr.Commands, built, owned, atlasScale: atlasSafe ? scale : null, maskScale: atlasSafe ? scale : MaskScale(rm), place: new Vector2(rm.M31, rm.M32));
+			var bakeScale = Vector2.Abs(scale);
+			BuildCoalesced(rr.Commands, built, owned, atlasScale: atlasSafe ? bakeScale : null, maskScale: atlasSafe ? bakeScale : MaskScale(rm), place: atlasSafe ? AtlasPlace(rm) : new Vector2(rm.M31, rm.M32));
 			RealizeOwnedVertices(built, owned);
 			owned.ClipMemo = null;
 			bool hasPathClip = false; foreach (var o in built) { if (o.Clip.Paths is not null) { hasPathClip = true; break; } }
@@ -659,14 +663,16 @@ internal sealed unsafe partial class WebGpuFrame
 				HasClipMask = WebGpuCoverage.ClipMasksBaked + WebGpuCoverage.FillMasksBaked + WebGpuCoverage.FillMaskHits != maskBefore,
 				HasPathClip = hasPathClip,
 				AtlasBlockedByScale = !atlasSafe && hasPath && WebGpuCoverage.AtlasEnabled,
+				PlacedBySign = atlasSafe
+					&& ((WebGpuCoverage.AtlasHit + WebGpuCoverage.AtlasBaked) != atlasBefore || WebGpuCoverage.FillMasksBaked + WebGpuCoverage.FillMaskHits != fillBefore),
 				AtlasScale = scale,
 				AtlasPhase = AtlasPhase(rm),
 				MaskScale = MaskScale(rm),
 			};
 			entry.Refs = 1;
 			entry.ContentKey = key;
-			if (WebGpuCoverage.AtlasNoRoom != noRoomBefore) { entry.StarvedBeforeEviction = _d.AtlasEvictions; }
-			if (entry.HasAtlas || entry.HasClipMask) { s_atlasHolders.Add(new WeakReference<WebGpuGeometryCache>(entry)); }
+			// Its ops' clips point into the recording's native memory.
+			if (rr.Data.Arena is { } srcArena) { srcArena.AddRef(); entry.SrcArena = srcArena; }
 			if (key != 0)
 			{
 				if (s_entryPool.TryGetValue(key, out var displaced) && !ReferenceEquals(displaced, entry))
@@ -741,10 +747,18 @@ internal sealed unsafe partial class WebGpuFrame
 			WriteSite(slot.SiteSlot, rm, session, siteCarries, siteDepth);
 			// The ops' scissor, once for the whole site.
 			SetSiteScissor(slot.SiteSlot, IsFiniteAabb(session.Aabb) ? session.Aabb : ClipData.None.Aabb);
+			// An op's ClipU holds finv's linear part and the per-pixel steps derived from it, so only a stamp made at
+			// the same scale and rotation can be reused or patched where it lies.
+			var sameLinear = !fresh
+				&& slot.Xform.M11 == rm.M11 && slot.Xform.M12 == rm.M12
+				&& slot.Xform.M21 == rm.M21 && slot.Xform.M22 == rm.M22;
 			// Every op of this site is then independent of where the site is, so a move reuses the list as it
 			// stands -- no per-op work at all, which is the point of the site block.
-			if (siteCarries && !fresh && slot.SiteOps)
+			if (siteCarries && sameLinear && slot.SiteOps)
 			{
+				// The slot now serves this site: a later site still matching the old placement would rewrite the
+				// uniform these ops read and draw this site there.
+				slot.Xform = rm; slot.Clip = slot.Keep(session, _d); slot.Basis = basis; slot.SessionEntries = sessionEntries;
 				slot.Frame = _d.FrameSeq;
 				AppendSite(ops, slot.Ops, rm, session, siteDepth);
 				return;
@@ -760,15 +774,13 @@ internal sealed unsafe partial class WebGpuFrame
 			// copied. This is the scrolling case -- the one that restamps every op of every record every frame.
 			// The basis is free to move with it: it reaches the ClipU only through two finv translation floats,
 			// which the patch recomputes.
-			var moved = !fresh
+			var moved = sameLinear
 				&& session.Paths is null && !entry.HasPathClip
-				&& slot.Xform.M11 == rm.M11 && slot.Xform.M12 == rm.M12
-				&& slot.Xform.M21 == rm.M21 && slot.Xform.M22 == rm.M22
 				&& !(IsFiniteAabb(session.Aabb) && (finv.M12 != 0 || finv.M21 != 0))
 				&& SessionShapeUnchanged(slot.Clip, session);
 			Dictionary<PathClip[], PathClip[]> pathsMemo = null;
-			Dictionary<ClipEntry[], ClipEntry[]> entsMemo = null;
-			ClipEntry[] entsNoneFolded = null;
+			Dictionary<nint, ClipEntries> entsMemo = null;
+			ClipEntries entsNoneFolded = default;
 			for (int i = 0; i < entry.Ops.Count; i++)
 			{
 				var op = entry.Ops[i];
@@ -780,7 +792,7 @@ internal sealed unsafe partial class WebGpuFrame
 				scissorClip.ScissorInert = op.Clip.ScissorInert && session.ScissorInert;
 				// Overflow entries live in a storage buffer the patch does not hold, so those stay on the rebuild.
 				if (moved && op.Clip.Paths is null
-					&& (op.Clip.Entries?.Length ?? 0) + (session.Entries?.Length ?? 0) <= ClipUniformEntries)
+					&& (op.Clip.Entries.Length) + (session.Entries.Length) <= ClipUniformEntries)
 				{
 					scissorClip.AabbInClipU = PatchClipU(bufs[i], op.Clip, session, rm, finv);
 					scissorClip.ScissorLoadBearing = !scissorClip.AabbInClipU;
@@ -813,7 +825,7 @@ internal sealed unsafe partial class WebGpuFrame
 			}
 			stampOwned.ClipMemo = null;
 			slot.Owned = stampOwned; slot.Ops = stamped; slot.Bufs = bufs; slot.SiteOps = siteCarries;
-			slot.Xform = rm; slot.Clip = session; slot.Basis = basis; slot.SessionEntries = sessionEntries;
+			slot.Xform = rm; slot.Clip = slot.Keep(session, _d); slot.Basis = basis; slot.SessionEntries = sessionEntries;
 			if (_emitStats) { StampTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0; }
 		}
 		else
@@ -843,6 +855,14 @@ internal sealed unsafe partial class WebGpuFrame
 		bool innerOk = sessionInner != default;
 		foreach (var op in stamped)
 		{
+			// Nothing of it lands inside the site's clip. Dropped from this frame only: the stamp keeps the op for
+			// the replays (a scroll) that bring it into view.
+			if (boxes && op.Extent != default && IsEmpty(ClampToClip(TransformBounds(op.Extent, rm), session)))
+			{
+				StatClipCulled++;
+				continue;
+			}
+
 			var o = op;
 			o.Depth = depth;
 			o.Bounds = boxes && op.Bounds != default ? TransformBounds(op.Bounds, rm) : default;
@@ -897,7 +917,7 @@ internal sealed unsafe partial class WebGpuFrame
 					var meet = Meet(box, ent[0].Rect);
 					if (Covers(meet, bounds)) { rect = meet; radii = ent[0].Radii; return true; }
 				}
-				else if (ent is null or { Length: 0 } && Covers(box, bounds))
+				else if (ent.IsEmpty && Covers(box, bounds))
 				{
 					rect = box; radii = Vector4.Zero; return true;
 				}
@@ -910,10 +930,10 @@ internal sealed unsafe partial class WebGpuFrame
 	/// leaves a shape this cannot describe, so the caller gives up.</summary>
 	private static bool ClipSilhouette(in ClipData cd, ref Vector4 rect, ref Vector4 radii)
 	{
-		if (cd.Paths is not null || cd.Coverage != 0) { return false; }
+		if (cd.Paths is not null || cd.Coverage != null) { return false; }
 		if (!cd.ScissorInert && IsFiniteAabb(cd.Aabb)) { rect = Meet(rect, cd.Aabb); }
 		var ents = cd.Entries;
-		if (ents is null || ents.Length == 0) { return rect.Z > rect.X && rect.W > rect.Y; }
+		if (ents.IsEmpty) { return rect.Z > rect.X && rect.W > rect.Y; }
 		if (ents.Length != 1) { return false; }
 		ref readonly var e = ref ents[0];
 		// Axis-aligned only: a rotated clip does not leave a rounded RECT.
@@ -939,15 +959,18 @@ internal sealed unsafe partial class WebGpuFrame
 	// held back one level so the shortened pyramid still has a tap to do. Capped so a small blur stays 1:1.
 	private static int ShadowDownsample(float sigma) => 1 << Math.Clamp(WebGpuEffects.BlurLevels(sigma) - 1, 0, 2);
 
-	// An atlas quad or mask is baked for one replay scale; a different one, or a transform that now allows the
-	// atlas where the build could not use it, rebuilds so the content is neither mis-sized nor left aliased.
 	// The subpixel phase the atlas masks were baked for: only the FRACTION of the placement matters, so a cached
 	// recording that moves by whole pixels still reuses its masks and only a fractional move rebakes them.
 	private static Vector2 AtlasPhase(in Matrix3x2 t)
 		=> new(t.M31 - MathF.Floor(t.M31), t.M32 - MathF.Floor(t.M32));
 
+	// An atlas quad or mask is baked for one replay scale; a different one, or a transform that now allows the
+	// atlas where the build could not use it, rebuilds so the content is neither mis-sized nor left aliased. Quads
+	// and big-fill masks placed in the texel frame (AtlasPlace) are placed for one sign per axis: a replay under the
+	// other sign would put their texels between pixels, so it rebuilds too.
 	private static bool AtlasNeedsRebuild(WebGpuGeometryCache entry, in Matrix3x2 transform)
-		=> (entry.HasAtlas && !(TryAtlasScale(transform, out var scale) && SameAtlasScale(scale, entry.AtlasScale)))
+		=> (entry.HasAtlas && !(TryAtlasScale(transform, out var scale) && SameAtlasScale(Vector2.Abs(scale), Vector2.Abs(entry.AtlasScale))))
+			|| (entry.PlacedBySign && ((transform.M11 < 0f) != (entry.AtlasScale.X < 0f) || (transform.M22 < 0f) != (entry.AtlasScale.Y < 0f)))
 			|| (entry.HasAtlas && AtlasPhase(transform) != entry.AtlasPhase)
 			|| (entry.HasClipMask && !SameAtlasScale(MaskScale(transform), entry.MaskScale))
 			|| (entry.AtlasBlockedByScale && TryAtlasScale(transform, out _));
@@ -968,7 +991,7 @@ internal sealed unsafe partial class WebGpuFrame
 		}
 		var blurView = Effects.RenderShadow(sh, out var origin, out var size, out var uv);
 		var bg = TintedImageBg(blurView, sh.Color);
-		ops.Add(DrawOp.Own(DrawKind.Image, MakeBuffer(TexturedQuad(origin, size, uv)), 6, bg, sh.Clip, MakeClipBg(sh.Clip)));
+		ops.Add(DrawOp.Own(DrawKind.Image, (nint)MakeBuffer(TexturedQuad(origin, size, uv)), 6, bg, sh.Clip, MakeClipBg(sh.Clip)));
 	}
 
 	// ----------------------------------------------------------------------------------------------------- layers
@@ -1075,7 +1098,7 @@ internal sealed unsafe partial class WebGpuFrame
 				{
 					var org = new Vector2(shfx.Dx + devR.X - shPad, shfx.Dy + devR.Y - shPad);
 					var sz = new Vector2(devR.Z - devR.X + 2f * shPad, devR.W - devR.Y + 2f * shPad);
-					ops.Add(DrawOp.Own(DrawKind.Image, MakeBuffer(TexturedQuad(org, sz, new Vector4(0f, 0f, 1f, 1f))), 6,
+					ops.Add(DrawOp.Own(DrawKind.Image, (nint)MakeBuffer(TexturedQuad(org, sz, new Vector4(0f, 0f, 1f, 1f))), 6,
 						TintedImageBg(shView, shfx.Color), cd, MakeClipBg(cd)));
 					// A shadow layer is only ever a shadow; its content is replayed directly by the caller.
 					return;
@@ -1117,7 +1140,7 @@ internal sealed unsafe partial class WebGpuFrame
 			float rw = MathF.Min(tx + tw, MathF.Ceiling(rg.Z)) - rx, rh = MathF.Min(ty + th, MathF.Ceiling(rg.W)) - ry;
 			if (rw >= 1f && rh >= 1f)
 			{
-				IntPtr blur; var uv = new Vector4(0f, 0f, 1f, 1f);
+				TextureView* blur; var uv = new Vector4(0f, 0f, 1f, 1f);
 				if (sheet is not null)
 				{
 					blur = Effects.LayerSheetBlur(sheet, sSigma);
@@ -1129,7 +1152,7 @@ internal sealed unsafe partial class WebGpuFrame
 					blur = Effects.BlurPyramidRegion(surface.View, (int)tw, (int)th, rx - tx, ry - ty, rw, rh, fx.SigmaX, fx.SigmaY);
 				}
 				var sbg = TintedImageBg(blur, fx.Color);
-				ops.Add(DrawOp.Own(DrawKind.Image, MakeBuffer(TexturedQuad(new Vector2(fx.Dx + rx, fx.Dy + ry), new Vector2(rw, rh), uv)), 6, sbg, cd, MakeClipBg(cd)));
+				ops.Add(DrawOp.Own(DrawKind.Image, (nint)MakeBuffer(TexturedQuad(new Vector2(fx.Dx + rx, fx.Dy + ry), new Vector2(rw, rh), uv)), 6, sbg, cd, MakeClipBg(cd)));
 			}
 		}
 
@@ -1159,7 +1182,7 @@ internal sealed unsafe partial class WebGpuFrame
 
 	// The image bind group for a layer composite: no tint, no edge antialiasing (the layer's own alpha is the shape),
 	// the colour matrix when the group carries one.
-	private IntPtr LayerBg(IntPtr view, float[] colorMatrix)
+	private BindGroup* LayerBg(TextureView* view, float[] colorMatrix)
 	{
 		var ubuf = MakeUniform(WebGpuDevice.ImageUniformBytes);
 		var u = stackalloc float[36];
@@ -1174,12 +1197,12 @@ internal sealed unsafe partial class WebGpuFrame
 			u[20] = mm[15]; u[21] = mm[16]; u[22] = mm[17]; u[23] = mm[18];
 			u[24] = mm[4]; u[25] = mm[9]; u[26] = mm[14]; u[27] = mm[19];
 		}
-		wgpuQueueWriteBuffer(_d.Q, ubuf, 0, (IntPtr)u, WebGpuDevice.ImageUniformBytes);
-		var e = stackalloc WGPUBindGroupEntry[3];
-		e[0] = new WGPUBindGroupEntry { Binding = 0, TextureView = view };
-		e[1] = new WGPUBindGroupEntry { Binding = 1, Sampler = _d.Smp };
-		e[2] = new WGPUBindGroupEntry { Binding = 2, Buffer = ubuf, Offset = 0, Size = WebGpuDevice.ImageUniformBytes };
-		var bgd = new WGPUBindGroupDescriptor { Layout = _d.ImgBgl, EntryCount = 3, Entries = e };
+		Api.QueueWriteBuffer(_d.Q, ubuf, 0, u, WebGpuDevice.ImageUniformBytes);
+		var e = stackalloc BindGroupEntry[3];
+		e[0] = new BindGroupEntry { Binding = 0, TextureView = view };
+		e[1] = new BindGroupEntry { Binding = 1, Sampler = _d.Smp };
+		e[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf, Offset = 0, Size = WebGpuDevice.ImageUniformBytes };
+		var bgd = new BindGroupDescriptor { Layout = _d.ImgBgl, EntryCount = 3, Entries = e };
 		return Bg(ref bgd, null);
 	}
 }

@@ -55,17 +55,17 @@ namespace Microsoft.UI.Xaml.Controls
 		int CompositionUnderlineLength { get; }
 
 		/// <summary>
-		/// Whether the host's <see cref="TextAlignment"/> is still at its default-value precedence
-		/// (i.e. not explicitly set). Used by the shared <see cref="TextBoxView.DisplayBlock"/> to
-		/// decide whether to defer to its own alignment.
+		/// Whether the <see cref="TextBoxView.DisplayBlock"/> aligns its text from the content's direction
+		/// rather than from its own <see cref="TextBlock.TextAlignment"/>.
 		/// </summary>
-		bool IsTextAlignmentSetToDefault { get; }
+		bool IsTextAlignmentDetectedFromContent { get; }
 
 		/// <summary>
 		/// Runs the host's text-input pipeline (BeforeTextChanging, TextChanging, DP coercion, etc.)
 		/// on <paramref name="newText"/> and returns the resulting (possibly modified) text.
 		/// </summary>
-		string ProcessTextInput(string newText, int selectionStart, int selectionLength);
+		/// <param name="applied">Whether the host applied the text: it can refuse it, as MaxLength does.</param>
+		string ProcessTextInput(string newText, int selectionStart, int selectionLength, out bool applied);
 
 		/// <summary>Forces an immediate layout pass on the host.</summary>
 		void UpdateLayout();

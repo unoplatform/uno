@@ -223,11 +223,17 @@ internal static partial class NativeUno
 
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static unsafe partial void uno_set_window_events_callbacks(
-		delegate* unmanaged[Cdecl]<nint, VirtualKey, VirtualKeyModifiers, uint, ushort, int> keyDownCallback,
-		delegate* unmanaged[Cdecl]<nint, VirtualKey, VirtualKeyModifiers, uint, ushort, int> keyUpCallback,
+		delegate* unmanaged[Cdecl]<nint, VirtualKey, VirtualKeyModifiers, uint, ushort, byte, int> keyDownCallback,
+		delegate* unmanaged[Cdecl]<nint, VirtualKey, VirtualKeyModifiers, uint, ushort, byte, int> keyUpCallback,
 		delegate* unmanaged[Cdecl]<nint, NativeMouseEventData*, int> pointerCallback,
 		delegate* unmanaged[Cdecl]<nint, double, double, void> moveCallback,
 		delegate* unmanaged[Cdecl]<nint, double, double, void> resizeCallback);
+
+	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static unsafe partial void uno_set_window_non_client_hit_test_callback(delegate* unmanaged[Cdecl]<nint, double, double, MacOSNonClientPointerAction> hitTestCallback);
+
+	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static unsafe partial void uno_set_window_activation_changed_callback(delegate* unmanaged[Cdecl]<nint, int, int, void> activationChangedCallback);
 
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static partial uint uno_get_system_theme();
@@ -280,6 +286,12 @@ internal static partial class NativeUno
 
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static partial void uno_notify_ime_position_changed(nint windowHandle);
+
+	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static unsafe partial void uno_set_accent_color_change_callback(delegate* unmanaged[Cdecl]<void> callback);
+
+	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static unsafe partial void uno_get_accent_color(byte* r, byte* g, byte* b);
 
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static unsafe partial void uno_set_application_start_callback(delegate* unmanaged[Cdecl]<void> callback);
@@ -352,6 +364,16 @@ internal static partial class NativeUno
 	internal static partial void uno_window_set_always_on_top(nint window, [MarshalAs(UnmanagedType.I1)] bool isAlwaysOnTop);
 
 	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static partial void uno_window_set_extends_content_into_title_bar(nint window, [MarshalAs(UnmanagedType.I1)] bool extend, double titleBarHeight, [MarshalAs(UnmanagedType.I1)] bool showCaptionButtons);
+
+	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static partial int uno_window_get_caption_buttons_state(nint window);
+
+	[LibraryImport("libUnoNativeMac.dylib")]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal static partial bool uno_window_get_caption_buttons_bounds(nint window, out double minX, out double maxX, out double windowWidth);
+
+	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static partial void uno_window_set_border_and_title_bar(nint window, [MarshalAs(UnmanagedType.I1)] bool hasBorder, [MarshalAs(UnmanagedType.I1)] bool hasTitleBar);
 
 	[LibraryImport("libUnoNativeMac.dylib")]
@@ -414,7 +436,7 @@ internal static partial class NativeUno
 
 	[LibraryImport("libUnoNativeMac.dylib", StringMarshalling = StringMarshalling.Utf8)]
 	[return: MarshalAs(UnmanagedType.I1)]
-	internal static partial bool uno_window_clip_svg(nint window, string? svg);
+	internal static partial bool uno_window_clip_view_svg(nint window, nint view, string? svg);
 
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static partial void uno_window_resign_native_first_responder(nint window);
@@ -485,13 +507,16 @@ internal static partial class NativeUno
 	internal static partial bool uno_cursor_set(CoreCursorType cursorType);
 
 	[LibraryImport("libUnoNativeMac.dylib", StringMarshalling = StringMarshalling.Utf8)]
-	internal static partial nint uno_native_create_sample(nint window, string text);
+	internal static partial nint uno_native_create_sample(string text);
+
+	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static partial nint uno_native_create_host(nint view);
 
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static partial void uno_native_arrange(nint element, double arrangeLeft, double arrangeTop, double arrangeWidth, double arrangeHeight);
 
 	[LibraryImport("libUnoNativeMac.dylib")]
-	internal static partial void uno_native_attach(nint element);
+	internal static partial void uno_native_attach(nint element, nint window);
 
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static partial void uno_native_detach(nint element);
@@ -661,9 +686,19 @@ internal static partial class NativeUno
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static unsafe partial void uno_speech_set_callbacks(
 		delegate* unmanaged[Cdecl]<nint, byte*, void> hypothesis,
-		delegate* unmanaged[Cdecl]<nint, int, void> state,
-		delegate* unmanaged[Cdecl]<nint, byte*, byte*, void> result,
-		delegate* unmanaged[Cdecl]<nint, byte*, void> error);
+		delegate* unmanaged[Cdecl]<nint, int, void> signal,
+		delegate* unmanaged[Cdecl]<nint, float, float, void> audioLevel,
+		delegate* unmanaged[Cdecl]<nint, int, byte*, byte*, long, byte*, void> utterance,
+		delegate* unmanaged[Cdecl]<long, int, int, void> authorization);
+
+	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static partial void uno_speech_request_authorization(long token);
+
+	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static partial nint uno_speech_copy_supported_locales();
+
+	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static partial nint uno_speech_copy_default_locale();
 
 	[LibraryImport("libUnoNativeMac.dylib", StringMarshalling = StringMarshalling.Utf8)]
 	internal static partial nint uno_speech_recognizer_create(string locale);
@@ -671,16 +706,17 @@ internal static partial class NativeUno
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static partial void uno_speech_recognizer_destroy(nint recognizer);
 
-	[LibraryImport("libUnoNativeMac.dylib")]
-	[return: MarshalAs(UnmanagedType.I1)]
-	internal static partial bool uno_speech_recognizer_start(nint recognizer);
+	[LibraryImport("libUnoNativeMac.dylib", StringMarshalling = StringMarshalling.Utf8)]
+	internal static partial void uno_speech_recognizer_begin_utterance(nint recognizer, int taskHint, string? contextualStrings);
 
 	[LibraryImport("libUnoNativeMac.dylib")]
-	internal static partial void uno_speech_recognizer_stop(nint recognizer);
+	internal static partial void uno_speech_recognizer_end_utterance(nint recognizer);
 
 	[LibraryImport("libUnoNativeMac.dylib")]
-	[return: MarshalAs(UnmanagedType.I1)]
-	internal static partial bool uno_speech_recognizer_is_available(nint recognizer);
+	internal static partial void uno_speech_recognizer_cancel_utterance(nint recognizer);
+
+	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static partial void uno_speech_recognizer_stop_audio(nint recognizer);
 
 	// Accessibility — per-window context lifecycle
 

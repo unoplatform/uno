@@ -16,6 +16,13 @@ partial class TextBox
 		_core.OnPointerMoved(e);
 	}
 
+	protected override void OnPointerCanceled(PointerRoutedEventArgs e)
+	{
+		base.OnPointerCanceled(e);
+
+		_core.OnPointerCanceled(e);
+	}
+
 	protected override void OnRightTapped(RightTappedRoutedEventArgs e)
 	{
 		base.OnRightTapped(e);
@@ -28,6 +35,13 @@ partial class TextBox
 		base.OnDoubleTapped(args);
 
 		_core.OnDoubleTapped(args);
+	}
+
+	protected override void OnHolding(HoldingRoutedEventArgs e)
+	{
+		base.OnHolding(e);
+
+		_core.OnHolding(e);
 	}
 
 	protected override void OnBringIntoViewRequested(BringIntoViewRequestedEventArgs e)

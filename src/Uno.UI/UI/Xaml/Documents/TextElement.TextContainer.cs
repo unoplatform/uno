@@ -144,7 +144,9 @@ partial class TextElement
 	{
 		if (propertyIndex == KnownPropertyIndex.Run_FlowDirection && this is Run run)
 		{
-			return ReadLocalValue(Run.FlowDirectionProperty) == DependencyProperty.UnsetValue;
+			// Not ReadLocalValue: an animated direction has no local value, and WinUI counts it as set.
+			return run.GetCurrentHighestValuePrecedence(Run.FlowDirectionProperty)
+				is DependencyPropertyValuePrecedences.DefaultValue or DependencyPropertyValuePrecedences.Inheritance;
 		}
 
 		return true;

@@ -933,16 +933,14 @@
                         <!--  Image  -->
                         <Image
                             Height="100"
-                            HorizontalAlignment="Left"
-                            Source="{ThemeResource UnoLogoImageSource}" />
+                            HorizontalAlignment="Left" />
 
                         <!--  Dark/Light Toggle  -->
                         <ToggleButton
                             x:Name="DarkLightModeToggle"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Bottom"
-                            Content="Light and Dark"
-                            Style="{StaticResource DarkLightToggleTheme}" />
+                            Content="Light and Dark" />
                     </Grid>
 
                     <!--  Samples Search Box  -->

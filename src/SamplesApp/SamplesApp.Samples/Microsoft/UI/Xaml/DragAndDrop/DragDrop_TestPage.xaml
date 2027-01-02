@@ -188,7 +188,7 @@
                         CanDrag="True"
                         DragStarting="DragSource_DragStarting"
                         DropCompleted="DragSource_DropCompleted"
-                        Source="https://upload.wikimedia.org/wikipedia/commons/thumb/d/da/Rain_over_Beinn_Eich%2C_Luss_Hills%2C_Scotland.jpg/2560px-Rain_over_Beinn_Eich%2C_Luss_Hills%2C_Scotland.jpg"
+                        Source="https://uno-assets.platform.uno/tests/images/rain-over-luss-hills-1920.jpg"
                         Stretch="Uniform" />
                     <TextBlock
                         Grid.Row="0"

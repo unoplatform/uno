@@ -1,7 +1,9 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
@@ -29,26 +31,103 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 	private const int PoliteThrottleMs = 500;
 	private const int AssertiveThrottleMs = 200;
 
+	private readonly object _announcementGate = new();
 	private string? _pendingPoliteContent;
 	private string? _pendingAssertiveContent;
+	private WeakReference<UIElement>? _pendingPoliteSource;
+	private WeakReference<UIElement>? _pendingAssertiveSource;
 	private Timer? _politeDebounceTimer;
 	private Timer? _assertiveDebounceTimer;
+	private long _politeAnnouncementVersion;
+	private long _assertiveAnnouncementVersion;
 	private long _politeThrottleTimestamp;
 	private long _assertiveThrottleTimestamp;
 	private string? _lastAnnouncedPoliteContent;
 	private string? _lastAnnouncedAssertiveContent;
+	private readonly NotificationAnnouncementChannel _politeNotificationChannel = new();
+	private readonly NotificationAnnouncementChannel _assertiveNotificationChannel = new();
+
+	private HashSet<UIElement>? _pendingAutomaticPropertyOwners;
+	private HashSet<UIElement>? _spareAutomaticPropertyOwners;
+	private bool _isAutomaticPropertyCheckScheduled;
+
+	private sealed class NotificationAnnouncementChannel
+	{
+		internal Queue<PendingNotificationAnnouncement> Pending { get; } = new();
+
+		internal Dictionary<NotificationCoalescingKey, PendingNotificationAnnouncement> MostRecent { get; } =
+			new(NotificationCoalescingKeyComparer.Instance);
+
+		internal Timer? Timer { get; set; }
+
+		internal long Version { get; set; }
+	}
+
+	private sealed class PendingNotificationAnnouncement
+	{
+		internal PendingNotificationAnnouncement(
+			string content,
+			WeakReference<UIElement>? source,
+			NotificationCoalescingKey? coalescingKey,
+			bool retainCurrent)
+		{
+			Content = content;
+			Source = source;
+			CoalescingKey = coalescingKey;
+			RetainCurrent = retainCurrent;
+		}
+
+		internal string Content { get; set; }
+
+		internal WeakReference<UIElement>? Source { get; set; }
+
+		internal NotificationCoalescingKey? CoalescingKey { get; }
+
+		internal bool RetainCurrent { get; }
+	}
+
+	private sealed class NotificationCoalescingKey
+	{
+		internal NotificationCoalescingKey(object source, string activityId)
+		{
+			Source = source;
+			ActivityId = activityId;
+		}
+
+		internal object Source { get; }
+
+		internal string ActivityId { get; }
+	}
+
+	private sealed class NotificationCoalescingKeyComparer : IEqualityComparer<NotificationCoalescingKey>
+	{
+		internal static NotificationCoalescingKeyComparer Instance { get; } = new();
+
+		public bool Equals(NotificationCoalescingKey? x, NotificationCoalescingKey? y)
+			=> ReferenceEquals(x, y) ||
+				(x is not null &&
+					y is not null &&
+					ReferenceEquals(x.Source, y.Source) &&
+					string.Equals(x.ActivityId, y.ActivityId, StringComparison.Ordinal));
+
+		public int GetHashCode(NotificationCoalescingKey obj)
+			=> HashCode.Combine(
+				RuntimeHelpers.GetHashCode(obj.Source),
+				StringComparer.Ordinal.GetHashCode(obj.ActivityId));
+	}
 
 	// Focus tracking
 	private WeakReference<UIElement>? _trackedFocusedElement;
 
 	// Disposal state — guards pending dispatcher callbacks after the window closes.
-	private bool _isDisposed;
+	private volatile bool _isDisposed;
 
 	// Tracks scroll-source elements (ScrollViewer / ScrollPresenter) we are subscribed to,
 	// so descendant accessibility positions can be re-emitted when the scroll offset changes.
 	// Keyed by Visual handle so removal can find the entry without holding a strong reference.
-	private readonly System.Collections.Generic.Dictionary<nint, EventHandler<ScrollViewerViewChangedEventArgs>> _scrollViewerSubscriptions = new();
-	private readonly System.Collections.Generic.Dictionary<nint, Windows.Foundation.TypedEventHandler<ScrollPresenter, object>> _scrollPresenterSubscriptions = new();
+	private readonly System.Collections.Generic.Dictionary<nint, (ScrollViewer Source, EventHandler<ScrollViewerViewChangedEventArgs> Handler)> _scrollViewerSubscriptions = new();
+	private readonly System.Collections.Generic.Dictionary<nint, (ScrollPresenter Source, Windows.Foundation.TypedEventHandler<ScrollPresenter, object> Handler)> _scrollPresenterSubscriptions = new();
+	private readonly System.Collections.Generic.Stack<UIElement> _reemitStack = new();
 
 	/// <summary>
 	/// Whether this instance has been disposed. Pending dispatcher callbacks
@@ -63,6 +142,14 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 
 	/// <summary>Whether accessibility is currently enabled and the tree is initialized.</summary>
 	public abstract bool IsAccessibilityEnabled { get; }
+
+	protected virtual bool IsAutomationListenerActive => IsAccessibilityEnabled;
+
+	protected virtual bool ShouldInvalidateOnScroll => IsAccessibilityEnabled;
+
+	// Bridges that pull text on demand discard the value passed to UpdateTextValue; reading it
+	// anyway would materialize a whole RichEditBox story on every edit.
+	protected virtual bool PushesTextValue => true;
 
 	// ──────────────────────────────────────────────────────────────
 	//  Abstract: Tree management
@@ -81,6 +168,13 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 	protected virtual void OnSizeOrOffsetChanged(Microsoft.UI.Composition.Visual visual)
 	{
 	}
+
+	/// <summary>
+	/// Called when a visual's transform changes by more than a translation (a scale, rotation or skew), which changes
+	/// the bounds of every element below it rather than only moving them. Defaults to <see cref="OnSizeOrOffsetChanged"/>.
+	/// </summary>
+	protected virtual void OnVisualTransformChanged(Microsoft.UI.Composition.Visual visual)
+		=> OnSizeOrOffsetChanged(visual);
 
 	// ──────────────────────────────────────────────────────────────
 	//  Abstract: Property updates (called from shared routing)
@@ -108,6 +202,11 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 
 	protected abstract void SetNativeFocus(nint handle);
 	protected abstract void OnNativeStructureChanged();
+	protected virtual void OnAccessibilityViewChanged(
+		UIElement element,
+		AccessibilityView oldValue,
+		AccessibilityView newValue)
+		=> OnNativeStructureChanged();
 
 	// ──────────────────────────────────────────────────────────────
 	//  Abstract: Announcements
@@ -178,7 +277,7 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 				}
 			}
 			scrollViewer.ViewChanged += Handler;
-			_scrollViewerSubscriptions[handle] = Handler;
+			_scrollViewerSubscriptions[handle] = (scrollViewer, Handler);
 		}
 		else if (element is ScrollPresenter scrollPresenter)
 		{
@@ -190,7 +289,7 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 
 			void Handler(ScrollPresenter sender, object e) => OnScrollSourceChanged(sender);
 			scrollPresenter.ViewChanged += Handler;
-			_scrollPresenterSubscriptions[handle] = Handler;
+			_scrollPresenterSubscriptions[handle] = (scrollPresenter, Handler);
 		}
 	}
 
@@ -199,19 +298,34 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 		if (element is ScrollViewer scrollViewer)
 		{
 			var handle = scrollViewer.Visual.Handle;
-			if (_scrollViewerSubscriptions.Remove(handle, out var handler))
+			if (_scrollViewerSubscriptions.Remove(handle, out var subscription))
 			{
-				scrollViewer.ViewChanged -= handler;
+				subscription.Source.ViewChanged -= subscription.Handler;
 			}
 		}
 		else if (element is ScrollPresenter scrollPresenter)
 		{
 			var handle = scrollPresenter.Visual.Handle;
-			if (_scrollPresenterSubscriptions.Remove(handle, out var handler))
+			if (_scrollPresenterSubscriptions.Remove(handle, out var subscription))
 			{
-				scrollPresenter.ViewChanged -= handler;
+				subscription.Source.ViewChanged -= subscription.Handler;
 			}
 		}
+	}
+
+	protected void UnsubscribeAllScrollSources()
+	{
+		foreach (var subscription in _scrollViewerSubscriptions.Values)
+		{
+			subscription.Source.ViewChanged -= subscription.Handler;
+		}
+		_scrollViewerSubscriptions.Clear();
+
+		foreach (var subscription in _scrollPresenterSubscriptions.Values)
+		{
+			subscription.Source.ViewChanged -= subscription.Handler;
+		}
+		_scrollPresenterSubscriptions.Clear();
 	}
 
 	// Walks descendants of the scrolled element and re-emits OnSizeOrOffsetChanged
@@ -219,56 +333,180 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 	// UIElement.GetTransform, which composes ancestor scroll offsets and transforms.
 	private void OnScrollSourceChanged(UIElement scrollSource)
 	{
-		if (_isDisposed || !IsAccessibilityEnabled)
+		if (_isDisposed || !ShouldInvalidateOnScroll)
 		{
 			return;
 		}
 
-		ReemitDescendantPositions(scrollSource);
+		OnScrollSourceViewChanged(scrollSource);
 	}
 
+	/// <summary>
+	/// Called when a subscribed ScrollViewer / ScrollPresenter changed its view. Platforms that position
+	/// nodes in screen coordinates re-emit every descendant; platforms that nest nodes in a native
+	/// scroller can narrow it to the nodes that actually moved.
+	/// </summary>
+	protected virtual void OnScrollSourceViewChanged(UIElement scrollSource)
+		=> ReemitDescendantPositions(scrollSource);
+
+	/// <summary>
+	/// Whether <see cref="OnSizeOrOffsetChanged"/> is being called by the scroll re-emit walk, which visits every
+	/// descendant of the scrolled element, rather than by an actual offset or size change.
+	/// </summary>
+	protected bool IsReemittingDescendantPositions { get; private set; }
+
+	// Called on the UI thread from the scroll notification path only; the shared stack is
+	// reused to avoid per-scroll allocations and is not safe for re-entrant use.
 	private void ReemitDescendantPositions(UIElement element)
 	{
+		_reemitStack.Clear();
 		foreach (var child in element.GetChildren())
 		{
-			if (child.Visual is ContainerVisual childVisual)
+			_reemitStack.Push(child);
+		}
+
+		IsReemittingDescendantPositions = true;
+		try
+		{
+			while (_reemitStack.Count > 0)
 			{
-				try
+				var child = _reemitStack.Pop();
+				if (child.Visual is ContainerVisual childVisual)
 				{
 					OnSizeOrOffsetChanged(childVisual);
 				}
-				catch (Exception ex)
+
+				foreach (var descendant in child.GetChildren())
 				{
-					if (this.Log().IsEnabled(LogLevel.Debug))
-					{
-						this.Log().Debug($"[A11y] ReemitDescendantPositions failed for {child.GetType().Name}: {ex.Message}");
-					}
+					_reemitStack.Push(descendant);
 				}
 			}
-
-			ReemitDescendantPositions(child);
+		}
+		finally
+		{
+			IsReemittingDescendantPositions = false;
 		}
 	}
 
 	internal void RouteVisualOffsetOrSizeChanged(Microsoft.UI.Composition.Visual visual)
 	{
-		if (_isDisposed || !IsAccessibilityEnabled)
+		if (_isDisposed || !ShouldInvalidateOnScroll)
 		{
 			return;
 		}
 
 		OnSizeOrOffsetChanged(visual);
+		QueueAutomaticPropertyChanges(visual);
+	}
 
+	internal void RouteVisualTransformChanged(Microsoft.UI.Composition.Visual visual)
+	{
+		if (_isDisposed || !ShouldInvalidateOnScroll)
+		{
+			return;
+		}
+
+		OnVisualTransformChanged(visual);
+		QueueAutomaticPropertyChanges(visual);
+	}
+
+	private void QueueAutomaticPropertyChanges(Microsoft.UI.Composition.Visual visual)
+	{
 		// Raise automatic property changes (IsOffscreen, IsEnabled, Name, ItemStatus)
 		// so accessibility clients get notified when elements move on/off screen.
 		// Use CachedAutomationPeer to avoid creating peers eagerly on every layout pass,
 		// which would prevent elements from being garbage collected.
 		if (visual is ContainerVisual containerVisual
-			&& containerVisual.Owner?.Target is UIElement owner)
+			&& containerVisual.Owner?.Target is UIElement owner
+			&& owner.CachedAutomationPeer is not null)
 		{
-			owner.CachedAutomationPeer?.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: true);
+			QueueAutomaticPropertyChanges(owner);
 		}
 	}
+
+	// A visual's Offset, ArrangeOffset, Size and IsVisible each report a change, often several times in one layout
+	// pass, so the moved owners are collected and checked once after layout, as WinUI checks the invalidated
+	// elements at the end of CLayoutManager::UpdateLayout.
+	private void QueueAutomaticPropertyChanges(UIElement owner)
+	{
+		(_pendingAutomaticPropertyOwners ??= new HashSet<UIElement>(ReferenceEqualityComparer.Instance)).Add(owner);
+		if (!_isAutomaticPropertyCheckScheduled)
+		{
+			_isAutomaticPropertyCheckScheduled = owner.DispatcherQueue.TryEnqueue(
+				Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+				CheckAutomaticPropertyChanges);
+			if (!_isAutomaticPropertyCheckScheduled)
+			{
+				// The dispatcher is shutting down: nothing will run the check, so don't hold on to the elements.
+				_pendingAutomaticPropertyOwners.Clear();
+			}
+		}
+	}
+
+	// MUX Reference LayoutManager.cpp, CLayoutManager::UpdateLayout / CheckUiaPropertyChanges:
+	// UIAutomation needs to fire update events for each element. Don't do it if nobody is listening.
+	private void CheckAutomaticPropertyChanges()
+	{
+		_isAutomaticPropertyCheckScheduled = false;
+		var owners = _pendingAutomaticPropertyOwners;
+		if (owners is null || owners.Count == 0)
+		{
+			return;
+		}
+
+		_pendingAutomaticPropertyOwners = _spareAutomaticPropertyOwners;
+		_spareAutomaticPropertyOwners = null;
+
+		try
+		{
+			if (_isDisposed || !ListenerExistsHelper(AutomationEvents.PropertyChanged))
+			{
+				return;
+			}
+
+			foreach (var owner in owners)
+			{
+				if (owner.CachedAutomationPeer is { } peer && ShouldRaiseAutomaticPropertyChanges(peer))
+				{
+					peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: true);
+				}
+			}
+		}
+		finally
+		{
+			owners.Clear();
+			_spareAutomaticPropertyOwners = owners;
+		}
+	}
+
+	// Lets a platform skip peers whose events no client can receive. An override that returns false must
+	// refresh the peer's baseline (RaiseAutomaticPropertyChanges with firePropertyChangedEvents: false)
+	// before it starts returning true, or the first change is compared with a stale value.
+	protected virtual bool CanReceiveAutomaticPropertyChanges(AutomationPeer peer) => true;
+
+	// The gate calls peer code (EventsSource, GetParent), so like RaiseAutomaticPropertyChanges it must not
+	// throw into layout. On a failure, raise as before.
+	private bool ShouldRaiseAutomaticPropertyChanges(AutomationPeer peer)
+	{
+		try
+		{
+			return CanReceiveAutomaticPropertyChanges(peer);
+		}
+		catch (Exception ex) when (ex is not OutOfMemoryException)
+		{
+			// The first failure is visible by default, later ones (once per peer per flush) only at Debug.
+			var level = _hasLoggedGateFailure ? LogLevel.Debug : LogLevel.Warning;
+			_hasLoggedGateFailure = true;
+			if (this.Log().IsEnabled(level))
+			{
+				this.Log().Log(level, $"CanReceiveAutomaticPropertyChanges failed for {peer.GetType().Name}, raising anyway: {ex}");
+			}
+
+			return true;
+		}
+	}
+
+	private bool _hasLoggedGateFailure;
 
 	// ──────────────────────────────────────────────────────────────
 	//  Shared: IAutomationPeerListener — Property change routing
@@ -281,17 +519,7 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 			return;
 		}
 
-		try
-		{
-			NotifyPropertyChangedEventCore(peer, automationProperty, oldValue, newValue);
-		}
-		catch (Exception ex)
-		{
-			if (this.Log().IsEnabled(LogLevel.Error))
-			{
-				this.Log().Error($"[A11y] NotifyPropertyChangedEvent failed: property={automationProperty} peer={peer.GetType().Name}: {ex.Message}", ex);
-			}
-		}
+		NotifyPropertyChangedEventCore(peer, automationProperty, oldValue, newValue);
 	}
 
 	/// <summary>
@@ -306,21 +534,22 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 		// the raw container peer. ResolveProviderPeer returns `this` for every other peer, so this
 		// is a no-op outside those three control types. (Win32 does the equivalent via
 		// FindExistingProviderForPeer(peer, resolveEventsSource: true).)
+		var sourcePeer = peer;
 		peer = peer.ResolveProviderPeer(resolveEventsSource: true);
 
 		if (automationProperty == AutomationElementIdentifiers.NameProperty &&
-			TryGetPeerOwner(peer, out var element))
+			TryGetPeerOwner(peer, sourcePeer, out var element))
 		{
 			var label = AriaMapper.ResolveLabel(peer);
-			UpdateName(element.Visual.Handle, peer, label ?? (string)newValue);
+			UpdateName(element.Visual.Handle, peer, label ?? newValue as string);
 		}
 		else if (automationProperty == TogglePatternIdentifiers.ToggleStateProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
 			UpdateToggleState(element.Visual.Handle, peer, (ToggleState)newValue);
 		}
 		else if (automationProperty == RangeValuePatternIdentifiers.ValueProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
 			if (newValue is double doubleValue)
 			{
@@ -328,52 +557,54 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 			}
 		}
 		else if (automationProperty == ValuePatternIdentifiers.ValueProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
-			UpdateTextValue(element.Visual.Handle, newValue as string);
+			UpdateTextValue(
+				element.Visual.Handle,
+				peer.IsPassword() ? null : newValue as string);
 		}
 		else if (automationProperty == ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
 			var isExpanded = newValue is ExpandCollapseState state &&
 				(state == ExpandCollapseState.Expanded || state == ExpandCollapseState.PartiallyExpanded);
 			UpdateExpandCollapseState(element.Visual.Handle, isExpanded);
 		}
 		else if (automationProperty == AutomationElementIdentifiers.IsEnabledProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
 			UpdateEnabled(element.Visual.Handle, newValue is true);
 		}
 		else if (automationProperty == AutomationElementIdentifiers.HelpTextProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
 			UpdateHelpText(element.Visual.Handle, newValue as string);
 		}
 		else if (automationProperty == AutomationElementIdentifiers.HeadingLevelProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
 			var level = ConvertHeadingLevel(newValue);
 			UpdateHeadingLevel(element.Visual.Handle, level);
 		}
 		else if (automationProperty == SelectionItemPatternIdentifiers.IsSelectedProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
 			UpdateSelected(element.Visual.Handle, newValue is true);
 		}
 		else if (automationProperty == AutomationElementIdentifiers.LandmarkTypeProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
 			var landmarkType = newValue is AutomationLandmarkType lt ? lt : AutomationLandmarkType.None;
 			UpdateLandmark(element.Visual.Handle, AriaMapper.GetLandmarkRole(landmarkType));
 			UpdateRoleDescription(element.Visual.Handle, AriaMapper.GetAriaAttributes(peer).RoleDescription);
 		}
 		else if (automationProperty == AutomationElementIdentifiers.LocalizedLandmarkTypeProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
 			UpdateRoleDescription(element.Visual.Handle, AriaMapper.GetAriaAttributes(peer).RoleDescription);
 		}
 		else if (automationProperty == RangeValuePatternIdentifiers.MinimumProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
 			if (newValue is double min &&
 				peer.GetPattern(PatternInterface.RangeValue) is IRangeValueProvider rangeProvider)
@@ -382,7 +613,7 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 			}
 		}
 		else if (automationProperty == RangeValuePatternIdentifiers.MaximumProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
 			if (newValue is double max &&
 				peer.GetPattern(PatternInterface.RangeValue) is IRangeValueProvider rangeProvider)
@@ -391,12 +622,17 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 			}
 		}
 		else if (automationProperty == ValuePatternIdentifiers.IsReadOnlyProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
 			UpdateIsReadOnly(element.Visual.Handle, newValue is true);
 		}
+		else if (automationProperty == AutomationElementIdentifiers.IsKeyboardFocusableProperty &&
+			TryGetPeerOwner(peer, sourcePeer, out element))
+		{
+			UpdateFocusable(element.Visual.Handle, newValue is true);
+		}
 		else if (automationProperty == AutomationElementIdentifiers.IsOffscreenProperty &&
-			TryGetPeerOwner(peer, out element))
+			TryGetPeerOwner(peer, sourcePeer, out element))
 		{
 			// WinUI 3's RaiseAutomaticPropertyChanges tracks IsOffscreen and raises
 			// property change events when an element moves on/off screen.
@@ -418,6 +654,44 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 		OnNativeStructureChanged();
 	}
 
+	public virtual void NotifyAccessibilityViewChanged(
+		UIElement element,
+		AccessibilityView oldValue,
+		AccessibilityView newValue)
+	{
+		if (_isDisposed || !IsAccessibilityEnabled)
+		{
+			return;
+		}
+
+		OnAccessibilityViewChanged(element, oldValue, newValue);
+	}
+
+	public void NotifyOwnerPropertyChanged(
+		UIElement element,
+		AutomationProperty automationProperty,
+		object oldValue,
+		object newValue)
+	{
+		if (_isDisposed || !IsAccessibilityEnabled)
+		{
+			return;
+		}
+
+		OnOwnerPropertyChanged(element, automationProperty, oldValue, newValue);
+	}
+
+	/// <summary>
+	/// An attached automation property changed on an element without an automation peer.
+	/// </summary>
+	protected virtual void OnOwnerPropertyChanged(
+		UIElement element,
+		AutomationProperty automationProperty,
+		object oldValue,
+		object newValue)
+	{
+	}
+
 	public virtual void NotifyAutomationEvent(AutomationPeer peer, AutomationEvents eventId)
 	{
 		if (_isDisposed || !IsAccessibilityEnabled)
@@ -425,23 +699,66 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 			return;
 		}
 
+		var sourcePeer = peer;
+		peer = peer.ResolveProviderPeer(resolveEventsSource: true);
+
 		switch (eventId)
 		{
-			case AutomationEvents.AutomationFocusChanged when TryGetPeerOwner(peer, out var focusedElement):
+			case AutomationEvents.AutomationFocusChanged when TryGetPeerOwner(peer, sourcePeer, out var focusedElement):
 				SetNativeFocus(focusedElement.Visual.Handle);
 				TrackFocusedElement(focusedElement);
 				break;
 
-			case AutomationEvents.TextEditTextChanged:
 			case AutomationEvents.TextPatternOnTextChanged:
-				if (TryGetPeerOwner(peer, out var textElement))
+			case AutomationEvents.TextEditTextChanged:
+			case AutomationEvents.ConversionTargetChanged:
+				if (TryGetPeerOwner(peer, sourcePeer, out var textElement))
 				{
 					UpdateTextValueFromProvider(peer, textElement);
 				}
 				break;
 
 			case AutomationEvents.StructureChanged:
+			case AutomationEvents.SelectionPatternOnInvalidated:
+			case AutomationEvents.WindowOpened:
+			case AutomationEvents.WindowClosed:
+			case AutomationEvents.MenuOpened:
+			case AutomationEvents.MenuClosed:
+			case AutomationEvents.LayoutInvalidated:
+			case AutomationEvents.AsyncContentLoaded:
 				OnNativeStructureChanged();
+				break;
+
+			case AutomationEvents.SelectionItemPatternOnElementAddedToSelection:
+			case AutomationEvents.SelectionItemPatternOnElementRemovedFromSelection:
+			case AutomationEvents.SelectionItemPatternOnElementSelected:
+				if (TryGetPeerOwner(peer, sourcePeer, out var selectedElement) &&
+					peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider selectionItemProvider)
+				{
+					UpdateSelected(selectedElement.Visual.Handle, selectionItemProvider.IsSelected);
+				}
+				break;
+
+			case AutomationEvents.LiveRegionChanged:
+				UIElement? liveRegionElement = null;
+				if (TryGetPeerOwner(peer, sourcePeer, out liveRegionElement) &&
+					IsBlockedByActiveModal(liveRegionElement))
+				{
+					break;
+				}
+
+				var announcement = peer.GetName();
+				if (!string.IsNullOrEmpty(announcement))
+				{
+					if (peer.GetLiveSetting() == AutomationLiveSetting.Assertive)
+					{
+						AnnounceAssertive(announcement, liveRegionElement);
+					}
+					else if (peer.GetLiveSetting() == AutomationLiveSetting.Polite)
+					{
+						AnnouncePolite(announcement, liveRegionElement);
+					}
+				}
 				break;
 		}
 	}
@@ -453,16 +770,33 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 	{
 		// Non-Win32 backends have no native TextEdit event, but their accessible text mirrors
 		// must still reflect the editor's content without requiring a lossy Value pattern.
+		var sourcePeer = peer;
 		peer = peer.ResolveProviderPeer(resolveEventsSource: true);
-		if (!_isDisposed && IsAccessibilityEnabled && TryGetPeerOwner(peer, out var textElement))
+		if (!_isDisposed && IsAccessibilityEnabled && TryGetPeerOwner(peer, sourcePeer, out var textElement))
 		{
 			UpdateTextValueFromProvider(peer, textElement);
 		}
 	}
 
+	/// <summary>
+	/// Shows the native element of a text control the control's text again, as a text change does, after the control
+	/// refused an edit made in that element.
+	/// </summary>
+	protected void ResyncTextValue(UIElement element)
+	{
+		if (!_isDisposed && IsAccessibilityEnabled && element.GetOrCreateAutomationPeer() is { } peer)
+		{
+			UpdateTextValueFromProvider(peer, element);
+		}
+	}
+
 	private void UpdateTextValueFromProvider(AutomationPeer peer, UIElement element)
 	{
-		if (peer.GetPattern(PatternInterface.Value) is IValueProvider valueProvider)
+		if (peer.IsPassword() || !PushesTextValue)
+		{
+			UpdateTextValue(element.Visual.Handle, null);
+		}
+		else if (peer.GetPattern(PatternInterface.Value) is IValueProvider valueProvider)
 		{
 			UpdateTextValue(element.Visual.Handle, valueProvider.Value);
 		}
@@ -479,17 +813,25 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 			return;
 		}
 
+		var sourcePeer = peer;
+		peer = peer.ResolveProviderPeer(resolveEventsSource: true);
+		UIElement? sourceElement = null;
+		if (TryGetPeerOwner(peer, sourcePeer, out sourceElement) &&
+			IsBlockedByActiveModal(sourceElement))
+		{
+			return;
+		}
+
 		var assertive = notificationProcessing == AutomationNotificationProcessing.ImportantAll ||
 						notificationProcessing == AutomationNotificationProcessing.ImportantMostRecent;
 
-		if (assertive)
-		{
-			AnnounceAssertive(displayString);
-		}
-		else
-		{
-			AnnouncePolite(displayString);
-		}
+		QueueNotificationAnnouncement(
+			displayString,
+			sourceElement,
+			(object?)sourceElement ?? sourcePeer,
+			activityId ?? string.Empty,
+			assertive,
+			notificationProcessing);
 	}
 
 	public virtual void NotifyInvalidatePeer(AutomationPeer peer)
@@ -503,11 +845,14 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 		// which re-evaluates IsEnabled/IsOffscreen/Name/ItemStatus and raises PropertyChanged
 		// for any that changed. Platform subclasses that maintain a provider-level children
 		// cache (Win32) additionally drop it; see Win32Accessibility.NotifyInvalidatePeer.
-		peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: true);
+		if (ShouldRaiseAutomaticPropertyChanges(peer))
+		{
+			peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: true);
+		}
 	}
 
 	public virtual bool ListenerExistsHelper(AutomationEvents eventId)
-		=> !_isDisposed && IsAccessibilityEnabled;
+		=> !_isDisposed && IsAutomationListenerActive;
 
 	public virtual void OnAutomationEvent(AutomationPeer peer, AutomationEvents eventId)
 		=> NotifyAutomationEvent(peer, eventId);
@@ -540,14 +885,8 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 				return true;
 			}
 
-			// Fall back to parent's owner if container is not yet materialized
-			// (e.g., virtualized items that haven't been realized).
-			var parent = itemPeer.GetParent();
-			if (parent is FrameworkElementAutomationPeer { Owner: { } parentElement })
-			{
-				owner = parentElement;
-				return true;
-			}
+			// Unrealized items have no native node to update. Targeting the parent
+			// collection would apply item state to the wrong accessibility element.
 		}
 
 		// Only RichEditBox's element-less peers map onto their host element; other virtual peers
@@ -561,6 +900,13 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 		owner = null;
 		return false;
 	}
+
+	internal static bool TryGetPeerOwner(
+		AutomationPeer peer,
+		AutomationPeer fallbackPeer,
+		[NotNullWhen(true)] out UIElement? owner)
+		=> TryGetPeerOwner(peer, out owner) ||
+			(!ReferenceEquals(peer, fallbackPeer) && TryGetPeerOwner(fallbackPeer, out owner));
 
 	/// <summary>
 	/// Determines whether a UIElement should be accessibility-focusable.
@@ -639,17 +985,20 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 	/// </summary>
 	protected static bool IsDescendantOf(UIElement element, nint ancestorHandle)
 	{
-		DependencyObject? current = element;
+		UIElement? current = element;
 		while (current is not null)
 		{
-			if (current is UIElement uiElement && uiElement.Visual.Handle == ancestorHandle)
+			if (current.Visual.Handle == ancestorHandle)
 			{
 				return true;
 			}
-			current = (current as FrameworkElement)?.Parent;
+			current = current.GetUIElementAdjustedParentInternal();
 		}
 		return false;
 	}
+
+	protected virtual bool IsBlockedByActiveModal(UIElement element)
+		=> false;
 
 	/// <summary>
 	/// Resolves the accessibility role for a peer, with support for platform-specific overrides.
@@ -853,93 +1202,336 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 	// ──────────────────────────────────────────────────────────────
 
 	public void AnnouncePolite(string text)
+		=> AnnouncePolite(text, source: null);
+
+	private void AnnouncePolite(string text, UIElement? source)
 	{
-		_pendingPoliteContent = text;
-		var oldTimer = _politeDebounceTimer;
-		_politeDebounceTimer = new Timer(_ => FlushPoliteAnnouncement(), null, AnnouncementDebounceMs, Timeout.Infinite);
-		oldTimer?.Dispose();
+		lock (_announcementGate)
+		{
+			if (_isDisposed)
+			{
+				return;
+			}
+
+			_pendingPoliteContent = text;
+			_pendingPoliteSource = source is null ? null : new WeakReference<UIElement>(source);
+			var version = ++_politeAnnouncementVersion;
+			_politeDebounceTimer?.Dispose();
+			_politeDebounceTimer = new Timer(
+				_ => FlushPoliteAnnouncement(version),
+				null,
+				AnnouncementDebounceMs,
+				Timeout.Infinite);
+		}
 	}
 
 	public void AnnounceAssertive(string text)
+		=> AnnounceAssertive(text, source: null);
+
+	private void AnnounceAssertive(string text, UIElement? source)
 	{
-		_pendingAssertiveContent = text;
-		var oldTimer = _assertiveDebounceTimer;
-		_assertiveDebounceTimer = new Timer(_ => FlushAssertiveAnnouncement(), null, AnnouncementDebounceMs, Timeout.Infinite);
-		oldTimer?.Dispose();
+		lock (_announcementGate)
+		{
+			if (_isDisposed)
+			{
+				return;
+			}
+
+			_pendingAssertiveContent = text;
+			_pendingAssertiveSource = source is null ? null : new WeakReference<UIElement>(source);
+			var version = ++_assertiveAnnouncementVersion;
+			_assertiveDebounceTimer?.Dispose();
+			_assertiveDebounceTimer = new Timer(
+				_ => FlushAssertiveAnnouncement(version),
+				null,
+				AnnouncementDebounceMs,
+				Timeout.Infinite);
+		}
 	}
 
-	private void FlushPoliteAnnouncement()
+	private void FlushPoliteAnnouncement(long version)
 	{
-		if (_isDisposed)
+		string? content;
+		WeakReference<UIElement>? source;
+		lock (_announcementGate)
 		{
-			return;
+			if (_isDisposed || version != _politeAnnouncementVersion)
+			{
+				return;
+			}
+
+			content = _pendingPoliteContent;
+			source = _pendingPoliteSource;
+			_pendingPoliteContent = null;
+			_pendingPoliteSource = null;
+			_politeDebounceTimer?.Dispose();
+			_politeDebounceTimer = null;
+
+			if (string.IsNullOrEmpty(content))
+			{
+				return;
+			}
+
+			var now = Environment.TickCount64;
+			if (now - _politeThrottleTimestamp < PoliteThrottleMs)
+			{
+				var remaining = PoliteThrottleMs - (int)(now - _politeThrottleTimestamp);
+				_pendingPoliteContent = content;
+				_pendingPoliteSource = source;
+				_politeDebounceTimer = new Timer(
+					_ => FlushPoliteAnnouncement(version),
+					null,
+					remaining,
+					Timeout.Infinite);
+				return;
+			}
+
+			if (string.Equals(content, _lastAnnouncedPoliteContent, StringComparison.Ordinal))
+			{
+				// U+FEFF makes repeated text lexically distinct so the native
+				// accessibility service does not suppress the announcement.
+				content += "\uFEFF";
+			}
+
+			_politeThrottleTimestamp = now;
+			_lastAnnouncedPoliteContent = content;
 		}
 
-		var content = _pendingPoliteContent;
-		_pendingPoliteContent = null;
-		_politeDebounceTimer?.Dispose();
-		_politeDebounceTimer = null;
-
-		if (string.IsNullOrEmpty(content))
-		{
-			return;
-		}
-
-		var now = Environment.TickCount64;
-		if (now - _politeThrottleTimestamp < PoliteThrottleMs)
-		{
-			var remaining = PoliteThrottleMs - (int)(now - _politeThrottleTimestamp);
-			_pendingPoliteContent = content;
-			_politeDebounceTimer = new Timer(_ => FlushPoliteAnnouncement(), null, remaining, Timeout.Infinite);
-			return;
-		}
-
-		if (string.Equals(content, _lastAnnouncedPoliteContent, StringComparison.Ordinal))
-		{
-			// Append a zero-width non-breaking space so the platform sees a
-			// different string and re-announces it.
-			content += "\uFEFF";
-		}
-
-		_politeThrottleTimestamp = now;
-		_lastAnnouncedPoliteContent = content;
-		AnnounceOnPlatform(content, assertive: false);
+		AnnounceOnPlatformIfAllowed(content, assertive: false, source);
 	}
 
-	private void FlushAssertiveAnnouncement()
+	private void FlushAssertiveAnnouncement(long version)
 	{
-		if (_isDisposed)
+		string? content;
+		WeakReference<UIElement>? source;
+		lock (_announcementGate)
+		{
+			if (_isDisposed || version != _assertiveAnnouncementVersion)
+			{
+				return;
+			}
+
+			content = _pendingAssertiveContent;
+			source = _pendingAssertiveSource;
+			_pendingAssertiveContent = null;
+			_pendingAssertiveSource = null;
+			_assertiveDebounceTimer?.Dispose();
+			_assertiveDebounceTimer = null;
+
+			if (string.IsNullOrEmpty(content))
+			{
+				return;
+			}
+
+			var now = Environment.TickCount64;
+			if (now - _assertiveThrottleTimestamp < AssertiveThrottleMs)
+			{
+				var remaining = AssertiveThrottleMs - (int)(now - _assertiveThrottleTimestamp);
+				_pendingAssertiveContent = content;
+				_pendingAssertiveSource = source;
+				_assertiveDebounceTimer = new Timer(
+					_ => FlushAssertiveAnnouncement(version),
+					null,
+					remaining,
+					Timeout.Infinite);
+				return;
+			}
+
+			if (string.Equals(content, _lastAnnouncedAssertiveContent, StringComparison.Ordinal))
+			{
+				// U+FEFF makes repeated text lexically distinct without changing
+				// the text spoken by the native accessibility service.
+				content += "\uFEFF";
+			}
+
+			_assertiveThrottleTimestamp = now;
+			_lastAnnouncedAssertiveContent = content;
+		}
+
+		AnnounceOnPlatformIfAllowed(content, assertive: true, source);
+	}
+
+	private void QueueNotificationAnnouncement(
+		string content,
+		UIElement? source,
+		object sourceKey,
+		string activityId,
+		bool assertive,
+		AutomationNotificationProcessing processing)
+	{
+		lock (_announcementGate)
+		{
+			if (_isDisposed)
+			{
+				return;
+			}
+
+			var channel = assertive ? _assertiveNotificationChannel : _politeNotificationChannel;
+			var retainAll = processing is
+				AutomationNotificationProcessing.ImportantAll or
+				AutomationNotificationProcessing.All;
+			var retainCurrent =
+				processing == AutomationNotificationProcessing.CurrentThenMostRecent;
+			NotificationCoalescingKey? coalescingKey = null;
+			if (!retainAll)
+			{
+				coalescingKey = new NotificationCoalescingKey(sourceKey, activityId);
+				if (channel.MostRecent.TryGetValue(coalescingKey, out var pending))
+				{
+					if (!retainCurrent || !pending.RetainCurrent)
+					{
+						pending.Content = content;
+						pending.Source = source is null ? null : new WeakReference<UIElement>(source);
+						return;
+					}
+				}
+			}
+
+			var announcement = new PendingNotificationAnnouncement(
+				content,
+				source is null ? null : new WeakReference<UIElement>(source),
+				coalescingKey,
+				retainCurrent && !channel.MostRecent.ContainsKey(coalescingKey!));
+			channel.Pending.Enqueue(announcement);
+			if (coalescingKey is not null)
+			{
+				channel.MostRecent[coalescingKey] = announcement;
+			}
+
+			if (channel.Timer is null)
+			{
+				ScheduleNotificationFlush(channel, assertive, AnnouncementDebounceMs);
+			}
+		}
+	}
+
+	private void ScheduleNotificationFlush(
+		NotificationAnnouncementChannel channel,
+		bool assertive,
+		int delay)
+	{
+		var version = ++channel.Version;
+		channel.Timer?.Dispose();
+		channel.Timer = new Timer(
+			_ => FlushNotificationAnnouncement(channel, assertive, version),
+			null,
+			delay,
+			Timeout.Infinite);
+	}
+
+	private void FlushNotificationAnnouncement(
+		NotificationAnnouncementChannel channel,
+		bool assertive,
+		long version)
+	{
+		PendingNotificationAnnouncement announcement;
+		lock (_announcementGate)
+		{
+			if (_isDisposed || version != channel.Version)
+			{
+				return;
+			}
+
+			channel.Timer?.Dispose();
+			channel.Timer = null;
+			if (channel.Pending.Count == 0)
+			{
+				return;
+			}
+
+			var now = Environment.TickCount64;
+			var lastTimestamp = assertive
+				? _assertiveThrottleTimestamp
+				: _politeThrottleTimestamp;
+			var throttle = assertive ? AssertiveThrottleMs : PoliteThrottleMs;
+			if (now - lastTimestamp < throttle)
+			{
+				ScheduleNotificationFlush(
+					channel,
+					assertive,
+					throttle - (int)(now - lastTimestamp));
+				return;
+			}
+
+			announcement = channel.Pending.Dequeue();
+			if (announcement.CoalescingKey is { } coalescingKey &&
+				channel.MostRecent.TryGetValue(coalescingKey, out var pending) &&
+				ReferenceEquals(pending, announcement))
+			{
+				channel.MostRecent.Remove(coalescingKey);
+			}
+
+			if (assertive)
+			{
+				if (string.Equals(
+					announcement.Content,
+					_lastAnnouncedAssertiveContent,
+					StringComparison.Ordinal))
+				{
+					announcement.Content += "\uFEFF";
+				}
+
+				_assertiveThrottleTimestamp = now;
+				_lastAnnouncedAssertiveContent = announcement.Content;
+			}
+			else
+			{
+				if (string.Equals(
+					announcement.Content,
+					_lastAnnouncedPoliteContent,
+					StringComparison.Ordinal))
+				{
+					announcement.Content += "\uFEFF";
+				}
+
+				_politeThrottleTimestamp = now;
+				_lastAnnouncedPoliteContent = announcement.Content;
+			}
+
+			if (channel.Pending.Count > 0)
+			{
+				ScheduleNotificationFlush(channel, assertive, throttle);
+			}
+		}
+
+		AnnounceOnPlatformIfAllowed(
+			announcement.Content,
+			assertive,
+			announcement.Source);
+	}
+
+	private void AnnounceOnPlatformIfAllowed(
+		string content,
+		bool assertive,
+		WeakReference<UIElement>? source)
+	{
+		if (source is null)
+		{
+			AnnounceOnPlatform(content, assertive);
+			return;
+		}
+
+		if (!source.TryGetTarget(out var element))
 		{
 			return;
 		}
 
-		var content = _pendingAssertiveContent;
-		_pendingAssertiveContent = null;
-		_assertiveDebounceTimer?.Dispose();
-		_assertiveDebounceTimer = null;
-
-		if (string.IsNullOrEmpty(content))
+		void Announce()
 		{
-			return;
+			if (!_isDisposed && !IsBlockedByActiveModal(element))
+			{
+				AnnounceOnPlatform(content, assertive);
+			}
 		}
 
-		var now = Environment.TickCount64;
-		if (now - _assertiveThrottleTimestamp < AssertiveThrottleMs)
+		if (element.DispatcherQueue.HasThreadAccess)
 		{
-			var remaining = AssertiveThrottleMs - (int)(now - _assertiveThrottleTimestamp);
-			_pendingAssertiveContent = content;
-			_assertiveDebounceTimer = new Timer(_ => FlushAssertiveAnnouncement(), null, remaining, Timeout.Infinite);
-			return;
+			Announce();
 		}
-
-		if (string.Equals(content, _lastAnnouncedAssertiveContent, StringComparison.Ordinal))
+		else
 		{
-			content += "\uFEFF";
+			_ = element.DispatcherQueue.TryEnqueue(Announce);
 		}
-
-		_assertiveThrottleTimestamp = now;
-		_lastAnnouncedAssertiveContent = content;
-		AnnounceOnPlatform(content, assertive: true);
 	}
 
 	/// <summary>
@@ -948,8 +1540,11 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 	/// </summary>
 	protected void ResetAnnouncementTracking()
 	{
-		_lastAnnouncedPoliteContent = null;
-		_lastAnnouncedAssertiveContent = null;
+		lock (_announcementGate)
+		{
+			_lastAnnouncedPoliteContent = null;
+			_lastAnnouncedAssertiveContent = null;
+		}
 	}
 
 	// ──────────────────────────────────────────────────────────────
@@ -977,25 +1572,35 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 		{
 			DisposeCore();
 		}
-		catch (Exception ex)
+		finally
 		{
-			if (this.Log().IsEnabled(LogLevel.Error))
+			lock (_announcementGate)
 			{
-				this.Log().Error($"[A11y] DisposeCore failed on {GetType().Name}: {ex.Message}", ex);
+				_politeDebounceTimer?.Dispose();
+				_politeDebounceTimer = null;
+				_assertiveDebounceTimer?.Dispose();
+				_assertiveDebounceTimer = null;
+				_pendingPoliteContent = null;
+				_pendingAssertiveContent = null;
+				_pendingPoliteSource = null;
+				_pendingAssertiveSource = null;
+				_politeNotificationChannel.Timer?.Dispose();
+				_politeNotificationChannel.Timer = null;
+				_politeNotificationChannel.Pending.Clear();
+				_politeNotificationChannel.MostRecent.Clear();
+				_politeNotificationChannel.Version++;
+				_assertiveNotificationChannel.Timer?.Dispose();
+				_assertiveNotificationChannel.Timer = null;
+				_assertiveNotificationChannel.Pending.Clear();
+				_assertiveNotificationChannel.MostRecent.Clear();
+				_assertiveNotificationChannel.Version++;
+				_politeAnnouncementVersion++;
+				_assertiveAnnouncementVersion++;
 			}
+
+			UnsubscribeAllScrollSources();
+			UntrackFocusedElement();
 		}
-
-		_politeDebounceTimer?.Dispose();
-		_politeDebounceTimer = null;
-		_assertiveDebounceTimer?.Dispose();
-		_assertiveDebounceTimer = null;
-		_pendingPoliteContent = null;
-		_pendingAssertiveContent = null;
-
-		_scrollViewerSubscriptions.Clear();
-		_scrollPresenterSubscriptions.Clear();
-
-		UntrackFocusedElement();
 	}
 
 	/// <summary>

@@ -31,10 +31,6 @@ using KeyEventArgs = Windows.UI.Core.KeyEventArgs;
 using Combinatorial.MSTest;
 using Uno.UI.DevTools.Input;
 
-#if !HAS_UNO_WINUI
-using Windows.UI.Input;
-#endif
-
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 {
 	[TestClass]
@@ -71,6 +67,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		[DataRow(200)]
 		[DataRow(10)]
@@ -128,6 +125,27 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_RightToLeft_Then_RenderTransform_Set()
+		{
+			var sut = new Border
+			{
+				Width = 50,
+				Height = 50,
+				FlowDirection = FlowDirection.RightToLeft,
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Red),
+			};
+			await UITestHelper.Load(new Grid { Children = { sut } });
+
+			var transform = new TranslateTransform { X = 10 };
+			sut.RenderTransform = transform;
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreSame(transform, sut.RenderTransform);
+		}
+
+		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		[RequiresScaling(1f)]
 		public async Task When_TranslateTransform_And_Clip()
@@ -387,6 +405,53 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				new KeyEventArgs("test", key, VirtualKeyModifiers.None, new CorePhysicalKeyStatus()), false);
 
 			await TestServices.WindowHelper.WaitForIdle();
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25004")]
+		public async Task When_Click_NonFocusable_Area_Then_KeyDown_Reaches_Window_Content()
+		{
+			var textBox = new TextBox { Width = 200, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+			var border = new Border
+			{
+				Width = 200,
+				Height = 100,
+				Margin = new Thickness(0, 100, 0, 0),
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Orange),
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+			};
+			await UITestHelper.Load(new Grid { Children = { textBox, border } });
+
+			textBox.Focus(FocusState.Programmatic);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+			mouse.Press(border.GetAbsoluteBoundsRect().GetCenter());
+			await TestServices.WindowHelper.WaitForIdle();
+			mouse.Release();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var windowContent = TestServices.WindowHelper.XamlRoot.Content;
+			object keyDownSource = null;
+			var handler = new KeyEventHandler((s, e) => keyDownSource ??= e.OriginalSource);
+			windowContent.AddHandler(UIElement.KeyDownEvent, handler, handledEventsToo: true);
+			try
+			{
+				await TapKey(VirtualKey.Shift);
+			}
+			finally
+			{
+				windowContent.RemoveHandler(UIElement.KeyDownEvent, handler);
+			}
+
+			Assert.IsNotNull(keyDownSource, "KeyDown did not reach the window content.");
+			if (FocusManager.GetFocusedElement(TestServices.WindowHelper.XamlRoot) is null)
+			{
+				Assert.AreSame(windowContent, keyDownSource);
+			}
 		}
 
 		[TestMethod]
@@ -1211,6 +1276,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		public async Task When_Measure_Explicitly_Called()
 		{
@@ -1284,7 +1350,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Visual_Offset_Changes_HitTest()
 		{
 			var sut = new Button
@@ -1389,7 +1455,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Element_Has_Translation_HitTest()
 		{
 			var sut = new Button()
@@ -1432,7 +1498,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Element_Has_Translation_InjectedPointer()
 		{
 			var sut = new Button()
@@ -1478,7 +1544,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Element_Has_Translation_And_Visual_Has_Offset()
 		{
 			var sut = new Button()
@@ -1522,9 +1588,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 #endif
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		// WinUI's RenderTargetBitmap returns a 0x0 capture once a child has a non-zero Translation.Z.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Translation_On_Load()
 		{
 			var sut = new Rectangle()
@@ -1719,13 +1786,352 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			finger.Release();
 			await TestServices.WindowHelper.WaitForIdle();
 
-			// These numbers are incorrect. They should be 2 and 1, but there's a bug or 2 in GestureRecognizer.
-			Assert.AreEqual(3, tappedCount);
+			// A touch hold is a right-tap, not a tap, even though only the holding timer saw it (injected timestamps didn't advance).
+			// Holding is raised twice: Started and Completed.
+			Assert.AreEqual(2, tappedCount);
+			Assert.AreEqual(2, rightTappedCount);
 			Assert.AreEqual(2, holdingCount);
 			Assert.AreEqual(inner, holdingOriginalSource);
 			Assert.IsTrue(outer.GetAbsoluteBoundsRect().Contains(holdingPos), $"holdingPos: {holdingPos}, outer absolute bounds: {outer.GetAbsoluteBoundsRect()}");
 		}
 #endif
+
+		[TestMethod]
+		[RunsOnUIThread]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Touch_Hold_Then_Not_Tapped(bool holdOnRightTappedChild)
+		{
+			var inner = new Border
+			{
+				Width = 100,
+				Height = 100,
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Red)
+			};
+			var outer = new Border
+			{
+				Width = 200,
+				Height = 200,
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Green),
+				Child = inner
+			};
+
+			var tappedCount = 0;
+			var doubleTappedCount = 0;
+			var rightTappedCount = 0;
+			inner.RightTapped += (_, _) => rightTappedCount++;
+			outer.Tapped += (_, _) => tappedCount++;
+			outer.DoubleTapped += (_, _) => doubleTappedCount++;
+
+			await UITestHelper.Load(outer);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var finger = injector.GetFinger();
+			var outerBounds = outer.GetAbsoluteBounds();
+			var position = holdOnRightTappedChild
+				? inner.GetAbsoluteCenter()
+				: new Windows.Foundation.Point(outerBounds.X + 10, outerBounds.Y + 10);
+
+			// On WinUI a touch hold is a right-tap for every element, including one that only listens to Tapped.
+			await finger.Hold(position);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(holdOnRightTappedChild ? 1 : 0, rightTappedCount);
+			Assert.AreEqual(0, tappedCount);
+
+			// The hold must not count as the first tap of a double-tap.
+			finger.Press(position);
+			finger.Release();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(1, tappedCount);
+			Assert.AreEqual(0, doubleTappedCount);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_Touch_Hold_Raises_Holding_On_Parent_Then_Child_Not_Tapped()
+		{
+			var inner = new Border
+			{
+				Width = 100,
+				Height = 100,
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Red)
+			};
+			var outer = new Border
+			{
+				Width = 200,
+				Height = 200,
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Green),
+				Child = inner
+			};
+
+			var tappedCount = 0;
+			var holdingCount = 0;
+			inner.Tapped += (_, _) => tappedCount++;
+			outer.Holding += (_, _) => holdingCount++; // Like a ContextFlyout on the parent
+
+			await UITestHelper.Load(outer);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var finger = injector.GetFinger();
+
+			// Only the parent's holding timer sees the hold: the child, which recognizes the tap, must still not raise Tapped.
+			await finger.Hold(inner.GetAbsoluteCenter(), timerOnlyHoldingSource: outer);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(2, holdingCount); // Started and Completed
+			Assert.AreEqual(0, tappedCount);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_Touch_Hold_With_Nested_Holding_Listeners_Then_Raised_Once()
+		{
+			var inner = new Border
+			{
+				Width = 100,
+				Height = 100,
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Red)
+			};
+			var outer = new Border
+			{
+				Width = 200,
+				Height = 200,
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Green),
+				Child = inner
+			};
+
+			var innerStates = new System.Collections.Generic.List<Microsoft.UI.Input.HoldingState>();
+			var outerStates = new System.Collections.Generic.List<Microsoft.UI.Input.HoldingState>();
+			inner.Holding += (_, e) => innerStates.Add(e.HoldingState);
+			outer.Holding += (_, e) => outerStates.Add(e.HoldingState);
+
+			await UITestHelper.Load(outer);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var finger = injector.GetFinger();
+
+			// Both holding timers elapse: the hold must still be raised once, from the inner element, and bubble.
+			await finger.Hold(inner.GetAbsoluteCenter(), timerOnlyHoldingSource: outer);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			CollectionAssert.AreEqual(new[] { Microsoft.UI.Input.HoldingState.Started, Microsoft.UI.Input.HoldingState.Completed }, innerStates, "Inner: " + string.Join(", ", innerStates));
+			CollectionAssert.AreEqual(new[] { Microsoft.UI.Input.HoldingState.Started, Microsoft.UI.Input.HoldingState.Completed }, outerStates, "Outer: " + string.Join(", ", outerStates));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25731")]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Touch_Swipe_Then_Not_Tapped(bool elementFollowsFinger)
+		{
+			var transform = new TranslateTransform();
+			var inner = new Border
+			{
+				Width = 300,
+				Height = 100,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Red),
+				RenderTransform = transform,
+				// So the press of the swipe can't complete a double-tap with the tap, whatever the platform's double-tap range.
+				IsDoubleTapEnabled = false
+			};
+			var outer = new Border
+			{
+				Width = 400,
+				Height = 100,
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Green),
+				ManipulationMode = ManipulationModes.TranslateX,
+				Child = inner
+			};
+
+			var tappedCount = 0;
+			inner.Tapped += (_, _) => tappedCount++;
+			outer.ManipulationDelta += (_, e) =>
+			{
+				// Like a list that scrolls its rows by handling the manipulation events instead of using a ScrollViewer.
+				if (elementFollowsFinger)
+				{
+					transform.X = e.Cumulative.Translation.X;
+				}
+			};
+
+			using var _ = UITestHelper.ResetWindowContent();
+			await UITestHelper.Load(outer);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var finger = injector.GetFinger();
+
+			// The finger stays over the element, whether the element moves or not.
+			var bounds = inner.GetAbsoluteBounds();
+			var start = new Windows.Foundation.Point(bounds.X + 50, bounds.Y + bounds.Height / 2);
+
+			// The parent's manipulation mode doesn't prevent a plain tap.
+			finger.Tap(start);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(1, tappedCount);
+
+			finger.Drag(start, new Windows.Foundation.Point(start.X + 200, start.Y));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(elementFollowsFinger ? 200 : 0, transform.X, 1, "The element followed the finger, or stayed.");
+
+			// The finger travelled 200 px on screen: even when the element moved with it, that is not a tap.
+			Assert.AreEqual(1, tappedCount);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25731")]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		[DataRow(PressGesture.Tap)]
+		[DataRow(PressGesture.DoubleTap)]
+		[DataRow(PressGesture.Hold)]
+		[DataRow(PressGesture.MouseRightTap)]
+		public async Task When_Element_Moves_Under_Pointer_Then_Gesture_Positioned_At_Press(PressGesture gesture)
+		{
+			// Where the pointer presses, from the top-left corner of the element on screen, and the scale of the element,
+			// so that a position in the element isn't a distance on screen.
+			const double Offset = 50;
+			const double Scale = 2;
+
+			var transform = new CompositeTransform { ScaleX = Scale, ScaleY = Scale };
+			var element = new Border
+			{
+				Width = 150,
+				Height = 50,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Red),
+				RenderTransform = transform,
+				// So a slow agent can't turn a tap into a hold.
+				IsHoldingEnabled = gesture is PressGesture.Hold,
+				// The child, not the element, is the original source of the gestures.
+				Child = new Border { Background = new SolidColorBrush(Microsoft.UI.Colors.Blue) }
+			};
+
+			var press = default(Windows.Foundation.Point);
+			var positions = new System.Collections.Generic.List<(string Name, Windows.Foundation.Point Actual, Windows.Foundation.Point Expected)>();
+			void Record(string name, Func<UIElement, Windows.Foundation.Point> getPosition)
+			{
+				var pressInElement = new Windows.Foundation.Point((Offset - transform.TranslateX) / Scale, Offset / Scale);
+				positions.Add((name, getPosition(null), press));
+				positions.Add(($"{name} relative to the element", getPosition(element), pressInElement));
+			}
+
+			// The element moves on once the gesture was raised: the position still doesn't follow it.
+			void RecordAndMoveOn(string name, Func<UIElement, Windows.Foundation.Point> getPosition)
+			{
+				Record(name, getPosition);
+				transform.TranslateX = 60;
+				Record($"{name} after the element moved on", getPosition);
+			}
+
+			var holdingStarted = false;
+			element.Tapped += (_, e) =>
+			{
+				if (gesture is PressGesture.Tap)
+				{
+					RecordAndMoveOn("Tapped", e.GetPosition);
+				}
+			};
+			element.DoubleTapped += (_, e) => RecordAndMoveOn("DoubleTapped", e.GetPosition);
+			element.Holding += (_, e) =>
+			{
+				holdingStarted |= e.HoldingState is Microsoft.UI.Input.HoldingState.Started;
+				Record($"Holding {e.HoldingState}", e.GetPosition);
+			};
+			element.RightTapped += (_, e) => Record("RightTapped", e.GetPosition);
+			element.ContextRequested += (_, e) => Record("ContextRequested", relativeTo =>
+			{
+				Assert.IsTrue(e.TryGetPosition(relativeTo, out var position), "ContextRequested has no position.");
+				return position;
+			});
+
+			using var _ = UITestHelper.ResetWindowContent();
+			await UITestHelper.Load(element);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			var bounds = element.GetAbsoluteBounds();
+			press = new Windows.Foundation.Point(bounds.X + Offset, bounds.Y + Offset);
+
+			// The element moves under the pointer, which stays in place.
+			async Task MoveElement()
+			{
+				transform.TranslateX = 30;
+				await TestServices.WindowHelper.WaitForIdle();
+			}
+
+			if (gesture is PressGesture.MouseRightTap)
+			{
+				using var mouse = injector.GetMouse();
+				mouse.PressRight(press);
+				await MoveElement();
+				mouse.ReleaseRight();
+			}
+			else
+			{
+				using var finger = injector.GetFinger();
+				if (gesture is PressGesture.DoubleTap)
+				{
+					// DoubleTapped is raised at the second press, before the element moves.
+					finger.Tap(press);
+				}
+
+				finger.Press(press);
+				await MoveElement();
+				if (gesture is PressGesture.Hold)
+				{
+					await TestServices.WindowHelper.WaitFor(() => holdingStarted, timeoutMS: 3000);
+				}
+
+				finger.Release();
+			}
+
+			await TestServices.WindowHelper.WaitForIdle();
+
+			// As on WinUI, the gestures are raised in this order, and positioned where the pointer pressed in the window,
+			// not where that point of the element went.
+			var expectedNames = gesture switch
+			{
+				PressGesture.Tap => new[] { "Tapped", "Tapped after the element moved on" },
+				PressGesture.DoubleTap => new[] { "DoubleTapped", "DoubleTapped after the element moved on" },
+				PressGesture.Hold => new[] { "Holding Started", "ContextRequested", "Holding Completed", "RightTapped" },
+				_ => new[] { "RightTapped", "ContextRequested" },
+			};
+			CollectionAssert.AreEqual(
+				expectedNames.SelectMany(n => new[] { n, $"{n} relative to the element" }).ToArray(),
+				positions.Select(p => p.Name).ToArray());
+			foreach (var (name, actual, expected) in positions)
+			{
+				Assert.AreEqual(expected.X, actual.X, 1, $"{name} (X)");
+				Assert.AreEqual(expected.Y, actual.Y, 1, $"{name} (Y)");
+			}
+		}
+
+		public enum PressGesture
+		{
+			Tap,
+			DoubleTap,
+			Hold,
+			MouseRightTap,
+		}
 
 #if HAS_UNO
 		[TestMethod]
@@ -2044,6 +2450,86 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				Assert.AreEqual(0, childDragStartingCount);
 				Assert.AreEqual(1, parentDragStartingCount);
 			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27148")]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_DragLeave_From_Nested_Element_Then_Gets_Drop_Target_DragUIOverride()
+		{
+			if (TestServices.WindowHelper.IsXamlIsland)
+			{
+				Assert.Inconclusive("Drag and drop doesn't work in Uno islands.");
+			}
+
+			using var resetWindowContent = UITestHelper.ResetWindowContent();
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			Rectangle source, child;
+			Border target;
+			var sp = new StackPanel
+			{
+				Children =
+				{
+					(source = new Rectangle
+					{
+						Width = 100,
+						Height = 100,
+						Fill = new SolidColorBrush(Microsoft.UI.Colors.LightCoral),
+						CanDrag = true
+					}),
+					(target = new Border
+					{
+						AllowDrop = true,
+						// The drop target is the Border, the element under the pointer is its child.
+						Child = child = new Rectangle
+						{
+							Width = 100,
+							Height = 100,
+							Fill = new SolidColorBrush(Microsoft.UI.Colors.LightBlue)
+						}
+					})
+				}
+			};
+
+			DragUIOverride overOverride = null;
+			var leaves = new System.Collections.Generic.List<(object originalSource, DragUIOverride uiOverride)>();
+			target.DragOver += (_, e) =>
+			{
+				e.AcceptedOperation = DataPackageOperation.Copy;
+				overOverride = e.DragUIOverride;
+			};
+			target.DragLeave += (_, e) => leaves.Add((e.OriginalSource, e.DragUIOverride));
+
+			await UITestHelper.Load(sp);
+
+			mouse.MoveTo(source.GetAbsoluteBoundsRect().GetCenter());
+			await TestServices.WindowHelper.WaitForIdle();
+			mouse.Press();
+			await TestServices.WindowHelper.WaitForIdle();
+			for (int i = 1; i <= 10; i++)
+			{
+				mouse.MoveBy(0, (child.GetAbsoluteBoundsRect().GetMidY() - source.GetAbsoluteBoundsRect().GetMidY()) * 0.1);
+				await TestServices.WindowHelper.WaitForIdle();
+			}
+
+			Assert.IsNotNull(overOverride, "DragOver was not raised on the drop target");
+			Assert.IsEmpty(leaves);
+
+			// Leave the drop target straight from its child, so the stale branch starts at the child.
+			mouse.MoveTo(source.GetAbsoluteBoundsRect().GetCenter(), 1);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.HasCount(1, leaves);
+			Assert.AreSame(target, leaves[0].originalSource);
+			Assert.AreSame(overOverride, leaves[0].uiOverride);
+
+			mouse.Release();
+			await TestServices.WindowHelper.WaitForIdle();
 		}
 
 		#endregion

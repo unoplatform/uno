@@ -18,9 +18,9 @@ public class Given_ShapeVisual
 	[RequiresFullWindow]
 	[RequiresScaling(1f)]
 	[TestMethod]
-	// SkiaUIKit: test times out in CI https://github.com/unoplatform/uno-private/issues/805
-	// NativeWinUI: the reference images are Uno renders (see the ShapeVisual.Paint clipping note below), and WinUI's output differs from them.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.NativeWinUI)]
+	// UIKit: test times out in CI https://github.com/unoplatform/uno-private/issues/805
+	// WinAppSDK: the reference images are Uno renders (see the ShapeVisual.Paint clipping note below), and WinUI's output differs from them.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ShapeVisual_ViewBox_Shape_Combinations()
 	{
 		if (OperatingSystem.IsBrowser())
@@ -81,8 +81,9 @@ public class Given_ShapeVisual
 							Source = new BitmapImage(new Uri($"ms-appx:/Assets/When_ShapeVisual_ViewBox_Shape_Combinations/{filename}"))
 						};
 
-						var imageOpened = false;
-						referenceImage.ImageOpened += (s, e) => imageOpened = true;
+						var referenceOpened = new TaskCompletionSource();
+						referenceImage.ImageOpened += (s, e) => referenceOpened.TrySetResult();
+						referenceImage.ImageFailed += (s, e) => referenceOpened.TrySetException(new AssertFailedException($"{filename} failed to open: {e.ErrorMessage}"));
 
 						await UITestHelper.Load(new StackPanel()
 						{
@@ -91,7 +92,8 @@ public class Given_ShapeVisual
 							Orientation = Orientation.Horizontal
 						});
 
-						await TestServices.WindowHelper.WaitFor(() => imageOpened);
+						// The decode runs off the UI thread, so a fixed budget fails on a starved agent; ImageFailed still fails fast.
+						await referenceOpened.Task;
 
 						var screenShot1 = await UITestHelper.ScreenShot(border);
 						var screenShot2 = await UITestHelper.ScreenShot(referenceImage);
@@ -118,5 +120,117 @@ public class Given_ShapeVisual
 				}
 			}
 		}
+	}
+
+	// The ViewBox scales and positions the shapes only. Shapes that repaint every frame paint straight into the session the
+	// children then draw in, so the ViewBox must not stay on it.
+	[TestMethod]
+	// WinAppSDK: the surface brush's source isn't in the visual tree, and repainting every frame is an Uno render path.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_ShapeVisual_ViewBox_Then_Children_Not_Scaled(bool repaintsEveryFrame)
+	{
+		using var _ = UITestHelper.ResetWindowContent();
+		var actual = CreateViewBoxShapes(repaintsEveryFrame, greenAsChild: true);
+		var expected = CreateViewBoxShapes(repaintsEveryFrame, greenAsChild: false);
+		await UITestHelper.Load(new StackPanel { Children = { actual, expected } });
+
+		var expectedScreenshot = await UITestHelper.ScreenShot(expected);
+		var bounds = new System.Drawing.Rectangle(0, 0, expectedScreenshot.Width, expectedScreenshot.Height);
+		ImageAssert.HasColorInRectangle(expectedScreenshot, bounds, Microsoft.UI.Colors.Red, tolerance: 10);
+		ImageAssert.HasColorInRectangle(expectedScreenshot, bounds, Microsoft.UI.Colors.Green, tolerance: 10);
+		await ImageAssert.AreEqualAsync(await UITestHelper.ScreenShot(actual), expectedScreenshot);
+	}
+
+	// A ShapeVisual of thousands of moving shapes repaints every frame; bounding what it paints must not union their
+	// geometries (each union costs more with every shape), or every frame takes minutes.
+	[TestMethod]
+	public async Task When_ShapeVisual_Has_Many_Moving_Shapes_Then_Frames_Stay_Fast()
+	{
+		using var _ = UITestHelper.ResetWindowContent();
+		var host = new Border { Width = 400, Height = 400 };
+		var compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
+		var shapeVisual = compositor.CreateShapeVisual();
+		shapeVisual.Size = new Vector2(400, 400);
+		// A point cloud like the ScrollableShapesWinUI sample: small dots spread over a projected sphere.
+		var dot = compositor.CreateEllipseGeometry();
+		dot.Radius = new Vector2(0.7f, 0.7f);
+		var brush = compositor.CreateColorBrush(Microsoft.UI.Colors.Blue);
+		var shapes = new CompositionSpriteShape[3000];
+		for (var i = 0; i < shapes.Length; i++)
+		{
+			var theta = 2f * MathF.PI * i / 1.618034f;
+			var phi = MathF.Acos(1f - 2f * i / shapes.Length);
+			shapes[i] = compositor.CreateSpriteShape(dot);
+			shapes[i].FillBrush = brush;
+			shapes[i].Offset = new Vector2(200 + 150 * MathF.Sin(phi) * MathF.Cos(theta), 200 + 150 * MathF.Cos(phi));
+			shapeVisual.Shapes.Add(shapes[i]);
+		}
+		ElementCompositionPreview.SetElementChildVisual(host, shapeVisual);
+
+		// Every frame moves every shape, as the sample's animation does.
+		var step = 1f;
+		EventHandler<object> move = (_, _) =>
+		{
+			step = -step;
+			foreach (var shape in shapes)
+			{
+				shape.Offset += new Vector2(step, 0);
+			}
+		};
+		CompositionTarget.Rendering += move;
+		try
+		{
+			await UITestHelper.Load(host);
+			await UITestHelper.WaitForRender(frameCount: 6, timeoutMS: 10_000, message: "six frames of 3000 moving shapes");
+		}
+		finally
+		{
+			CompositionTarget.Rendering -= move;
+		}
+	}
+
+	// A red square the ViewBox scales 2x, then a green square drawn after it: as the ShapeVisual's child, or as its sibling,
+	// which nothing the ShapeVisual paints can reach.
+	private static Border CreateViewBoxShapes(bool repaintsEveryFrame, bool greenAsChild)
+	{
+		var host = new Border { Width = 100, Height = 100, Background = new SolidColorBrush(Microsoft.UI.Colors.White) };
+		var compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
+		CompositionBrush fill = compositor.CreateColorBrush(Microsoft.UI.Colors.Red);
+		if (repaintsEveryFrame)
+		{
+			var source = compositor.CreateSpriteVisual();
+			source.Size = new Vector2(10, 10);
+			source.Brush = fill;
+
+			var surface = compositor.CreateVisualSurface();
+			surface.SourceVisual = source;
+			surface.SourceSize = new Vector2(10, 10);
+			fill = compositor.CreateSurfaceBrush(surface);
+		}
+
+		var square = compositor.CreateSpriteShape();
+		square.Geometry = compositor.CreateRectangleGeometry();
+		((CompositionRectangleGeometry)square.Geometry).Size = new Vector2(10, 10);
+		square.FillBrush = fill;
+
+		var shapeVisual = compositor.CreateShapeVisual();
+		shapeVisual.Size = new Vector2(100, 100);
+		shapeVisual.ViewBox = compositor.CreateViewBox();
+		shapeVisual.ViewBox.Size = new Vector2(50, 50);
+		shapeVisual.Shapes.Add(square);
+
+		var green = compositor.CreateSpriteVisual();
+		green.Size = new Vector2(20, 20);
+		green.Offset = new Vector3(60, 60, 0);
+		green.Brush = compositor.CreateColorBrush(Microsoft.UI.Colors.Green);
+
+		var root = compositor.CreateContainerVisual();
+		root.Children.InsertAtTop(shapeVisual);
+		(greenAsChild ? shapeVisual : root).Children.InsertAtTop(green);
+
+		ElementCompositionPreview.SetElementChildVisual(host, root);
+		return host;
 	}
 }

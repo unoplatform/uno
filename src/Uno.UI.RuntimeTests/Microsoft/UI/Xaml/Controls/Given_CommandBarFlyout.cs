@@ -87,6 +87,44 @@ public class Given_CommandBarFlyout
 		Assert.AreEqual("HasPrimaryLabels", state.Name);
 		Assert.AreEqual(Visibility.Visible, commandBar.CommandBarTemplateSettings.EffectiveOverflowButtonVisibility);
 	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24671")]
+	public async Task When_Hidden_Before_Deferred_Open_Then_Reopens_Collapsed()
+	{
+		var flyout = new CommandBarFlyout();
+		flyout.PrimaryCommands.Add(new AppBarButton { Label = "Primary Command" });
+		flyout.SecondaryCommands.Add(new AppBarButton { Label = "Secondary Command" });
+
+		var button = new Button { Content = "Open CommandBarFlyout" };
+		await UITestHelper.Load(button);
+
+		try
+		{
+			// A Standard show opens the bar on a later tick: hidden before that tick, the bar must stay closed.
+			flyout.ShowAt(button, new FlyoutShowOptions { ShowMode = FlyoutShowMode.Standard });
+			flyout.Hide();
+			await TestServices.WindowHelper.WaitFor(() => !flyout.IsOpen);
+			await UITestHelper.WaitForRender();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			flyout.ShowAt(button, new FlyoutShowOptions { ShowMode = FlyoutShowMode.Transient });
+			await TestServices.WindowHelper.WaitFor(() => flyout.IsOpen);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var commandBar = VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot)
+				.Select(p => (p.Child as FlyoutPresenter)?.Content as CommandBarFlyoutCommandBar)
+				.FirstOrDefault(c => c is not null);
+			Assert.IsNotNull(commandBar);
+			Assert.IsFalse(commandBar.IsOpen, "a Transient show should open with the secondary commands collapsed");
+		}
+		finally
+		{
+			flyout.Hide();
+			await TestServices.WindowHelper.WaitForIdle();
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
 #endif
 
 	// CommandBarFlyout first-open flash — kahua-private #480. Commands are logical-only at open time
@@ -96,7 +134,7 @@ public class Given_CommandBarFlyout
 	[TestMethod]
 	[RequiresFullWindow]
 	[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/480")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
 	public async Task When_CommandBarFlyout_Opens_First_Time_Foreground_Should_Not_Flash_Wrong_Theme()
 	{
 #if HAS_UNO
@@ -208,7 +246,7 @@ public class Given_CommandBarFlyout
 	[TestMethod]
 	[RequiresFullWindow]
 	[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/480")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
 	public async Task When_CommandBarFlyout_Compiled_Opens_First_Time_Label_Should_Not_Flash_Wrong_Theme()
 	{
 #if HAS_UNO
@@ -303,4 +341,50 @@ public class Given_CommandBarFlyout
 		}
 	}
 #endif
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27295")]
+	// WinUI's toggle template top-aligns the icon in NoPrimaryLabels (microsoft/microsoft-ui-xaml#10581).
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_No_Primary_Labels_Toggle_Icons_Align_With_Button_Icons()
+	{
+		var appBarButton = new AppBarButton { Icon = new SymbolIcon(Symbol.Cut) };
+		var appBarToggleButton = new AppBarToggleButton { Icon = new SymbolIcon(Symbol.Bold) };
+		var flyout = new CommandBarFlyout();
+		flyout.PrimaryCommands.Add(appBarButton);
+		flyout.PrimaryCommands.Add(appBarToggleButton);
+
+		var button = new Button { Content = "Open CommandBarFlyout" };
+		FlyoutBase.SetAttachedFlyout(button, flyout);
+		await UITestHelper.Load(button);
+
+		try
+		{
+			FlyoutBase.ShowAttachedFlyout(button);
+			await TestServices.WindowHelper.WaitFor(() => flyout.IsOpen);
+			await TestServices.WindowHelper.WaitForIdle();
+
+#if HAS_UNO
+			Assert.AreEqual("NoPrimaryLabels", VisualStateManager.GetCurrentState(appBarToggleButton, "PrimaryLabelStates")?.Name);
+#endif
+
+			var buttonIcon = (FrameworkElement)appBarButton.FindVisualChildByName("ContentViewbox");
+			var toggleIcon = (FrameworkElement)appBarToggleButton.FindVisualChildByName("ContentViewbox");
+			Assert.IsNotNull(buttonIcon);
+			Assert.IsNotNull(toggleIcon);
+
+			var buttonIconBounds = buttonIcon.GetAbsoluteBounds();
+			var toggleIconBounds = toggleIcon.GetAbsoluteBounds();
+			Assert.AreEqual(
+				buttonIconBounds.Y + buttonIconBounds.Height / 2,
+				toggleIconBounds.Y + toggleIconBounds.Height / 2,
+				1,
+				$"Toggle icon {toggleIconBounds} should be vertically centered like the button icon {buttonIconBounds}");
+		}
+		finally
+		{
+			flyout.Hide();
+			await TestServices.WindowHelper.WaitForIdle();
+		}
+	}
 }

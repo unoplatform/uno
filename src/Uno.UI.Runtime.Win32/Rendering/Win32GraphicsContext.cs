@@ -212,7 +212,7 @@ internal sealed class Win32OpenGLGraphicsContext : ISwapChain, IWin32PacedContex
 		return _target;
 	}
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 	{
 		_presented = false;
 		if (!_frameAcquired)
@@ -394,7 +394,7 @@ internal sealed class Win32SoftwareGraphicsContext : ISwapChain, IWin32PacedCont
 		return _target!;
 	}
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 	{
 		_presented = false;
 		if (!_frameAcquired)

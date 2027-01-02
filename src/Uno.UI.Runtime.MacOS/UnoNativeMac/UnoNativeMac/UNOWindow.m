@@ -2,6 +2,7 @@
 //  UNOWindow.m
 //
 
+#import <objc/runtime.h>
 #import "UNOWindow.h"
 #import "MouseButtons.h"
 #import "UNOApplication.h"
@@ -10,6 +11,7 @@
 #import "UNODragDrop.h"
 
 static NSWindow *main_window;
+static NSArray<NSButton*>* uno_window_get_caption_buttons(NSWindow *window);
 static NSMutableSet<NSWindow*> *windows;
 static id windowDidChangeScreen;
 
@@ -364,6 +366,21 @@ NSWindow* uno_window_create(double width, double height)
     return window;
 }
 
+// AppKit's global origin is the primary screen's bottom-left, even for windows on other displays. WinUI's screen
+// coordinates start at the top-left with y growing downward, so window positions are flipped against this edge.
+// Always the primary screen (screens[0], the one at (0, 0)), never the window's own: flipping against the screen a
+// window happens to be on would make y depend on that screen while x stays global.
+static CGFloat uno_desktop_top(void)
+{
+    return NSMaxY(NSScreen.screens.firstObject.frame);
+}
+
+static NSPoint uno_window_top_left(NSWindow *window)
+{
+    NSRect frame = window.frame;
+    return NSMakePoint(NSMinX(frame), uno_desktop_top() - NSMaxY(frame));
+}
+
 void uno_window_activate(UNOWindow *window)
 {
 #if DEBUG
@@ -371,11 +388,11 @@ void uno_window_activate(UNOWindow *window)
 #endif
     switch (window.overlappedPresenterState) {
         case OverlappedPresenterStateRestored: {
-            // ordering to front can move the window (but not resize it) from what was set before activating it, so we move it back
-            CGPoint current = window.frame.origin;
+            // ordering to front can move the window from what was set before activating it, so we move it back
+            NSPoint topLeft = NSMakePoint(NSMinX(window.frame), NSMaxY(window.frame));
             // don't call `uno_window_restore` since we want the pre-activation state (not the current one) to be used
             [window orderFrontRegardless];
-            [window setFrameOrigin:current];
+            [window setFrameTopLeftPoint:topLeft];
             break;
         }
         case OverlappedPresenterStateMinimized:
@@ -408,7 +425,52 @@ void uno_window_close(NSWindow *window)
 #if DEBUG
     NSLog(@"uno_window_close %@", window);
 #endif
-    [window performClose:nil];
+    NSButton *closeButton = [window standardWindowButton:NSWindowCloseButton];
+    if (closeButton != nil && !closeButton.hidden && closeButton.enabled) {
+        [window performClose:nil];
+        return;
+    }
+
+    // performClose: only beeps without a usable close button (e.g. a custom XAML title bar), so ask the delegate here
+    id<NSWindowDelegate> delegate = window.delegate;
+    if (![delegate respondsToSelector:@selector(windowShouldClose:)] || [delegate windowShouldClose:window]) {
+        [window close];
+    }
+}
+
+bool uno_windows_close_for_quit(void)
+{
+#if DEBUG
+    NSLog(@"uno_windows_close_for_quit %lu", (unsigned long)windows.count);
+#endif
+    // as `performClose:`, which refuses while a sheet is attached
+    if (NSApp.modalWindow != nil) {
+        return false;
+    }
+
+    // front to back, so the window in front is asked first; a copy, since a window leaves `windows` as it closes.
+    // A hidden window has no close button for the user, so it is not asked: the application's exit ends it.
+    NSMutableOrderedSet<NSWindow*> *ordered = [NSMutableOrderedSet orderedSetWithArray:NSApp.orderedWindows];
+    [ordered intersectSet:windows];
+    [ordered unionSet:windows];
+    [ordered filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSWindow *window, NSDictionary *bindings) {
+        return window.isVisible || window.isMiniaturized;
+    }]];
+
+    for (NSWindow *window in ordered) {
+        if (window.attachedSheet != nil) {
+            return false;
+        }
+    }
+
+    for (NSWindow *window in ordered) {
+        id<NSWindowDelegate> delegate = window.delegate;
+        if ([delegate respondsToSelector:@selector(windowShouldClose:)] && ![delegate windowShouldClose:window]) {
+            return false;
+        }
+        [window close];
+    }
+    return true;
 }
 
 void uno_window_move(NSWindow *window, double x, double y)
@@ -416,7 +478,7 @@ void uno_window_move(NSWindow *window, double x, double y)
 #if DEBUG
     NSLog(@"uno_window_move %@ x: %g y: %g", window, x, y);
 #endif
-    [window setFrameOrigin:NSMakePoint(x, y)];
+    [window setFrameTopLeftPoint:NSMakePoint(x, uno_desktop_top() - y)];
 }
 
 bool uno_window_resize(NSWindow *window, double width, double height)
@@ -427,9 +489,12 @@ bool uno_window_resize(NSWindow *window, double width, double height)
     bool result = false;
     if (window) {
         NSRect frame = window.frame;
+        CGFloat top = NSMaxY(frame);
         // consider the titlebar height when re-sizing the window
         CGSize content = [window contentRectForFrameRect: frame].size;
         frame.size = CGSizeMake(width, height + (frame.size.height - content.height));
+        // keep the top-left corner in place, as AppWindow.Position does not change on resize
+        frame.origin.y = top - frame.size.height;
         [window setFrame:frame display:true animate:false];
         result = true;
     }
@@ -526,12 +591,12 @@ bool uno_window_set_system_backdrop(NSWindow *window, int material)
 
 void uno_window_get_position(NSWindow *window, double *x, double *y)
 {
-    CGPoint origin = window.frame.origin;
+    NSPoint position = uno_window_top_left(window);
 #if DEBUG
-    NSLog (@"uno_window_get_position %@ %f %f", window, origin.x, origin.y);
+    NSLog (@"uno_window_get_position %@ %f %f", window, position.x, position.y);
 #endif
-    *x = origin.x;
-    *y = origin.y;
+    *x = position.x;
+    *y = position.y;
 }
 
 void uno_window_convert_local_to_screen(NSWindow *window, double x, double y, double *screenX, double *screenY)
@@ -563,6 +628,10 @@ char* uno_window_get_title(NSWindow *window)
 void uno_window_set_title(NSWindow *window, const char* title)
 {
     window.title = [NSString stringWithUTF8String:title];
+    // a title change relayouts AppKit's titlebar, including the traffic lights
+    if ([window isKindOfClass:[UNOWindow class]]) {
+        [(UNOWindow*)window layoutCaptionButtons];
+    }
 }
 
 bool uno_window_is_full_screen(NSWindow *window)
@@ -606,7 +675,13 @@ void uno_window_maximize(NSWindow *window)
 #if DEBUG
     NSLog(@"uno_window_maximize %@", window);
 #endif
-    [window performZoom:nil];
+    // zoom: rather than performZoom:, which needs a zoom button (hidden with a custom title bar) and toggles back when already zoomed
+    if (!window.isZoomed) {
+        [window zoom:nil];
+    } else {
+        // Already the size zooming gives, as a window filling a small screen is: nothing to resize, but it is maximized.
+        ((UNOWindow*)window).overlappedPresenterState = OverlappedPresenterStateMaximized;
+    }
 }
 
 void uno_window_minimize(NSWindow *window, bool activateWindow)
@@ -614,7 +689,12 @@ void uno_window_minimize(NSWindow *window, bool activateWindow)
 #if DEBUG
     NSLog(@"uno_window_minimize %@ %s", window, activateWindow ? "true" : "false");
 #endif
-    [window performMiniaturize:nil];
+    // miniaturize: rather than performMiniaturize:, which needs a minimize button (hidden with a custom title bar).
+    // Before the window is shown it does nothing, so record the state uno_window_activate applies later.
+    if ([window isKindOfClass:[UNOWindow class]]) {
+        ((UNOWindow*)window).overlappedPresenterState = OverlappedPresenterStateMinimized;
+    }
+    [window miniaturize:nil];
     if (activateWindow && window.canBecomeMainWindow) {
         [window makeMainWindow];
     }
@@ -662,14 +742,24 @@ void uno_window_set_always_on_top(NSWindow* window, bool isAlwaysOnTop)
     window.level = level;
 }
 
+static bool uno_window_is_maximizable(NSWindow *window)
+{
+    return window.collectionBehavior != (NSWindowCollectionBehaviorFullScreenAuxiliary|NSWindowCollectionBehaviorFullScreenNone|NSWindowCollectionBehaviorFullScreenDisallowsTiling);
+}
+
+// Disabled, not hidden, like other macOS apps. Set explicitly: AppKit recreates the buttons when the title bar comes back.
+static void uno_window_update_caption_button_states(NSWindow *window)
+{
+    [[window standardWindowButton:NSWindowMiniaturizeButton] setEnabled:(window.styleMask & NSWindowStyleMaskMiniaturizable) != 0];
+    [[window standardWindowButton:NSWindowZoomButton] setEnabled:(window.styleMask & NSWindowStyleMaskResizable) != 0 && uno_window_is_maximizable(window)];
+}
+
 void uno_window_set_border_and_title_bar(NSWindow *window, bool hasBorder, bool hasTitleBar)
 {
+    // Without a title bar the window keeps its native frame (shadow, rounded corners, resizing) and only hides the
+    // title bar and traffic lights, so the app can draw its own. Only dropping the border as well makes it untitled.
     NSWindowStyleMask style = window.styleMask;
-    if (!hasBorder)
-        style |= NSWindowStyleMaskBorderless;
-    else
-        style &= ~NSWindowStyleMaskBorderless;
-    if (hasTitleBar)
+    if (hasBorder || hasTitleBar)
         style |= NSWindowStyleMaskTitled;
     else
         style &= ~NSWindowStyleMaskTitled;
@@ -678,6 +768,12 @@ void uno_window_set_border_and_title_bar(NSWindow *window, bool hasBorder, bool 
           hasBorder ? "true" : "false", hasTitleBar ? "true" : "false", (uint)style);
 #endif
     window.styleMask = style;
+    if ([window isKindOfClass:[UNOWindow class]]) {
+        UNOWindow *unoWindow = (UNOWindow*)window;
+        unoWindow.hasPresenterTitleBar = hasTitleBar;
+        [unoWindow applyTitleBarStyle];
+    }
+    uno_window_update_caption_button_states(window);
 }
 
 void uno_window_set_maximizable(NSWindow* window, bool isMaximizable)
@@ -689,11 +785,10 @@ void uno_window_set_maximizable(NSWindow* window, bool isMaximizable)
     // `windowShouldZoom:toFrame:` will check the collectionBehavior to [dis]allow zooming
     if (isMaximizable) {
         [window setCollectionBehavior:NSWindowCollectionBehaviorDefault];
-        [[window standardWindowButton:NSWindowZoomButton] setEnabled:YES];
     } else {
         [window setCollectionBehavior:NSWindowCollectionBehaviorFullScreenAuxiliary|NSWindowCollectionBehaviorFullScreenNone|NSWindowCollectionBehaviorFullScreenDisallowsTiling];
-        [[window standardWindowButton:NSWindowZoomButton] setEnabled:NO];
     }
+    uno_window_update_caption_button_states(window);
 #if DEBUG
     NSLog(@"uno_window_set_maximizable %@ 0x%x %s 0x%x", window, (uint)cb, isMaximizable ? "true" : "false", (uint)window.collectionBehavior);
 #endif
@@ -710,6 +805,7 @@ void uno_window_set_minimizable(NSWindow* window, bool isMinimizable)
     NSLog(@"uno_window_set_minimizable %@ 0x%x %s 0x%x", window, (uint)window.styleMask, isMinimizable ? "true" : "false", (uint)style);
 #endif
     window.styleMask = style;
+    uno_window_update_caption_button_states(window);
 }
 
 bool uno_window_set_modal(NSWindow *window, bool isModal)
@@ -729,6 +825,7 @@ void uno_window_set_resizable(NSWindow *window, bool isResizable)
     NSLog(@"uno_window_set_resizable %@ 0x%x %s 0x%x", window, (uint)window.styleMask, isResizable ? "true" : "false", (uint)style);
 #endif
     window.styleMask = style;
+    uno_window_update_caption_button_states(window);
 }
 
 inline window_did_change_screen_fn_ptr uno_get_window_did_change_screen_callback(void)
@@ -899,6 +996,20 @@ VirtualKey get_virtual_key(unsigned short keyCode)
     }
 }
 
+// A flags-changed event is about the modifier that changed. Synthesized ones often leave keyCode at 0, which is
+// kVK_ANSI_A, so only trust keyCode to tell the left and right keys apart.
+static VirtualKey get_modifier_virtual_key(NSEventModifierFlags candidate, unsigned short keyCode)
+{
+    VirtualKey key = get_virtual_key(keyCode);
+    switch (candidate) {
+        case NSEventModifierFlagShift: return key == VirtualKeyRightShift ? key : VirtualKeyShift;
+        case NSEventModifierFlagControl: return key == VirtualKeyRightControl ? key : VirtualKeyControl;
+        case NSEventModifierFlagOption: return key == VirtualKeyRightMenu ? key : VirtualKeyMenu;
+        case NSEventModifierFlagCommand: return VirtualKeyLeftWindows;
+        default: return key;
+    }
+}
+
 // FIXME: based on uno/src/Uno.WinRT/System/VirtualKeyHelper.macOS.cs where only Shift and Control are considered ?!?
 // https://learn.microsoft.com/en-us/uwp/api/windows.system.virtualkeymodifiers?view=winrt-22621
 VirtualKeyModifiers get_modifiers(NSEventModifierFlags mods)
@@ -984,6 +1095,84 @@ void uno_set_window_close_callbacks(window_should_close_fn_ptr shouldClose, wind
 {
     window_should_close = shouldClose;
     window_close = close;
+}
+
+static window_activation_changed_fn_ptr window_activation_changed;
+
+void uno_set_window_activation_changed_callback(window_activation_changed_fn_ptr activationChanged)
+{
+    window_activation_changed = activationChanged;
+}
+
+static window_non_client_hit_test_fn_ptr window_non_client_hit_test;
+
+void uno_set_window_non_client_hit_test_callback(window_non_client_hit_test_fn_ptr hitTest)
+{
+    window_non_client_hit_test = hitTest;
+}
+
+static NSArray<NSButton*>* uno_window_get_caption_buttons(NSWindow *window)
+{
+    NSMutableArray<NSButton*> *buttons = [NSMutableArray arrayWithCapacity:3];
+    for (NSNumber *type in @[@(NSWindowCloseButton), @(NSWindowMiniaturizeButton), @(NSWindowZoomButton)]) {
+        NSButton *button = [window standardWindowButton:(NSWindowButton)type.integerValue];
+        if (button) {
+            [buttons addObject:button];
+        }
+    }
+    return buttons;
+}
+
+void uno_window_set_extends_content_into_title_bar(UNOWindow* window, bool extend, double titleBarHeight, bool showCaptionButtons)
+{
+#if DEBUG
+    NSLog(@"uno_window_set_extends_content_into_title_bar %@ extend %s height %g showCaptionButtons %s", window, extend ? "true" : "false", titleBarHeight, showCaptionButtons ? "true" : "false");
+#endif
+    window.extendsContentIntoTitleBar = extend;
+    window.titleBarHeight = extend ? titleBarHeight : 0;
+    window.showCaptionButtons = showCaptionButtons;
+    [window applyTitleBarStyle];
+}
+
+int32_t uno_window_get_caption_buttons_state(NSWindow* window)
+{
+    int32_t state = 0;
+    NSWindowButton types[] = { NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton };
+    for (int i = 0; i < 3; i++) {
+        NSButton *button = [window standardWindowButton:types[i]];
+        if (button != nil && !button.hidden && (window.styleMask & NSWindowStyleMaskTitled) != 0) {
+            state |= 1 << (2 * i);
+        }
+        if (button != nil && button.enabled) {
+            state |= 1 << (2 * i + 1);
+        }
+    }
+    return state;
+}
+
+bool uno_window_get_caption_buttons_bounds(UNOWindow* window, double* minX, double* maxX, double* windowWidth)
+{
+    *minX = 0;
+    *maxX = 0;
+    *windowWidth = window.frame.size.width;
+
+    if (!window.extendsContentIntoTitleBar
+        || (window.styleMask & NSWindowStyleMaskTitled) == 0
+        || (window.styleMask & NSWindowStyleMaskFullScreen) != 0) {
+        return false;
+    }
+
+    bool found = false;
+    for (NSButton *button in uno_window_get_caption_buttons(window)) {
+        if (button.hidden) {
+            continue;
+        }
+        NSRect frame = [button convertRect:button.bounds toView:nil];
+        *minX = found ? MIN(*minX, NSMinX(frame)) : NSMinX(frame);
+        *maxX = found ? MAX(*maxX, NSMaxX(frame)) : NSMaxX(frame);
+        found = true;
+    }
+    return found;
 }
 
 // IME callback storage
@@ -1102,7 +1291,7 @@ void uno_window_set_external_present(UNOWindow* window, bool enabled)
     {
         window.metalViewDelegate.externalPresent = enabled;
     }
-    // The managed render thread only drives Skia-on-Metal. An external-present context is ticked from
+    // The managed render thread drives Skia-on-Metal and WebGPU. Any other external-present context is ticked from
     // drawInMTKView, so the paused view must redraw on setNeedsDisplay (uno_window_invalidate).
     NSView* view = window.renderingView;
     if ([view isKindOfClass:[MTKView class]])
@@ -1130,121 +1319,110 @@ CGFloat readNextCoord(const char *svg, int *position, long length)
     return result;
 }
 
-bool uno_window_clip_svg(UNOWindow* window, const char* svg)
-{
-    if (svg) {
-        CGFloat scale = window.screen.backingScaleFactor;
-#if DEBUG
-        NSLog(@"uno_window_clip_svg %@ %@ %s scale: %g", window, window.renderingView.layer.description, svg, scale);
-#endif
-        NSArray<__kindof NSView *> *subviews = window.renderingView.subviews;
-        for (int i = 0; i < subviews.count; i++) {
-            NSView* view = subviews[i];
-            NSRect frame = view.frame;
-            // if called too early the element might not have been arranged and it's values cannot be used yet
-            if (NSIsEmptyRect(frame))
-                return false;
+// Masks `view` to `svg`, a path in the window's pixels (the rendering view's coordinates times `scale`): the view
+// shows only inside it. A null `svg` hides the view.
+static char uno_window_mask_svg_key;
 
-            CGFloat vx = frame.origin.x;
-            CGFloat vy = frame.origin.y;
-#if DEBUG
-            NSLog(@"uno_window_clip_svg subview %d %@ layer %@ mask %@", i, view, view.layer, view.layer.mask);
-#endif
-            CGMutablePathRef path = CGPathCreateMutable();
-            // small subset of an SVG path parser handling trusted input of integer-based points
-            long length = strlen(svg);
-            for (int i=0; i < length;) {
-                CGFloat x, y, x2, y2;
-                char op = svg[i];
-                switch (op) {
-                    case 'M':
-                        i++; // skip M
-                        x = readNextCoord(svg, &i, length);
-                        i++; // skip separator
-                        y = readNextCoord(svg, &i, length);
-                        // there might not be a separator (not required before the next op)
+static void uno_window_mask_view(NSView* view, const char* _Nullable svg, CGFloat scale)
+{
+    CGFloat vx = view.frame.origin.x;
+    CGFloat vy = view.frame.origin.y;
+    CGMutablePathRef path = CGPathCreateMutable();
+    if (svg) {
+        // small subset of an SVG path parser handling trusted input of integer-based points
+        long length = strlen(svg);
+        for (int i=0; i < length;) {
+            CGFloat x, y, x2, y2;
+            char op = svg[i];
+            switch (op) {
+                case 'M':
+                    i++; // skip M
+                    x = readNextCoord(svg, &i, length);
+                    i++; // skip separator
+                    y = readNextCoord(svg, &i, length);
+                    // there might not be a separator (not required before the next op)
 #if DEBUG_PARSER
-                        NSLog(@"uno_window_clip_svg parsing CGPathMoveToPoint %g %g - position %d", x, y, i);
+                    NSLog(@"uno_window_clip_svg parsing CGPathMoveToPoint %g %g - position %d", x, y, i);
 #endif
-                        x = (x / scale - vx);
-                        y = (y / scale - vy);
-                        CGPathMoveToPoint(path, nil, x, y);
-                        break;
-                    case 'L':
-                        i++; // skip L
-                        x = readNextCoord(svg, &i, length);
-                        i++; // skip separator
-                        y = readNextCoord(svg, &i, length);
-                        // there might not be a separator (not required before the next op)
+                    x = (x / scale - vx);
+                    y = (y / scale - vy);
+                    CGPathMoveToPoint(path, nil, x, y);
+                    break;
+                case 'L':
+                    i++; // skip L
+                    x = readNextCoord(svg, &i, length);
+                    i++; // skip separator
+                    y = readNextCoord(svg, &i, length);
+                    // there might not be a separator (not required before the next op)
 #if DEBUG_PARSER
-                        NSLog(@"uno_window_clip_svg parsing CGPathAddLineToPoint %g %g - position %d", x, y, i);
+                    NSLog(@"uno_window_clip_svg parsing CGPathAddLineToPoint %g %g - position %d", x, y, i);
 #endif
-                        x = (x / scale - vx);
-                        y = (y / scale - vy);
-                        CGPathAddLineToPoint(path, nil, x, y);
-                        break;
-                    case 'Q':
-                        i++; // skip Z
-                        x = readNextCoord(svg, &i, length);
-                        i++; // skip separator
-                        y = readNextCoord(svg, &i, length);
-                        i++; // skip separator
-                        x2 = readNextCoord(svg, &i, length);
-                        i++; // skip separator
-                        y2 = readNextCoord(svg, &i, length);
-                        // there might not be a separator (not required before the next op)
+                    x = (x / scale - vx);
+                    y = (y / scale - vy);
+                    CGPathAddLineToPoint(path, nil, x, y);
+                    break;
+                case 'Q':
+                    i++; // skip Z
+                    x = readNextCoord(svg, &i, length);
+                    i++; // skip separator
+                    y = readNextCoord(svg, &i, length);
+                    i++; // skip separator
+                    x2 = readNextCoord(svg, &i, length);
+                    i++; // skip separator
+                    y2 = readNextCoord(svg, &i, length);
+                    // there might not be a separator (not required before the next op)
 #if DEBUG_PARSER
-                        NSLog(@"uno_window_clip_svg parsing CGPathAddQuadCurveToPoint %g %g %g %g - position %d", x, y, x2, y2, i);
+                    NSLog(@"uno_window_clip_svg parsing CGPathAddQuadCurveToPoint %g %g %g %g - position %d", x, y, x2, y2, i);
 #endif
-                        x = (x / scale - vx);
-                        y = (y / scale - vy);
-                        x2 = (x2 / scale - vx);
-                        y2 = (y2 / scale - vy);
-                        CGPathAddQuadCurveToPoint(path, nil, x, y, x2, y2);
-                        break;
-                    case 'Z':
-                        i++; // skip Z
+                    x = (x / scale - vx);
+                    y = (y / scale - vy);
+                    x2 = (x2 / scale - vx);
+                    y2 = (y2 / scale - vy);
+                    CGPathAddQuadCurveToPoint(path, nil, x, y, x2, y2);
+                    break;
+                case 'Z':
+                    i++; // skip Z
 #if DEBUG_PARSER
-                        NSLog(@"uno_window_clip_svg parsing CGPathCloseSubpath - position %d", i);
+                    NSLog(@"uno_window_clip_svg parsing CGPathCloseSubpath - position %d", i);
 #endif
-                        CGPathCloseSubpath(path);
-                        break;
+                    CGPathCloseSubpath(path);
+                    break;
 #if DEBUG
-                    default:
-                        if (op != ' ') {
-                            NSLog(@"uno_window_clip_svg parsing unknown op %c at position %d", op, i);
-                        }
-                        i++; // skip unknown op
-                        break;
+                default:
+                    if (op != ' ') {
+                        NSLog(@"uno_window_clip_svg parsing unknown op %c at position %d", op, i);
+                    }
+                    i++; // skip unknown op
+                    break;
 #endif
-                }
-            }
-            CAShapeLayer* mask = view.layer.mask;
-            if (mask == nil) {
-                view.layer.mask = mask = [[CAShapeLayer alloc] init];
-            }
-            mask.fillColor = NSColor.blueColor.CGColor; // anything but clearColor
-            mask.fillRule = kCAFillRuleEvenOdd;
-            mask.path = path;
-        }
-    } else {
-#if DEBUG
-        NSLog(@"uno_window_clip_svg %@ %@ reset", window, window.renderingView.layer.description);
-#endif
-        NSArray<__kindof NSView *> *subviews = window.renderingView.subviews;
-        for (int i = 0; i < subviews.count; i++) {
-            NSView* view = subviews[i];
-#if DEBUG
-            NSLog(@"uno_window_clip_svg reset subview %d %@ layer %@ mask %@", i, view, view.layer, view.layer.mask);
-#endif
-            CAShapeLayer* mask = view.layer.mask;
-            if (mask != nil) {
-                mask.fillColor = NSColor.clearColor.CGColor;
-                mask.fillRule = kCAFillRuleEvenOdd;
-                mask.path = nil;
             }
         }
     }
+    CAShapeLayer* mask = view.layer.mask;
+    if (mask == nil) {
+        view.layer.mask = mask = [[CAShapeLayer alloc] init];
+    }
+    mask.fillColor = NSColor.blueColor.CGColor; // anything but clearColor
+    mask.fillRule = kCAFillRuleEvenOdd;
+    mask.path = path;
+    CGPathRelease(path);
+    // the path is relative to the view's origin, so the view's position is part of what was applied
+    objc_setAssociatedObject(view, &uno_window_mask_svg_key, svg ? [NSString stringWithFormat:@"%g %@ %s", scale, NSStringFromPoint(view.frame.origin), svg] : nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
+
+bool uno_window_clip_view_svg(UNOWindow* window, NSView* view, const char* _Nullable svg)
+{
+    // not arranged yet: the path can't be placed in it
+    if (view.superview != window.renderingView || NSIsEmptyRect(view.frame)) {
+        return false;
+    }
+    // set only when it changed: a scrolled view gets a new path every frame, a still one never
+    NSString* applied = objc_getAssociatedObject(view, &uno_window_mask_svg_key);
+    CGFloat scale = window.screen.backingScaleFactor;
+    if (svg && view.layer.mask && [applied isEqualToString:[NSString stringWithFormat:@"%g %@ %s", scale, NSStringFromPoint(view.frame.origin), svg]]) {
+        return true;
+    }
+    uno_window_mask_view(view, svg, scale);
     return true;
 }
 
@@ -1256,6 +1434,23 @@ void uno_window_resign_native_first_responder(UNOWindow* window)
         [window makeFirstResponder:cv];
     }
 }
+
+typedef NS_ENUM(NSInteger, TitleBarEventRoute) {
+    // content first, then AppKit (the regular path)
+    TitleBarEventRouteDefault,
+    // AppKit only: the native traffic lights
+    TitleBarEventRouteAppKit,
+    // content only: AppKit's own (transparent) titlebar would start a window drag or zoom of its own
+    TitleBarEventRouteContent,
+    // consumed: a caption region started a window drag or ran the double-click action
+    TitleBarEventRouteHandled,
+};
+
+@interface UNOWindow ()
+/// Height of AppKit's titlebar container before the traffic lights were moved, to restore it.
+@property CGFloat nativeTitleBarContainerHeight;
+@property bool captionButtonsMoved;
+@end
 
 @implementation UNOWindow : NSWindow
 
@@ -1281,8 +1476,12 @@ NSOperatingSystemVersion _osVersion;
 - (instancetype)initWithContentRect:(NSRect)contentRect styleMask:(NSWindowStyleMask)style backing:(NSBackingStoreType)backingStoreType defer:(BOOL)flag {
     self = [super initWithContentRect:contentRect styleMask:style backing:backingStoreType defer:flag];
     if (self) {
+        // ARC and `windows` own the window; AppKit's default close-time release would over-release it.
+        self.releasedWhenClosed = NO;
         self.delegate = self;
         self.overlappedPresenterState = OverlappedPresenterStateRestored;
+        self.hasPresenterTitleBar = true;
+        self.showCaptionButtons = true;
     }
     return self;
 }
@@ -1292,6 +1491,157 @@ NSOperatingSystemVersion _osVersion;
 }
 
 @synthesize overlappedPresenterState;
+
+- (bool)isContentUnderTitleBar {
+    return self.extendsContentIntoTitleBar || !self.hasPresenterTitleBar;
+}
+
+- (void)applyTitleBarStyle {
+    bool fullSize = [self isContentUnderTitleBar];
+    NSWindowStyleMask style = fullSize
+        ? self.styleMask | NSWindowStyleMaskFullSizeContentView
+        : self.styleMask & ~NSWindowStyleMaskFullSizeContentView;
+    if (style != self.styleMask) {
+        // AppKit keeps the content size and moves the frame instead. Like Win32, keep the window where it is and
+        // let the content grow under (or shrink out of) the title bar.
+        NSRect frame = self.frame;
+        self.styleMask = style;
+        if (!NSEqualRects(frame, self.frame) && (style & NSWindowStyleMaskFullScreen) == 0) {
+            [self setFrame:frame display:YES];
+        }
+    }
+    self.titlebarAppearsTransparent = fullSize;
+    self.titleVisibility = fullSize ? NSWindowTitleHidden : NSWindowTitleVisible;
+
+    bool hidden = !self.hasPresenterTitleBar || (self.extendsContentIntoTitleBar && !self.showCaptionButtons);
+    for (NSButton *button in uno_window_get_caption_buttons(self)) {
+        button.hidden = hidden;
+    }
+
+    [self layoutCaptionButtons];
+
+    // The content view now covers (or no longer covers) the title bar. A style change raises no windowDidResize,
+    // and the paused Metal view does not report its new drawable size either.
+    CGSize size = [self contentRectForFrameRect:self.frame].size;
+    uno_get_window_resize_event_callback()(self, size.width, size.height);
+}
+
+- (void)layoutCaptionButtons {
+    if (!self.extendsContentIntoTitleBar && !self.captionButtonsMoved) {
+        return;
+    }
+
+    NSArray<NSButton*> *buttons = uno_window_get_caption_buttons(self);
+    NSView *container = buttons.firstObject.superview.superview;
+    if (container == nil || (self.styleMask & NSWindowStyleMaskFullScreen) != 0) {
+        return;
+    }
+
+    if (!self.captionButtonsMoved) {
+        self.nativeTitleBarContainerHeight = NSHeight(container.frame);
+    }
+
+    bool move = self.extendsContentIntoTitleBar && self.titleBarHeight > 0;
+    CGFloat height = move ? self.titleBarHeight : self.nativeTitleBarContainerHeight;
+
+    // Same approach as Electron's trafficLightPosition: grow the titlebar container (kept at the top of the
+    // window) to the app's title bar height, then center the buttons in it.
+    NSRect frame = container.frame;
+    frame.size.height = height;
+    frame.origin.y = NSHeight(self.frame) - height;
+    [container setFrame:frame];
+    for (NSButton *button in buttons) {
+        NSPoint origin = button.frame.origin;
+        origin.y = round((height - NSHeight(button.frame)) / 2);
+        [button setFrameOrigin:origin];
+    }
+
+    self.captionButtonsMoved = move;
+}
+
+- (TitleBarEventRoute)routeTitleBarEvent:(NSEvent *)event {
+    NSEventType type = event.type;
+    bool isDown = type == NSEventTypeLeftMouseDown || type == NSEventTypeRightMouseDown || type == NSEventTypeOtherMouseDown;
+    bool isButtonEvent = isDown
+        || type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseUp || type == NSEventTypeOtherMouseUp
+        || type == NSEventTypeLeftMouseDragged || type == NSEventTypeRightMouseDragged || type == NSEventTypeOtherMouseDragged;
+    if (!isButtonEvent) {
+        return TitleBarEventRouteDefault;
+    }
+
+    // The frame view has no superview, so it hit-tests in window coordinates.
+    NSView *hit = [self isContentUnderTitleBar] ? [self.contentView.superview hitTest:event.locationInWindow] : nil;
+    if (hit != nil && ![hit isDescendantOf:self.contentView]) {
+        for (NSButton *button in uno_window_get_caption_buttons(self)) {
+            if (!button.hidden && [hit isDescendantOf:button]) {
+                return TitleBarEventRouteAppKit;
+            }
+        }
+    }
+
+    // Like Win32, the regions apply whether or not the content extends into the title bar.
+    if (type == NSEventTypeLeftMouseDown && window_non_client_hit_test) {
+        CGFloat x = 0, y = 0;
+        if ([self getPositionFrom:event x:&x y:&y] && window_non_client_hit_test(self, x, y) == NonClientPointerActionDrag) {
+            [self activateForMouseDown];
+            if (event.clickCount == 2) {
+                [self performTitleBarDoubleClickAction];
+            } else {
+                [self performWindowDragWithEvent:event];
+            }
+            return TitleBarEventRouteHandled;
+        }
+    }
+
+    NSView *titlebarContainer = uno_window_get_caption_buttons(self).firstObject.superview.superview;
+    if (hit != nil && titlebarContainer != nil && [hit isDescendantOf:titlebarContainer]) {
+        if (isDown) {
+            [self activateForMouseDown];
+        }
+        return TitleBarEventRouteContent;
+    }
+
+    return TitleBarEventRouteDefault;
+}
+
+// Skipping AppKit also skips its click-to-focus (and app activation), so do it here.
+- (void)activateForMouseDown {
+    NSApplication *app = [NSApplication sharedApplication];
+    if (!app.isActive) {
+        if (@available(macOS 14.0, *)) {
+            [app activate];
+        } else {
+            [app activateIgnoringOtherApps:YES];
+        }
+    }
+    if (!self.isKeyWindow) {
+        [self makeKeyAndOrderFront:nil];
+    }
+}
+
+// Double-clicking a title bar follows "Double-click a window's title bar to" in System Settings > Desktop & Dock.
+- (void)performTitleBarDoubleClickAction {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSString *action = [defaults stringForKey:@"AppleActionOnDoubleClick"];
+    if (action == nil && [defaults boolForKey:@"AppleMiniaturizeOnDoubleClick"]) {
+        // pre-macOS 11 setting
+        action = @"Minimize";
+    }
+
+    if ([action isEqualToString:@"None"]) {
+        return;
+    }
+
+    if ([action isEqualToString:@"Minimize"]) {
+        if ((self.styleMask & NSWindowStyleMaskMiniaturizable) != 0) {
+            [self performMiniaturize:nil];
+        }
+        return;
+    }
+
+    // "Maximize", "Fill" (macOS 15+) and the default; windowShouldZoom:toFrame: still applies IsMaximizable
+    [self zoom:nil];
+}
 
 - (BOOL) getPositionFrom:(NSEvent*)event x:(CGFloat*)px y:(CGFloat *)py
 {
@@ -1305,12 +1655,32 @@ NSOperatingSystemVersion _osVersion;
 }
 
 - (void)sendEvent:(NSEvent *)event {
-    if (![[NSApplication sharedApplication] isActive]) {
-        [super sendEvent:event];
-        return;
-    }
+    // captured first, routing a press can activate the app
+    bool isActive = [[NSApplication sharedApplication] isActive];
 
     bool handled = false;
+    bool contentOnly = false;
+    switch ([self routeTitleBarEvent:event]) {
+        case TitleBarEventRouteAppKit:
+            [super sendEvent:event];
+            return;
+        case TitleBarEventRouteHandled:
+            return;
+        case TitleBarEventRouteContent:
+            if (!isActive) {
+                // Like the rest of the content, the first click into an inactive app only activates it.
+                // AppKit's transparent titlebar would start a drag or zoom on top of the XAML element instead.
+                return;
+            }
+            contentOnly = true;
+            break;
+        case TitleBarEventRouteDefault:
+            if (!isActive) {
+                [super sendEvent:event];
+                return;
+            }
+            break;
+    }
     MouseEvents mouse = MouseEventsNone;
     PointerDeviceType pdt = PointerDeviceTypeMouse;
     bool inContact = NO;
@@ -1381,14 +1751,10 @@ NSOperatingSystemVersion _osVersion;
                 } else {
                     // IME didn't handle this key (arrow, backspace, tab, etc.)
                     // Fall through to normal key processing
-                    unsigned short scanCode = event.keyCode;
-                    UniChar unicode = get_unicode(event);
-                    handled = uno_get_window_key_down_callback()(self, get_virtual_key(scanCode), get_modifiers(event.modifierFlags), scanCode, unicode);
+                    handled = [self processKey:event];
                 }
             } else {
-                unsigned short scanCode = event.keyCode;
-                UniChar unicode = get_unicode(event);
-                handled = uno_get_window_key_down_callback()(self, get_virtual_key(scanCode), get_modifiers(event.modifierFlags), scanCode, unicode);
+                handled = [self processKey:event];
             }
 #if DEBUG
             NSLog(@"NSEventTypeKeyDown: %@ window %p imeActive %s handled? %s", event, self, imeActive ? "true" : "false", handled ? "true" : "false");
@@ -1396,11 +1762,9 @@ NSOperatingSystemVersion _osVersion;
             break;
         }
         case NSEventTypeKeyUp: {
-            unsigned short scanCode = event.keyCode;
-            UniChar unicode = get_unicode(event);
-            handled = uno_get_window_key_up_callback()(self, get_virtual_key(scanCode), get_modifiers(event.modifierFlags), scanCode, unicode);
+            handled = [self processKey:event];
 #if DEBUG
-            NSLog(@"NSEventTypeKeyUp: %@ window %p unicode %d handled? %s", event, self, unicode, handled ? "true" : "false");
+            NSLog(@"NSEventTypeKeyUp: %@ window %p handled? %s", event, self, handled ? "true" : "false");
 #endif
             break;
         }
@@ -1523,9 +1887,21 @@ NSOperatingSystemVersion _osVersion;
         }
     }
 
-    if (!handled) {
+    if (!handled && !contentOnly) {
         [super sendEvent:event];
     }
+}
+
+- (BOOL)processKey:(NSEvent*)event {
+    unsigned short scanCode = event.keyCode;
+    UniChar unicode = get_unicode(event);
+    VirtualKey key = get_virtual_key(scanCode);
+    VirtualKeyModifiers mods = get_modifiers(event.modifierFlags);
+    if (event.type == NSEventTypeKeyDown) {
+        return uno_get_window_key_down_callback()(self, key, mods, scanCode, unicode, event.isARepeat) != 0;
+    }
+    // Like WM_KEYUP on Windows, a key-up always reports the key as previously down.
+    return uno_get_window_key_up_callback()(self, key, mods, scanCode, unicode, true) != 0;
 }
 
 - (BOOL)processModifiers:(NSEventModifierFlags)candidate event:(NSEvent*)event {
@@ -1539,17 +1915,16 @@ NSOperatingSystemVersion _osVersion;
     UniChar unicode = 0;
     if (down || up) {
         scanCode = event.keyCode;
-        key = get_virtual_key(scanCode);
+        key = get_modifier_virtual_key(candidate, scanCode);
         mod = get_modifiers(candidate);
-        unicode = get_unicode(event);
     }
 
     bool handled = false;
     if (down) {
-        handled |= uno_get_window_key_down_callback()(self, key, mod, scanCode, unicode);
+        handled |= uno_get_window_key_down_callback()(self, key, mod, scanCode, unicode, false);
     }
     if (up) {
-        handled |= uno_get_window_key_up_callback()(self, key, mod, scanCode, unicode);
+        handled |= uno_get_window_key_up_callback()(self, key, mod, scanCode, unicode, true);
     }
 #if DEBUG
     NSLog(@"NSEventTypeFlagsChanged: down: %s up: %s", down ? "TRUE" : "false", up ? "TRUE" : "false");
@@ -1579,6 +1954,7 @@ NSOperatingSystemVersion _osVersion;
     renderView.layer.contentsScale = screen.backingScaleFactor;
     // Reset the layerContentsPlacement property to its default value
     renderView.layerContentsPlacement = NSViewLayerContentsPlacementScaleAxesIndependently;
+    [self layoutCaptionButtons];
 }
 
 - (void) performMiniaturize:(id) sender {
@@ -1624,14 +2000,66 @@ NSOperatingSystemVersion _osVersion;
 }
 
 - (void)windowDidMove:(NSNotification *)notification {
-    CGPoint position = self.frame.origin;
+    NSPoint position = uno_window_top_left(self);
 #if DEBUG
     NSLog(@"UNOWindow %p windowDidMove %@ x: %g y: %g", self, notification, position.x, position.y);
 #endif
     uno_get_window_move_event_callback()(self, position.x, position.y);
 }
 
+// The key window is the one receiving keyboard input, the closest match to an activated Win32 window.
+- (void)windowDidBecomeKey:(NSNotification *)notification {
+    NSEvent *event = NSApp.currentEvent;
+    NSEventType type = event.type;
+    bool isMouseDown = type == NSEventTypeLeftMouseDown || type == NSEventTypeRightMouseDown || type == NSEventTypeOtherMouseDown;
+    // A press on another window means code made this one key from a handler. When the press also activates the app,
+    // the current event is the app activation rather than the press, so fall back to the button state.
+    bool byPointer = isMouseDown
+        // windowNumber, not window: a stale current event can point at a window that was already closed and freed
+        ? event.windowNumber == self.windowNumber
+        : [NSEvent pressedMouseButtons] != 0 && NSPointInRect([NSEvent mouseLocation], self.frame);
+#if DEBUG
+    NSLog(@"UNOWindow %p windowDidBecomeKey byPointer %s", self, byPointer ? "true" : "false");
+#endif
+    if (window_activation_changed) {
+        window_activation_changed(self, 1, byPointer ? 1 : 0);
+    }
+    [self layoutCaptionButtons];
+}
+
+- (void)windowDidResignKey:(NSNotification *)notification {
+#if DEBUG
+    NSLog(@"UNOWindow %p windowDidResignKey", self);
+#endif
+    if (window_activation_changed) {
+        window_activation_changed(self, 0, 0);
+    }
+    [self layoutCaptionButtons];
+}
+
+- (void)windowDidEnterFullScreen:(NSNotification *)notification {
+    [self notifyTitleBarLayoutChanged];
+}
+
+- (void)windowDidExitFullScreen:(NSNotification *)notification {
+    [self layoutCaptionButtons];
+    [self notifyTitleBarLayoutChanged];
+}
+
+// The insets depend on the full screen state, which may change after the last resize of the transition.
+- (void)notifyTitleBarLayoutChanged {
+    CGSize size = [self contentRectForFrameRect:self.frame].size;
+    uno_get_window_resize_event_callback()(self, size.width, size.height);
+}
+
 - (void)windowDidResize:(NSNotification *)notification {
+    // AppKit lays its titlebar out again on resize
+    [self layoutCaptionButtons];
+
+    // resizing from the top edge moves the top-left corner without raising windowDidMove
+    NSPoint position = uno_window_top_left(self);
+    uno_get_window_move_event_callback()(self, position.x, position.y);
+
     // the UNOMetalViewDelegate has its own resize callback but we need something for the software fallback
     if (self.metalViewDelegate == nil) {
         // consider the title bar height
@@ -1663,6 +2091,13 @@ NSOperatingSystemVersion _osVersion;
     [center removeObserver:windowDidChangeScreen name:NSApplicationDidChangeScreenParametersNotification object:self];
 
     uno_get_window_close_callback()(self);
+
+    // Detach the rendering view while the window is alive, so it (and any native element hosted in it) stops
+    // observing this window before the window goes away.
+    [self.renderingView removeFromSuperview];
+
+    // Managed code has unregistered the handle by now; AppKit keeps the window alive until `close` returns.
+    [windows removeObject:self];
 }
 
 #pragma mark - NSAccessibility

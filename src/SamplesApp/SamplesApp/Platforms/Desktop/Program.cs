@@ -41,6 +41,8 @@ internal static class Program
 					global::Uno.Foundation.Extensibility.ApiExtensibility.Register<Microsoft.Web.WebView2.Core.CoreWebView2>(typeof(Uno.Web.WebView2.Core.INativeWebViewProvider), o => new global::Uno.UI.WebView.X11.X11NativeWebViewProvider(o));
 				}
 			})
+			// Before X11: taken only when a Wayland compositor is reachable, X11 (including XWayland) otherwise.
+			.UseWayland()
 			.UseX11(hostBuilder =>
 			{
 				hostBuilder.PreloadMediaPlayer(true);
@@ -70,6 +72,8 @@ internal static class Program
 
 		host = builder
 			.Build();
+
+		Console.WriteLine($"SamplesApp host: {host.GetType().Assembly.GetName().Name}");
 
 		host.Run();
 	}

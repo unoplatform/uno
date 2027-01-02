@@ -297,13 +297,17 @@ public partial class AutomationPeer : DependencyObject
 	/// Gets the control type for the element.
 	/// </summary>
 	/// <returns>The automation control type.</returns>
-	public AutomationControlType GetAutomationControlType() => GetAutomationControlTypeCore();
+	public AutomationControlType GetAutomationControlType() => GetAutomationControlTypeImpl();
+
+	private protected virtual AutomationControlType GetAutomationControlTypeImpl() => GetAutomationControlTypeCore();
 
 	/// <summary>
 	/// Gets the localized control type.
 	/// </summary>
 	/// <returns>The localized control type string.</returns>
-	public string? GetLocalizedControlType() => GetLocalizedControlTypeCore();
+	public string? GetLocalizedControlType() => GetLocalizedControlTypeImpl();
+
+	private protected virtual string? GetLocalizedControlTypeImpl() => GetLocalizedControlTypeCore();
 
 	/// <summary>
 	/// Gets the name of the element.
@@ -349,20 +353,19 @@ public partial class AutomationPeer : DependencyObject
 		// activation paths a disabled element should simply not activate, so swallow that exception
 		// and report "not invoked". The Win32 UIA COM wrappers call the providers directly (not via
 		// this helper), so they still surface UIA_E_ELEMENTNOTENABLED to the UIA client.
-		// TODO: Add support for ComboBox, Slider, Selector, etc.
 		try
 		{
-			if (this is IInvokeProvider invokeProvider)
+			if ((GetPattern(PatternInterface.Invoke) as IInvokeProvider ?? this as IInvokeProvider) is { } invokeProvider)
 			{
 				invokeProvider.Invoke();
 				return true;
 			}
-			else if (this is IToggleProvider toggleProvider)
+			else if ((GetPattern(PatternInterface.Toggle) as IToggleProvider ?? this as IToggleProvider) is { } toggleProvider)
 			{
 				toggleProvider.Toggle();
 				return true;
 			}
-			else if (this is ISelectionItemProvider selectionItemProvider)
+			else if ((GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider ?? this as ISelectionItemProvider) is { } selectionItemProvider)
 			{
 				selectionItemProvider.Select();
 				return true;
@@ -512,11 +515,11 @@ public partial class AutomationPeer : DependencyObject
 	#region Error Handling
 
 	/// <summary>
-	/// Throws an ElementNotAvailableException for UIA.
+	/// Throws the internal unavailable-peer exception using UIA_E_ELEMENTNOTAVAILABLE.
 	/// </summary>
 	public void ThrowElementNotAvailableError()
 	{
-		throw new InvalidOperationException("UIA element is not available");
+		throw new AutomationPeerUnavailableException();
 	}
 
 	#endregion
