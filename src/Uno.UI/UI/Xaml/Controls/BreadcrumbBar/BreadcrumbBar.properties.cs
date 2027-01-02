@@ -29,7 +29,7 @@ public partial class BreadcrumbBar : Control
 			nameof(ItemsSource),
 			typeof(object),
 			typeof(BreadcrumbBar),
-			new FrameworkPropertyMetadata(null, OnPropertyChanged));
+			new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.ValueDoesNotInheritDataContext, OnPropertyChanged));
 
 	/// <summary>
 	/// Gets or sets the data template for the BreadcrumbBarItem.
