@@ -699,6 +699,62 @@ public class Given_Visual_Damage
 #endif
 	}
 
+	// A shadow paints outside the content that casts it, so clearing the elevation has to repaint that area as well: with
+	// the change alone, and when a child changes along with it and damages only itself.
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	[DataRow(0d, false)]
+	[DataRow(0d, true)]
+	[DataRow(-8d, false)]
+	[DataRow(-8d, true)]
+	public async Task When_Elevation_Is_Cleared_Then_The_Shadow_Area_Is_Damaged(double elevation, bool changeChild)
+	{
+#if __SKIA__
+		var compositor = Compositor.GetSharedCompositor();
+
+		var root = compositor.CreateContainerVisual();
+		root.Size = new Vector2(200, 200);
+
+		var element = new Microsoft.UI.Xaml.Controls.Border();
+		root.Children.InsertAtTop(element.Visual);
+		// The element is never arranged here, and an element waiting for its first arrange draws nothing.
+		element.Visual.IsArrangePending = false;
+
+		var child = compositor.CreateSpriteVisual();
+		child.Brush = compositor.CreateColorBrush(Colors.Magenta);
+		child.Size = new Vector2(60, 60);
+		child.Offset = new Vector3(50, 50, 0);
+		((ContainerVisual)element.Visual).Children.InsertAtTop(child);
+
+		Uno.UI.Xaml.UIElementExtensions.SetElevation(element, 40);
+
+		using var damage = new DamageRegion();
+		for (var frame = 0; frame < 3; frame++)
+		{
+			damage.Reset();
+			RenderFrame(root, damage);
+		}
+
+		damage.Reset();
+		Uno.UI.Xaml.UIElementExtensions.SetElevation(element, elevation);
+		if (changeChild)
+		{
+			child.Brush = compositor.CreateColorBrush(Colors.Blue);
+		}
+		RenderFrame(root, damage);
+
+		// The shadow covered (61, 68)-(121, 128) and its blur; the child ends at (110, 110).
+		Assert.IsFalse(damage.IsEmpty, "Clearing the elevation reported no damage, so the shadow would stay on screen.");
+		using var reported = SnapshotDamage(damage);
+		Assert.IsTrue(
+			reported.FillContains(new Vector2(118, 124)),
+			$"The area of the cleared shadow was not damaged (damage bounds: {reported.Bounds}).");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
 	// A visual that repaints every frame changes without raising any of the flags that invalidate a cached children
 	// picture. Once its subtree is stable long enough to be collapsed into one, it would no longer be walked: frozen
 	// on screen and never damaged again. Painting it has to keep its ancestors from collapsing.
