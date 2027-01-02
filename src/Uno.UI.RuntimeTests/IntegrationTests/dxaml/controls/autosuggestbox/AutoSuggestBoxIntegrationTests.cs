@@ -981,6 +981,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 	}
 
 	[TestMethod]
+	[RequiresFullWindow] // Or the list never opens above
 	public async Task ScrollWheelScrollsSuggestions()
 	{
 		await ScrollWheelScrollsSuggestionsWorker(VerticalAlignment.Top);
@@ -1032,6 +1033,12 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 			VERIFY_IS_NOT_NULL(suggestions);
 		});
 
+		await RunOnUIThread(() =>
+		{
+			var listTop = suggestions.TransformToVisual(asb).TransformPoint(default).Y;
+			VERIFY_ARE_EQUAL(alignment == VerticalAlignment.Bottom, listTop < 0, "The list should open away from the window edge");
+		});
+
 		TestServices.InputHelper.ScrollMouseWheel(suggestions, alignment == VerticalAlignment.Top ? -100 : +100);
 		await Uno.UI.RuntimeTests.Helpers.UITestHelper.WaitForIdle(waitForCompositionAnimations: true);
 		TestServices.InputHelper.Tap(suggestions);
@@ -1057,6 +1064,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 	// Original C++: void AutoSuggestBoxIntegrationTests::ValidateSuggestionListNavigationUsingGamepad()
 
 	[TestMethod]
+	[RequiresFullWindow] // Or the list never opens above
 	public async Task ValidateSuggestionListNavigationUsingKeyboard()
 	{
 		await PerformValidateSuggestionListNavigation(VerticalAlignment.Top, goDownFirst: true);
@@ -1416,6 +1424,7 @@ public class AutoSuggestBoxIntegrationTests : BaseDxamlTestClass
 	// Original C++: void AutoSuggestBoxIntegrationTests::ValidateTraverseSuggestionListUsingGamepad()
 
 	[TestMethod]
+	[RequiresFullWindow] // Or the list never opens above
 	public async Task ValidateTraverseSuggestionListUsingKeyboard()
 	{
 		await PerformValidateTraverseSuggestionList(VerticalAlignment.Top, goDownFirst: true);
