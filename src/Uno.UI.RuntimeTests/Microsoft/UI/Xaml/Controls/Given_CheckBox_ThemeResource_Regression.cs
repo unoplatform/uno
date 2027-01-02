@@ -296,7 +296,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Assert.IsNotNull(box, "NormalRectangle template part not found.");
 
 				// FIRST render, NO interaction.
-				var firstColor = await GetCenterColor(box);
+				var firstColor = await GetFillColor(box);
 
 				// Corrective state re-entry (the analog of the hover that "fixed" it in the field): re-enter the
 				// checked state so the storyboard re-begins and applies the resolved key-frame value.
@@ -305,7 +305,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				checkBox.IsChecked = isChecked;
 				await TestServices.WindowHelper.WaitForIdle();
 
-				var afterColor = await GetCenterColor(box);
+				var afterColor = await GetFillColor(box);
 
 				// Reference sanity: after re-entry the checked fill is the accent (a saturated blue), clearly
 				// NOT the near-white Unchecked fill - guards against a vacuous pass if neither render were checked.
@@ -355,14 +355,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				var box = checkBox.FindVisualChildByName("NormalRectangle") as FrameworkElement;
 				Assert.IsNotNull(box, "NormalRectangle template part not found.");
 
-				var firstColor = await GetCenterColor(box);
+				var firstColor = await GetFillColor(box);
 
 				checkBox.IsChecked = false;
 				await TestServices.WindowHelper.WaitForIdle();
 				checkBox.IsChecked = isChecked;
 				await TestServices.WindowHelper.WaitForIdle();
 
-				var afterColor = await GetCenterColor(box);
+				var afterColor = await GetFillColor(box);
 
 				var afterIsNearWhite = afterColor.R >= 235 && afterColor.G >= 235 && afterColor.B >= 235;
 				Assert.IsFalse(afterIsNearWhite,
@@ -403,14 +403,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				var box = checkBox.FindVisualChildByName("NormalRectangle") as FrameworkElement;
 				Assert.IsNotNull(box, "NormalRectangle template part not found.");
 
-				var firstColor = await GetCenterColor(box);
+				var firstColor = await GetFillColor(box);
 
 				checkBox.IsChecked = false;
 				await TestServices.WindowHelper.WaitForIdle();
 				checkBox.IsChecked = isChecked;
 				await TestServices.WindowHelper.WaitForIdle();
 
-				var afterColor = await GetCenterColor(box);
+				var afterColor = await GetFillColor(box);
 
 				var afterIsNearWhite = afterColor.R >= 235 && afterColor.G >= 235 && afterColor.B >= 235;
 				Assert.IsFalse(afterIsNearWhite,
@@ -497,14 +497,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				var box = ambient.FindVisualChildByName("NormalRectangle") as FrameworkElement;
 				Assert.IsNotNull(box, "NormalRectangle template part not found.");
 
-				var firstColor = await GetCenterColor(box);
+				var firstColor = await GetFillColor(box);
 
 				ambient.IsChecked = false;
 				await TestServices.WindowHelper.WaitForIdle();
 				ambient.IsChecked = isChecked;
 				await TestServices.WindowHelper.WaitForIdle();
 
-				var afterColor = await GetCenterColor(box);
+				var afterColor = await GetFillColor(box);
 
 				var afterIsNearWhite = afterColor.R >= 235 && afterColor.G >= 235 && afterColor.B >= 235;
 				Assert.IsFalse(afterIsNearWhite,
@@ -518,11 +518,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
-		private static async Task<Windows.UI.Color> GetCenterColor(FrameworkElement box)
+		private static async Task<Windows.UI.Color> GetFillColor(FrameworkElement box)
 		{
 			var bmp = await UITestHelper.ScreenShot(box);
 			await bmp.Populate();
-			return bmp.GetPixel(bmp.Width / 2, bmp.Height / 2);
+			return bmp.GetPixel((int)(bmp.Width * 0.22), (int)(bmp.Height * 0.22)); // Off-center, clear of the glyph.
 		}
 
 		private static bool ColorsClose(Windows.UI.Color a, Windows.UI.Color b, int tolerance) =>
