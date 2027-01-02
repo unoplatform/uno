@@ -327,12 +327,8 @@ public class Given_Page_AppBarOcclusion
 	{
 		var (page, content) = await SetupPageAsync();
 
-		if (page.XamlRoot.HostWindow is not { } window)
-		{
-			await CleanupAsync();
-			Assert.Inconclusive("The page is not hosted in a window.");
-			return;
-		}
+		var window = page.XamlRoot.HostWindow;
+		Assert.IsNotNull(window, "The page is not hosted in a window.");
 
 		var applicationView = ApplicationView.GetForWindowId(window.AppWindow.Id);
 		var originalMode = applicationView.DesiredBoundsMode;
