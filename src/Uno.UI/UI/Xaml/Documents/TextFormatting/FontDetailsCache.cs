@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.UI.Text;
 using Uno.Extensions;
 using Uno.Foundation.Logging;
 using Uno.UI;
@@ -206,6 +207,13 @@ internal static class FontDetailsCache
 			// The entry's details stay its placeholder once it has loaded, so take the loaded font when it is there.
 			var details = defaultFont.loadedTask.IsCompletedSuccessfully ? defaultFont.loadedTask.Result : defaultFont.details;
 			return (details, AwaitDetails(fontTask, defaultFont.loadedTask, details, key, key.FontSize));
+		}
+
+		// A face of the default text font itself: its regular face is closer than the provider's built-in default.
+		if ((key.Weight, key.Stretch, key.Style) != (FontWeights.Normal.Weight, FontStretch.Normal, FontStyle.Normal)
+			&& GetFont(key.Name, key.FontSize, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal).loadedTask is { IsCompletedSuccessfully: true } regular)
+		{
+			return (regular.Result, AwaitDetails(fontTask, null, regular.Result, key, key.FontSize));
 		}
 
 		var fallback = FontDetails.Create(

@@ -96,6 +96,22 @@ Uno Platform for WebAssembly also supports remote fonts directly from the XAML, 
 > [!NOTE]
 > The `#` part is optional and is there for cross-platform compatibility. It is completely ignored on Uno WASM and can be omitted.
 
+### Default text font
+
+The default text font is preloaded at startup without any code. Open Sans has more than 30 faces, each a separate download on WebAssembly, so only its upright regular, semi-bold and bold faces are preloaded. The other faces load when they are first used: until then their text shows in a stand-in font (the regular face, if it has loaded by then), and is laid out again once the font arrives.
+
+If your app uses other faces on its first screen, add them to `FeatureConfiguration.Font.PreloadedVariants`. Set it before the app launches, for example in the constructor of your `App` class:
+
+```csharp
+// Also preload the light and italic faces.
+Uno.UI.FeatureConfiguration.Font.PreloadedVariants |= Uno.UI.FontPreloadVariants.Light | Uno.UI.FontPreloadVariants.Italic;
+
+// Or preload every face of the default text font.
+Uno.UI.FeatureConfiguration.Font.PreloadedVariants = Uno.UI.FontPreloadVariants.All;
+```
+
+`Italic` and `Condensed` apply to the selected weights, so the first line also preloads the italic forms of the light, regular, semi-bold and bold faces.
+
 ## Custom Fonts Notes
 
 Please note that some custom fonts need the `FontFamily` and `FontWeight` properties to be set at the same time in order to work properly on `TextBlock`, `Runs`, and for styles Setters.
