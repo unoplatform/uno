@@ -48,6 +48,20 @@ else
 	export APP_COMMAND="dotnet SamplesApp.dll"
 fi
 
+export UITEST_DIAGNOSTICS_DIR=$BUILD_SOURCESDIRECTORY/build/uitests-diagnostics
+## Has to end before the 60-minute job timeout (timeoutInMinutes in the pipeline), which cancels the job without stacks.
+## The tests start up to 11 minutes into the job and take up to 23.
+export UNO_WATCHDOG_HARD_TIMEOUT_SECONDS=${UNO_WATCHDOG_HARD_TIMEOUT_SECONDS:-2400}
+mkdir -p "$UITEST_DIAGNOSTICS_DIR"
+APP_LOG=$UITEST_DIAGNOSTICS_DIR/runtime-tests-console.log
+export APP_PID_FILE=$UITEST_DIAGNOSTICS_DIR/app.pid
+
+bash "$BUILD_SOURCESDIRECTORY/build/test-scripts/stall-watchdog.sh" "$APP_LOG" "$UITEST_DIAGNOSTICS_DIR" "$APP_PID_FILE" &
+WATCHDOG_PID=$!
+
+# exec keeps the pid, so the file names the app and not its shell.
+RUN_APP='echo $$ > "$APP_PID_FILE"; exec $APP_COMMAND --runtime-tests="$TEST_RESULTS_FILE"'
+
 cd "$SamplesAppArtifactPath"
 # Pipeline artifacts don't keep the executable bit.
 [ "${UNO_TEST_APP_NATIVE:-false}" = "true" ] && chmod +x ./SamplesApp
@@ -121,22 +135,21 @@ if [ "$USE_WESTON" = "true" ]; then
 	fi
 
 	RUNTIME_LOG="$BUILD_SOURCESDIRECTORY/build/uitests-failure-results/wayland-runtime${UNO_TEST_RESULT_LABEL}.log"
-	if [ "${UNO_TEST_APP_NATIVE:-false}" = "true" ]; then
-		./SamplesApp --runtime-tests="$TEST_RESULTS_FILE" > "$RUNTIME_LOG" 2>&1 || true
-	else
-		dotnet SamplesApp.dll --runtime-tests="$TEST_RESULTS_FILE" > "$RUNTIME_LOG" 2>&1 || true
-	fi
+	ln -sf "$RUNTIME_LOG" "$APP_LOG"
+	sh -c "$RUN_APP" > "$RUNTIME_LOG" 2>&1 || true
+	kill $WATCHDOG_PID 2>/dev/null || true
 	cat "$RUNTIME_LOG"
 	grep -q '^SamplesApp host: Uno.UI.Runtime.Wayland$' "$RUNTIME_LOG"
 	# Without EGL the host falls back to software rendering, which this lane is not meant to cover.
 	grep -q "won negotiation on context kind 'OpenGLES'" "$RUNTIME_LOG"
 elif [ "$USE_XVFB" = "true" ]; then
-	xvfb-run --auto-servernum --server-args='-screen 0 1280x1024x24' sh -c '{ fluxbox & } ; $APP_COMMAND --runtime-tests=$TEST_RESULTS_FILE' || true # sometimes we crash during app shutdown, so we're forcing a 0 exit code
-elif [ "${UNO_TEST_APP_NATIVE:-false}" = "true" ]; then
-	./SamplesApp --runtime-tests=$TEST_RESULTS_FILE || true
+	xvfb-run --auto-servernum --server-args='-screen 0 1280x1024x24' sh -c "{ fluxbox & } ; $RUN_APP" > >(tee "$APP_LOG") 2>&1 || true # sometimes we crash during app shutdown, so we're forcing a 0 exit code
 else
-	dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE || true
+	sh -c "$RUN_APP" > >(tee "$APP_LOG") 2>&1 || true
 fi
+
+kill $WATCHDOG_PID 2>/dev/null || true
+wait $WATCHDOG_PID 2>/dev/null || true
 
 ## Export the failed tests list for reuse in a pipeline retry
 pushd $BUILD_SOURCESDIRECTORY/src/Uno.NUnitTransformTool

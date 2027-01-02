@@ -55,16 +55,33 @@ export NSZombieEnabled=YES
 ## symbolized AppKit/Foundation frames and the faulting address, so collect it when the app dies.
 CRASH_REPORTS_MARKER=$(mktemp)
 
+export UITEST_DIAGNOSTICS_DIR=$BUILD_SOURCESDIRECTORY/build/uitests-diagnostics
+## Has to end before the 60-minute job timeout (timeoutInMinutes in the pipeline), which cancels the job without stacks.
+## The tests usually start 4 to 15 minutes into the job and take up to 33.
+export UNO_WATCHDOG_HARD_TIMEOUT_SECONDS=${UNO_WATCHDOG_HARD_TIMEOUT_SECONDS:-2700}
+mkdir -p "$UITEST_DIAGNOSTICS_DIR"
+APP_LOG=$UITEST_DIAGNOSTICS_DIR/runtime-tests-console.log
+export APP_PID_FILE=$UITEST_DIAGNOSTICS_DIR/app.pid
+
+bash "$BUILD_SOURCESDIRECTORY/build/test-scripts/stall-watchdog.sh" "$APP_LOG" "$UITEST_DIAGNOSTICS_DIR" "$APP_PID_FILE" &
+WATCHDOG_PID=$!
+
 set +e
 # A NativeAOT publish is a native executable; the JIT build runs through the dotnet host.
 if [ "${UNO_TEST_APP_NATIVE:-false}" = "true" ]; then
 	# Pipeline artifacts don't keep the executable bit.
 	chmod +x ./SamplesApp
-	./SamplesApp --runtime-tests=$TEST_RESULTS_FILE
+	APP_COMMAND=(./SamplesApp)
 else
-	dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE
+	APP_COMMAND=(dotnet SamplesApp.dll)
 fi
+"${APP_COMMAND[@]}" --runtime-tests=$TEST_RESULTS_FILE > >(tee "$APP_LOG") 2>&1 &
+APP_PID=$!
+echo $APP_PID > "$APP_PID_FILE"
+wait $APP_PID
 APP_EXIT_CODE=$?
+kill $WATCHDOG_PID 2>/dev/null
+wait $WATCHDOG_PID 2>/dev/null
 set -e
 
 if [ $APP_EXIT_CODE -ne 0 ]; then

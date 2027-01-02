@@ -115,3 +115,14 @@ jobs:
       PathtoPublish: $(build.sourcesdirectory)/build/uitests-failure-results
       ArtifactName: runtime-tests-desktop-skia-macos${{ parameters.testResultLabel }}-failures
       ArtifactType: Container
+
+  - task: PublishBuildArtifacts@1
+    # Set by stall-watchdog.sh with its first capture.
+    condition: and(always(), eq(variables['UNO_STALL_CAPTURED'], 'true'))
+    displayName: Publish Stall Diagnostics
+    continueOnError: true
+    retryCountOnTaskFailure: 3
+    inputs:
+      PathtoPublish: $(build.sourcesdirectory)/build/uitests-diagnostics
+      ArtifactName: runtime-tests-desktop-skia-macos${{ parameters.testResultLabel }}-diagnostics
+      ArtifactType: Container
