@@ -71,7 +71,7 @@
 	-->
 	<Target Name="_UnoRemoveUnusedWebView2Aot"
 			AfterTargets="ResolvePackageAssets"
-			Condition=" '$(IsUnoHead)' == 'true' AND '$(UnoIncludeWebView2Aot)' != 'true' ">
+			Condition=" '$(IsUnoHead)' == 'true' AND '$(UnoIncludeWebView2Aot)' != 'true' AND Exists('$(ProjectAssetsFile)') ">
 		<ItemGroup>
 			<_UnoWebView2LoaderAsset Include="@(NativeCopyLocalItems);@(RuntimeTargetsCopyLocalItems)" Condition="'%(NuGetPackageId)' == 'Microsoft.Web.WebView2'" />
 		</ItemGroup>
