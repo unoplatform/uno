@@ -98,6 +98,37 @@ public class Given_OnDemandTransitions
 		Assert.AreSame(fromStyle, panel.ChildrenTransitions);
 	}
 
+	[TestMethod]
+	public void When_Cleared_Then_Created_Again()
+	{
+		var grid = new Grid { Transitions = new TransitionCollection() };
+		grid.ClearValue(UIElement.TransitionsProperty);
+		Assert.IsNotNull(grid.Transitions);
+
+		var presenter = new ItemsPresenter
+		{
+			HeaderTransitions = new TransitionCollection(),
+			FooterTransitions = new TransitionCollection(),
+		};
+		presenter.ClearValue(ItemsPresenter.HeaderTransitionsProperty);
+		presenter.ClearValue(ItemsPresenter.FooterTransitionsProperty);
+		Assert.IsNotNull(presenter.HeaderTransitions);
+		Assert.IsNotNull(presenter.FooterTransitions);
+	}
+
+	[TestMethod]
+	public void When_Custom_Property_Has_Same_Owner_Then_Keeps_Its_Default()
+	{
+		var defaultValue = new TransitionCollection();
+		var property = DependencyProperty.RegisterAttached(
+			"CustomTransitions",
+			typeof(TransitionCollection),
+			typeof(Panel),
+			new PropertyMetadata(defaultValue));
+
+		Assert.AreSame(defaultValue, new Grid().GetValue(property));
+	}
+
 	private static IEnumerable<(DependencyObject Owner, DependencyProperty Property)> GetProperties()
 	{
 		yield return (new Grid(), UIElement.TransitionsProperty);
