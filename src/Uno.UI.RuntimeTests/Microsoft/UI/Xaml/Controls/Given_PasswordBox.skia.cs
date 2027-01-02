@@ -9,6 +9,7 @@ using Uno.Extensions;
 using Uno.UI.Xaml.Core;
 using Private.Infrastructure;
 using Uno.UI.DevTools.Input;
+using Windows.System;
 using Windows.UI.Input.Preview.Injection;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
@@ -143,5 +144,40 @@ public partial class Given_PasswordBox
 		{
 			VisualTreeHelper.CloseAllPopups(TestServices.WindowHelper.XamlRoot);
 		}
+	}
+
+	// Skia only: focusing a text control crashes the WinAppSDK test app (https://github.com/unoplatform/uno/issues/27020).
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27026")]
+	[DataRow(VirtualKey.X, false)]
+	[DataRow(VirtualKey.Delete, false)]
+	[DataRow(VirtualKey.X, true)]
+	[DataRow(VirtualKey.Delete, true)]
+	public async Task When_Key_Handled_Before_PasswordBox_Then_Password_Unchanged(VirtualKey key, bool handleInPreviewKeyDown)
+	{
+		var SUT = new PasswordBox { Password = "abc" };
+		if (handleInPreviewKeyDown)
+		{
+			SUT.PreviewKeyDown += (s, e) => e.Handled |= e.Key == key;
+		}
+		else
+		{
+			SUT.ProcessKeyboardAccelerators += (s, e) => e.Handled |= e.Key == key;
+		}
+
+		await UITestHelper.Load(SUT);
+		SUT.Focus(FocusState.Keyboard);
+		SUT.Core.Select(1, 0);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+		injector.InjectKeyboardInput(new[]
+		{
+			new InjectedInputKeyboardInfo { VirtualKey = (ushort)key },
+			new InjectedInputKeyboardInfo { VirtualKey = (ushort)key, KeyOptions = InjectedInputKeyOptions.KeyUp },
+		});
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual("abc", SUT.Password);
 	}
 }

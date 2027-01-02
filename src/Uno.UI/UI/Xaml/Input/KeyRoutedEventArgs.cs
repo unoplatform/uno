@@ -48,6 +48,11 @@ namespace Microsoft.UI.Xaml.Input
 		internal bool HandledShouldNotImpedeTextInput { get; set; }
 
 		/// <summary>
+		/// The control whose own OnKeyDown processing ran for this key, if any.
+		/// </summary>
+		internal Microsoft.UI.Xaml.Controls.Control OnKeyDownInvokedOn { get; set; }
+
+		/// <summary>
 		/// This gets the the Unicode Key associated with the event. This is not limited to the
 		/// VirtualKey options. Currently, this is implemented for Skia and pretty much approximated on other platforms.
 		/// </summary>
