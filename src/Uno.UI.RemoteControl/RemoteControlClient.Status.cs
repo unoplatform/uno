@@ -53,8 +53,8 @@ public partial class RemoteControlClient
 			=> Report(connection switch
 			{
 				null when _state < ConnectionState.Connected => ConnectionState.ConnectionFailed,
-				null => ConnectionState.Disconnected,
-				_ => ConnectionState.Connected,
+				{ IsConnected: true } => ConnectionState.Connected,
+				_ => ConnectionState.Disconnected,
 			});
 
 		public void Report(ConnectionState state, ConnectionError? error = null)

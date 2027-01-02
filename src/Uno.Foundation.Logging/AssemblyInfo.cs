@@ -13,6 +13,7 @@ using global::System.Runtime.InteropServices;
 [assembly: InternalsVisibleTo("Uno.Foundation.Runtime.WebAssembly")]
 [assembly: InternalsVisibleTo("Uno.UI.Extras")]
 [assembly: InternalsVisibleTo("Uno.UI.RemoteControl")]
+[assembly: InternalsVisibleTo("Uno.UI.RemoteControl.DevServer.Tests")]
 [assembly: InternalsVisibleTo("Uno.UI.FluentTheme")]
 [assembly: InternalsVisibleTo("Uno.UI.GooglePlay")]
 [assembly: InternalsVisibleTo("Uno.WinUI.Graphics2DSK")]

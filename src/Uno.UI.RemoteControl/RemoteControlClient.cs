@@ -377,9 +377,7 @@ public partial class RemoteControlClient : IRemoteControlClient, IAsyncDisposabl
 	/// Gets the minimum interval between re-connection attempts.
 	/// </summary>
 	/// <remarks>This applies only if a connection has been established once and has been lost by then.</remarks>
-	public TimeSpan ConnectionRetryInterval { get; } = TimeSpan.FromMilliseconds(_connectionRetryInterval);
-
-	private const int _connectionRetryInterval = 5_000;
+	public TimeSpan ConnectionRetryInterval { get; internal set; } = TimeSpan.FromSeconds(5);
 
 	private readonly StatusSink _status;
 	private static readonly TimeSpan _keepAliveInterval = KeepAliveMessage.Interval;
@@ -577,16 +575,19 @@ public partial class RemoteControlClient : IRemoteControlClient, IAsyncDisposabl
 	{
 		var connectionTask = _connection;
 		var connection = await connectionTask;
-		if (connection is { } && (!connection.IsConnected || connection.Transport is null) && connection.Since.ElapsedMilliseconds >= _connectionRetryInterval)
+		if (connection is { IsConnected: false } && connection.Since.Elapsed >= ConnectionRetryInterval)
 		{
-			// We have a transport (and uri) but we lost the connection, try to reconnect (only if more than 5 sec since last attempt)
 			lock (_connectionGate)
 			{
-				_status.Report(ConnectionState.Reconnecting);
-
 				if (connectionTask == _connection)
 				{
-					_connection = Connect(connection.EndPoint, CancellationToken.None)!;
+					_status.Report(ConnectionState.Reconnecting);
+				}
+
+				// Checked again: a StatusChanged handler can send a message or dispose this client.
+				if (connectionTask == _connection)
+				{
+					_connection = Reconnect(connection);
 				}
 			}
 
@@ -596,7 +597,28 @@ public partial class RemoteControlClient : IRemoteControlClient, IAsyncDisposabl
 
 		_status.ReportActiveConnection(connection);
 
-		return connection?.Transport;
+		// A closed transport throws on send, which would stop the keep-alive timer.
+		return connection is { IsConnected: true } ? connection.Transport : null;
+	}
+
+	private async Task<Connection?> Reconnect(Connection previous)
+	{
+		// A failed attempt has no transport: only the first attempt after a loss is worth a warning.
+		if (previous.Transport is not null && this.Log().IsEnabled(LogLevel.Warning))
+		{
+			this.Log().LogWarning(
+				$"The connection to the dev-server ({previous.EndPoint}) was lost. "
+				+ "Hot Reload and the other dev-server features are not available."
+				+ (_connectionTransportOverride is null ? " The client keeps trying to reconnect." : ""));
+		}
+
+		var connection = await Connect(previous.EndPoint, CancellationToken.None);
+		if (connection.IsConnected && this.Log().IsEnabled(LogLevel.Information))
+		{
+			this.Log().LogInfo($"The connection to the dev-server ({connection.EndPoint}) was restored.");
+		}
+
+		return connection;
 	}
 
 	private async Task<Connection?> StartConnection()
@@ -1165,9 +1187,9 @@ public partial class RemoteControlClient : IRemoteControlClient, IAsyncDisposabl
 		var transport = await GetActiveTransport();
 		if (transport is null)
 		{
-			if (this.Log().IsEnabled(LogLevel.Error))
+			if (this.Log().IsEnabled(LogLevel.Debug))
 			{
-				this.Log().LogError("Unable send message, no connection available");
+				this.Log().LogDebug($"Message [{message.Scope}/{message.Name}] not sent: no connection to the dev-server.");
 			}
 
 			SendMessageFailed?.Invoke(this, new SendMessageFailedEventArgs(message));
