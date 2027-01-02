@@ -1373,6 +1373,23 @@ namespace Microsoft.UI.Xaml
 #endif
 		}
 
+		// MUX Reference uielement.cpp, CUIElement::LayoutRoundFloor: a layout round that only rounds down.
+		internal double LayoutRoundFloor(double value)
+		{
+#if __SKIA__
+			if (!double.IsFinite(value))
+			{
+				return value;
+			}
+
+			double scaleFactor = GetScaleFactorForLayoutRounding();
+
+			return scaleFactor != 1.0 ? Math.Floor(value * scaleFactor) / scaleFactor : Math.Floor(value);
+#else
+			return value;
+#endif
+		}
+
 #if __SKIA__
 		private static double LayoutRound(double value, double scaleFactor)
 		{
