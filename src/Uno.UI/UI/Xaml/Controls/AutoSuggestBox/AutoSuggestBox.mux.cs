@@ -335,6 +335,13 @@ partial class AutoSuggestBox
 		m_tpLayoutRootPart = null;
 		m_requiredHeaderPresenterPart = null;
 		m_wkRootScrollViewer = null;
+
+		// The setters were applied to the old TextBox.
+		_textBoxStyleOverrides = null;
+
+		// Uno specific: WinUI keeps the vector, so the list of the new template would get no items.
+		m_spReversedVector?.Detach();
+		m_spReversedVector = null;
 	}
 
 	#region Event Handlers
@@ -2088,9 +2095,19 @@ partial class AutoSuggestBox
 		};
 	}
 
+	// The properties set by ApplyStyleSetters, with the local values they had before.
+	private Dictionary<DependencyProperty, object> _textBoxStyleOverrides;
+
 	private void ApplyTextBoxStyle()
 	{
-		if (m_tpTextBoxPart is not null && TextBoxStyle is { } textBoxStyle)
+		if (m_tpTextBoxPart is null)
+		{
+			return;
+		}
+
+		ClearTextBoxStyleOverrides(m_tpTextBoxPart);
+
+		if (TextBoxStyle is { } textBoxStyle)
 		{
 			m_tpTextBoxPart.Style = textBoxStyle;
 
@@ -2103,7 +2120,29 @@ partial class AutoSuggestBox
 		}
 	}
 
-	private static void ApplyStyleSetters(Style style, DependencyObject target)
+	private void ClearTextBoxStyleOverrides(TextBox textBox)
+	{
+		if (_textBoxStyleOverrides is not { } overrides)
+		{
+			return;
+		}
+
+		_textBoxStyleOverrides = null;
+		foreach (var (property, previousValue) in overrides)
+		{
+			if (textBox.GetBindingExpression(property) is { } templateBinding)
+			{
+				textBox.ClearValue(property);
+				templateBinding.RefreshTarget();
+			}
+			else
+			{
+				textBox.SetValue(property, previousValue);
+			}
+		}
+	}
+
+	private void ApplyStyleSetters(Style style, DependencyObject target)
 	{
 		if (style.BasedOn is { } basedOn)
 		{
@@ -2112,6 +2151,11 @@ partial class AutoSuggestBox
 
 		foreach (var setter in style.Setters)
 		{
+			if (setter is Setter { Property: { } property })
+			{
+				(_textBoxStyleOverrides ??= new()).TryAdd(property, target.ReadLocalValue(property));
+			}
+
 			setter.ApplyTo(target);
 		}
 	}
