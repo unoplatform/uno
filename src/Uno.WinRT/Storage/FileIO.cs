@@ -182,7 +182,7 @@ namespace Windows.Storage
 			}
 
 			using Stream fileStream = await file.OpenStreamForReadAsync();
-			using StreamReader streamReader = new StreamReader(fileStream, systemEncoding);
+			using StreamReader streamReader = new StreamReader(fileStream, GetReadEncoding(systemEncoding));
 
 			return await streamReader.ReadToEndAsync();
 		}
@@ -207,7 +207,7 @@ namespace Windows.Storage
 			cancellationToken.ThrowIfCancellationRequested();
 
 			using Stream fileStream = await file.OpenStreamForReadAsync();
-			using StreamReader streamReader = new StreamReader(fileStream, systemEncoding);
+			using StreamReader streamReader = new StreamReader(fileStream, GetReadEncoding(systemEncoding));
 
 			var lines = new List<string>();
 			string line;
@@ -298,6 +298,17 @@ namespace Windows.Storage
 			var data = UwpBuffer.Cast(buffer).GetSegment();
 			await WriteBytesTaskAsync(file, data.Array!, cancellationToken);
 		}
+
+		private static readonly UTF8Encoding StrictUtf8Encoding =
+			new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
+
+		private static Encoding GetReadEncoding(Encoding encoding) =>
+			// WinUI throws for text that is not valid UTF-8 instead of returning
+			// replacement characters. The identifier flag keeps StreamReader from
+			// switching back to the replacing encoding when it finds a byte order mark.
+			encoding.CodePage == Encoding.UTF8.CodePage
+				? StrictUtf8Encoding
+				: encoding;
 
 		private static async Task<Encoding> GetEncodingFromFileAsync(IStorageFile file)
 		{
