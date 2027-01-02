@@ -69,6 +69,20 @@ public class Given_ManagedFontProvider_VariableFont
 	}
 
 	[TestMethod]
+	public void When_Font_Starts_Inside_The_Stream_Then_It_Is_Read_From_There()
+	{
+		const int start = 16;
+		byte[] data = [.. new byte[start], .. _openSans];
+		using MemoryStream stream = new(data, 0, data.Length, writable: false, publiclyVisible: true) { Position = start };
+
+		using var file = new ManagedFontProvider(fontDirectories: []).LoadFontFile(stream);
+		var font = file.CreateFont(null, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal, FontSize);
+
+		Assert.IsNotNull(font);
+		Assert.AreEqual(Width(Create(_openSans)), Width(font));
+	}
+
+	[TestMethod]
 	public void When_Glyph_Has_Deltas_Then_Outline_Moves()
 		=> Assert.AreEqual(ShiftedLeft(), Bounds(Create(WithDeltas(), 800), 'H').Left, 0.01);
 
