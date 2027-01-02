@@ -17,19 +17,34 @@ namespace Uno.UI.Runtime.Hosting;
 internal class FramePacer : IDisposable
 {
 	private readonly Timer _timer;
+	// Hosts request frames from their event threads while the window closes on another (e.g. an X11 Expose racing
+	// the close), so requests and disposal are serialized and a request after disposal is a no-op.
+	private readonly Lock _gate = new();
+	private bool _disposed;
 	private long _nextTargetTick;
 	private long _targetIntervalTicks;
 
 	/// <summary>
 	/// Creates a frame pacer with an internal one-shot timer.
 	/// <paramref name="onTimerElapsed"/> is invoked when it is time
-	/// to start the next frame.
+	/// to start the next frame. It must not block: <see cref="RequestFrame"/>
+	/// and <see cref="Dispose"/> wait for it.
 	/// </summary>
 	public FramePacer(double fps, Action onTimerElapsed)
 	{
 		_targetIntervalTicks = FpsToTicks(fps);
 		_timer = new Timer { AutoReset = false, Interval = TargetIntervalMs };
-		_timer.Elapsed += (_, _) => onTimerElapsed();
+		_timer.Elapsed += (_, _) =>
+		{
+			// Under the gate, so Dispose waits for a running callback and the host can then release what it uses.
+			lock (_gate)
+			{
+				if (!_disposed)
+				{
+					onTimerElapsed();
+				}
+			}
+		};
 	}
 
 	/// <summary>
@@ -52,8 +67,16 @@ internal class FramePacer : IDisposable
 	{
 		var now = Stopwatch.GetTimestamp();
 		var remainingMs = (Interlocked.Read(ref _nextTargetTick) - now) / (double)Stopwatch.Frequency * 1000;
-		_timer.Interval = Math.Clamp(remainingMs, 1, TargetIntervalMs);
-		_timer.Enabled = true;
+		lock (_gate)
+		{
+			if (_disposed)
+			{
+				return;
+			}
+
+			_timer.Interval = Math.Clamp(remainingMs, 1, TargetIntervalMs);
+			_timer.Enabled = true;
+		}
 	}
 
 	/// <summary>
@@ -79,5 +102,12 @@ internal class FramePacer : IDisposable
 		return (long)(Stopwatch.Frequency / fps);
 	}
 
-	public void Dispose() => _timer.Dispose();
+	public void Dispose()
+	{
+		lock (_gate)
+		{
+			_disposed = true;
+			_timer.Dispose();
+		}
+	}
 }
