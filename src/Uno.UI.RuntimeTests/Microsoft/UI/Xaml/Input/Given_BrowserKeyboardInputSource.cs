@@ -123,6 +123,27 @@ public class Given_BrowserKeyboardInputSource
 			"Shift modifier should be set on KeyEventArgs.");
 	}
 
+	// Browsers clear Ctrl and Alt when AltGr types a character, so with both set the character must not be typed.
+	[TestMethod]
+	[DataRow(true, true, "abc", DisplayName = "Ctrl+Alt")]
+	[DataRow(false, false, "zabc", DisplayName = "No modifiers")]
+	[RunsOnUIThread]
+	public async Task When_Key_Has_Ctrl_And_Alt_Then_Its_Character_Is_Not_Typed(bool ctrl, bool alt, string expectedText)
+	{
+		var textBox = new TextBox { Text = "abc", Width = 150 };
+		await UITestHelper.Load(textBox);
+
+		textBox.Focus(FocusState.Programmatic);
+		textBox.Select(0, 0);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var init = $"{{ code: 'KeyZ', key: 'z', ctrlKey: {(ctrl ? "true" : "false")}, altKey: {(alt ? "true" : "false")}, bubbles: true, cancelable: true }}";
+		WasmSemanticDomHelper.InvokeBrowserJs($"(function(){{ for (const type of ['keydown', 'keyup']) {{ (document.activeElement || document.body).dispatchEvent(new KeyboardEvent(type, {init})); }} return 'ok'; }})()");
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(expectedText, textBox.Text);
+	}
+
 	// Goes through the DOM listener, so the TypeScript part that forwards KeyboardEvent.repeat is covered too.
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25270")]
