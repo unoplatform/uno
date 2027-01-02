@@ -1562,7 +1562,7 @@ namespace Microsoft.UI.Xaml.Controls
 					_parsedText = value;
 					if (!drawsTheSame)
 					{
-						Visual.Compositor.InvalidateRender(Visual);
+						InvalidateInlineAndRequireRepaint();
 					}
 					OwningTextBox?.OnDisplayBlockParsedTextChanged();
 				}
@@ -1636,6 +1636,12 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		internal event EventHandler? DrawingFinished;
+
+		internal void RaiseDrawingFinished() => DrawingFinished?.Invoke(this, EventArgs.Empty);
+
+		internal int BandCountForTesting => TextBandHost.Find(Visual)?.Count ?? 0;
+
+		internal int BandVisualCountForTesting => TextBandHost.Find(Visual)?.VisualCount ?? 0;
 
 		internal long TextLayoutVersion => _textLayoutVersion;
 
@@ -1737,6 +1743,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			_forceFocusedForContextFlyout = false;
 			HideGrippers();
+			TextBandHost.Find(Visual)?.DiscardRecordings();
 		}
 
 		protected override Size MeasureOverride(Size availableSize)
@@ -1930,6 +1937,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 			var result = base.ArrangeOverride(finalSize);
 			UpdateIsTextTrimmed();
+			// Long text is recorded in bands, laid out here, outside the render walk.
+			TextBandHost.Update(this, (TextVisual)Visual, ParsedText, padding, result.Width);
 
 			return result;
 		}
@@ -1941,7 +1950,7 @@ namespace Microsoft.UI.Xaml.Controls
 				if (_renderSelection != value)
 				{
 					_renderSelection = value;
-					InvalidateInlineAndRequireRepaint();
+					InvalidateSelectionHighlight();
 				}
 			}
 		}
@@ -1953,6 +1962,22 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (_caretPaint != value)
 				{
+					if (TextBandHost.Find(Visual) is { } bands)
+					{
+						// The caret is in the top layer of its line's band.
+						if (_caretPaint is { } old)
+						{
+							bands.InvalidateIndex(old.index, TextDrawLayers.Top);
+						}
+						_caretPaint = value;
+						bands.SetCaret(value?.index);
+						if (value is { } caret)
+						{
+							bands.InvalidateIndex(caret.index, TextDrawLayers.Top);
+						}
+						return;
+					}
+
 					_caretPaint = value;
 					InvalidateInlineAndRequireRepaint();
 				}
@@ -1961,11 +1986,64 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void Draw(in Visual.PaintingSession session)
 		{
+			if (TextBandHost.Find(Visual) is not null)
+			{
+				return; // its bands draw the text
+			}
+
 			session.Session.Save();
 			session.Session.Translate((float)Padding.Left, (float)Padding.Top);
+			DrawText(session, 0, int.MaxValue, TextDrawLayers.All);
+			session.Session.Restore();
+			DrawingFinished?.Invoke(this, EventArgs.Empty);
+		}
+
+		/// <summary>
+		/// Fills <paramref name="highlighters"/> with what a draw highlights: the text's highlighters, then the selection's,
+		/// kept in <paramref name="selectionHighlighter"/> and changed only when the selection or its color change, so a band's
+		/// draw allocates nothing for them.
+		/// </summary>
+		internal void CollectHighlighters(List<TextHighlighter> highlighters, ref TextHighlighter? selectionHighlighter)
+		{
+			highlighters.Clear();
+			var textHighlighters = TextHighlighters;
+			for (var i = 0; i < textHighlighters.Count; i++)
+			{
+				highlighters.Add(textHighlighters[i]);
+			}
+
 			// Like CTextBlock::UpdateSelectionHighlightColor, a null brush means the default selection color.
 			var selectionHighlightColor = SelectionHighlightColor ?? DefaultBrushes.SelectionHighlightColor;
-			var highligherters = _renderSelection && selectionHighlightColor.Color.A != 0 ? TextHighlighters.Append(new TextHighlighter
+			if (_renderSelection && selectionHighlightColor.Color.A != 0)
+			{
+				selectionHighlighter ??= new TextHighlighter { Ranges = { default } };
+				if (!ReferenceEquals(selectionHighlighter.Background, selectionHighlightColor))
+				{
+					selectionHighlighter.Background = selectionHighlightColor;
+				}
+				if (!ReferenceEquals(selectionHighlighter.Foreground, DefaultBrushes.SelectedTextForegroundColor))
+				{
+					selectionHighlighter.Foreground = DefaultBrushes.SelectedTextForegroundColor;
+				}
+				var (start, length) = (Math.Min(Selection.start, Selection.end), Math.Abs(Selection.start - Selection.end));
+				if (selectionHighlighter.Ranges[0].StartIndex != start || selectionHighlighter.Ranges[0].Length != length)
+				{
+					selectionHighlighter.Ranges[0] = new TextRange { StartIndex = start, Length = length };
+				}
+				highlighters.Add(selectionHighlighter);
+			}
+		}
+
+		/// <summary>
+		/// Draws these lines' layers of the text, from the text's origin (inside the padding), with <paramref name="highlighters"/>
+		/// from <see cref="CollectHighlighters"/>, or the current ones when null. A draw of some lines fills
+		/// <paramref name="lineDraws"/> with them (a new list when null).
+		/// </summary>
+		internal void DrawText(in Visual.PaintingSession session, int firstLine, int lineCount, TextDrawLayers layers, List<TextHighlighter>? highlighters = null, List<UnicodeText.LineDraw>? lineDraws = null)
+		{
+			// Like CTextBlock::UpdateSelectionHighlightColor, a null brush means the default selection color.
+			var selectionHighlightColor = SelectionHighlightColor ?? DefaultBrushes.SelectionHighlightColor;
+			IEnumerable<TextHighlighter> highligherters = highlighters ?? (_renderSelection && selectionHighlightColor.Color.A != 0 ? TextHighlighters.Append(new TextHighlighter
 			{
 				Background = selectionHighlightColor,
 				Foreground = DefaultBrushes.SelectedTextForegroundColor,
@@ -1977,20 +2055,42 @@ namespace Microsoft.UI.Xaml.Controls
 						Length = Math.Abs(Selection.start - Selection.end)
 					}
 				}
-			}) : TextHighlighters;
+			}) : TextHighlighters);
 			(int startIndex, int length)? compositionRange = null;
 			if (OwningTextBox is { IsComposing: true, CompositionUnderlineLength: > 0 } owningTextBox)
 			{
 				compositionRange = (owningTextBox.CompositionUnderlineStart, owningTextBox.CompositionUnderlineLength);
 			}
-			ParsedText.Draw(
-				this,
-				session,
-				_caretPaint is { } c ? (c.index, c.brush, CaretThickness) : null,
-				highligherters,
-				compositionRange);
-			session.Session.Restore();
-			DrawingFinished?.Invoke(this, EventArgs.Empty);
+			var caret = _caretPaint is { } c ? (c.index, c.brush, CaretThickness) : ((int, CompositionBrush, float)?)null;
+			if (firstLine == 0 && lineCount == int.MaxValue && layers == TextDrawLayers.All)
+			{
+				ParsedText.Draw(this, session, caret, highligherters, compositionRange);
+			}
+			else
+			{
+				var text = (UnicodeText)ParsedText;
+				lineDraws ??= new();
+				lineDraws.Clear();
+				var endLine = (int)Math.Min((long)Math.Max(0, firstLine) + Math.Max(0, lineCount), text.VisualLineCount);
+				for (var line = Math.Max(0, firstLine); line < endLine; line++)
+				{
+					lineDraws.Add(text.GetLineDrawAt(line, 0));
+				}
+
+				var buffers = UnicodeText.RentDrawBuffers();
+				try
+				{
+					text.DrawLayers(this, session, lineDraws, 0, caret, highligherters, compositionRange, layers, pageLine: 0, highlightOffset: 0, buffers);
+					if ((layers & TextDrawLayers.Glyphs) != 0)
+					{
+						UnicodeText.FlushGlyphs(session.Session, buffers);
+					}
+				}
+				finally
+				{
+					UnicodeText.ReturnDrawBuffers(buffers);
+				}
+			}
 		}
 
 		/// <summary>
@@ -2023,7 +2123,15 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void InvalidateInlineAndRequireRepaint()
 		{
-			Visual.Compositor.InvalidateRender(Visual);
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				bands.SetCaret(_caretPaint?.index);
+				bands.InvalidateLayers(TextDrawLayers.All);
+			}
+			else
+			{
+				Visual.Compositor.InvalidateRender(Visual);
+			}
 		}
 
 		// InvalidateTextBlock and an inlines change invalidate measure, and the parse that follows repaints (see ParsedText),
@@ -2034,7 +2142,7 @@ namespace Microsoft.UI.Xaml.Controls
 		partial void OnTextWrappingChangedPartial() => InvalidateInlineAndRequireRepaint();
 		partial void OnLineHeightChangedPartial() => InvalidateInlineAndRequireRepaint();
 		partial void OnLineStackingStrategyChangedPartial() => InvalidateInlineAndRequireRepaint();
-		partial void OnSelectionHighlightColorChangedPartial(SolidColorBrush brush) => InvalidateInlineAndRequireRepaint();
+		partial void OnSelectionHighlightColorChangedPartial(SolidColorBrush brush) => InvalidateSelectionHighlight();
 
 		private void OnTextHighlightersChanged(object? sender, NotifyCollectionChangedEventArgs e)
 		{
@@ -2057,9 +2165,9 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					if (item is TextHighlighter highlighter)
 					{
-						var backgroundDisposable = highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.BackgroundProperty, OnTextHighlighterPropertyChanged);
-						var foregroundDisposable = highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.ForegroundProperty, OnTextHighlighterPropertyChanged);
-						NotifyCollectionChangedEventHandler onCollectionChanged = (_, _) => InvalidateInlineAndRequireRepaint();
+						var backgroundDisposable = highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.BackgroundProperty, (_, _) => OnTextHighlighterPropertyChanged(highlighter));
+						var foregroundDisposable = highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.ForegroundProperty, (_, _) => OnTextHighlighterPropertyChanged(highlighter));
+						NotifyCollectionChangedEventHandler onCollectionChanged = (_, e) => OnTextHighlighterRangesChanged(e);
 						var rangesDisposable = Disposable.Create(() => ((ObservableCollection<TextRange>)highlighter.Ranges).CollectionChanged -= onCollectionChanged);
 						((ObservableCollection<TextRange>)highlighter.Ranges).CollectionChanged += onCollectionChanged;
 						var disposable = new CompositeDisposable();
@@ -2071,12 +2179,99 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 			}
 
-			InvalidateInlineAndRequireRepaint();
+			if (TextBandHost.Find(Visual) is { } bands && e.Action is not NotifyCollectionChangedAction.Reset)
+			{
+				InvalidateHighlighterBands(bands, e.OldItems);
+				InvalidateHighlighterBands(bands, e.NewItems);
+			}
+			else
+			{
+				InvalidateHighlights();
+			}
+
+			static void InvalidateHighlighterBands(TextBandHost bands, IList? highlighters)
+			{
+				foreach (var item in highlighters ?? Array.Empty<object>())
+				{
+					if (item is TextHighlighter highlighter)
+					{
+						bands.InvalidateRanges(highlighter.Ranges, HighlightLayers);
+					}
+				}
+			}
 		}
 
-		private void OnTextHighlighterPropertyChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
+		// A highlight changes its characters' fills and their glyphs' color: a highlighter without a foreground takes the
+		// theme's, and under high contrast any highlight background makes the glyphs the selection foreground.
+		private const TextDrawLayers HighlightLayers = TextDrawLayers.Fills | TextDrawLayers.Glyphs;
+
+		private void OnTextHighlighterRangesChanged(NotifyCollectionChangedEventArgs e)
 		{
-			InvalidateInlineAndRequireRepaint();
+			if (TextBandHost.Find(Visual) is { } bands && e.Action is not NotifyCollectionChangedAction.Reset)
+			{
+				bands.InvalidateRanges(e.OldItems, HighlightLayers);
+				bands.InvalidateRanges(e.NewItems, HighlightLayers);
+			}
+			else
+			{
+				// Cleared: the old ranges are gone with the event.
+				InvalidateHighlights();
+			}
+		}
+
+		private void OnTextHighlighterPropertyChanged(TextHighlighter highlighter)
+		{
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				bands.InvalidateRanges(highlighter.Ranges, HighlightLayers);
+			}
+			else
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
+		}
+
+		private void InvalidateHighlights()
+		{
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				bands.InvalidateLayers(HighlightLayers);
+			}
+			else
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
+		}
+
+		// The selection is drawn, or not, or in another color: the bands of the selected characters.
+		private void InvalidateSelectionHighlight()
+		{
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				bands.InvalidateRange(Selection.start, Selection.end, HighlightLayers);
+			}
+			else
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
+		}
+
+		// A banded text records again only the bands of the characters whose selected state changed.
+		private void InvalidateSelection()
+		{
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				var drawn = bands.DrawnSelection;
+				bands.DrawnSelection = Selection;
+				if (_renderSelection)
+				{
+					bands.InvalidateSelectionChange(drawn, Selection, HighlightLayers);
+				}
+			}
+			else
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
 		}
 
 		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateMeasure();
@@ -2086,7 +2281,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		partial void OnSelectionChanged()
 		{
-			InvalidateInlineAndRequireRepaint();
+			InvalidateSelection();
 
 			var start = Math.Min(Selection.start, Selection.end);
 			var end = Math.Max(Selection.start, Selection.end);
