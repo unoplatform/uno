@@ -47,7 +47,14 @@ namespace Windows.Storage
 			Implementation.InitOwner(this);
 		}
 
-		internal ImplementationBase Implementation { get; }
+		internal ImplementationBase Implementation { get; private set; }
+
+		// After a move, the file can be of another kind than before, such as a picked file moved into the app's folder.
+		private void SetImplementation(ImplementationBase implementation)
+		{
+			implementation.InitOwner(this);
+			Implementation = implementation;
+		}
 
 		/// <summary>
 		/// Allows internal Uno implementations to override the storage provider.
