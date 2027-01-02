@@ -326,6 +326,13 @@ namespace Microsoft.UI.Xaml
 		internal void RaisePropertyChangedNoNullCheck(DependencyObject actualInstanceAlias, DependencyPropertyChangedEventArgs eventArgs)
 			=> _callbackManager!.RaisePropertyChanged(actualInstanceAlias, eventArgs);
 
+		// See DependencyPropertyDetailsCollection.ApplyPendingValue.
+		internal bool HasPendingValue
+		{
+			get => (_flags & Flags.HasPendingValue) != 0;
+			set => _flags = value ? _flags | Flags.HasPendingValue : _flags & ~Flags.HasPendingValue;
+		}
+
 		[Flags]
 		private enum Flags : byte
 		{
@@ -353,6 +360,11 @@ namespace Microsoft.UI.Xaml
 			/// The property uses PropMethodCall — value is stored on the object via a backing field, not in DependencyPropertyDetails.
 			/// </summary>
 			IsPropMethodCall = 1 << 3,
+
+			/// <summary>
+			/// The owner has a newer value for this property than the one stored, written on the next lookup of these details.
+			/// </summary>
+			HasPendingValue = 1 << 4,
 		}
 	}
 }

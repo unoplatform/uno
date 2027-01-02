@@ -253,7 +253,7 @@ public partial class AutomationProperties
 			"LiveSetting",
 			typeof(AutomationLiveSetting),
 			typeof(AutomationProperties),
-			new FrameworkPropertyMetadata(default(AutomationLiveSetting), OnAutomationPropertyChanged));
+			new FrameworkPropertyMetadata(default(AutomationLiveSetting), OnLiveSettingChanged));
 
 	/// <summary>
 	/// Identifies the LocalizedControlType attached property, which supplies a localized string describing the control type.

@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System;
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Data;
 using Uno.UI.DataBinding;
 
@@ -27,6 +28,7 @@ namespace Microsoft.UI.Xaml
 		// them, and an array that is replaced while GetAllDetails is being enumerated must stay intact.
 		private DependencyPropertyDetails?[] _entries = _noEntries;
 		private int _count;
+		private bool _hasPendingValues;
 
 		// The first two details sit in fields until a third arrives: most objects (a segment, a brush, a transform)
 		// set one or two properties, and the table's array would cost more than the details themselves.
@@ -56,6 +58,7 @@ namespace Microsoft.UI.Xaml
 			// Bindings are re-created only once every value is cloned: a binding reads its DataContext when it is set,
 			// and the cloned values are written without notifying it. Entries are in hash order, so a single pass
 			// would make that depend on the properties' UniqueIds.
+			ApplyPendingValues();
 			foreach (var oldDetails in GetAllDetails())
 			{
 				if (oldDetails is not null && GetHotReloadTarget(other, oldDetails) is { } newDetails)
@@ -112,7 +115,7 @@ namespace Microsoft.UI.Xaml
 		/// <param name="property">A dependency property</param>
 		/// <returns>The details of the property</returns>
 		public DependencyPropertyDetails GetPropertyDetails(DependencyProperty property)
-			=> TryGetPropertyDetails(property, forceCreate: true)!;
+			=> ApplyPendingValue(TryGetPropertyDetails(property, forceCreate: true))!;
 
 		/// <summary>
 		/// Finds the <see cref="DependencyPropertyDetails"/> for a specific <see cref="DependencyProperty"/> if it exists.
@@ -120,7 +123,49 @@ namespace Microsoft.UI.Xaml
 		/// <param name="property">A dependency property</param>
 		/// <returns>The details of the property if it exists, otherwise null.</returns>
 		public DependencyPropertyDetails? FindPropertyDetails(DependencyProperty property)
+			=> ApplyPendingValue(TryGetPropertyDetails(property, forceCreate: false));
+
+		// A property whose owner defers a value it would otherwise set (TextBlock.Text while nothing observes it) is marked
+		// pending: every lookup of its details, and so every read, set, clear, binding or callback registration, writes the
+		// owner's current value first. A walk of all the details does the same for every pending property.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		private DependencyPropertyDetails? ApplyPendingValue(DependencyPropertyDetails? details)
+		{
+			if (details is { HasPendingValue: true })
+			{
+				_owner.ApplyPendingValue(details);
+			}
+
+			return details;
+		}
+
+		internal void SetPendingValue(DependencyProperty property)
+		{
+			TryGetPropertyDetails(property, forceCreate: true)!.HasPendingValue = true;
+			_hasPendingValues = true;
+		}
+
+		// The details as stored, without writing a pending value.
+		internal DependencyPropertyDetails? PeekPropertyDetails(DependencyProperty property)
 			=> TryGetPropertyDetails(property, forceCreate: false);
+
+		internal void ApplyPendingValues()
+		{
+			if (!_hasPendingValues)
+			{
+				return;
+			}
+
+			_hasPendingValues = false;
+			foreach (var details in new AllDetails(_slot0, _slot1, _entries))
+			{
+				// A value its owner can't supply now stays pending.
+				if (ApplyPendingValue(details) is { HasPendingValue: true })
+				{
+					_hasPendingValues = true;
+				}
+			}
+		}
 
 		private DependencyPropertyDetails? TryGetPropertyDetails(DependencyProperty property, bool forceCreate)
 		{
@@ -242,7 +287,11 @@ namespace Microsoft.UI.Xaml
 		/// Returns every entry: sparse (nulls included), in no particular order, and a snapshot that may or may not
 		/// reflect properties added while it is being walked.
 		/// </summary>
-		internal AllDetails GetAllDetails() => new(_slot0, _slot1, _entries);
+		internal AllDetails GetAllDetails()
+		{
+			ApplyPendingValues();
+			return new(_slot0, _slot1, _entries);
+		}
 
 		internal readonly struct AllDetails
 		{

@@ -275,6 +275,17 @@ public sealed partial class AutomationProperties
 #endif
 	}
 
+	private static void OnLiveSettingChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
+	{
+		OnAutomationPropertyChanged(dependencyObject, args);
+
+		// A TextBlock may be deferring Text, which it stops doing once live: its next change must start from the current text.
+		if (dependencyObject is TextBlock textBlock)
+		{
+			textBlock.ApplyPendingText();
+		}
+	}
+
 	private static void OnLandmarkTypeChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
 	{
 #if __SKIA__
