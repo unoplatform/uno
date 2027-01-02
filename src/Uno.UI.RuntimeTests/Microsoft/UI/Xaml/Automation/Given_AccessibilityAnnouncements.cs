@@ -1,11 +1,15 @@
 #nullable enable
 
+using System;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.Helpers;
+using Uno.UI.DevTools.Input;
 using Uno.UI.RuntimeTests.Helpers;
+using Windows.Foundation;
+using Windows.UI.Input.Preview.Injection;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 
@@ -75,6 +79,44 @@ public class Given_AccessibilityAnnouncements
 
 			Assert.AreEqual(0, implementation.PoliteCount);
 			Assert.AreEqual(0, implementation.AssertiveCount);
+		}
+		finally
+		{
+			AccessibilityAnnouncer.TestAccessibilityImpl = previous;
+		}
+#endif
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27959")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Wasm)]
+	public async Task When_Pointer_Enters_TextBlock_Then_Nothing_Is_Announced()
+	{
+		var textBlock = new TextBlock { Text = "Hovered text" };
+		var bounds = await UITestHelper.Load(textBlock);
+
+#if HAS_UNO
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+		using var mouse = injector.GetMouse();
+		mouse.MoveTo(new Point(bounds.Right + 50, bounds.Bottom + 50));
+		await UITestHelper.WaitForIdle();
+
+		var entered = 0;
+		textBlock.PointerEntered += (_, _) => entered++;
+
+		var implementation = new RecordingAccessibility();
+		var previous = AccessibilityAnnouncer.TestAccessibilityImpl;
+		try
+		{
+			AccessibilityAnnouncer.TestAccessibilityImpl = implementation;
+
+			mouse.MoveTo(textBlock.GetAbsoluteCenter());
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreEqual(1, entered);
+			Assert.IsNull(implementation.LastPoliteMessage);
+			Assert.IsNull(implementation.LastAssertiveMessage);
 		}
 		finally
 		{
