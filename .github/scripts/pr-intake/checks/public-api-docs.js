@@ -1,6 +1,7 @@
 'use strict';
 
 const { pass, fail, pending, skip } = require('./helpers');
+const { code } = require('../markdown');
 
 // Product code only: no generated stubs, tests, samples, generators or build scripts.
 const PRODUCT_FILE = /^src\/.*\.cs$/;
@@ -44,7 +45,7 @@ module.exports = {
 		for (const { file, names } of candidates) {
 			const content = await ctx.getFileContent(file.filename);
 			if (!content) {
-				return pending(`Could not read ${file.filename} to check its namespace`);
+				return pending(`Could not read ${code(file.filename)} to check its namespace`);
 			}
 			const namespace = NAMESPACE.exec(content)?.[1];
 			if (namespace && !WINUI_NAMESPACE.test(namespace)) {

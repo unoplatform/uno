@@ -1,6 +1,7 @@
 'use strict';
 
 const { pass, fail } = require('./helpers');
+const { code } = require('../markdown');
 
 module.exports = {
 	id: 'target-branch',
@@ -9,11 +10,11 @@ module.exports = {
 	evaluate(ctx) {
 		const base = ctx.pr.baseRef;
 		if (ctx.config.allowedBaseBranches.some(p => p.test(base))) {
-			return pass(`Targets \`${base}\``);
+			return pass(`Targets ${code(base)}`);
 		}
 		if (ctx.stackParent) {
 			return pass(`Stacked on #${ctx.stackParent.number}`);
 		}
-		return fail(`Targets \`${base}\``);
+		return fail(`Targets ${code(base)}`);
 	},
 };

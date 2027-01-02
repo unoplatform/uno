@@ -1,5 +1,7 @@
 'use strict';
 
+const { text } = require('./markdown');
+
 /**
  * Runs every check. A check that throws is reported as pending, so a bug in one
  * check never drafts a PR.
@@ -11,7 +13,7 @@ async function evaluateChecks(checks, ctx, state) {
 		try {
 			result = await check.evaluate(ctx);
 		} catch (err) {
-			result = { status: 'pending', summary: `Could not be evaluated: ${err.message}` };
+			result = { status: 'pending', summary: `Could not be evaluated: ${text(err.message)}` };
 		}
 		const waiver = state.waivers[check.id];
 		results.push({

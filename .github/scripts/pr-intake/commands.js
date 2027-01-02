@@ -1,6 +1,7 @@
 'use strict';
 
 const { findCheck } = require('./checks');
+const { code } = require('./markdown');
 
 /**
  * @typedef {object} CommandDefinition
@@ -27,7 +28,7 @@ const COMMANDS = [
 			}
 			const check = findCheck(checks, name);
 			if (!check) {
-				return { ok: false, message: `Unknown check \`${name}\`. Known checks: ${checks.map(c => `\`${c.title}\``).join(', ')}.` };
+				return { ok: false, message: `Unknown check ${code(name)}. Known checks: ${checks.map(c => `\`${c.title}\``).join(', ')}.` };
 			}
 			if (check.waivable === false) {
 				return { ok: false, message: `\`${check.title}\` can't be ignored.` };

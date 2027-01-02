@@ -1,26 +1,27 @@
 'use strict';
 
 const { DASHBOARD_MARKER, serializeState } = require('./state');
+const { code, text } = require('./markdown');
 
 const ICONS = { pass: '✅', fail: '❌', pending: '⏳', skip: '➖', waived: '🙈' };
 
-/** Neutralizes HTML and @-mentions in text that may come from users. */
-function sanitize(text) {
-	return String(text ?? '')
+/** Neutralizes HTML and @-mentions. Markdown stays: wrap user text in `code` or `text` first. */
+function sanitize(markdown) {
+	return String(markdown ?? '')
 		.replace(/[\r\n]+/g, ' ')
 		.replace(/</g, '&lt;')
 		.replace(/>/g, '&gt;')
 		.replace(/@(?=[\w-])/g, '@​');
 }
 
-/** Sanitizes text for a Markdown table cell, which also needs backslashes and pipes escaped. */
-function cell(text) {
-	return sanitize(text).replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+/** Sanitizes Markdown for a table cell, which also needs backslashes and pipes escaped. */
+function cell(markdown) {
+	return sanitize(markdown).replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 }
 
 function row(result) {
 	if (result.waiver) {
-		return `| ${ICONS.waived} | ${result.title} | Ignored by \`${cell(result.waiver.by)}\`: ${cell(result.waiver.reason)} |`;
+		return `| ${ICONS.waived} | ${result.title} | Ignored by ${cell(code(result.waiver.by))}: ${cell(text(result.waiver.reason))} |`;
 	}
 	return `| ${ICONS[result.status] ?? '❔'} | ${result.title} | ${cell(result.summary)} |`;
 }
@@ -41,7 +42,7 @@ function renderDashboard({ results, decision, state, enforce, drafted, draftErro
 		if (drafted) {
 			lines.push('', '**This PR was converted to draft** because of the failing checks below. Fix them, then click **Ready for review**.');
 		} else if (draftError) {
-			lines.push('', `This PR should be in draft, but converting it failed: ${sanitize(draftError)}`);
+			lines.push('', `This PR should be in draft, but converting it failed: ${sanitize(text(draftError))}`);
 		} else if (!enforce && decision.failing.some(r => r.draftOnFail)) {
 			lines.push('', '_Dry run: once enforcement is enabled, PRs with failing checks are converted to draft._');
 		}
@@ -77,7 +78,7 @@ function renderDashboard({ results, decision, state, enforce, drafted, draftErro
 }
 
 function renderCommandReply(outcomes, trigger) {
-	return outcomes.map(o => `${o.ok ? '✅' : '⚠️'} \`${sanitize(o.command)}\`: ${sanitize(o.message)}`).join('\n')
+	return outcomes.map(o => `${o.ok ? '✅' : '⚠️'} ${sanitize(code(o.command))}: ${sanitize(o.message)}`).join('\n')
 		+ `\n\n<sub>PR intake bot · \`${trigger} recheck\` re-runs the checks</sub>`;
 }
 

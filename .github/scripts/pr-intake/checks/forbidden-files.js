@@ -1,6 +1,7 @@
 'use strict';
 
 const { pass, fail } = require('./helpers');
+const { code } = require('../markdown');
 
 module.exports = {
 	id: 'forbidden-files',
@@ -14,7 +15,7 @@ module.exports = {
 			}
 			const rule = ctx.config.forbiddenFiles.find(r => r.pattern.test(file.filename));
 			if (rule) {
-				found.push(`\`${file.filename}\` (${rule.reason})`);
+				found.push(`${code(file.filename)} (${rule.reason})`);
 			}
 		}
 		return found.length === 0 ? pass('None') : fail(found.join(', '));
