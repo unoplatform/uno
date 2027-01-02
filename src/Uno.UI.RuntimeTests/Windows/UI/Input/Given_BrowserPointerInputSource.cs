@@ -162,6 +162,40 @@ public class Given_BrowserPointerInputSource
 			results);
 	}
 
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24703")]
+	public void When_Modifiers_Change_Then_Held_Back_WheelDelta_Ignores_Last_Result()
+	{
+		// An app that only handles Ctrl+wheel. Its ticks must not zoom the page while they are held back.
+		var type = ResolveBrowserPointerInputSourceType();
+		var source = CreateUninitializedSource(type);
+		TypedEventHandler<object, PointerEventArgs> handler = (_, e) => e.Handled = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control);
+
+		var wheelChanged = type.GetEvent("PointerWheelChanged")!;
+		wheelChanged.AddEventHandler(source, handler);
+
+		var results = new List<int>();
+		try
+		{
+			results.Add(RaiseWheelEvent(type, source, wheelDeltaX: 0, wheelDeltaY: -1));
+			for (var i = 0; i < 3; i++)
+			{
+				results.Add(RaiseWheelEvent(type, source, wheelDeltaX: 0, wheelDeltaY: -0.4, ctrl: true));
+			}
+		}
+		finally
+		{
+			// Without Ctrl, so the modifier state synced from the events does not leak to other tests.
+			results.Add(RaiseWheelEvent(type, source, wheelDeltaX: 0, wheelDeltaY: -0.4));
+			wheelChanged.RemoveEventHandler(source, handler);
+		}
+
+		const int Ok = 0;
+		const int PreventDefault = 2;
+		CollectionAssert.AreEqual(new[] { Ok, PreventDefault, PreventDefault, PreventDefault, PreventDefault }, results);
+	}
+
 	private static List<int> RaiseWheelEvents(double wheelDeltaX, double wheelDeltaY, int count, bool handled = false, List<int>? results = null)
 	{
 		var type = ResolveBrowserPointerInputSourceType();
@@ -179,30 +213,10 @@ public class Given_BrowserPointerInputSource
 
 		try
 		{
-			var onNativeEvent = type.GetMethod("OnNativeEvent", BindingFlags.NonPublic | BindingFlags.Static)!;
 			for (var i = 0; i < count; i++)
 			{
-				var result = onNativeEvent.Invoke(null, new object[]
-				{
-					source,
-					(byte)Wheel,
-					/* timestamp */ 0d,
-					/* deviceType */ (int)Windows.Devices.Input.PointerDeviceType.Mouse,
-					/* pointerId */ 1d,
-					/* x */ 0d,
-					/* y */ 0d,
-					/* ctrl */ false,
-					/* shift */ false,
-					/* alt */ false,
-					/* meta */ false,
-					/* buttons */ 0,
-					/* buttonUpdate */ 0,
-					/* pressure */ 0.5d,
-					wheelDeltaX,
-					wheelDeltaY,
-					/* hasRelatedTarget */ false,
-				});
-				results?.Add((int)result!);
+				var result = RaiseWheelEvent(type, source, wheelDeltaX, wheelDeltaY);
+				results?.Add(result);
 			}
 		}
 		finally
@@ -211,6 +225,31 @@ public class Given_BrowserPointerInputSource
 		}
 
 		return deltas;
+	}
+
+	private static int RaiseWheelEvent(Type type, object source, double wheelDeltaX, double wheelDeltaY, bool ctrl = false)
+	{
+		var onNativeEvent = type.GetMethod("OnNativeEvent", BindingFlags.NonPublic | BindingFlags.Static)!;
+		return (int)onNativeEvent.Invoke(null, new object[]
+		{
+			source,
+			(byte)Wheel,
+			/* timestamp */ 0d,
+			/* deviceType */ (int)Windows.Devices.Input.PointerDeviceType.Mouse,
+			/* pointerId */ 1d,
+			/* x */ 0d,
+			/* y */ 0d,
+			ctrl,
+			/* shift */ false,
+			/* alt */ false,
+			/* meta */ false,
+			/* buttons */ 0,
+			/* buttonUpdate */ 0,
+			/* pressure */ 0.5d,
+			wheelDeltaX,
+			wheelDeltaY,
+			/* hasRelatedTarget */ false,
+		})!;
 	}
 
 	private static Type ResolveBrowserPointerInputSourceType()
