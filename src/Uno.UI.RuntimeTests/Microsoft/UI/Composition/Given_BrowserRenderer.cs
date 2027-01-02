@@ -19,6 +19,7 @@ public class Given_BrowserRenderer
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26040")]
 	public async Task When_Resize_Undone_Within_A_Frame_Then_Canvas_Repainted()
 	{
 		const string Red = "255,0,0,255";

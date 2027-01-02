@@ -16,6 +16,7 @@ public class Given_SkiaPresentSession
 	private static readonly SKColor Repainted = SKColors.Blue;
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26040")]
 	public void When_Damage_Is_Fractional_Then_Edge_Pixels_Are_Fully_Repainted()
 	{
 		using var bitmap = Repaint(new Rect(10.5, 10.5, 9, 9));
@@ -29,6 +30,7 @@ public class Given_SkiaPresentSession
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26040")]
 	public void When_Several_Fractional_Damage_Rects_Then_Edges_Are_Not_Blended()
 	{
 		using var bitmap = Repaint(new Rect(2.25, 2.25, 4.5, 4.5), new Rect(20.75, 3.5, 5, 5));
