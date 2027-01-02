@@ -337,6 +337,9 @@ namespace Microsoft.UI.Xaml
 			set
 			{
 				_resources = value;
+
+				// MUX: CApplication::SetValue invalidates the implicit styles of every root (application.cpp).
+				ResourceDictionary.InvalidateImplicitStyleScope();
 				_resources.InvalidateNotFoundCache(true);
 			}
 		}
