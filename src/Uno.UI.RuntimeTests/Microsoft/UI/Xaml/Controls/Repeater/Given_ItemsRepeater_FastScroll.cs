@@ -11,6 +11,7 @@ using Windows.UI;
 using Windows.UI.Input.Preview.Injection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -868,6 +869,253 @@ public class Given_ItemsRepeater_FastScroll
 #endif
 	}
 
+	// WinUI puts the whole thumb drag in an "intermediate view changed mode" (ScrollViewer_Partial.cpp,
+	// HandleVerticalScroll / HandleHorizontalScroll): every ThumbTrack raises ViewChanged(IsIntermediate=true),
+	// and EndScroll raises the final, non-intermediate one even though the offset doesn't move.
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow(Orientation.Vertical)]
+	[DataRow(Orientation.Horizontal)]
+	public async Task When_ScrollBarThumbDragged_Then_ViewChangedIsIntermediateUntilRelease(Orientation orientation)
+	{
+#if HAS_UNO
+		using var cleanup = UITestHelper.ResetWindowContent();
+		var scroller = await LoadThumbDragSutAsync(new Border { Width = 2000, Height = 2000 });
+		var intermediateFlags = new List<bool>();
+		scroller.ViewChanged += (_, e) => intermediateFlags.Add(e.IsIntermediate);
+
+		for (var i = 1; i <= 5; i++)
+		{
+			RaiseScroll(scroller, orientation, ScrollEventType.ThumbTrack, i * 20.0);
+			await TestServices.WindowHelper.WaitForIdle();
+		}
+
+		intermediateFlags.Should().Equal(new[] { true, true, true, true, true },
+			"each of the 5 ThumbTrack ticks must raise exactly one intermediate ViewChanged");
+
+		intermediateFlags.Clear();
+		// ScrollBar raises EndScroll with its current Value, i.e. the last ThumbTrack value.
+		RaiseScroll(scroller, orientation, ScrollEventType.EndScroll, 100.0);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		intermediateFlags.Should().Equal(new[] { false },
+			"releasing the thumb (EndScroll) must raise exactly one final, non-intermediate ViewChanged");
+		GetOffset(scroller, orientation).Should().BeApproximately(100.0, 0.5, "EndScroll must not move the offset");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow(Orientation.Vertical)]
+	[DataRow(Orientation.Horizontal)]
+	public async Task When_ScrollBarThumbDragged_With_SnapPoints_Then_SnapsOnce_On_Release(Orientation orientation)
+	{
+#if HAS_UNO
+		using var cleanup = UITestHelper.ResetWindowContent();
+		var panel = new StackPanel { Orientation = orientation };
+		for (var i = 0; i < 20; i++)
+		{
+			panel.Children.Add(new Border { Width = 100, Height = 100 });
+		}
+
+		var scroller = await LoadThumbDragSutAsync(panel);
+		scroller.VerticalSnapPointsType = SnapPointsType.Mandatory;
+		scroller.HorizontalSnapPointsType = SnapPointsType.Mandatory;
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var intermediateFlags = new List<bool>();
+		scroller.ViewChanged += (_, e) => intermediateFlags.Add(e.IsIntermediate);
+
+		for (var i = 1; i <= 4; i++)
+		{
+			RaiseScroll(scroller, orientation, ScrollEventType.ThumbTrack, i * 20.0);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			GetOffset(scroller, orientation).Should().BeApproximately(i * 20.0, 0.5, "the content must follow the thumb during the drag");
+		}
+
+		RaiseScroll(scroller, orientation, ScrollEventType.EndScroll, 80.0);
+		await TestServices.WindowHelper.WaitForIdle();
+		// Also cover the delayed snapping, which must have nothing left to do.
+		await Task.Delay(Uno.UI.FeatureConfiguration.ScrollViewer.SnapDelay + TimeSpan.FromMilliseconds(200));
+		await TestServices.WindowHelper.WaitForIdle();
+
+		GetOffset(scroller, orientation).Should().BeApproximately(100.0, 0.5, "releasing the thumb must snap to the closest snap point");
+		intermediateFlags.Count(f => !f).Should().Be(1, "the release must raise a single non-intermediate ViewChanged");
+		intermediateFlags[^1].Should().BeFalse("the non-intermediate ViewChanged must close the sequence");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_ScrollBar_Detached_During_ThumbDrag_Then_Later_ViewChanged_Is_Not_Intermediate(bool swapTemplate)
+	{
+#if HAS_UNO
+		using var cleanup = UITestHelper.ResetWindowContent();
+		var scroller = await LoadThumbDragSutAsync(new Border { Width = 2000, Height = 2000 });
+		RaiseScroll(scroller, Orientation.Vertical, ScrollEventType.ThumbTrack, 20.0);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		// Either way the ScrollViewer detaches from the ScrollBar, so its EndScroll never comes.
+		if (swapTemplate)
+		{
+			var template = scroller.Template;
+			scroller.Template = null;
+			await TestServices.WindowHelper.WaitForIdle();
+			scroller.Template = template;
+			await TestServices.WindowHelper.WaitForIdle();
+		}
+		else
+		{
+			TestServices.WindowHelper.WindowContent = null;
+			await TestServices.WindowHelper.WaitForIdle();
+			await UITestHelper.Load(scroller);
+		}
+
+		var intermediateFlags = new List<bool>();
+		scroller.ViewChanged += (_, e) => intermediateFlags.Add(e.IsIntermediate);
+		scroller.ChangeView(null, 200, null, disableAnimation: true);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		intermediateFlags.Should().NotBeEmpty();
+		intermediateFlags.Should().OnlyContain(f => !f, "the interrupted thumb drag is over");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_ScrollBarThumbDragged_Before_Delayed_Snap_Then_Content_Stays_Under_Thumb()
+	{
+#if HAS_UNO
+		using var cleanup = UITestHelper.ResetWindowContent();
+		var panel = new StackPanel();
+		for (var i = 0; i < 20; i++)
+		{
+			panel.Children.Add(new Border { Width = 100, Height = 100 });
+		}
+
+		var scroller = await LoadThumbDragSutAsync(panel);
+		scroller.VerticalSnapPointsType = SnapPointsType.Mandatory;
+		await TestServices.WindowHelper.WaitForIdle();
+
+		// Arms the delayed snapping, which is still pending when the drag starts.
+		scroller.ChangeView(null, 100, null, disableAnimation: true);
+		RaiseScroll(scroller, Orientation.Vertical, ScrollEventType.ThumbTrack, 340.0);
+		await Task.Delay(Uno.UI.FeatureConfiguration.ScrollViewer.SnapDelay + TimeSpan.FromMilliseconds(500));
+		await TestServices.WindowHelper.WaitForIdle();
+
+		scroller.VerticalOffset.Should().BeApproximately(340.0, 0.5, "a snap scheduled before the drag must not move the content away from the thumb");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
+#if HAS_UNO
+	private static async Task<ScrollViewer> LoadThumbDragSutAsync(FrameworkElement content)
+	{
+		ScrollViewer scroller = new()
+		{
+			Width = 300,
+			Height = 300,
+			HorizontalScrollMode = ScrollMode.Enabled,
+			HorizontalScrollBarVisibility = ScrollBarVisibility.Visible,
+			VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
+			Content = content,
+		};
+		await UITestHelper.Load(scroller);
+
+		return scroller;
+	}
+
+	private static void RaiseScroll(ScrollViewer scroller, Orientation orientation, ScrollEventType type, double value)
+	{
+		ScrollEventArgs args = new() { ScrollEventType = type, NewValue = value };
+		if (orientation == Orientation.Vertical)
+		{
+			scroller.OnVerticalScrollBarScrolled(scroller, args);
+		}
+		else
+		{
+			scroller.OnHorizontalScrollBarScrolled(scroller, args);
+		}
+	}
+
+	private static double GetOffset(ScrollViewer scroller, Orientation orientation)
+		=> orientation == Orientation.Vertical ? scroller.VerticalOffset : scroller.HorizontalOffset;
+#endif
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_EffectiveViewportShiftIsSubPixel_Then_MeasureIsSkipped()
+	{
+#if HAS_UNO
+		using var cleanup = UITestHelper.ResetWindowContent();
+		// Parity guard: the repeater port on master already has this tolerance.
+		// WinUI tolerates viewport jitter below 0.01px (ViewportManager.cpp,
+		// UpdateViewport's roundingTolerance) so a fractional scroll tick doesn't re-measure the
+		// whole repeater. Drives ItemsRepeater.RaiseEffectiveViewportChanged directly so the test
+		// doesn't depend on the compositor producing an exact sub-pixel viewport.
+		var items = Enumerable.Range(0, 50).Select(i => new ItemModel(i, 40, ColorForIndex(i))).ToArray();
+		var source = new ObservableCollection<ItemModel>(items);
+		var layout = new CountingStackLayout { Orientation = Orientation.Vertical };
+		var template = (DataTemplate)XamlReader.Load(ItemTemplateXaml);
+
+		ItemsRepeater repeater = new()
+		{
+			ItemsSource = source,
+			Layout = layout,
+			ItemTemplate = template,
+			// Cache buffer growth (ViewportManager.RegisterCacheBuildWork) schedules its own
+			// idle-driven InvalidateMeasure calls independent of viewport changes; disabling it keeps
+			// the measure count in this test attributable only to the viewport deltas under test.
+			HorizontalCacheLength = 0,
+			VerticalCacheLength = 0,
+		};
+
+		ScrollViewer scroller = new()
+		{
+			Width = 300,
+			Height = 600,
+			Content = repeater,
+		};
+
+		var sut = new SutHandle(scroller, repeater, source);
+		await LoadAsync(sut);
+
+		// Seed a known viewport so the deltas below are measured from a fixed starting point.
+		repeater.RaiseEffectiveViewportChanged(new EffectiveViewportChangedEventArgs(new Rect(0, 0, 300, 600)));
+		repeater.UpdateLayout();
+		await TestServices.WindowHelper.WaitForIdle();
+		var countAfterSeed = layout.MeasureCount;
+
+		// Sub-tolerance shift (0.005 < the 0.01 rounding tolerance) must not invalidate measure.
+		repeater.RaiseEffectiveViewportChanged(new EffectiveViewportChangedEventArgs(new Rect(0, 0.005, 300, 600)));
+		repeater.UpdateLayout();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		layout.MeasureCount.Should().Be(countAfterSeed,
+			"a viewport shift below the 0.01px rounding tolerance must not invalidate measure (WinUI parity)");
+
+		// A real shift must still invalidate measure.
+		repeater.RaiseEffectiveViewportChanged(new EffectiveViewportChangedEventArgs(new Rect(0, 5, 300, 600)));
+		repeater.UpdateLayout();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		layout.MeasureCount.Should().BeGreaterThan(countAfterSeed,
+			"a real viewport shift must still invalidate measure");
+#else
+		Assert.Inconclusive("not applicable for winappsdk: no backdoor available");
+#endif
+	}
+
 	// ----- helpers -----
 
 	// Mixed-template sample SUT: mimics the studio.live multi-template subagent markdown UI's
@@ -1204,4 +1452,18 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	private sealed record SutHandle(ScrollViewer Scroller, ItemsRepeater Repeater, ObservableCollection<ItemModel> Source);
+
+#if HAS_UNO
+	// Counts MeasureOverride calls so a test can assert a viewport change did (or didn't) trigger one.
+	private sealed class CountingStackLayout : StackLayout
+	{
+		public int MeasureCount { get; private set; }
+
+		protected internal override Size MeasureOverride(VirtualizingLayoutContext context, Size availableSize)
+		{
+			MeasureCount++;
+			return base.MeasureOverride(context, availableSize);
+		}
+	}
+#endif
 }

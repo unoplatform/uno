@@ -117,6 +117,8 @@ namespace Microsoft.UI.Xaml.Controls
 			base.OnUnloaded();
 
 			DetachScrollBars();
+			// A detached ScrollBar can't deliver the EndScroll of a thumb drag in progress.
+			LeaveIntermediateViewChangedMode(raiseFinalViewChanged: true);
 			ResetScrollIndicator();
 
 			OnUnloadedPartial();
@@ -940,6 +942,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			// Cleanup previous template
 			DetachScrollBars();
+			LeaveIntermediateViewChangedMode(raiseFinalViewChanged: true);
 
 			base.OnApplyTemplate();
 
@@ -1188,15 +1191,10 @@ namespace Microsoft.UI.Xaml.Controls
 			// recompute coerces toward this offset instead of snapping back to a stale programmatic one.
 			_verticalOffsetIntent = ValidateVerticalOffsetIntent(offset);
 
-			ChangeViewCore(
-				horizontalOffset: null,
-				verticalOffset: offset,
-				zoomFactor: null,
-				disableAnimation: immediate,
-				shouldSnap: true);
+			ChangeViewFromScrollBar(horizontalOffset: null, verticalOffset: offset, e.ScrollEventType, disableAnimation: immediate);
 		}
 
-		private void OnHorizontalScrollBarScrolled(object sender, ScrollEventArgs e)
+		internal void OnHorizontalScrollBarScrolled(object sender, ScrollEventArgs e)
 		{
 			// We animate only if the user clicked in the scroll bar, and disable otherwise
 			// (especially, we disable animation when dragging the thumb)
@@ -1216,12 +1214,64 @@ namespace Microsoft.UI.Xaml.Controls
 			// Arm the intent — see OnVerticalScrollBarScrolled.
 			_horizontalOffsetIntent = ValidateHorizontalOffsetIntent(offset);
 
+			ChangeViewFromScrollBar(horizontalOffset: offset, verticalOffset: null, e.ScrollEventType, disableAnimation: immediate);
+		}
+
+		private void ChangeViewFromScrollBar(double? horizontalOffset, double? verticalOffset, ScrollEventType scrollEventType, bool disableAnimation)
+		{
+			var isThumbTrack = scrollEventType == ScrollEventType.ThumbTrack;
+			if (isThumbTrack)
+			{
+				EnterIntermediateViewChangedMode();
+			}
+
+			// Snapping is deferred to EndScroll so it doesn't fight the thumb on every drag tick.
 			ChangeViewCore(
-				horizontalOffset: offset,
-				verticalOffset: null,
+				horizontalOffset,
+				verticalOffset,
 				zoomFactor: null,
-				disableAnimation: immediate,
-				shouldSnap: true);
+				disableAnimation,
+				shouldSnap: !isThumbTrack);
+
+			if (scrollEventType == ScrollEventType.EndScroll)
+			{
+				LeaveIntermediateViewChangedMode(raiseFinalViewChanged: true);
+			}
+		}
+
+		// Called at the beginning of an operation that may cause several ViewChanged events, like a thumb drag.
+		private void EnterIntermediateViewChangedMode()
+		{
+			if (!_isInIntermediateViewChangedMode)
+			{
+				_isInIntermediateViewChangedMode = true;
+
+				// This flag is set to True the first time ViewChanged is raised during this multi-notification operation.
+				_isViewChangedRaisedInIntermediateMode = false;
+
+				// A snap scheduled by an earlier scroll would move the content away from the thumb.
+				_snapPointsTimer?.Stop();
+			}
+		}
+
+		// Called at the end of an operation that may have caused several ViewChanged events, like a thumb drag.
+		private void LeaveIntermediateViewChangedMode(bool raiseFinalViewChanged)
+		{
+			if (_isInIntermediateViewChangedMode)
+			{
+				_isInIntermediateViewChangedMode = false;
+
+				if (_isViewChangedRaisedInIntermediateMode)
+				{
+					_isViewChangedRaisedInIntermediateMode = false;
+
+					if (raiseFinalViewChanged)
+					{
+						// Mark the end of a multi-notification operation
+						RaiseViewChanged(isIntermediate: false);
+					}
+				}
+			}
 		}
 		#endregion
 
@@ -1246,8 +1296,7 @@ namespace Microsoft.UI.Xaml.Controls
 					// we want to cancel any pending snapping, to prevent snapping to occur mid-scroll.
 					_snapPointsTimer?.Stop();
 				}
-				if (!isIntermediate
-					)
+				if (!isIntermediate && !_isInIntermediateViewChangedMode)
 				{
 					if (HorizontalSnapPointsType != SnapPointsType.None
 						|| VerticalSnapPointsType != SnapPointsType.None)
@@ -1288,6 +1337,8 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		#region Deferred update (i.e. ViewChanged) support
+		private bool _isInIntermediateViewChangedMode;
+		private bool _isViewChangedRaisedInIntermediateMode;
 		private bool _hasPendingUpdate;
 		private double _pendingHorizontalOffset;
 		private double _pendingVerticalOffset;
@@ -1346,6 +1397,19 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			UpdatePartial(isIntermediate);
+
+			RaiseViewChanged(isIntermediate || _isInIntermediateViewChangedMode);
+		}
+
+		private void RaiseViewChanged(bool isIntermediate)
+		{
+			if (_isInIntermediateViewChangedMode)
+			{
+				// ViewChanged is raised during an 'intermediate mode'
+				// This means that ViewChanged with IsIntermediate==False needs to be raised
+				// at the end of this 'intermediate mode'.
+				_isViewChangedRaisedInIntermediateMode = true;
+			}
 
 			ViewChanged?.Invoke(this, new ScrollViewerViewChangedEventArgs { IsIntermediate = isIntermediate });
 		}
