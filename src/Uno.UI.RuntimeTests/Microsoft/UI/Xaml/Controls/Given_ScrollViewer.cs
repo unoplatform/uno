@@ -1465,11 +1465,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(Windows.System.VirtualKey.End, 1825)]
 		public async Task When_ScrollInDirection_Animated(Windows.System.VirtualKey key, double expectedOffset)
 		{
-			var (sut, viewChanges) = await LoadKeyboardScrollViewer();
+			await RunKeyboardScrollTest(async (sut, viewChanges) =>
+			{
+				sut.ScrollInDirection(key, animate: true);
 
-			sut.ScrollInDirection(key, animate: true);
-
-			await AssertAnimatedScroll(sut, viewChanges, expectedOffset);
+				await AssertAnimatedScroll(sut, viewChanges, expectedOffset);
+			});
 		}
 
 		[TestMethod]
@@ -1479,31 +1480,53 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(Windows.System.VirtualKey.End, 1825, 0)] // PageEnd scrolls horizontally
 		public async Task When_ScrollInDirection_Not_Animated(Windows.System.VirtualKey key, double expectedHorizontalOffset, double expectedVerticalOffset)
 		{
-			var (sut, viewChanges) = await LoadKeyboardScrollViewer();
+			await RunKeyboardScrollTest(async (sut, viewChanges) =>
+			{
+				sut.ScrollInDirection(key, animate: false);
 
-			sut.ScrollInDirection(key, animate: false);
-
-			await AssertInstantScroll(sut, viewChanges, expectedVerticalOffset);
-			sut.HorizontalOffset.Should().BeApproximately(expectedHorizontalOffset, 1);
+				await AssertInstantScroll(sut, viewChanges, expectedVerticalOffset);
+				sut.HorizontalOffset.Should().BeApproximately(expectedHorizontalOffset, 1);
+			});
 		}
 
 		[TestMethod]
 		[RunsOnUIThread]
 		public async Task When_ScrollInDirection_Animated_And_Animations_Disabled()
 		{
-			var (sut, viewChanges) = await LoadKeyboardScrollViewer();
-
-			ScrollViewer.IsAnimationEnabledOverride = false;
-			try
+			await RunKeyboardScrollTest(async (sut, viewChanges) =>
 			{
+				ScrollViewer.IsAnimationEnabledOverride = false;
+
 				sut.ScrollInDirection(Windows.System.VirtualKey.PageDown, animate: true);
 
 				await AssertInstantScroll(sut, viewChanges, 175);
-			}
-			finally
+			});
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_ScrollInDirection_Animated_Reversed(bool inFlight)
+		{
+			await RunKeyboardScrollTest(async (sut, viewChanges) =>
 			{
-				ScrollViewer.IsAnimationEnabledOverride = null;
-			}
+				sut.ScrollInDirection(Windows.System.VirtualKey.PageDown, animate: true);
+
+				if (inFlight)
+				{
+					await UITestHelper.WaitFor(() => sut.VerticalOffset > 0, timeoutMS: 3000);
+					sut.VerticalOffset.Should().BeLessThan(175);
+				}
+
+				sut.ScrollInDirection(Windows.System.VirtualKey.PageUp, animate: true);
+
+				await UITestHelper.WaitFor(() => viewChanges is [.., (_, false)] || sut.VerticalOffset == 0, timeoutMS: 3000);
+				await UITestHelper.WaitForIdle(waitForCompositionAnimations: true);
+
+				sut.VerticalOffset.Should().BeApproximately(0, 1);
+				viewChanges.Should().NotContain(c => c.Offset > 174, "the first scroll should be replaced before it gets to its target");
+			});
 		}
 
 		[TestMethod]
@@ -1512,14 +1535,38 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(false)]
 		public async Task When_ScrollInDirection_RightToLeft(bool animate)
 		{
-			var (sut, _) = await LoadKeyboardScrollViewer();
-			sut.FlowDirection = FlowDirection.RightToLeft;
-			await WindowHelper.WaitForIdle();
+			await RunKeyboardScrollTest(async (sut, _) =>
+			{
+				sut.FlowDirection = FlowDirection.RightToLeft;
+				await WindowHelper.WaitForIdle();
 
-			// Left moves towards the visual left, which is the far end of a mirrored ScrollViewer.
-			sut.ScrollInDirection(Windows.System.VirtualKey.Left, animate);
+				// Left moves towards the visual left, which is the far end of a mirrored ScrollViewer.
+				sut.ScrollInDirection(Windows.System.VirtualKey.Left, animate);
+				await WaitForOffsets(sut, animate ? 26 : 16, 0);
 
-			await UITestHelper.WaitFor(() => sut.HorizontalOffset > 0, timeoutMS: 3000);
+				sut.ScrollInDirection(Windows.System.VirtualKey.Right, animate);
+				await WaitForOffsets(sut, 0, 0);
+			});
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		// WinAppSDK: KeyboardHelper is a no-op there.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_Keyboard_Scroll_RightToLeft()
+		{
+			await RunKeyboardScrollTest(async (sut, _) =>
+			{
+				sut.FlowDirection = FlowDirection.RightToLeft;
+				sut.FindVisualChildByType<ItemsControl>().Focus(FocusState.Programmatic);
+				await WindowHelper.WaitForIdle();
+
+				await KeyboardHelper.Left();
+				await WaitForOffsets(sut, 26, 0);
+
+				await KeyboardHelper.Right();
+				await WaitForOffsets(sut, 0, 0);
+			});
 		}
 
 		[TestMethod]
@@ -1531,13 +1578,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Keyboard_Scroll_Animated(string keySequence, double expectedOffset)
 		{
-			var (sut, viewChanges) = await LoadKeyboardScrollViewer();
-			sut.FindVisualChildByType<ItemsControl>().Focus(FocusState.Programmatic);
-			await WindowHelper.WaitForIdle();
+			await RunKeyboardScrollTest(async (sut, viewChanges) =>
+			{
+				sut.FindVisualChildByType<ItemsControl>().Focus(FocusState.Programmatic);
+				await WindowHelper.WaitForIdle();
 
-			await KeyboardHelper.PressKeySequence(keySequence);
+				await KeyboardHelper.PressKeySequence(keySequence);
 
-			await AssertAnimatedScroll(sut, viewChanges, expectedOffset);
+				await AssertAnimatedScroll(sut, viewChanges, expectedOffset);
+			});
 		}
 
 		[TestMethod]
@@ -1546,24 +1595,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Keyboard_Scroll_And_Animations_Disabled()
 		{
-			var (sut, viewChanges) = await LoadKeyboardScrollViewer();
-			sut.FindVisualChildByType<ItemsControl>().Focus(FocusState.Programmatic);
-			await WindowHelper.WaitForIdle();
-
-			ScrollViewer.IsAnimationEnabledOverride = false;
-			try
+			await RunKeyboardScrollTest(async (sut, viewChanges) =>
 			{
+				sut.FindVisualChildByType<ItemsControl>().Focus(FocusState.Programmatic);
+				await WindowHelper.WaitForIdle();
+
+				ScrollViewer.IsAnimationEnabledOverride = false;
+
 				await KeyboardHelper.PageDown();
 
 				await AssertInstantScroll(sut, viewChanges, 175);
-			}
-			finally
-			{
-				ScrollViewer.IsAnimationEnabledOverride = null;
-			}
+			});
 		}
 
-		private static async Task<(ScrollViewer, List<(double Offset, bool IsIntermediate)>)> LoadKeyboardScrollViewer()
+		private static async Task RunKeyboardScrollTest(Func<ScrollViewer, List<(double Offset, bool IsIntermediate)>, Task> test)
 		{
 			var sut = new ScrollViewer
 			{
@@ -1580,12 +1625,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				}
 			};
 
-			await UITestHelper.Load(sut);
+			try
+			{
+				await UITestHelper.Load(sut);
 
-			var viewChanges = new List<(double Offset, bool IsIntermediate)>();
-			sut.ViewChanged += (_, e) => viewChanges.Add((sut.VerticalOffset, e.IsIntermediate));
+				var viewChanges = new List<(double Offset, bool IsIntermediate)>();
+				sut.ViewChanged += (_, e) => viewChanges.Add((sut.VerticalOffset, e.IsIntermediate));
 
-			return (sut, viewChanges);
+				await test(sut, viewChanges);
+			}
+			finally
+			{
+				ScrollViewer.IsAnimationEnabledOverride = null;
+				WindowHelper.WindowContent = null;
+			}
 		}
 
 		private static async Task AssertAnimatedScroll(ScrollViewer sut, List<(double Offset, bool IsIntermediate)> viewChanges, double expectedOffset)
