@@ -234,14 +234,27 @@ namespace Windows.Storage
 			Encoding systemEncoding;
 			if (encoding == null)
 			{
-				if (recognizeEncoding)
+				if (append && recognizeEncoding)
 				{
-					systemEncoding = await GetEncodingFromFileAsync(file);
+					// Keep the encoding of the existing file, but never write a
+					// byte order mark when appending, as on WinUI. This also
+					// covers appending to an empty file.
+					systemEncoding = WithoutByteOrderMark(await GetEncodingFromFileAsync(file));
+				}
+				else if (recognizeEncoding)
+				{
+					// Writing without an encoding is UTF-8 without a byte
+					// order mark on WinUI, whatever the file held before.
+					systemEncoding = new UTF8Encoding(false);
 				}
 				else
 				{
 					systemEncoding = Encoding.Default;
 				}
+			}
+			else if (append)
+			{
+				systemEncoding = WithoutByteOrderMark(UwpEncodingToSystemEncoding(encoding.Value));
 			}
 			else
 			{
@@ -326,6 +339,22 @@ namespace Windows.Storage
 			}
 
 			return Encoding.UTF8;
+		}
+
+
+		private static Encoding WithoutByteOrderMark(Encoding encoding)
+		{
+			switch (encoding.CodePage)
+			{
+				case 65001: // UTF-8
+					return new UTF8Encoding(false);
+				case 1200: // UTF-16LE
+					return new UnicodeEncoding(false, false);
+				case 1201: // UTF-16BE
+					return new UnicodeEncoding(true, false);
+				default:
+					return encoding;
+			}
 		}
 
 		private static string ConvertLinesToString(IEnumerable<string> lines) => string.Join(Environment.NewLine, lines) + Environment.NewLine;
