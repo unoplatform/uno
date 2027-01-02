@@ -18,7 +18,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 {
 	[TestClass]
 	[RunsOnUIThread]
-	public class Given_FrameworkElement_ThemeResources
+	public partial class Given_FrameworkElement_ThemeResources
 	{
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
@@ -141,22 +141,29 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				</Grid>
 				""");
 
-			WindowHelper.WindowContent = root;
-			await WindowHelper.WaitForLoaded(root);
-			await WindowHelper.WaitForIdle();
+			try
+			{
+				WindowHelper.WindowContent = root;
+				await WindowHelper.WaitForLoaded(root);
+				await WindowHelper.WaitForIdle();
 
-			var styled = (ContentControl)root.FindName("Styled");
-			var templatePart = (Border)VisualTreeHelper.GetChild((ContentControl)root.FindName("Templated"), 0);
+				var styled = (ContentControl)root.FindName("Styled");
+				var templatePart = (Border)VisualTreeHelper.GetChild((ContentControl)root.FindName("Templated"), 0);
 
-			// The nearest dictionary wins over the one the style and the template were declared in.
-			Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0xFF, 0x00), (styled.Background as SolidColorBrush)?.Color, "Style setter, Light");
-			Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0xFF, 0x00), (templatePart.Background as SolidColorBrush)?.Color, "Template part, Light");
+				// The nearest dictionary wins over the one the style and the template were declared in.
+				Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0xFF, 0x00), (styled.Background as SolidColorBrush)?.Color, "Style setter, Light");
+				Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0xFF, 0x00), (templatePart.Background as SolidColorBrush)?.Color, "Template part, Light");
 
-			root.RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Dark;
-			await WindowHelper.WaitForIdle();
+				root.RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Dark;
+				await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0x80, 0x00), (styled.Background as SolidColorBrush)?.Color, "Style setter, Dark");
-			Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0x80, 0x00), (templatePart.Background as SolidColorBrush)?.Color, "Template part, Dark");
+				Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0x80, 0x00), (styled.Background as SolidColorBrush)?.Color, "Style setter, Dark");
+				Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0x80, 0x00), (templatePart.Background as SolidColorBrush)?.Color, "Template part, Dark");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
 		}
 
 		[TestMethod]
@@ -204,19 +211,26 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				</Grid>
 				""");
 
-			WindowHelper.WindowContent = root;
-			await WindowHelper.WaitForLoaded(root);
-			await WindowHelper.WaitForIdle();
+			try
+			{
+				WindowHelper.WindowContent = root;
+				await WindowHelper.WaitForLoaded(root);
+				await WindowHelper.WaitForIdle();
 
-			var styled = (ContentControl)root.FindName("Styled");
-			Assert.AreEqual(Color.FromArgb(0xFF, 0xFF, 0x00, 0x00), (styled.Background as SolidColorBrush)?.Color);
+				var styled = (ContentControl)root.FindName("Styled");
+				Assert.AreEqual(Color.FromArgb(0xFF, 0xFF, 0x00, 0x00), (styled.Background as SolidColorBrush)?.Color);
 
-			((StackPanel)root.FindName("Plain")).Children.Remove(styled);
-			((StackPanel)root.FindName("Overriding")).Children.Add(styled);
-			await WindowHelper.WaitFor(() => styled.IsLoaded);
-			await WindowHelper.WaitForIdle();
+				((StackPanel)root.FindName("Plain")).Children.Remove(styled);
+				((StackPanel)root.FindName("Overriding")).Children.Add(styled);
+				await WindowHelper.WaitFor(() => styled.IsLoaded);
+				await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0xFF, 0x00), (styled.Background as SolidColorBrush)?.Color, "Re-entering resolves against the new ancestors");
+				Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0xFF, 0x00), (styled.Background as SolidColorBrush)?.Color, "Re-entering resolves against the new ancestors");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
 		}
 
 		// Differs from WinUI, whose Enter returns early because the element keeps its own theme and which has no
@@ -267,24 +281,31 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				</Grid>
 				""");
 
-			WindowHelper.WindowContent = root;
-			await WindowHelper.WaitForLoaded(root);
+			try
+			{
+				WindowHelper.WindowContent = root;
+				await WindowHelper.WaitForLoaded(root);
 
-			// A theme walk establishes the themes the Enter of the moved element compares.
-			root.RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Dark;
-			await WindowHelper.WaitForIdle();
-			root.RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Light;
-			await WindowHelper.WaitForIdle();
+				// A theme walk establishes the themes the Enter of the moved element compares.
+				root.RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Dark;
+				await WindowHelper.WaitForIdle();
+				root.RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Light;
+				await WindowHelper.WaitForIdle();
 
-			var styled = (ContentControl)root.FindName("Styled");
-			Assert.AreEqual(Color.FromArgb(0xFF, 0x80, 0x00, 0x00), (styled.Background as SolidColorBrush)?.Color);
+				var styled = (ContentControl)root.FindName("Styled");
+				Assert.AreEqual(Color.FromArgb(0xFF, 0x80, 0x00, 0x00), (styled.Background as SolidColorBrush)?.Color);
 
-			((StackPanel)root.FindName("Plain")).Children.Remove(styled);
-			((StackPanel)root.FindName("Overriding")).Children.Add(styled);
-			await WindowHelper.WaitFor(() => styled.IsLoaded);
-			await WindowHelper.WaitForIdle();
+				((StackPanel)root.FindName("Plain")).Children.Remove(styled);
+				((StackPanel)root.FindName("Overriding")).Children.Add(styled);
+				await WindowHelper.WaitFor(() => styled.IsLoaded);
+				await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0x80, 0x00), (styled.Background as SolidColorBrush)?.Color);
+				Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0x80, 0x00), (styled.Background as SolidColorBrush)?.Color);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
 		}
 
 		// Differs from WinUI, whose Enter returns early because the element keeps its own theme and which has no
@@ -330,29 +351,76 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				</Grid>
 				""");
 
-			WindowHelper.WindowContent = root;
-			await WindowHelper.WaitForLoaded(root);
-
-			// A theme walk establishes the parent theme that Enter compares.
-			root.RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Dark;
-			await WindowHelper.WaitForIdle();
-			root.RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Light;
-			await WindowHelper.WaitForIdle();
-
-			// Already Dark before it enters, so the theme block has nothing to walk. A Border has no default style
-			// whose references would be registered at Enter and trigger the Loading pass anyway.
-			var styled = new Border
+			try
 			{
-				Width = 20,
-				Height = 20,
-				RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Dark,
-				Style = (Microsoft.UI.Xaml.Style)root.Resources["ProbeStyle"],
-			};
-			((StackPanel)root.FindName("Overriding")).Children.Add(styled);
-			await WindowHelper.WaitFor(() => styled.IsLoaded);
-			await WindowHelper.WaitForIdle();
+				WindowHelper.WindowContent = root;
+				await WindowHelper.WaitForLoaded(root);
 
-			Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0x80, 0x00), (styled.Background as SolidColorBrush)?.Color);
+				// A theme walk establishes the parent theme that Enter compares.
+				root.RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Dark;
+				await WindowHelper.WaitForIdle();
+				root.RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Light;
+				await WindowHelper.WaitForIdle();
+
+				// Already Dark before it enters, so the theme block has nothing to walk. A Border has no default style
+				// whose references would be registered at Enter and trigger the Loading pass anyway.
+				var styled = new Border
+				{
+					Width = 20,
+					Height = 20,
+					RequestedTheme = Microsoft.UI.Xaml.ElementTheme.Dark,
+					Style = (Microsoft.UI.Xaml.Style)root.Resources["ProbeStyle"],
+				};
+				((StackPanel)root.FindName("Overriding")).Children.Add(styled);
+				await WindowHelper.WaitFor(() => styled.IsLoaded);
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0x80, 0x00), (styled.Background as SolidColorBrush)?.Color);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// As in WinUI, the reference is resolved when the part enters the tree, and not again when it loads.
+		[TestMethod]
+		public async Task When_Brush_Of_Template_Dictionary_Is_Replaced_After_Enter()
+		{
+			// Only the template can reach this dictionary, the element's ancestors can't.
+			var dictionary = new TemplateWithThemeResource();
+			Color? enteredColor = null;
+			var SUT = new TemplateAppliedControl { Template = (ControlTemplate)dictionary["ProbeTemplate"] };
+			SUT.TemplateApplied += (_, _) =>
+			{
+				enteredColor = GetPartColor();
+				dictionary["ProbeBrush"] = new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0xFF, 0x00));
+			};
+
+			try
+			{
+				await UITestHelper.Load(SUT);
+
+				Assert.AreEqual(Color.FromArgb(0xFF, 0xFF, 0x00, 0x00), enteredColor);
+				Assert.AreEqual(Color.FromArgb(0xFF, 0xFF, 0x00, 0x00), GetPartColor());
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+
+			Color? GetPartColor() => ((VisualTreeHelper.GetChild(SUT, 0) as Border)?.Background as SolidColorBrush)?.Color;
+		}
+
+		private sealed partial class TemplateAppliedControl : ContentControl
+		{
+			public event EventHandler TemplateApplied;
+
+			protected override void OnApplyTemplate()
+			{
+				base.OnApplyTemplate();
+				TemplateApplied?.Invoke(this, EventArgs.Empty);
+			}
 		}
 
 		private static async Task OpenAndCheckComboBox(ComboBox comboBox, Color expectedForeground, Color expectedBackground)
