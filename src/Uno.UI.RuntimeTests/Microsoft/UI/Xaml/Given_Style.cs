@@ -212,13 +212,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		/// <remarks>
-		/// The replacement is built up front: filling it inside the handler would already invalidate the scope.
+		/// The dictionary is filled up front, so merging it is the only change the handler makes.
 		/// </remarks>
 		[TestMethod]
 		[RunsOnUIThread]
-		public async Task When_ImplicitStyle_App_Resources_Replaced_In_Ancestor_Loading()
+		public async Task When_ImplicitStyle_Merged_In_Ancestor_Loading()
 		{
-			var replacement = new ResourceDictionary()
+			var merged = new ResourceDictionary()
 			{
 				[typeof(Border)] = new Style(typeof(Border))
 				{
@@ -228,8 +228,41 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 
 			var border = new Border();
 			var host = new StackPanel() { Width = 100, Height = 100, Children = { border } };
+			host.Loading += (_, _) => host.Resources.MergedDictionaries.Add(merged);
 
+			try
+			{
+				await UITestHelper.Load(host);
+
+				Assert.AreEqual("late", border.Tag);
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		/// <remarks>
+		/// The replacement is built up front: filling it inside the handler would already invalidate the scope.
+		/// It keeps the original resources, as WinUI re-applies the implicit styles of the whole app when they are replaced.
+		/// </remarks>
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_ImplicitStyle_App_Resources_Replaced_In_Ancestor_Loading()
+		{
 			var originalResources = Application.Current.Resources;
+			var replacement = new ResourceDictionary()
+			{
+				MergedDictionaries = { originalResources },
+				[typeof(Border)] = new Style(typeof(Border))
+				{
+					Setters = { new Setter(FrameworkElement.TagProperty, "late") },
+				},
+			};
+
+			var border = new Border();
+			var host = new StackPanel() { Width = 100, Height = 100, Children = { border } };
+
 			host.Loading += (_, _) => Application.Current.Resources = replacement;
 
 			try
@@ -241,6 +274,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			finally
 			{
 				Application.Current.Resources = originalResources;
+				replacement.MergedDictionaries.Clear();
 				TestServices.WindowHelper.WindowContent = null;
 			}
 		}
