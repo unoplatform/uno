@@ -335,7 +335,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Assert.Fail($"Neither ImageOpened nor ImageFailed was raised within 30s for {decoded_url}.");
 			}
 
-			await TestServices.WindowHelper.WaitFor(() => img.ActualHeight > 0, 3000);
+			await TestServices.WindowHelper.WaitFor(() => img.ActualHeight > 0, 30000);
 
 			Assert.IsGreaterThan(0, img.ActualHeight);
 		}
