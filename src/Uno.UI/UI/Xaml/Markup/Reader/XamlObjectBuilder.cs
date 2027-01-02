@@ -77,7 +77,12 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 			{
 				var topLevelControl = _fileDefinition.Objects.First();
 
-				var instance = LoadObject(topLevelControl, rootInstance: null, component: component, createInstanceFromXClass: createInstanceFromXClass);
+				ValidateNoDuplicatePropertiesRecursive(topLevelControl);
+
+				// Like WinUI, reject a duplicate member before applying any value: an invalid tree is never materialized.
+				var instance = _parseExceptions is { Count: > 0 }
+					? null
+					: LoadObject(topLevelControl, rootInstance: null, component: component, createInstanceFromXClass: createInstanceFromXClass);
 
 				if (_parseExceptions?.Count > 0)
 				{
@@ -1775,6 +1780,157 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 			{
 				AddXamlParseException(e.Message, xamlObjectDefinition, e);
 			}
+		}
+
+		/// <summary>
+		/// Recursively validates that no property is set more than once on any object in the tree.
+		/// </summary>
+		private void ValidateNoDuplicatePropertiesRecursive(XamlObjectDefinition? obj)
+		{
+			if (obj is null)
+			{
+				return;
+			}
+
+			// Skip markup-extension references that have no real property semantics.
+			// Elements with a single member are skipped before any type lookup or allocation.
+			if (obj.Members.Count > 1 && obj.Type.Name is not "StaticResource" and not "ThemeResource" and not "CustomResource")
+			{
+				var type = TypeResolver.FindType(obj.Type);
+
+				// Skip types where _UnknownContent is intentionally a list of items / a visual tree
+				// rather than a single property assignment.
+				if (type is not null
+					&& !typeof(ResourceDictionary).IsAssignableFrom(type)
+					&& !typeof(FrameworkTemplate).IsAssignableFrom(type))
+				{
+					ValidateNoDuplicateProperties(obj, type, TypeResolver.FindContentProperty(type));
+				}
+			}
+
+			foreach (var child in obj.Objects)
+			{
+				ValidateNoDuplicatePropertiesRecursive(child);
+			}
+
+			foreach (var member in obj.Members)
+			{
+				foreach (var memberObject in member.Objects)
+				{
+					ValidateNoDuplicatePropertiesRecursive(memberObject);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Validates that no property is set more than once on the given object.
+		/// </summary>
+		/// <remarks>
+		/// Mirrors WinUI behavior (<c>AG_E_PARSER2_OW_DUPLICATE_MEMBER</c>): "The property 'X' is set
+		/// more than once" is raised whether the duplicate comes from attribute syntax,
+		/// property-element syntax, or implicit child content (because the [ContentProperty] is
+		/// resolved to the same property name as an explicit member).
+		/// </remarks>
+		private void ValidateNoDuplicateProperties(XamlObjectDefinition obj, Type type, PropertyInfo? contentProperty)
+		{
+			var seenMembers = new HashSet<(object? Owner, string Name)>();
+
+			foreach (var member in obj.Members)
+			{
+				var memberName = member.Member.Name;
+
+				if (memberName is "_Initialization" or "_PositionalParameters")
+				{
+					continue;
+				}
+
+				// XAML directives (x:Key, x:Name, x:Uid, x:Class, etc.) live in the XAML language namespace.
+				// Synthetic members like "_UnknownContent" also report that namespace from the parser, so we
+				// must not skip them here — only true directives whose names are recognized as such.
+				if (member.Member.PreferredXamlNamespace == XamlConstants.XamlXmlNamespace
+					&& memberName != XamlConstants.UnknownContent)
+				{
+					continue;
+				}
+
+				if (GetPropertyKey(obj, type, member, contentProperty) is not { } key)
+				{
+					continue;
+				}
+
+				if (!seenMembers.Add(key))
+				{
+					var displayName = key.Owner is null ? key.Name : $"{member.Member.DeclaringType!.Name}.{key.Name}";
+
+					// Same text as WinUI's AG_E_PARSER2_OW_DUPLICATE_MEMBER, including the final dot. The generator
+					// omits the dot, as XamlFileGenerator.Errors requires.
+					AddParseException(new XamlParseException(FormatLineInfo($"The property '{displayName}' is set more than once.", member.LineNumber, member.LinePosition)));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Gets the identity of the property set by the member, or null when the member doesn't set one.
+		/// </summary>
+		/// <remarks>
+		/// WinUI compares resolved properties, not names (XamlDomValidator, ObjectWriter::Logic_DuplicatePropertyCheck).
+		/// The owner is null for the element's own properties, so that attribute, property-element and implicit
+		/// content forms match, and is the declaring type for attached properties.
+		/// Keep in sync with XamlFileGenerator.GetPropertyKey (Uno.UI.SourceGenerators): the parsed XAML types differ, so the code can't be shared.
+		/// </remarks>
+		private (object? Owner, string Name)? GetPropertyKey(XamlObjectDefinition obj, Type type, XamlMemberDefinition member, PropertyInfo? contentProperty)
+		{
+			var name = member.Member.Name;
+
+			if (name == XamlConstants.UnknownContent)
+			{
+				return contentProperty is null || IsEffectivelyEmptyImplicitContent(member) ? null : (null, contentProperty.Name);
+			}
+
+			var declaringType = member.Member.DeclaringType;
+			if (declaringType is null || declaringType == obj.Type)
+			{
+				return (null, name);
+			}
+
+			var owner = TypeResolver.FindType(declaringType);
+			if (owner is not null && owner.IsAssignableFrom(type) && !TypeResolver.IsAttachedProperty(member))
+			{
+				return (null, name);
+			}
+
+			return ((object?)owner ?? declaringType, name);
+		}
+
+		private static bool IsEffectivelyEmptyImplicitContent(XamlMemberDefinition member)
+		{
+			// Direct-value case: empty/whitespace string and no child objects.
+			if (member.Objects.Count == 0)
+			{
+				return member.Value is null
+					|| (member.Value is string s && string.IsNullOrWhiteSpace(s));
+			}
+
+			// Wrapped-text case: for TextBlock/Span/Run/Bold/Italic/Underline/Hyperlink/Paragraph
+			// the parser converts literal text inside _UnknownContent into Run objects with the
+			// text in their Text member. If every wrapped Run holds only whitespace, treat the
+			// member as empty so that whitespace surrounding a property-element does not get
+			// interpreted as a duplicate Inlines/Text assignment.
+			foreach (var obj in member.Objects)
+			{
+				if (obj.Type.Name != "Run")
+				{
+					return false;
+				}
+
+				var textMember = obj.Members.Find(static m => m.Member.Name == "Text");
+				if (textMember?.Value is not string runText || !string.IsNullOrWhiteSpace(runText))
+				{
+					return false;
+				}
+			}
+
+			return true;
 		}
 
 		/// <summary>

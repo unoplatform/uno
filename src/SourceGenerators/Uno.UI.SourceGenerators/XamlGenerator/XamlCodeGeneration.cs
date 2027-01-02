@@ -153,6 +153,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		internal Lazy<INamedTypeSymbol?> WindowSymbol { get; }
 		internal Lazy<INamedTypeSymbol> ApplicationSymbol { get; }
 		internal Lazy<INamedTypeSymbol> ResourceDictionarySymbol { get; }
+		internal Lazy<INamedTypeSymbol> FrameworkTemplateSymbol { get; }
 		internal Lazy<INamedTypeSymbol> TextBlockSymbol { get; }
 		internal Lazy<INamedTypeSymbol> RunSymbol { get; }
 		internal Lazy<INamedTypeSymbol> SpanSymbol { get; }
@@ -346,6 +347,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			WindowSymbol = GetOptionalSymbolAsLazy(XamlConstants.Types.Window);
 			ApplicationSymbol = GetMandatorySymbolAsLazy(XamlConstants.Types.Application);
 			ResourceDictionarySymbol = GetMandatorySymbolAsLazy(XamlConstants.Types.ResourceDictionary);
+			FrameworkTemplateSymbol = GetMandatorySymbolAsLazy(XamlConstants.Types.FrameworkTemplate);
 			TextBlockSymbol = GetMandatorySymbolAsLazy(XamlConstants.Types.TextBlock);
 			RunSymbol = GetMandatorySymbolAsLazy(XamlConstants.Types.Run);
 			SpanSymbol = GetMandatorySymbolAsLazy(XamlConstants.Types.Span);
@@ -763,8 +765,12 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 			foreach (var exception in Flatten(e))
 			{
+				var descriptor = (exception as XamlGenerationException)?.Descriptor
+					?? (exception as XamlParsingException)?.Descriptor
+					?? XamlCodeGenerationDiagnostics.GenericXamlErrorRule;
+
 				var diagnostic = Diagnostic.Create(
-					(exception as XamlParsingException)?.Descriptor ?? XamlCodeGenerationDiagnostics.GenericXamlErrorRule,
+					descriptor,
 					GetExceptionFileLocation(exception),
 					exception.Message);
 

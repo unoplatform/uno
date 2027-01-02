@@ -697,7 +697,7 @@ public partial class Given_Parser
 		test.ExpectedDiagnostics.Add(
 			DiagnosticResult.CompilerError("UXAML0001")
 				.WithSpan("//Project/0/MainPage.xaml", 8, 36, 8, 36)
-				.WithArguments("Member 'IsEnabled' is set more than once on this element (by 'not_win:IsEnabled' and 'desktop:IsEnabled'). [Line: 8 Position: 36]"));
+				.WithArguments("The property 'IsEnabled' is set more than once (by 'not_win:IsEnabled' and 'desktop:IsEnabled'). [Line: 8 Position: 36]"));
 
 		await test.RunAsync();
 	}
@@ -840,6 +840,374 @@ public partial class Given_Parser
 			TestState = { Sources = { _emptyCodeBehind } },
 			TestBehaviors = TestBehaviors.SkipGeneratedSourcesCheck,
 		};
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_DuplicateProperty_AttributeAndImplicitContent()
+	{
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+					<ContentControl Content="Hello">
+						<TextBlock Text="World" />
+					</ContentControl>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		test.ExpectedDiagnostics.Add(
+			DiagnosticResult.CompilerError("XLS0501").WithSpan("//Project/0/MainPage.xaml", 5, 4, 5, 4).WithArguments("The property 'Content' is set more than once"));
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_DuplicateProperty_AttributeAndPropertyElement()
+	{
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+					<ContentControl Content="Hello">
+						<ContentControl.Content>
+							<TextBlock Text="World" />
+						</ContentControl.Content>
+					</ContentControl>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		test.ExpectedDiagnostics.Add(
+			DiagnosticResult.CompilerError("XLS0501").WithSpan("//Project/0/MainPage.xaml", 5, 27, 5, 27).WithArguments("The property 'Content' is set more than once"));
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_DuplicateProperty_TwoPropertyElements()
+	{
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+					<ContentControl>
+						<ContentControl.Content>
+							<TextBlock Text="One" />
+						</ContentControl.Content>
+						<ContentControl.Content>
+							<TextBlock Text="Two" />
+						</ContentControl.Content>
+					</ContentControl>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		test.ExpectedDiagnostics.Add(
+			DiagnosticResult.CompilerError("XLS0501").WithSpan("//Project/0/MainPage.xaml", 8, 27, 8, 27).WithArguments("The property 'Content' is set more than once"));
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_DuplicateProperty_NonContentProperty_AttributeAndPropertyElement()
+	{
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+					<TextBlock Text="Hello">
+						<TextBlock.Text>World</TextBlock.Text>
+					</TextBlock>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		test.ExpectedDiagnostics.Add(
+			DiagnosticResult.CompilerError("XLS0501").WithSpan("//Project/0/MainPage.xaml", 5, 19, 5, 19).WithArguments("The property 'Text' is set more than once"));
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_TextBlock_TextAttribute_AndLiteralContent_NoDuplicate()
+	{
+		// WinUI maps the [ContentProperty] of TextBlock to Inlines: the Text="..." attribute and the
+		// literal text content target two different XamlProperties (Text vs Inlines) so the parser
+		// does NOT raise a duplicate-property error. WinUI accepts this and renders the concatenated
+		// content (e.g., <TextBlock Text="Hi"> dsaf</TextBlock> renders as "Hidsaf").
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+					<TextBlock Text="Hi">Something</TextBlock>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_TextBlock_TextAttribute_AndNestedRuns_NoDuplicate()
+	{
+		// Same as above with explicit Run children — Inlines collection vs Text property, no duplicate.
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+					<TextBlock Text="Hi">
+						<Run Text="A" />
+						<Run Text="B" />
+					</TextBlock>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_DuplicateProperty_DatePickerHeaderAttributeAndImplicitContent()
+	{
+		// DatePicker has [ContentProperty(Name = nameof(Header))], so Header attribute and implicit
+		// child content target the same property — must throw "set more than once".
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+					<DatePicker Header="Test">
+						Test
+					</DatePicker>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		test.ExpectedDiagnostics.Add(
+			DiagnosticResult.CompilerError("XLS0501").WithSpan("//Project/0/MainPage.xaml", 4, 28, 4, 28).WithArguments("The property 'Header' is set more than once"));
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_DatePickerHeaderAttribute_AndOnlyWhitespaceContent_NoDuplicate()
+	{
+		// Whitespace-only content between an opening and closing tag is not a real property
+		// assignment and must NOT trigger the duplicate detector.
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+					<DatePicker Header="Test">
+
+					</DatePicker>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_DuplicateProperty_NonContentProperty_TwoPropertyElements()
+	{
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+					<TextBlock>
+						<TextBlock.Text>One</TextBlock.Text>
+						<TextBlock.Text>Two</TextBlock.Text>
+					</TextBlock>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		test.ExpectedDiagnostics.Add(
+			DiagnosticResult.CompilerError("XLS0501").WithSpan("//Project/0/MainPage.xaml", 6, 19, 6, 19).WithArguments("The property 'Text' is set more than once"));
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_DuplicateProperty_AttachedProperty_AttributeAndPropertyElement()
+	{
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+					  xmlns:local="using:TestRepro">
+					<Grid>
+						<Button Grid.Row="0">
+							<Grid.Row>1</Grid.Row>
+						</Button>
+					</Grid>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		test.ExpectedDiagnostics.Add(
+			DiagnosticResult.CompilerError("XLS0501").WithSpan("//Project/0/MainPage.xaml", 7, 14, 7, 14).WithArguments("The property 'Grid.Row' is set more than once"));
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_DuplicateProperty_AttachedProperty_TwoPropertyElements()
+	{
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+					  xmlns:local="using:TestRepro">
+					<Grid>
+						<Button>
+							<ToolTipService.ToolTip>One</ToolTipService.ToolTip>
+							<ToolTipService.ToolTip>Two</ToolTipService.ToolTip>
+						</Button>
+					</Grid>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		test.ExpectedDiagnostics.Add(
+			DiagnosticResult.CompilerError("XLS0501").WithSpan("//Project/0/MainPage.xaml", 8, 28, 8, 28).WithArguments("The property 'ToolTipService.ToolTip' is set more than once"));
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_DuplicateProperty_ImplicitContentAroundPropertyElement()
+	{
+		// Like WinUI, a property element ends the implicit content, so what follows sets Children again.
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+					  xmlns:local="using:TestRepro">
+					<StackPanel>
+						<TextBlock Text="One" />
+						<StackPanel.Tag>Tag</StackPanel.Tag>
+						<TextBlock Text="Two" />
+					</StackPanel>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind } } }.AddGeneratedSources();
+
+		test.ExpectedDiagnostics.Add(
+			DiagnosticResult.CompilerError("XLS0501").WithSpan("//Project/0/MainPage.xaml", 8, 4, 8, 4).WithArguments("The property 'Children' is set more than once"));
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
+	public async Task When_SameNamedProperties_OfDifferentOwners_NoDuplicate()
+	{
+		// Extensions.Content is an attached property, unrelated to Button.Content.
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page x:Class="TestRepro.MainPage"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+					  xmlns:local="using:TestRepro">
+					<StackPanel>
+						<Button Content="Hello" AutomationProperties.Name="Automation" Name="MyButton">
+							<local:Extensions.Content>
+								<TextBlock Text="World" />
+							</local:Extensions.Content>
+						</Button>
+					</StackPanel>
+				</Page>
+
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles) { TestState = { Sources = { _emptyCodeBehind, """
+			namespace TestRepro;
+
+			public static class Extensions
+			{
+				public static object GetContent(Microsoft.UI.Xaml.DependencyObject target) => null;
+
+				public static void SetContent(Microsoft.UI.Xaml.DependencyObject target, object value) { }
+			}
+			""" } } }.AddGeneratedSources();
 
 		await test.RunAsync();
 	}
