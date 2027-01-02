@@ -6,7 +6,9 @@ using System.Threading.Tasks;
 using Windows.System;
 using Windows.UI.Core;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.Foundation.Metadata;
 
 #if HAS_UNO
@@ -186,6 +188,15 @@ namespace Private.Infrastructure
 							{
 								await RaiseOnElementDispatcherAsync(element, mainEvent, keyArgs);
 							}
+
+							// In a browser, Tab on the last element leaves the page. The ported tests expect it to wrap around.
+							if (keyDownCodePos == 0 && vKey == VirtualKey.Tab && !keyArgs.Handled && OperatingSystem.IsBrowser())
+							{
+								await MoveFocusForBrowserTabAsync(
+									activeModifiers.HasFlag(VirtualKeyModifiers.Shift)
+										? FocusNavigationDirection.Previous
+										: FocusNavigationDirection.Next);
+							}
 						}
 
 						// If modifiers were changed, update modifiers variable
@@ -352,6 +363,15 @@ namespace Private.Infrastructure
 							await element.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => RaiseBubblingEvent(element, routedEvent, args));
 						}
 					}
+				}
+
+				async Task MoveFocusForBrowserTabAsync(FocusNavigationDirection direction)
+				{
+					await element.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+					{
+						FindNextElementOptions options = new() { SearchRoot = element.XamlRoot.Content };
+						(FocusManager.FindNextElement(direction, options) as Control)?.Focus(FocusState.Keyboard);
+					});
 				}
 #endif
 			}

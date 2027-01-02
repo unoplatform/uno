@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Linq;
-using System.Reflection;
+using System.Runtime.CompilerServices;
+
 using System.Threading.Tasks;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
@@ -21,12 +23,21 @@ using static Microsoft.UI.Xaml.Controls.AutoSuggestionBoxTextChangeReason;
 using SamplesApp.UITests;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
+using Windows.Foundation.Collections;
 using Combinatorial.MSTest;
 
 #if __SKIA__
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Uno.UI.Extensions;
+#endif
+
+#if WINAPPSDK
+using Windows.UI.Input.Preview.Injection;
+#endif
+
+#if __APPLE_UIKIT__
+using UIKit;
 #endif
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
@@ -190,6 +201,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			textBox.Focus(FocusState.Programmatic);
 			await KeyboardHelper.PressKeySequence("$d$_a#$u$_a");
 
+			await WindowHelper.WaitFor(() => eventRaised);
 			await WindowHelper.WaitForIdle();
 			Assert.IsTrue(eventRaised);
 			Assert.IsTrue(popup.IsOpen);
@@ -297,10 +309,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			dataPackage.SetText("a");
 			Clipboard.SetContent(dataPackage);
 
+			eventRaised = false;
 			textBox.PasteFromClipboard();
 
-			await WindowHelper.WaitForIdle();
-			Assert.IsTrue(eventRaised);
+			await WindowHelper.WaitFor(() => eventRaised);
 			Assert.IsTrue(popup.IsOpen);
 			Assert.AreEqual(AutoSuggestionBoxTextChangeReason.UserInput, reason);
 		}
@@ -345,10 +357,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitForIdle();
 			Assert.IsFalse(popup.IsOpen);
 
+			eventRaised = false;
 			textBox.Undo();
-			await WindowHelper.WaitForIdle();
 
-			Assert.IsTrue(eventRaised);
+			await WindowHelper.WaitFor(() => eventRaised);
 			Assert.IsTrue(popup.IsOpen);
 			Assert.AreEqual(AutoSuggestionBoxTextChangeReason.UserInput, reason);
 
@@ -360,9 +372,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.IsFalse(popup.IsOpen);
 
 			textBox.Redo();
-			await WindowHelper.WaitForIdle();
 
-			Assert.IsTrue(eventRaised);
+			await WindowHelper.WaitFor(() => eventRaised);
 			Assert.IsTrue(popup.IsOpen);
 			Assert.AreEqual(AutoSuggestionBoxTextChangeReason.UserInput, reason);
 		}
@@ -381,9 +392,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				reason = e.Reason;
 				eventRaised = true;
 			};
-			var textBox = (TextBox)SUT.GetTemplateChild("TextBox");
 			SUT.Focus(FocusState.Programmatic);
-			textBox.Text = "stuff";
+			SUT.Text = "stuff";
 
 			await WindowHelper.WaitFor(() => eventRaised);
 			Assert.AreEqual(AutoSuggestionBoxTextChangeReason.ProgrammaticChange, reason);
@@ -405,7 +415,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			};
 			var textBox = (TextBox)SUT.GetTemplateChild("TextBox");
 			SUT.Focus(FocusState.Programmatic);
-			SUT.ChoseItem("ab");
+
+			// Simulate choosing a suggestion by selecting an item in the suggestion list.
+			// The old pre-port API had ChoseItem("ab") which no longer exists.
+			var suggestionsList = (ListView)SUT.GetTemplateChild("SuggestionsList");
+			suggestionsList.SelectedIndex = 0; // selects "ab"
 
 			await WindowHelper.WaitFor(() => eventRaised);
 			Assert.AreEqual(AutoSuggestionBoxTextChangeReason.SuggestionChosen, reason);
@@ -422,105 +436,135 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitForIdle();
 
 			var textBox = (TextBox)SUT.GetTemplateChild("TextBox");
+			var suggestionsList = (ListView)SUT.GetTemplateChild("SuggestionsList");
 
 			var expectations = new List<AutoSuggestionBoxTextChangeReason>();
 			var reasons = new List<AutoSuggestionBoxTextChangeReason>();
 			SUT.TextChanged += (s, e) =>
 			{
-				reasons.Add(e.Reason);
+				if (e.Reason != UserInput || reasons.Count == 0 || reasons[^1] != UserInput)
+				{
+					reasons.Add(e.Reason);
+				}
 			};
 
+			// Simulate choosing a suggestion by selecting an item in the suggestion list.
+			// The old pre-port API had ChoseItem("ab") which no longer exists.
 			expectations.Add(SuggestionChosen);
 			SUT.Focus(FocusState.Programmatic);
-			SUT.ChoseItem("ab");
-			await WindowHelper.WaitForIdle();
+			suggestionsList.SelectedIndex = -1;
+			suggestionsList.SelectedIndex = 0; // selects "ab"
+			await WindowHelper.WaitFor(() => reasons.Count == expectations.Count);
 
 			expectations.Add(ProgrammaticChange);
 			SUT.Text = "other";
-			await WindowHelper.WaitForIdle();
+			await WindowHelper.WaitFor(() => reasons.Count == expectations.Count);
 
 			expectations.Add(UserInput);
 			SUT.Focus(FocusState.Programmatic);
 #if __SKIA__
-			await KeyboardHelper.InputText("manual");
+			await InputUserText(textBox, "manual");
 #else
 			textBox.ProcessTextInput("manual");
 #endif
-			await WindowHelper.WaitForIdle();
+			await WindowHelper.WaitFor(() => reasons.Count == expectations.Count);
 
 			expectations.Add(SuggestionChosen);
-			SUT.ChoseItem("ab");
-			await WindowHelper.WaitForIdle();
+			suggestionsList.SelectedIndex = -1;
+			suggestionsList.SelectedIndex = 0; // selects "ab"
+			await WindowHelper.WaitFor(() => reasons.Count == expectations.Count);
 
 			expectations.Add(UserInput);
 			SUT.Focus(FocusState.Programmatic);
-#if __SKIA__ // We want to test the behaviour of "typing individual characters in sequence", not setting the Text in one shot. The behaviour is currently only accurate on skia.
-			await KeyboardHelper.InputText("manual");
+#if __SKIA__
+			await InputUserText(textBox, "manual");
 #else
 			textBox.ProcessTextInput("manual");
 #endif
-			await WindowHelper.WaitForIdle();
+			await WindowHelper.WaitFor(() => reasons.Count == expectations.Count);
 
 			expectations.Add(ProgrammaticChange);
 			SUT.Focus(FocusState.Programmatic);
 			SUT.Text = "other";
-			await WindowHelper.WaitForIdle();
+			await WindowHelper.WaitFor(() => reasons.Count == expectations.Count);
 
 			expectations.Add(SuggestionChosen);
-			SUT.ChoseItem("ab");
-			await WindowHelper.WaitForIdle();
+			suggestionsList.SelectedIndex = -1;
+			suggestionsList.SelectedIndex = 0; // selects "ab"
+			await WindowHelper.WaitFor(() => reasons.Count == expectations.Count);
 
-			// remove repeating UserInputs in a sequence as a result of typing individual characters. WinUI has a timer
-			// that will only fire an event with UserInput once it has waited a bit and found no new characters coming
-			reasons = reasons
-				.Where((reason, i) => i == 0 || !(reason == UserInput && reasons[i - 1] == UserInput))
-				.ToList();
-
-			CollectionAssert.AreEquivalent(expectations, reasons, string.Join("; ",
+			CollectionAssert.AreEqual(expectations, reasons, string.Join("; ",
 				$"expectations[{expectations.Count}]: {string.Join(",", expectations)}",
 				$"actual[{reasons.Count}]: {string.Join(",", reasons)}"
 			));
+
+#if __SKIA__
+			static async Task InputUserText(TextBox textBox, string text)
+			{
+				if (OperatingSystem.IsIOS())
+				{
+					textBox.ProcessTextInput(text);
+					return;
+				}
+
+				foreach (var character in text)
+				{
+					await KeyboardHelper.InputText(character.ToString());
+					await Task.Delay(250);
+				}
+			}
+#endif
 		}
 
 		[TestMethod]
+#if !__SKIA__
+		[Ignore("KeyboardHelper navigation only works on Skia.")]
+#endif
 		public async Task When_Selecting_Suggest_With_UpDown_Key()
 		{
 			AutoSuggestBox SUT = new AutoSuggestBox();
 			string[] suggestions = { "a1", "a2", "b1", "b2" };
-			bool eventRaised = false;
+			string userInputText = null;
 			SUT.TextChanged += (s, e) =>
 			{
-				eventRaised = true;
 				if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
 				{
 					s.ItemsSource = suggestions.Where(i => i.StartsWith(s.Text));
+					userInputText = s.Text;
 				}
 			};
 			WindowHelper.WindowContent = SUT;
 			await WindowHelper.WaitForIdle();
 
-			Type type = typeof(AutoSuggestBox);
-			MethodInfo HandleUpDownKeys = type.GetMethod("HandleUpDownKeys", BindingFlags.NonPublic | BindingFlags.Instance);
 			var textBox = (TextBox)SUT.GetTemplateChild("TextBox");
 			SUT.Focus(FocusState.Programmatic);
 
-			eventRaised = false;
-			textBox.ProcessTextInput("a");
-			await WindowHelper.WaitFor(() => eventRaised);
-			_ = HandleUpDownKeys.Invoke(SUT, new object[] { new KeyRoutedEventArgs(SUT, Windows.System.VirtualKey.Down, VirtualKeyModifiers.None) });
+			// Type "a" to trigger TextChanged which filters suggestions and opens popup.
+			userInputText = null;
+			await KeyboardHelper.InputText("a", textBox);
+			await WindowHelper.WaitFor(() => userInputText == "a");
+			await WindowHelper.WaitForIdle();
+
+			// Navigate down through filtered suggestions (a1, a2).
+			await KeyboardHelper.Down(textBox);
 			await WindowHelper.WaitForIdle();
 			Assert.AreEqual("a1", SUT.Text);
-			_ = HandleUpDownKeys.Invoke(SUT, new object[] { new KeyRoutedEventArgs(SUT, Windows.System.VirtualKey.Down, VirtualKeyModifiers.None) });
+			await KeyboardHelper.Down(textBox);
 			await WindowHelper.WaitForIdle();
 			Assert.AreEqual("a2", SUT.Text);
 
-			eventRaised = false;
-			textBox.ProcessTextInput("b");
-			await WindowHelper.WaitFor(() => eventRaised);
-			_ = HandleUpDownKeys.Invoke(SUT, new object[] { new KeyRoutedEventArgs(SUT, Windows.System.VirtualKey.Down, VirtualKeyModifiers.None) });
+			// Type "b" to get new filtered suggestions (b1, b2).
+			userInputText = null;
+			textBox.SelectAll();
+			await KeyboardHelper.InputText("b", textBox);
+			await WindowHelper.WaitFor(() => userInputText == "b");
+			await WindowHelper.WaitForIdle();
+
+			// Navigate down through new filtered suggestions.
+			await KeyboardHelper.Down(textBox);
 			await WindowHelper.WaitForIdle();
 			Assert.AreEqual("b1", SUT.Text);
-			_ = HandleUpDownKeys.Invoke(SUT, new object[] { new KeyRoutedEventArgs(SUT, Windows.System.VirtualKey.Down, VirtualKeyModifiers.None) });
+			await KeyboardHelper.Down(textBox);
 			await WindowHelper.WaitForIdle();
 			Assert.AreEqual("b2", SUT.Text);
 		}
@@ -644,7 +688,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				SUT.Focus(FocusState.Programmatic);
 				SUT.Text = "A";
-				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => popup.IsOpen);
 				tb.Select(1, 0);
 				await WindowHelper.WaitForIdle();
 
@@ -760,7 +804,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				SUT.Focus(FocusState.Programmatic);
 				SUT.Text = "A";
-				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => popup.IsOpen);
 				tb.Select(1, 0);
 				await WindowHelper.WaitForIdle();
 
@@ -855,7 +899,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				SUT.Focus(FocusState.Programmatic);
 				SUT.Text = "A";
-				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => popup.IsOpen);
 				tb.Select(1, 0);
 				await WindowHelper.WaitForIdle();
 
@@ -940,7 +984,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				SUT.Focus(FocusState.Programmatic);
 				SUT.Text = "0";
-				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => popup.IsOpen);
 				tb.Select(1, 0);
 				await WindowHelper.WaitForIdle();
 
@@ -1071,11 +1115,19 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await When_Popup_Position(VerticalAlignment.Bottom, (SUT, popup) =>
 			{
 				var popupPoint = popup.Child.TransformToVisual(WindowHelper.WindowContent).TransformPoint(default);
-				var suggestBoxPoint = SUT.TransformToVisual(WindowHelper.WindowContent).TransformPoint(default);
+
+				// The suggestion list is aligned to the TextBox's ScrollViewer, not to the AutoSuggestBox
+				// edge, so its bottom lands inside the TextBox border.
+				var textBox = FindVisualChildByName<TextBox>(SUT, "TextBox");
+				Assert.IsNotNull(textBox);
+				var contentElement = FindVisualChildByName<FrameworkElement>(textBox, "ContentElement");
+				Assert.IsNotNull(contentElement);
+				var contentPoint = contentElement.TransformToVisual(WindowHelper.WindowContent).TransformPoint(default);
+
 				Assert.IsLessThanOrEqualTo(
-					suggestBoxPoint.Y + 1, // Added 1 to adjust for border on Windows
+					contentPoint.Y + 1,
 					popupPoint.Y + popup.Child.ActualSize.Y,
-					$"Expected `{popupPoint.Y} + {popup.Child.ActualSize.Y}`={popupPoint.Y + popup.Child.ActualSize.Y} <= {suggestBoxPoint.Y + 1}");
+					$"Expected `{popupPoint.Y} + {popup.Child.ActualSize.Y}`={popupPoint.Y + popup.Child.ActualSize.Y} <= {contentPoint.Y + 1}");
 			});
 		}
 
@@ -1164,6 +1216,56 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				var suggestBoxPoint = SUT.TransformToVisual(WindowHelper.WindowContent).TransformPoint(default);
 				Assert.IsGreaterThanOrEqualTo(suggestBoxPoint.Y + SUT.ActualHeight, popupPoint.Y + 1); // Added 1 to adjust for border on Windows
 			});
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_ScrollViewer_Starts_Low_In_Window_Then_Suggestions_Fit_Window()
+		{
+			var SUT = new AutoSuggestBox
+			{
+				ItemsSource = Enumerable.Range(0, 30).Select(i => $"Suggestion {i}").ToList(),
+				MaxSuggestionListHeight = 2000,
+			};
+
+			// Close to the top of its ScrollViewer, but in the lower part of the window.
+			var scrollViewer = new ScrollViewer
+			{
+				Margin = new Thickness(0, WindowHelper.XamlRoot.Size.Height * 0.6, 0, 0),
+				Content = new StackPanel { Children = { SUT, new Border { Height = 2000 } } },
+			};
+
+			try
+			{
+				await UITestHelper.Load(scrollViewer);
+				SUT.Focus(FocusState.Programmatic);
+				SUT.IsSuggestionListOpen = true;
+
+				FrameworkElement list = null;
+				await WindowHelper.WaitFor(() =>
+				{
+					list = VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot).FirstOrDefault()?.Child as FrameworkElement;
+					return list?.ActualHeight > 100;
+				}, message: "The suggestion list did not open with its items.");
+				await WindowHelper.WaitForIdle();
+
+				var listTop = list.TransformToVisual(null).TransformPoint(default).Y;
+				var listBottom = listTop + list.ActualHeight;
+				var boxTop = SUT.TransformToVisual(null).TransformPoint(default).Y;
+				Assert.IsTrue(listTop >= -0.5, $"The suggestion list (top {listTop:F1}) starts above the window.");
+				Assert.IsTrue(
+					listBottom <= WindowHelper.XamlRoot.Size.Height + 0.5,
+					$"The suggestion list (bottom {listBottom:F1}) ends below the window ({WindowHelper.XamlRoot.Size.Height:F1}).");
+				Assert.IsTrue(listTop < boxTop, $"The suggestion list (top {listTop:F1}) should open above the field (top {boxTop:F1}), where there is more room.");
+			}
+			finally
+			{
+				SUT.IsSuggestionListOpen = false;
+				WindowHelper.WindowContent = null;
+				await WindowHelper.WaitForIdle();
+			}
 		}
 
 		private async Task When_Popup_Position(VerticalAlignment verticalAlignment, Action<AutoSuggestBox, Popup> assert)
@@ -1360,12 +1462,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var oldPopupRect = (popup.Child as FrameworkElement).GetAbsoluteBoundsRect();
 
 			textBox.ProcessTextInput("ab");
-			await WindowHelper.WaitForIdle();
+			await WindowHelper.WaitFor(() => SUT.Items.Count == 2);
 
 			Assert.HasCount(1, VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot));
 			var newPopupRect = (popup.Child as FrameworkElement).GetAbsoluteBoundsRect();
 
-			oldPopupRect.Y.Should().BeLessThan(newPopupRect.Y);
+			oldPopupRect.Y.Should().BeLessThan(
+				newPopupRect.Y,
+				$"the popup should shrink upward after filtering; old bounds: {oldPopupRect}, new bounds: {newPopupRect}, list count: {SUT.Items.Count}");
 		}
 #endif
 
@@ -1401,6 +1505,657 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			public void NotifyTextEditTextChangedEvent(AutomationPeer peer, AutomationTextEditChangeType changeType, IReadOnlyList<string> changedData) { }
 		}
 #nullable restore annotations
+#endif
+
+#if !WINAPPSDK // GetTemplateChild is protected in UWP while public in Uno.
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_AutoSuggestBox_CornerRadius_With_Helper()
+		{
+			// This test verifies that AutoSuggestBoxHelper.KeepInteriorCornersSquare works correctly
+			// When the popup opens, interior corners should be squared off
+			var SUT = new AutoSuggestBox
+			{
+				CornerRadius = new CornerRadius(8),
+				Width = 400,
+				ItemsSource = new List<string> { "Item 1", "Item 2", "Item 3" }
+			};
+
+			await UITestHelper.Load(SUT);
+
+			SUT.Focus(FocusState.Keyboard);
+			SUT.Text = "Item";
+			SUT.MaxHeight = 32;
+
+			await WindowHelper.WaitForIdle();
+			await WindowHelper.WaitFor(() => SUT.IsSuggestionListOpen);
+
+			var textBox = (TextBox)SUT.GetTemplateChild("TextBox");
+			Assert.IsNotNull(textBox, "TextBox template child should exist");
+
+			// When popup is open, interior corners should be squared off
+			// The flyout might open up or down, so we check for either configuration
+			static bool IsZero(double value) => Math.Abs(value) < 0.0001;
+
+			var textBoxCornerRadius = textBox.CornerRadius;
+			var isOpenDown = IsZero(textBoxCornerRadius.BottomLeft) && IsZero(textBoxCornerRadius.BottomRight);
+			var isOpenUp = IsZero(textBoxCornerRadius.TopLeft) && IsZero(textBoxCornerRadius.TopRight);
+
+			Assert.IsTrue(isOpenDown || isOpenUp,
+				$"TextBox corner radius should have squared interior corners. Actual: TL={textBoxCornerRadius.TopLeft}, TR={textBoxCornerRadius.TopRight}, BL={textBoxCornerRadius.BottomLeft}, BR={textBoxCornerRadius.BottomRight}");
+
+			// Get the popup border and verify its corners are also adjusted
+			var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot);
+			Assert.IsTrue(popups.Count > 0, "Popup should be open");
+
+			var popup = popups.Last();
+			var popupBorder = popup.Child as Border;
+			if (popupBorder != null)
+			{
+				var popupCornerRadius = popupBorder.CornerRadius;
+				// Popup corners opposite to textbox should be squared
+				if (isOpenDown)
+				{
+					Assert.IsTrue(IsZero(popupCornerRadius.TopLeft) && IsZero(popupCornerRadius.TopRight),
+						$"Popup border should have squared top corners when opening down. Actual: TL={popupCornerRadius.TopLeft}, TR={popupCornerRadius.TopRight}");
+				}
+				else
+				{
+					Assert.IsTrue(IsZero(popupCornerRadius.BottomLeft) && IsZero(popupCornerRadius.BottomRight),
+						$"Popup border should have squared bottom corners when opening up. Actual: BL={popupCornerRadius.BottomLeft}, BR={popupCornerRadius.BottomRight}");
+				}
+			}
+		}
+#endif
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public void When_ItemsSource_Changes_Uses_Single_Items_Callback()
+		{
+#if HAS_UNO
+			var source = new ObservableCollection<string>();
+			var SUT = new CountingAutoSuggestBox();
+
+			SUT.ItemsSource = source;
+			Assert.AreEqual(1, SUT.ItemsChangedCount);
+
+			source.Add("item");
+			Assert.AreEqual(2, SUT.ItemsChangedCount);
+#endif
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public void When_ReversedVector_Source_Changes_Indexes_Are_Reversed()
+		{
+#if HAS_UNO
+			var source = new ItemCollection
+			{
+				"first",
+				"last",
+			};
+			var reversed = new ReversedVector(source);
+			var changes = new List<(CollectionChange Change, uint Index)>();
+			reversed.VectorChanged += (_, args) => changes.Add((args.CollectionChange, args.Index));
+
+			try
+			{
+				source.Insert(0, "inserted");
+
+				CollectionAssert.AreEqual(
+					new[] { "last", "first", "inserted" },
+					reversed.ToArray());
+				Assert.AreEqual((CollectionChange.ItemInserted, 2u), changes[0]);
+
+				source.RemoveAt(0);
+
+				CollectionAssert.AreEqual(
+					new[] { "last", "first" },
+					reversed.ToArray());
+				Assert.AreEqual((CollectionChange.ItemRemoved, 2u), changes[1]);
+			}
+			finally
+			{
+				reversed.Detach();
+			}
+#endif
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public void When_ReversedVector_Source_Changes_By_Range_Listeners_Stay_In_Sync()
+		{
+#if HAS_UNO
+			var source = new RangeObservableCollection { "first", "last" };
+			var items = new ItemCollection();
+			items.SetItemsSource(source);
+			var reversed = new ReversedVector(items);
+			var mirror = reversed.ToList();
+
+			// Applies what the change says, as a list does with its containers.
+			reversed.VectorChanged += (_, args) =>
+			{
+				var change = args.ToNotifyCollectionChangedEventArgs();
+				switch (change.Action)
+				{
+					case NotifyCollectionChangedAction.Add:
+						mirror.InsertRange(change.NewStartingIndex, reversed.Skip(change.NewStartingIndex).Take(change.NewItems.Count));
+						break;
+					case NotifyCollectionChangedAction.Remove:
+						mirror.RemoveRange(change.OldStartingIndex, change.OldItems.Count);
+						break;
+					default:
+						mirror = reversed.ToList();
+						break;
+				}
+			};
+
+			try
+			{
+				source.InsertRange(1, "a", "b");
+				CollectionAssert.AreEqual(new[] { "last", "b", "a", "first" }, reversed.ToArray());
+				CollectionAssert.AreEqual(reversed.ToArray(), mirror);
+
+				source.RemoveRange(1, 2);
+				CollectionAssert.AreEqual(new[] { "last", "first" }, reversed.ToArray());
+				CollectionAssert.AreEqual(reversed.ToArray(), mirror);
+			}
+			finally
+			{
+				reversed.Detach();
+			}
+#endif
+		}
+
+#if HAS_UNO
+		private class RangeObservableCollection : ObservableCollection<object>
+		{
+			public void InsertRange(int index, params object[] items)
+			{
+				for (var i = 0; i < items.Length; i++)
+				{
+					Items.Insert(index + i, items[i]);
+				}
+
+				OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, items, index));
+			}
+
+			public void RemoveRange(int index, int count)
+			{
+				var items = Items.Skip(index).Take(count).ToArray();
+				for (var i = 0; i < count; i++)
+				{
+					Items.RemoveAt(index);
+				}
+
+				OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, items, index));
+			}
+		}
+#endif
+
+		[TestMethod]
+		[RequiresFullWindow]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_Window_Has_Top_Inset_Then_List_Opens_Where_Room_Is()
+		{
+#if HAS_UNO
+			const double Inset = 200;
+			using var _ = ScreenHelper.OverrideVisibleBounds(new Thickness(0, Inset, 0, 0), skipIfHasNativeUnsafeArea: false);
+
+			var SUT = new AutoSuggestBox
+			{
+				ItemsSource = Enumerable.Range(0, 30).Select(i => $"Suggestion {i}").ToList(),
+				VerticalAlignment = VerticalAlignment.Top,
+			};
+			try
+			{
+				await UITestHelper.Load(new Grid { Children = { SUT } });
+
+				// 100 more below than above, which is less than the inset.
+				var windowHeight = WindowHelper.XamlRoot.Size.Height;
+				SUT.Margin = new Thickness(0, (windowHeight - SUT.ActualHeight + Inset - 100) / 2, 0, 0);
+				await WindowHelper.WaitForIdle();
+				var boxTop = SUT.TransformToVisual(null).TransformPoint(default).Y;
+				Assert.AreEqual(100, windowHeight - (boxTop + SUT.ActualHeight) - (boxTop - Inset), 1, "Test setup: more room below.");
+
+				SUT.Focus(FocusState.Programmatic);
+				SUT.IsSuggestionListOpen = true;
+				FrameworkElement list = null;
+				await WindowHelper.WaitFor(() =>
+				{
+					list = VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot).FirstOrDefault()?.Child as FrameworkElement;
+					return list?.ActualHeight > 50;
+				}, message: "The suggestion list did not open with its items.");
+				await WindowHelper.WaitForIdle();
+
+				var listTop = list.TransformToVisual(null).TransformPoint(default).Y;
+				Assert.IsGreaterThanOrEqualTo(boxTop, listTop, "The list should open below.");
+				Assert.IsLessThanOrEqualTo(windowHeight + 0.5, listTop + list.ActualHeight, "The list should end inside the window.");
+			}
+			finally
+			{
+				SUT.IsSuggestionListOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+#endif
+		}
+
+		[TestMethod]
+		public void When_TextChangedEventArgs_Created_Reason_Is_ProgrammaticChange()
+		{
+			var args = new AutoSuggestBoxTextChangedEventArgs();
+
+			Assert.AreEqual(ProgrammaticChange, args.Reason);
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_TextChangedEventArgs_Is_Retained_Owner_Is_Collected()
+		{
+#if HAS_UNO
+			var ownerReference = CreateTextChangedEventArgs(out var args);
+
+			Assert.IsTrue(await TestHelper.TryWaitUntilCollected(ownerReference));
+			Assert.IsFalse(args.CheckCurrent());
+			GC.KeepAlive(args);
+#endif
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public void When_Header_Is_FrameworkElement_GetPlainText_Uses_Element_Text()
+		{
+#if HAS_UNO
+			var SUT = new AutoSuggestBox
+			{
+				Header = new TextBlock { Text = "Header text" },
+			};
+
+			Assert.AreEqual("Header text", SUT.GetPlainText());
+#endif
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public void When_InputPane_Showing_Is_Deferred_Only_Once()
+		{
+#if HAS_UNO
+			Assert.IsTrue(AutoSuggestBox.TryDeferSipShowing(scrollableHeight: 0));
+			Assert.IsFalse(AutoSuggestBox.TryDeferSipShowing(scrollableHeight: 0));
+			Assert.IsTrue(AutoSuggestBox.TryDeferSipShowing(scrollableHeight: 0));
+			Assert.IsFalse(AutoSuggestBox.TryDeferSipShowing(scrollableHeight: 0));
+#endif
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_KeepInteriorCornersSquare_Changes_After_Load()
+		{
+#if HAS_UNO
+			var SUT = new AutoSuggestBox
+			{
+				CornerRadius = new CornerRadius(8),
+				Width = 400,
+				ItemsSource = new List<string> { "Item 1", "Item 2", "Item 3" },
+			};
+			AutoSuggestBoxHelper.SetKeepInteriorCornersSquare(SUT, false);
+
+			try
+			{
+				await UITestHelper.Load(SUT);
+
+				var textBox = (TextBox)SUT.GetTemplateChild("TextBox");
+				var popup = (Popup)SUT.GetTemplateChild("SuggestionsPopup");
+				var popupBorder = (Border)SUT.GetTemplateChild("SuggestionsContainer");
+
+				SUT.Focus(FocusState.Keyboard);
+				SUT.Text = "Item";
+
+				await WindowHelper.WaitFor(() => popup.IsOpen && popupBorder.IsLoaded);
+				var originalTextBoxRadius = textBox.CornerRadius;
+				var originalPopupRadius = popupBorder.CornerRadius;
+
+				AutoSuggestBoxHelper.SetKeepInteriorCornersSquare(SUT, true);
+				await WindowHelper.WaitFor(() =>
+					HasSquaredInteriorCorners(textBox.CornerRadius) &&
+					HasSquaredInteriorCorners(popupBorder.CornerRadius));
+				AssertHasSquaredInteriorCorners(textBox.CornerRadius);
+				AssertHasSquaredInteriorCorners(popupBorder.CornerRadius);
+
+				AutoSuggestBoxHelper.SetKeepInteriorCornersSquare(SUT, false);
+				await WindowHelper.WaitFor(() =>
+					textBox.CornerRadius == originalTextBoxRadius &&
+					popupBorder.CornerRadius == originalPopupRadius);
+				Assert.AreEqual(originalTextBoxRadius, textBox.CornerRadius);
+				Assert.AreEqual(originalPopupRadius, popupBorder.CornerRadius);
+
+				AutoSuggestBoxHelper.SetKeepInteriorCornersSquare(SUT, true);
+				await WindowHelper.WaitFor(() =>
+					HasSquaredInteriorCorners(textBox.CornerRadius) &&
+					HasSquaredInteriorCorners(popupBorder.CornerRadius));
+				AssertHasSquaredInteriorCorners(textBox.CornerRadius);
+				AssertHasSquaredInteriorCorners(popupBorder.CornerRadius);
+
+				SUT.IsSuggestionListOpen = false;
+				await WindowHelper.WaitFor(() => !popup.IsOpen);
+
+				var template = SUT.Template;
+				Assert.IsNotNull(template);
+				SUT.Template = null;
+				SUT.Template = template;
+				SUT.ApplyTemplate();
+				await WindowHelper.WaitForIdle();
+
+				var reappliedTextBox = (TextBox)SUT.GetTemplateChild("TextBox");
+				var reappliedPopup = (Popup)SUT.GetTemplateChild("SuggestionsPopup");
+				var reappliedPopupBorder = (Border)SUT.GetTemplateChild("SuggestionsContainer");
+				Assert.AreNotSame(popup, reappliedPopup);
+
+				SUT.IsSuggestionListOpen = true;
+				await WindowHelper.WaitFor(() => reappliedPopup.IsOpen && reappliedPopupBorder.IsLoaded);
+				await WindowHelper.WaitFor(() =>
+					HasSquaredInteriorCorners(reappliedTextBox.CornerRadius) &&
+					HasSquaredInteriorCorners(reappliedPopupBorder.CornerRadius));
+
+				AssertHasSquaredInteriorCorners(reappliedTextBox.CornerRadius);
+				AssertHasSquaredInteriorCorners(reappliedPopupBorder.CornerRadius);
+			}
+			finally
+			{
+				VisualTreeHelper.CloseAllPopups(WindowHelper.XamlRoot);
+				WindowHelper.WindowContent = null;
+			}
+#endif
+		}
+
+#if !WINAPPSDK // GetTemplateChild is protected in UWP while public in Uno.
+		[TestMethod]
+		public async Task When_TextBoxStyle_Changes_Then_Old_Setters_Are_Removed()
+		{
+			static Style CreateStyle(params (DependencyProperty Property, object Value)[] setters)
+			{
+				var style = new Style(typeof(TextBox));
+				foreach (var (property, value) in setters)
+				{
+					style.Setters.Add(new Setter(property, value));
+				}
+
+				return style;
+			}
+
+			var unstyled = new AutoSuggestBox { Width = 200 };
+			var SUT = new AutoSuggestBox
+			{
+				Width = 200,
+				TextBoxStyle = CreateStyle(
+					(Control.BackgroundProperty, new SolidColorBrush(Microsoft.UI.Colors.Green)),
+					(FrameworkElement.MarginProperty, new Thickness(5))),
+			};
+			await UITestHelper.Load(new StackPanel { Children = { unstyled, SUT } });
+			var unstyledTextBox = (TextBox)unstyled.GetTemplateChild("TextBox");
+			var textBox = (TextBox)SUT.GetTemplateChild("TextBox");
+			Assert.AreEqual(Microsoft.UI.Colors.Green, ((SolidColorBrush)textBox.Background).Color);
+
+			SUT.TextBoxStyle = CreateStyle((Control.BackgroundProperty, new SolidColorBrush(Microsoft.UI.Colors.Red)));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(Microsoft.UI.Colors.Red, ((SolidColorBrush)textBox.Background).Color);
+			Assert.AreEqual(unstyledTextBox.Margin, textBox.Margin);
+
+			SUT.ClearValue(AutoSuggestBox.TextBoxStyleProperty);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual((unstyledTextBox.Background as SolidColorBrush)?.Color, (textBox.Background as SolidColorBrush)?.Color);
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Template_Reapplied_While_List_Is_Above_Then_List_Has_Items()
+		{
+			var SUT = new AutoSuggestBox
+			{
+				VerticalAlignment = VerticalAlignment.Bottom,
+				ItemsSource = new List<string> { "a1", "a2", "a3" },
+			};
+
+			try
+			{
+				await UITestHelper.Load(new Border { Height = WindowHelper.XamlRoot.Size.Height - 50, Child = SUT }, b => b.IsLoaded);
+
+				SUT.IsSuggestionListOpen = true;
+				await WindowHelper.WaitForIdle();
+				var list = (ListView)SUT.GetTemplateChild("SuggestionsList");
+				Assert.AreEqual("a3", list.Items[0], "The list should open above, in reverse order");
+
+				SUT.IsSuggestionListOpen = false;
+				var template = SUT.Template;
+				SUT.Template = null;
+				SUT.Template = template;
+				SUT.ApplyTemplate();
+				await WindowHelper.WaitForIdle();
+
+				var newList = (ListView)SUT.GetTemplateChild("SuggestionsList");
+				Assert.AreNotSame(list, newList);
+				SUT.IsSuggestionListOpen = true;
+				await WindowHelper.WaitForIdle();
+				CollectionAssert.AreEqual(new[] { "a3", "a2", "a1" }, newList.Items.ToArray());
+			}
+			finally
+			{
+				SUT.IsSuggestionListOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		public async Task When_App_Overrides_OverlayCornerRadius_Then_Popup_Uses_It()
+		{
+			const string Key = "OverlayCornerRadius";
+			var SUT = new AutoSuggestBox { Width = 200, ItemsSource = new List<string> { "a1", "a2" } };
+			var resources = Application.Current.Resources;
+			var hadOverride = resources.Keys.Contains(Key);
+			var previous = hadOverride ? resources[Key] : null;
+			resources[Key] = new CornerRadius(3);
+			try
+			{
+				await UITestHelper.Load(SUT);
+				AutoSuggestBoxHelper.SetKeepInteriorCornersSquare(SUT, true);
+				SUT.IsSuggestionListOpen = true;
+				await WindowHelper.WaitForIdle();
+
+				var radius = ((Border)SUT.GetTemplateChild("SuggestionsContainer")).CornerRadius;
+				Assert.AreEqual(3, Math.Max(radius.TopLeft, radius.BottomLeft));
+			}
+			finally
+			{
+				SUT.IsSuggestionListOpen = false;
+				if (hadOverride)
+				{
+					resources[Key] = previous;
+				}
+				else
+				{
+					resources.Remove(Key);
+				}
+			}
+		}
+#endif
+
+		[TestMethod]
+		[PlatformSensitive]
+		[RequiresFullWindow]
+		public async Task When_CanTabOutWhileSuggestionListIsOpen_MUX_Parity()
+		{
+			// MUX Reference dxaml\test\native\external\controls\autosuggestbox\AutoSuggestBoxIntegrationTests.cpp,
+			// CanTabOutWhileSuggestionListIsOpen, commit 8463f451.
+			var autoSuggestBox = new AutoSuggestBox
+			{
+				ItemsSource = new List<string> { "item 1", "item 2", "item 3" },
+			};
+			var button = new Button { Content = "Button" };
+			var root = new StackPanel();
+			root.Children.Add(autoSuggestBox);
+			root.Children.Add(button);
+
+			try
+			{
+				WindowHelper.WindowContent = root;
+				await WindowHelper.WaitForIdle();
+
+				await RunScenario(moveForward: true);
+				await RunScenario(moveForward: false);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+
+			async Task RunScenario(bool moveForward)
+			{
+				autoSuggestBox.Text = "";
+				autoSuggestBox.Focus(FocusState.Keyboard);
+				await WindowHelper.WaitForIdle();
+
+				await PressKey(VirtualKey.S, withShift: true);
+				await WindowHelper.WaitFor(() => autoSuggestBox.Text == "S");
+				Assert.AreEqual("S", autoSuggestBox.Text);
+				await WindowHelper.WaitFor(() => autoSuggestBox.IsSuggestionListOpen);
+
+				await PressKey(VirtualKey.Down);
+				await WindowHelper.WaitForIdle();
+				await PressKey(VirtualKey.Down);
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual("item 2", autoSuggestBox.Text);
+
+				if (moveForward)
+				{
+					await PressKey(VirtualKey.Tab);
+				}
+				else
+				{
+					await PressKey(VirtualKey.Tab, withShift: true);
+				}
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(button, FocusManager.GetFocusedElement(root.XamlRoot));
+				Assert.IsFalse(autoSuggestBox.IsSuggestionListOpen);
+				Assert.AreEqual("S", autoSuggestBox.Text);
+			}
+
+			async Task PressKey(VirtualKey key, bool withShift = false)
+			{
+#if WINAPPSDK
+				var injector = InputInjector.TryCreate();
+				Assert.IsNotNull(injector);
+
+				var inputs = new List<InjectedInputKeyboardInfo>();
+				if (key == VirtualKey.S)
+				{
+					inputs.Add(new InjectedInputKeyboardInfo
+					{
+						ScanCode = 'S',
+						KeyOptions = InjectedInputKeyOptions.Unicode,
+					});
+					inputs.Add(new InjectedInputKeyboardInfo
+					{
+						ScanCode = 'S',
+						KeyOptions = InjectedInputKeyOptions.Unicode | InjectedInputKeyOptions.KeyUp,
+					});
+				}
+				else
+				{
+					if (withShift)
+					{
+						inputs.Add(new InjectedInputKeyboardInfo { VirtualKey = (ushort)VirtualKey.Shift });
+					}
+					inputs.Add(new InjectedInputKeyboardInfo { VirtualKey = (ushort)key });
+					inputs.Add(new InjectedInputKeyboardInfo { VirtualKey = (ushort)key, KeyOptions = InjectedInputKeyOptions.KeyUp });
+					if (withShift)
+					{
+						inputs.Add(new InjectedInputKeyboardInfo
+						{
+							VirtualKey = (ushort)VirtualKey.Shift,
+							KeyOptions = InjectedInputKeyOptions.KeyUp,
+						});
+					}
+				}
+
+				if (key == VirtualKey.S)
+				{
+					injector.InjectKeyboardInput(inputs);
+				}
+				else
+				{
+					await Task.Run(() => injector.InjectKeyboardInput(inputs));
+				}
+				await WindowHelper.WaitForIdle();
+#else
+				if (key == VirtualKey.S)
+				{
+					await KeyboardHelper.PressKeySequence("S");
+				}
+				else if (key == VirtualKey.Down)
+				{
+					await KeyboardHelper.Down();
+				}
+				else if (withShift)
+				{
+					await KeyboardHelper.ShiftTab();
+				}
+				else
+				{
+					await KeyboardHelper.Tab();
+				}
+#endif
+			}
+		}
+
+		private static T FindVisualChildByName<T>(DependencyObject root, string name)
+			where T : FrameworkElement
+		{
+			for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+			{
+				var child = VisualTreeHelper.GetChild(root, index);
+				if (child is T element && element.Name == name)
+				{
+					return element;
+				}
+
+				if (FindVisualChildByName<T>(child, name) is { } descendant)
+				{
+					return descendant;
+				}
+			}
+
+			return null;
+		}
+
+#if HAS_UNO
+		private static bool HasSquaredInteriorCorners(CornerRadius radius)
+			=> (radius.BottomLeft == 0 && radius.BottomRight == 0) ||
+				(radius.TopLeft == 0 && radius.TopRight == 0);
+
+		private static void AssertHasSquaredInteriorCorners(CornerRadius radius)
+			=> Assert.IsTrue(HasSquaredInteriorCorners(radius));
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		private static WeakReference CreateTextChangedEventArgs(out AutoSuggestBoxTextChangedEventArgs args)
+		{
+			var owner = new AutoSuggestBox();
+			args = new AutoSuggestBoxTextChangedEventArgs();
+			args.SetOwner(owner);
+			return new WeakReference(owner);
+		}
+
+		private sealed class CountingAutoSuggestBox : AutoSuggestBox
+		{
+			public int ItemsChangedCount { get; private set; }
+
+			protected override void OnItemsChanged(object e)
+			{
+				ItemsChangedCount++;
+				base.OnItemsChanged(e);
+			}
+		}
 #endif
 	}
 }
