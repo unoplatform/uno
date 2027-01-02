@@ -1208,7 +1208,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		private void OnHorizontalScrollBarScrolled(object sender, ScrollEventArgs e)
+		internal void OnHorizontalScrollBarScrolled(object sender, ScrollEventArgs e)
 		{
 			// We animate only if the user clicked in the scroll bar, and disable otherwise
 			// (especially, we disable animation when dragging the thumb)
