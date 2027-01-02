@@ -47,7 +47,20 @@ On macOS, quitting the app with <kbd>Cmd</kbd>+<kbd>Q</kbd>, the application men
 
 A logout, restart or shutdown ends the app without raising `AppWindow.Closing` or `Window.Closed`, as on Windows.
 
-As on WinUI, `Application.Current.Exit()` closes every window as `Window.Close()` does, raising `Window.Closed` but not `AppWindow.Closing`, and then ends the app. A `Window.Closed` handler that sets `args.Handled = true` keeps its window open, and with `OnLastWindowClose` that window keeps the app running.
-
 > [!NOTE]
 > `AppWindow.Closing` does not tell a quit from a click on the window's close button. An app that cancels `Closing` to hide its window instead of closing it also cancels the quit, so it needs its own way to exit, such as a menu item that calls `Application.Current.Exit()`.
+
+## Exiting the App from Code
+
+On the Windows, macOS and Linux (X11 and Wayland) desktop hosts, `Application.Current.Exit()` follows WinUI: it closes every window, hidden ones included, as `Window.Close()` does. The app then ends if no window is left, or, with `OnExplicitShutdown`, even if some are. On the other targets, `Exit()` does not close the windows or raise `Window.Closed`.
+
+- Each window raises `Window.Closed`, but not `AppWindow.Closing`, so `Closing` cannot cancel `Exit()`.
+- A `Window.Closed` handler that sets `args.Handled = true` keeps its window open. With `OnLastWindowClose`, that window keeps the app running; with `OnExplicitShutdown`, the app exits anyway.
+- When a `Window.Closed` handler calls `Exit()`, whether the app ends is decided once that handler returns and its window is done closing, so the handler can still set `args.Handled = true` after the call.
+- `CoreApplication.Exiting` is raised after the windows close, and only if `Exit()` ends the app. An app that ends later, when a window it kept open closes, does not raise it.
+- An exception thrown by a `Window.Closed` handler is reported through `Application.UnhandledException`, and logged as an error if no handler sets `Handled`, where WinUI ends the app. The other windows still close, and that window does not keep the app running, but unlike WinUI, it stays open until the app ends. An exception thrown by the handler that called `Exit()` leaves `Window.Close()` as it would without `Exit()`, and the app ends after it.
+- Calling `Exit()` from a `Window.Closed` handler while `Exit()` runs has no further effect, even through another thread.
+- Unlike WinUI, `Exit()` can be called from any thread: the windows close once the UI thread runs it, so nothing happens while the UI thread is blocked, and calls made until then count as one.
+
+> [!NOTE]
+> An app that handles `Window.Closed` to hide its window instead of closing it keeps running after `Exit()` with `OnLastWindowClose`. Stop handling `Closed` before calling `Exit()`, use `OnExplicitShutdown`, or hide the window from `AppWindow.Closing` by setting `args.Cancel = true`, since `Exit()` does not raise `Closing`.

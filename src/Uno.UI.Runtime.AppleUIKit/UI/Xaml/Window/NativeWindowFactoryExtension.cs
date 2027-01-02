@@ -18,6 +18,8 @@ internal class NativeWindowFactoryExtension : INativeWindowFactoryExtension
 	// disconnected opts out per-window, via NativeWindowWrapper.IsClosingCancellable.
 	public bool SupportsClosingCancellation => SupportsMultipleWindows;
 
+	public bool SupportsDispatcherShutdownMode => false;
+
 	// Secondary windows are backed by scenes, so the app must both declare a scene manifest and
 	// opt into multiple scenes for them to be creatable.
 	public bool SupportsMultipleWindows =>

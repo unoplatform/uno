@@ -121,7 +121,7 @@ internal class Win32FileSaverExtension(FileSavePicker picker) : IFileSavePickerE
 		var hwnd = PInvoke.GetActiveWindow();
 		if (hwnd == IntPtr.Zero)
 		{
-			hwnd = Win32WindowWrapper.GetHwnds().First();
+			hwnd = Win32WindowWrapper.GetHwnds().FirstOrDefault(); // No owner once every window is closed.
 		}
 		hResult = iFileSaveDialog.Value->Show(hwnd);
 		if (hResult.Failed)

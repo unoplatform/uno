@@ -21,6 +21,8 @@ internal class NativeWindowFactoryExtension : INativeWindowFactoryExtension
 
 	public bool SupportsClosingCancellation => false;
 
+	public bool SupportsDispatcherShutdownMode => false;
+
 	public bool SupportsMultipleWindows => false;
 
 	public INativeWindowWrapper CreateWindow(Window window, XamlRoot xamlRoot)

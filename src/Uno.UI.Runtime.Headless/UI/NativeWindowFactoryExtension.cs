@@ -20,6 +20,8 @@ internal sealed class NativeWindowFactoryExtension : INativeWindowFactoryExtensi
 
 	public bool SupportsClosingCancellation => true;
 
+	public bool SupportsDispatcherShutdownMode => false;
+
 	public bool SupportsMultipleWindows => true;
 
 	public INativeWindowWrapper CreateWindow(Window window, XamlRoot xamlRoot)
