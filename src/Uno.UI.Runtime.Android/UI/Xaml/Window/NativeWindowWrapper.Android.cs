@@ -27,6 +27,7 @@ internal class NativeWindowWrapper : NativeWindowWrapperBase, INativeWindowWrapp
 	private ApplicationActivity _activity;
 	private readonly bool _isMainWindow;
 	private bool _launchPending;
+	private bool _launchMayBeBlocked;
 	private bool _activateOnShow;
 	private bool _closeRequested;
 	private bool _released;
@@ -315,10 +316,19 @@ internal class NativeWindowWrapper : NativeWindowWrapperBase, INativeWindowWrapp
 			// it, and only report the window shown once an activity adopted it (CompleteDeferredShow):
 			// there is no native window before that, and a close could not undo a reported show.
 			_activateOnShow |= activateWindow;
+			var isForeground = Uno.UI.BaseActivity.Current is not null;
+			if (_launchPending && _launchMayBeBlocked && isForeground)
+			{
+				// Android silently drops activities started from the background, so ask again.
+				_launchPending = false;
+				ApplicationActivity.CancelLaunch(this);
+			}
+
 			if (!_launchPending && !_closeRequested)
 			{
-				_launchPending = true;
 				ApplicationActivity.LaunchForWindow(this);
+				_launchPending = true;
+				_launchMayBeBlocked = !isForeground;
 			}
 
 			return;

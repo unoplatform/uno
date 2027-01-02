@@ -2,7 +2,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Threading;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -53,8 +52,7 @@ namespace Uno.UI.Runtime.Android
 		private NativeWindowWrapper? _wrapper;
 
 		private const string WindowIdExtra = "__uno_window_id";
-		private static int _nextWindowId;
-		private static readonly ConcurrentDictionary<int, NativeWindowWrapper> _pendingWindows = new();
+		private static readonly ConcurrentDictionary<string, NativeWindowWrapper> _pendingWindows = new();
 
 		/// <summary>
 		/// Asks Android for a task to host <paramref name="wrapper"/>'s window. The wrapper is parked
@@ -66,12 +64,13 @@ namespace Uno.UI.Runtime.Android
 		/// </remarks>
 		internal static void LaunchForWindow(NativeWindowWrapper wrapper)
 		{
-			if (BaseActivity.Current is not { } launcher)
+			if (AndroidSkiaWindowFactory.ResolveHostActivity() is not { } launcher)
 			{
 				throw new InvalidOperationException("A secondary window can only be opened while an activity is running.");
 			}
 
-			var id = Interlocked.Increment(ref _nextWindowId);
+			// Unique across processes: the extra outlives this one in a task Android restores.
+			var id = Guid.NewGuid().ToString("N");
 			_pendingWindows[id] = wrapper;
 
 			// Same activity class as the one already running: the app declares exactly one, and a
@@ -80,7 +79,15 @@ namespace Uno.UI.Runtime.Android
 			intent.AddFlags(global::Android.Content.ActivityFlags.NewDocument | global::Android.Content.ActivityFlags.MultipleTask);
 			intent.PutExtra(WindowIdExtra, id);
 
-			launcher.StartActivity(intent);
+			try
+			{
+				launcher.StartActivity(intent);
+			}
+			catch
+			{
+				_pendingWindows.TryRemove(id, out _);
+				throw;
+			}
 		}
 
 		/// <summary>
@@ -119,7 +126,7 @@ namespace Uno.UI.Runtime.Android
 		{
 			// Launched to host a specific window: take the wrapper parked for it. Consumed by id so a
 			// re-created activity keeps the same window rather than claiming a new one.
-			if (Intent?.GetIntExtra(WindowIdExtra, 0) is > 0 and var windowId)
+			if (Intent?.GetStringExtra(WindowIdExtra) is { Length: > 0 } windowId)
 			{
 				if (_pendingWindows.TryRemove(windowId, out var pending))
 				{
@@ -164,8 +171,8 @@ namespace Uno.UI.Runtime.Android
 		// Hosts no window and finishes as soon as it is created.
 		private bool _isOrphaned;
 
-		private int _adoptedWindowId;
-		private static readonly ConcurrentDictionary<int, NativeWindowWrapper> _adoptedWindows = new();
+		private string? _adoptedWindowId;
+		private static readonly ConcurrentDictionary<string, NativeWindowWrapper> _adoptedWindows = new();
 
 		private bool IsMainWindowActivity => _wrapper is { IsMainWindow: true };
 
@@ -831,7 +838,7 @@ namespace Uno.UI.Runtime.Android
 					wrapper.XamlRootHost?.DetachRenderView();
 
 					// The window is gone with its task, so stop holding its wrapper for re-adoption.
-					if (_adoptedWindowId is > 0 and var windowId)
+					if (_adoptedWindowId is { } windowId)
 					{
 						_adoptedWindows.TryRemove(windowId, out _);
 					}
