@@ -192,17 +192,17 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 			}
 		}
 
-		// The public container<->flat conversion (separator-full space) must remain a clean round-trip
-		// for valid caret positions after the node/separator refactor. The separator-full flat space is
-		// "Hello\r\nWorld"; every index round-trips except the position between the "\r" and "\n" (6),
-		// which is not a valid caret position (WinUI never produces it either).
+		// WinUI's GetCharacterIndex and GetAdjustedPosition (RichTextBlockView.cpp) count nothing between paragraphs: the
+		// word breaker matches the index against the container's text without newlines ("HelloWorld").
 		[TestMethod]
-		public async Task When_Multiple_Paragraphs_Public_Position_RoundTrips()
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26923")]
+		public async Task When_Multiple_Paragraphs_CharacterIndex_Has_No_Separator()
 		{
 			var p1 = new Paragraph();
 			p1.Inlines.Add(new Run { Text = "Hello" });
 			var p2 = new Paragraph();
-			p2.Inlines.Add(new Run { Text = "World" });
+			var world = new Run { Text = "World" };
+			p2.Inlines.Add(world);
 			var SUT = new RichTextBlock { Width = 400 };
 			SUT.Blocks.Add(p1);
 			SUT.Blocks.Add(p2);
@@ -215,16 +215,55 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 
 				var (_, _, view) = MeasureArrange(SUT, SUT.ActualWidth);
 
-				foreach (int i in new[] { 0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12 })
+				Assert.AreEqual("HelloWorld", SUT.Blocks.GetTextContainer().GetText(insertNewlines: false));
+				for (int i = 0; i <= 5; i++)
 				{
-					int pos = view.GetAdjustedPosition(i);
-					int back = view.GetCharacterIndex(pos);
-					Assert.AreEqual(i, back, $"Public round-trip failed at flat index {i} (container {pos})");
+					Assert.AreEqual(5 + i, view.GetCharacterIndex(world.ContentStart!.Offset + i), $"'World' + {i}");
+				}
+
+				// Index 5 is also the first paragraph's end, where GetAdjustedPosition stops.
+				for (int i = 1; i <= 5; i++)
+				{
+					Assert.AreEqual(world.ContentStart!.Offset + i, view.GetAdjustedPosition(5 + i), $"index {5 + i}");
+				}
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// The flat Selection indexes "Hello\r\nWorld": a paragraph end counts as two characters there.
+		[TestMethod]
+		public async Task When_Multiple_Paragraphs_Flat_CharacterIndex_Counts_Separator()
+		{
+			var p1 = new Paragraph();
+			var hello = new Run { Text = "Hello" };
+			p1.Inlines.Add(hello);
+			var p2 = new Paragraph();
+			var world = new Run { Text = "World" };
+			p2.Inlines.Add(world);
+			var SUT = new RichTextBlock { Width = 400 };
+			SUT.Blocks.Add(p1);
+			SUT.Blocks.Add(p2);
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitForIdle();
+
+				var (_, _, view) = MeasureArrange(SUT, SUT.ActualWidth);
+
+				for (int i = 0; i <= 5; i++)
+				{
+					Assert.AreEqual(i, view.GetFlatCharacterIndex(hello.ContentStart!.Offset + i), $"'Hello' + {i}");
+					Assert.AreEqual(7 + i, view.GetFlatCharacterIndex(world.ContentStart!.Offset + i), $"'World' + {i}");
 				}
 
 				// The container end must map back to the full separator-full flat length (12).
 				uint containerEnd = view.GetContentStartPosition() + view.GetContentLength();
-				Assert.AreEqual(12, view.GetCharacterIndex((int)containerEnd),
+				Assert.AreEqual(12, view.GetFlatCharacterIndex((int)containerEnd),
 					"Container end should map to the total separator-full flat length");
 			}
 			finally
