@@ -276,3 +276,6 @@ mergedstyles.xaml
 !build/ci/publish
 /doc/articles/llms/llms-full.txt
 /src/Uno.UI.DevServer.Cli/Properties/launchSettings.json
+
+# Output of UnoNativeMac/build.sh
+src/Uno.UI.Runtime.MacOS/runtimes/
