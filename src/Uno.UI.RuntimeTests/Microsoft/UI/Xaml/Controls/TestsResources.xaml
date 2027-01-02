@@ -249,6 +249,17 @@
 					   HorizontalAlignment="Center" />
 		</Border>
 	</DataTemplate>
+	<DataTemplate x:Key="ExpandableItemTemplate">
+		<StackPanel>
+			<CheckBox x:Name="CheckBox"
+					  Content="IsExpanded" />
+			<Border x:Name="ExpandableContent"
+					Width="100"
+					Height="100"
+					Background="Red"
+					Visibility="{Binding IsChecked, ElementName=CheckBox, FallbackValue=Collapsed}" />
+		</StackPanel>
+	</DataTemplate>
 	<DataTemplate x:Key="DefaultItemTemplate">
 		<Border Width="152"
 				Background="LightSeaGreen">

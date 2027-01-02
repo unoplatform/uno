@@ -79,6 +79,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		private const double FixedSizeItemHeight = 29;
 
 		private DataTemplate NV286_Template => _testsResources["NV286_Template"] as DataTemplate;
+		private DataTemplate ExpandableItemTemplate => _testsResources["ExpandableItemTemplate"] as DataTemplate;
 		private DataTemplate DefaultItemTemplate => _testsResources["DefaultItemTemplate"] as DataTemplate;
 
 		private ItemsPanelTemplate NoCacheItemsStackPanel => _testsResources["NoCacheItemsStackPanel"] as ItemsPanelTemplate;
