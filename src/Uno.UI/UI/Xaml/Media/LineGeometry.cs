@@ -15,7 +15,7 @@ public partial class LineGeometry : Geometry
 			nameof(StartPoint),
 			typeof(Point),
 			typeof(LineGeometry),
-			new FrameworkPropertyMetadata(default(Point), FrameworkPropertyMetadataOptions.AffectsMeasure));
+			new FrameworkPropertyMetadata(default(Point), FrameworkPropertyMetadataOptions.AffectsMeasure, OnPointChanged));
 
 	/// <summary>
 	/// Identifies the <see cref="EndPoint"/> dependency property.
@@ -25,7 +25,7 @@ public partial class LineGeometry : Geometry
 			nameof(EndPoint),
 			typeof(Point),
 			typeof(LineGeometry),
-			new FrameworkPropertyMetadata(default(Point), FrameworkPropertyMetadataOptions.AffectsMeasure));
+			new FrameworkPropertyMetadata(default(Point), FrameworkPropertyMetadataOptions.AffectsMeasure, OnPointChanged));
 
 	/// <summary>
 	/// Gets or sets the start point of the line.
@@ -44,6 +44,10 @@ public partial class LineGeometry : Geometry
 		get => (Point)GetValue(EndPointProperty);
 		set => SetValue(EndPointProperty, value);
 	}
+
+	// Every path that uses the geometry has to follow, not only the last one it was set on.
+	private static void OnPointChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+		=> ((LineGeometry)sender).RaiseGeometryChanged();
 
 	internal override IGeometry GetGeometry() => CompositionGeometry.BuildLineGeometry(StartPoint.ToVector2(), EndPoint.ToVector2());
 }
