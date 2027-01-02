@@ -103,9 +103,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			{
 				ContentPresenter cp = null;
 				await WindowHelper.WaitFor(() => (cp = SUT.ContainerFromItem(source[index]) as ContentPresenter) != null);
-#if !WINAPPSDK // This is an Uno implementation detail
-				cp.Content.Should().Be(s, $"ContainerFromItem() at index {index}");
-#endif
+				cp.Content.Should().BeSameAs(source[index], $"ContainerFromItem() at index {index}");
 
 				var tb = cp.FindFirstDescendant<TextBlock>();
 				tb.Should().NotBeNull($"Item at index {index}");

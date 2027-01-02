@@ -226,7 +226,9 @@ namespace Microsoft.UI.Xaml
 
 			var isMeasureDirtyPath = IsMeasureDirtyPath;
 
-			if (!isDirty && !isMeasureDirtyPath)
+			// As in WinUI's CUIElement::Measure, layout doesn't go below a collapsed element. It stays on the dirty path, and what is
+			// dirty below it is measured once it is visible.
+			if (!isDirty && (!isMeasureDirtyPath || Visibility == Visibility.Collapsed))
 			{
 				return; // Nothing to do
 			}
@@ -360,6 +362,7 @@ namespace Microsoft.UI.Xaml
 			{
 				m_finalRect = finalRect;
 				HideVisual();
+				// Unlike in Measure, the dirty path isn't kept: showing the element measures it, which invalidates its arrange.
 				ClearLayoutFlags(LayoutFlag.ArrangeDirty | LayoutFlag.ArrangeDirtyPath);
 				return;
 			}

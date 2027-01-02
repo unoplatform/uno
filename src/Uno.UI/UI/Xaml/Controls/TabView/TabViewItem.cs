@@ -108,7 +108,7 @@ public partial class TabViewItem : ListViewItem
 		}
 		m_closeButton = GetCloseButton(internalTabView);
 
-		OnHeaderChanged();
+		OnHeaderChanged(whileTemplateApplied: true);
 		OnIconSourceChanged();
 
 		if (tabView != null)
@@ -408,11 +408,19 @@ public partial class TabViewItem : ListViewItem
 		OnHeaderChanged();
 	}
 
-	private void OnHeaderChanged()
+	private void OnHeaderChanged(bool whileTemplateApplied = false)
 	{
 		if (m_headerContentPresenter is { } headerContentPresenter)
 		{
-			headerContentPresenter.Content = Header;
+			if (whileTemplateApplied)
+			{
+				// WinUI fails here with an unhandled ArgumentException for a header that has a parent (measured); Uno logs it.
+				UIElement.SetTemplatePartValue(headerContentPresenter, ContentPresenter.ContentProperty, Header);
+			}
+			else
+			{
+				headerContentPresenter.Content = Header;
+			}
 		}
 
 		if (m_firstTimeSettingToolTip)

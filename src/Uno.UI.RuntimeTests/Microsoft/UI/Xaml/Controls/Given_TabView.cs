@@ -441,6 +441,12 @@ public class Given_TabView
 
 		await WindowHelper.WaitFor(() => IsShownBy(secondContent, SUT), message: "the newly selected tab's content is shown");
 
+		var addedContent = new Border { Width = 50, Height = 50 };
+		SUT.TabItems.Add(new TabViewItem { Header = "Tab 3", Content = addedContent });
+		SUT.SelectedIndex = 2;
+
+		await WindowHelper.WaitFor(() => IsShownBy(addedContent, SUT), message: "the content of a tab added after the TabView loaded is shown");
+
 		static bool IsShownBy(FrameworkElement element, UIElement ancestor)
 		{
 			if (element.ActualWidth != 50)
