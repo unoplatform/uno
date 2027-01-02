@@ -33,5 +33,5 @@ partial class IconElement
 				// a static DP default can't follow the theme. Inherited values resolve the same once in the tree.
 				SolidColorBrushHelper.White,
 				FrameworkPropertyMetadataOptions.Inherits,
-				propertyChangedCallback: (s, e) => ((IconElement)s).OnForegroundChanged(e)));
+				propertyChangedCallback: (s, e) => ((IconElement)s).OnForegroundChanged()));
 }

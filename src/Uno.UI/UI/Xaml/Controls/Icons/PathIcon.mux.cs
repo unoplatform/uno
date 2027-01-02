@@ -36,6 +36,6 @@ partial class PathIcon
 		}
 	}
 
-	private protected override void OnForegroundChanged(DependencyPropertyChangedEventArgs e) =>
+	private protected override void OnForegroundChanged() =>
 		UpdateLinkedChildProperty(ForegroundProperty, Shape.FillProperty);
 }

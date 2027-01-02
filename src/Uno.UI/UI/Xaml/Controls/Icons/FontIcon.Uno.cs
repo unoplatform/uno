@@ -4,6 +4,6 @@ namespace Microsoft.UI.Xaml.Controls;
 
 partial class FontIcon
 {
-	private protected override void OnForegroundChanged(DependencyPropertyChangedEventArgs e) =>
+	private protected override void OnForegroundChanged() =>
 		UpdateLinkedChildProperty(ForegroundProperty, TextBlock.ForegroundProperty);
 }
