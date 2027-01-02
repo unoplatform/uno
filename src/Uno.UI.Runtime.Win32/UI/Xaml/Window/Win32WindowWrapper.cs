@@ -139,7 +139,11 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 		{
 			_displayInformation?.NotifyDpiChanged();
 		}
-		if (RasterizationScale != 1)
+		if (Win32DisplayScale.Override is { } scaleOverride)
+		{
+			ResizeForDisplayScaleOverride(scaleOverride);
+		}
+		else if (RasterizationScale != 1)
 		{
 			// https://github.com/unoplatform/uno/issues/20021
 			Resize(new SizeInt32((int)(Size.Width * RasterizationScale), (int)(Size.Height * RasterizationScale)));
@@ -398,6 +402,12 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 			case PInvoke.WM_DPICHANGED:
 				OnWmDpiChanged(wParam, lParam);
 				return new LRESULT(0);
+			case PInvoke.WM_GETDPISCALEDSIZE when Win32DisplayScale.Override is not null:
+				if (OnWmGetDpiScaledSize(wParam, lParam))
+				{
+					return new LRESULT(1);
+				}
+				break;
 			case PInvoke.WM_DISPLAYCHANGE:
 				UpdateDisplayInfo();
 				UpdateCanRevealBackdrop(displaysChanged: true);
@@ -620,6 +630,7 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 		this.LogTrace()?.Trace($"WndProc received a {nameof(PInvoke.WM_DPICHANGED)} message with LOWORD(wParam) == {Win32Helper.LOWORD(wParam)} and lParam = RECT {rect.ToRect()}");
 		// the order of the next lines matters or else the canvas might not be resized correctly
 		var dpiChanged = UpdateDisplayInfo();
+		// Under a display scale override, the suggested rect has the size OnWmGetDpiScaledSize gave.
 		var success = PInvoke.SetWindowPos(_hwnd, HWND.Null, rect.X, rect.Y, rect.Width, rect.Height, SET_WINDOW_POS_FLAGS.SWP_NOZORDER);
 		if (!success) { this.LogError()?.Error($"{nameof(PInvoke.SetWindowPos)} failed: {Win32Helper.GetErrorMessage()}"); }
 		// The WM_SIZE sent by SetWindowPos publishes the new scale with the new size; a DPI change that keeps the size
@@ -630,6 +641,47 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 			_displayInformation?.NotifyDpiChanged();
 		}
 		RefreshIcon();
+	}
+
+	/// <summary>
+	/// Under a display scale override, gives the window's size at another DPI: the size that keeps its client area.
+	/// </summary>
+	/// <remarks>
+	/// Windows asks before moving a per-monitor aware window to a monitor with another DPI, and sizes a window
+	/// dragged there from the answer, scaling it linearly when the window doesn't answer. Uno's scale doesn't change
+	/// with the monitor under the override, so the client area keeps its size in pixels and the content isn't laid out
+	/// again; only the frame, which Windows draws at the new DPI, changes.
+	/// </remarks>
+	private unsafe bool OnWmGetDpiScaledSize(WPARAM wParam, LPARAM lParam)
+	{
+		if (!PInvoke.GetWindowRect(_hwnd, out var rect))
+		{
+			this.LogError()?.Error($"{nameof(PInvoke.GetWindowRect)} failed: {Win32Helper.GetErrorMessage()}");
+			return false;
+		}
+
+		var (width, height) = (rect.Width, rect.Height);
+
+		// A custom-chrome window has no system frame (see WM_NCCALCSIZE): its client area is the whole window.
+		if (_hasBorder && _hasTitleBar)
+		{
+			RECT frame = default, newFrame = default;
+			if (!PInvoke.AdjustWindowRectExForDpi(ref frame, GetStyle(), false, 0, PInvoke.GetDpiForWindow(_hwnd))
+				|| !PInvoke.AdjustWindowRectExForDpi(ref newFrame, GetStyle(), false, 0, (uint)wParam.Value))
+			{
+				this.LogError()?.Error($"{nameof(PInvoke.AdjustWindowRectExForDpi)} failed: {Win32Helper.GetErrorMessage()}");
+				return false;
+			}
+
+			width += newFrame.Width - frame.Width;
+			height += newFrame.Height - frame.Height;
+		}
+
+		// lParam points to a SIZE, two 32-bit integers.
+		var size = (int*)lParam.Value;
+		size[0] = width;
+		size[1] = height;
+		return true;
 	}
 
 	private void RefreshIcon()
@@ -885,6 +937,27 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 		if (!success) { this.LogError()?.Error($"{nameof(PInvoke.SetWindowPos)} failed: {Win32Helper.GetErrorMessage()}"); }
 	}
 
+	/// <summary>
+	/// Sizes the new window as a monitor at the override's scale would: its client area gets the same logical
+	/// size, although Windows still draws the frame for the monitor's real DPI.
+	/// </summary>
+	private void ResizeForDisplayScaleOverride(float scaleOverride)
+	{
+		var frame = new RECT();
+		if (!PInvoke.AdjustWindowRectExForDpi(ref frame, GetStyle(), false, 0, Win32DisplayScale.GetOverrideDpi(scaleOverride)))
+		{
+			this.LogError()?.Error($"{nameof(PInvoke.AdjustWindowRectExForDpi)} failed: {Win32Helper.GetErrorMessage()}");
+			return;
+		}
+
+		var (width, height) = Win32DisplayScale.GetWindowSizeForOverride(
+			(Size.Width, Size.Height),
+			scaleOverride,
+			(frame.Width, frame.Height),
+			(Size.Width - ClientSize.Width, Size.Height - ClientSize.Height));
+		Resize(new SizeInt32(width, height));
+	}
+
 	public override void Resize(SizeInt32 size)
 	{
 		var success = PInvoke.SetWindowPos(_hwnd, HWND.Null, 0, 0, size.Width, size.Height, SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOMOVE);
@@ -1006,7 +1079,7 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 
 	private int GetScaledIconSize(int baseSize)
 	{
-		var scale = RasterizationScale == 0 ? 1 : RasterizationScale;
+		var scale = WindowDpiScale == 0 ? 1 : WindowDpiScale;
 		return (int)(baseSize * scale);
 	}
 
