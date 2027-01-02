@@ -31,7 +31,17 @@ ContentDialogResult result = await noWifiDialog.ShowAsync();
 It is crucial to set the `XamlRoot` property before calling `ShowAsync`. This way the dialog will become associated with the visual tree. `XamlRoot` can be retrieved from any loaded control in your window (e.g. a `Button`, your `Page`, etc.).
 
 > [!WARNING]
-> Only one ContentDialog can be open per thread at a time. Attempting to open two ContentDialogs will throw an exception, even if they are trying to open in separate AppWindows.
+> On WinUI, only one ContentDialog can be open in a popup per thread at a time. Opening a second one throws an exception, even in a separate AppWindow. Uno Platform lets several be open at once, so code that also targets WinUI should open one at a time.
+
+### Showing a `ContentDialog` in place
+
+A dialog that is part of the visual tree can be shown inside its parent instead of in a popup:
+
+```csharp
+ContentDialogResult result = await myDialog.ShowAsync(ContentDialogPlacement.InPlace);
+```
+
+The dialog box is centered in the space the parent gives it and, with the default style, has no smoke layer behind it. A dialog that is only ever shown in place takes no space while it isn't shown. If it leaves the visual tree while it is shown, it closes with `ContentDialogResult.None`. A dialog that isn't in the visual tree is shown in a popup instead.
 
 ### Opening a `ContentDialog` from a Model/ViewModel
 

@@ -224,6 +224,8 @@ namespace Microsoft.UI.Xaml
 			return (this.GetParent() as FrameworkElement)?.FindFirstParent<Control>();
 		}
 
+		private (Storyboard storyboard, EventHandler<object> onCompleted) _runningTransition;
+
 		internal void GoToState(
 			IFrameworkElement element,
 			VisualState state,
@@ -288,8 +290,17 @@ namespace Microsoft.UI.Xaml
 				}
 				else
 				{
-					runningAnimation.TurnOverAnimationsTo(nextAnimation);
+					// Every animation keeps its value for the next one to start from. ClearPropertiesNotSetInNextState
+					// then releases the properties that the next storyboard does not animate, by target and property.
+					runningAnimation.Deactivate();
 				}
+			}
+
+			// An interrupted transition doesn't complete, so its handler would otherwise run when the same storyboard is used again.
+			if (_runningTransition.storyboard is { } interruptedTransition)
+			{
+				interruptedTransition.Completed -= _runningTransition.onCompleted;
+				_runningTransition = default;
 			}
 
 			_current = targetValues;
@@ -307,16 +318,17 @@ namespace Microsoft.UI.Xaml
 				// Note: As of 2021-08-16 win 19043, if the transitionAnimation is Repeat=Forever, we actually never apply the state!
 
 				transitionAnimation.Completed += OnTransitionCompleted;
+				_runningTransition = (transitionAnimation, OnTransitionCompleted);
 				transitionAnimation.Begin();
 
 				void OnTransitionCompleted(object s, object a)
 				{
 					transitionAnimation.Completed -= OnTransitionCompleted;
+					_runningTransition = default;
 
-					if (target.animation is { } stateAnimation)
-					{
-						transitionAnimation.TurnOverAnimationsTo(stateAnimation);
-					}
+					// A storyboard left filling applies its values again on the next theme change or when re-entering the tree.
+					// MUX Reference: VisualStateManagerActuator::FinishVisualTransition
+					transitionAnimation.Deactivate();
 
 					ClearPropertiesNotSetInNextState(
 						element,
@@ -453,7 +465,7 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
-			var propertiesNotToClear = ArrayPool<BindingPath>.Shared.Rent((nextSetters?.Count ?? 0) + (nextAnimation?.Children.Items.Count ?? 0));
+			var propertiesNotToClear = ArrayPool<BindingPath>.Shared.Rent((nextSetters?.Count ?? 0) + (nextAnimation is null ? 0 : CountAnimations(nextAnimation)));
 			var propsLength = 0;
 
 			if (nextSetters is { })
@@ -469,10 +481,7 @@ namespace Microsoft.UI.Xaml
 
 			if (nextAnimation is { })
 			{
-				foreach (var item in nextAnimation.Children.Items)
-				{
-					propertiesNotToClear[propsLength++] = item.PropertyInfo;
-				}
+				AddAnimatedProperties(nextAnimation, propertiesNotToClear, ref propsLength);
 			}
 
 			if (prevSetters is { })
@@ -490,13 +499,49 @@ namespace Microsoft.UI.Xaml
 
 			if (prevAnimation is { })
 			{
-				foreach (var item in prevAnimation.Children.Items)
+				ClearAnimatedProperties(prevAnimation, propertiesNotToClear);
+			}
+		}
+
+		// A nested storyboard names no property of its own: the animations inside it do, at any depth.
+		private static int CountAnimations(Storyboard storyboard)
+		{
+			var count = 0;
+			foreach (var item in storyboard.Children.Items)
+			{
+				count += item is Storyboard nested ? CountAnimations(nested) : 1;
+			}
+
+			return count;
+		}
+
+		private static void AddAnimatedProperties(Storyboard storyboard, BindingPath[] properties, ref int length)
+		{
+			foreach (var item in storyboard.Children.Items)
+			{
+				if (item is Storyboard nested)
 				{
-					// Animations with a null path are always cleared.
-					if (item.PropertyInfo is not { } prevPath || !propertiesNotToClear.Any(path => prevPath.PrefixOfOrEqualTo(path)))
-					{
-						item.PropertyInfo.ClearValue();
-					}
+					AddAnimatedProperties(nested, properties, ref length);
+				}
+				else
+				{
+					properties[length++] = item.PropertyInfo;
+				}
+			}
+		}
+
+		private static void ClearAnimatedProperties(Storyboard storyboard, BindingPath[] propertiesNotToClear)
+		{
+			foreach (var item in storyboard.Children.Items)
+			{
+				if (item is Storyboard nested)
+				{
+					ClearAnimatedProperties(nested, propertiesNotToClear);
+				}
+				// Animations with a null path are always cleared.
+				else if (item.PropertyInfo is not { } prevPath || !propertiesNotToClear.Any(path => prevPath.PrefixOfOrEqualTo(path)))
+				{
+					item.PropertyInfo.ClearValue();
 				}
 			}
 		}

@@ -26,9 +26,9 @@ namespace Microsoft.UI.Xaml.Controls
 		};
 
 		PlacementMode m_placementMode = PlacementMode.Undetermined;
-#pragma warning disable CS0649 // Field is never assigned to, and will always have its default value
 		bool m_hideInProgress;
-#pragma warning restore CS0649 // Field is never assigned to, and will always have its default value
+		VisualStateGroup? m_tpDialogShowingStates;
+		ContentDialogResult m_inPlaceResult;
 
 		bool m_hasPreparedContent;
 		bool m_isShowing;
@@ -137,7 +137,16 @@ namespace Microsoft.UI.Xaml.Controls
 				// DialogShowingStates
 				if (m_placementMode == PlacementMode.InPlace)
 				{
-					GoToState(true, m_isShowing && !m_hideInProgress ? "DialogShowing" : "DialogHidden");
+					if (m_tpDialogShowingStates is not null)
+					{
+						// Uno: no transition outside the tree, where a dialog that left while showing closes at once.
+						GoToState(IsInLiveTree, m_isShowing && !m_hideInProgress ? "DialogShowing" : "DialogHidden");
+					}
+					else if (m_tpLayoutRootPart is not null)
+					{
+						// We don't have a state transition defined so brute force it.
+						m_tpLayoutRootPart.Visibility = m_isShowing && !m_hideInProgress ? Visibility.Visible : Visibility.Collapsed;
+					}
 				}
 				else if (m_placementMode != PlacementMode.Undetermined)
 				{
@@ -187,7 +196,8 @@ namespace Microsoft.UI.Xaml.Controls
 				UpdateVisualState();
 				UpdateTitleSpaceVisibility();
 
-				if (m_placementMode != PlacementMode.InPlace)
+				// Not in place, nor when UpdateVisualState raised Opened and a handler already closed the dialog.
+				if (m_placementMode == PlacementMode.EntireControlInPopup)
 				{
 					SizeAndPositionContentInPopup();
 				}
@@ -197,6 +207,156 @@ namespace Microsoft.UI.Xaml.Controls
 				//(ApplyElevationEffect(m_tpBackgroundElementPart.AsOrNull<UIElement>()));
 
 				m_hasPreparedContent = true;
+			}
+		}
+
+		protected override Size ArrangeOverride(Size finalSize)
+			=> m_isShowing ? base.ArrangeOverride(finalSize) : default;
+
+		// MUX Reference: ContentDialog::ShowAsyncWithPlacementImpl (InPlace branch)
+		private void ShowInPlace()
+		{
+			ApplyTemplate();
+
+			m_isShowing = true;
+			m_hideInProgress = false;
+
+			AttachDialogShowingStates();
+			var hasDialogShowingStates = m_tpDialogShowingStates is not null;
+
+			CollapseSmokeLayer();
+
+			if (HasValidAppliedTemplate())
+			{
+				PrepareContent();
+			}
+			else
+			{
+				UpdateVisualState();
+			}
+
+			InvalidateArrange();
+
+			if (!hasDialogShowingStates)
+			{
+				// Uno: without DialogShowingStates WinUI never raises Opened or completes the operation; don't hang.
+				SetInitialFocus();
+				Opened?.Invoke(this, new ContentDialogOpenedEventArgs());
+			}
+		}
+
+		private void CollapseSmokeLayer()
+		{
+			if (m_tpSmokeLayerPart is not null)
+			{
+				// WinUI removes the smoke layer from the template: an in-place dialog draws no smoke.
+				m_tpSmokeLayerPart.Visibility = Visibility.Collapsed;
+			}
+		}
+
+		// MUX Reference: ContentDialog::HideAfterDeferralWorker (InPlace branch)
+		private void HideInPlace(ContentDialogResult result)
+		{
+			m_inPlaceResult = result;
+			m_hideInProgress = true;
+
+			UpdateVisualState();
+
+			// Uno: finish now if there are no DialogShowingStates to do it.
+			if (m_hideInProgress && m_tpDialogShowingStates is null)
+			{
+				m_hideInProgress = false;
+				OnFinishedClosing();
+			}
+		}
+
+		private void AttachDialogShowingStates()
+		{
+			DetachDialogShowingStates();
+
+			if (GetTemplateChild("DialogShowingStates") is VisualStateGroup dialogShowingStates)
+			{
+				dialogShowingStates.CurrentStateChanged += OnDialogShowingStateChanged;
+				m_tpDialogShowingStates = dialogShowingStates;
+			}
+		}
+
+		private void DetachDialogShowingStates()
+		{
+			if (m_tpDialogShowingStates is not null)
+			{
+				m_tpDialogShowingStates.CurrentStateChanged -= OnDialogShowingStateChanged;
+				m_tpDialogShowingStates = null;
+			}
+		}
+
+		// MUX Reference: ContentDialog::OnDialogShowingStateChanged
+		private void OnDialogShowingStateChanged(object sender, VisualStateChangedEventArgs args)
+		{
+			if (m_placementMode != PlacementMode.InPlace)
+			{
+				return;
+			}
+
+			// Fire the opened or closed events after visual transitions have played.
+			if (m_isShowing && !m_hideInProgress)
+			{
+				SetInitialFocus();
+				Opened?.Invoke(this, new ContentDialogOpenedEventArgs());
+			}
+			else
+			{
+				m_hideInProgress = false;
+				OnFinishedClosing();
+			}
+		}
+
+		// MUX Reference: ContentDialog::OnFinishedClosing (InPlace branch)
+		private void OnFinishedClosing()
+		{
+			m_isShowing = false;
+
+			UpdateVisualState();
+			m_tpSmokeLayerPart?.ClearValue(VisibilityProperty);
+			InvalidateArrange();
+
+			// Uno: done before Closed (WinUI does it after), so a dialog shown again from Closed keeps its new show.
+			DetachDialogShowingStates();
+
+			// Reset this so that it can be re-evaluated the next time the dialog is opened.
+			m_placementMode = PlacementMode.Undetermined;
+
+			CompleteShow(m_inPlaceResult);
+		}
+
+		private void AbandonInPlaceShow()
+		{
+			if (m_tpDialogShowingStates is not null)
+			{
+				// Back to hidden without raising Closed for a show that failed.
+				m_tpDialogShowingStates.CurrentStateChanged -= OnDialogShowingStateChanged;
+			}
+
+			m_hideInProgress = false;
+			UpdateVisualState();
+			m_tpDialogShowingStates = null;
+			m_tpSmokeLayerPart?.ClearValue(VisibilityProperty);
+			InvalidateArrange();
+		}
+
+		// Uno: an in-place dialog that leaves the tree while showing is hidden, so it stops taking the back button.
+		// Checked a tick later, so a dialog moved to another parent in one go stays open.
+		private void HideIfLeftTheTreeWhileShowingInPlace()
+		{
+			if (m_placementMode == PlacementMode.InPlace && m_isShowing)
+			{
+				DispatcherQueue.TryEnqueue(() =>
+				{
+					if (!IsInLiveTree)
+					{
+						Hide();
+					}
+				});
 			}
 		}
 

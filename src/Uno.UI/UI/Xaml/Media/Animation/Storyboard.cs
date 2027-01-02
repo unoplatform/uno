@@ -361,6 +361,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			return true;
 		}
 
+		void ITimeline.Deactivate() => Deactivate();
+
 		internal void Deactivate()
 		{
 			State = TimelineState.Stopped;
@@ -378,29 +380,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 				_runningChildren = 0;
 			}
-		}
-
-		internal void TurnOverAnimationsTo(Storyboard storyboard)
-		{
-			var affectedProperties = storyboard.Children.TargetedProperties;
-
-			for (int i = 0; i < Children.Count; i++)
-			{
-				var child = Children[i];
-
-				var id = child.GetTimelineTargetFullName();
-
-				if (affectedProperties.Contains(id))
-				{
-					((ITimeline)child).Deactivate();
-				}
-				else
-				{
-					((ITimeline)child).Stop();
-				}
-			}
-
-			State = TimelineState.Stopped;
 		}
 
 		public ClockState GetCurrentState()

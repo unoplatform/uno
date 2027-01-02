@@ -481,7 +481,9 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			return root != null
 				&& name != null
-				&& NameScope.GetNameScope((DependencyObject)root) is INameScope nameScope
+				// The template's own scope only, as CControl::GetTemplateChild: NameScope inherits, so a template root without one
+				// (XamlReader or code-built) would otherwise search an ancestor's scope and return an element outside the template.
+				&& ((DependencyObject)root).ReadLocalValue(NameScope.NameScopeProperty) is INameScope nameScope
 				&& nameScope.FindName(name) is DependencyObject element
 				// Doesn't currently support ElementStub (fallbacks to other FindName implementation)
 				&& !(element is ElementStub)

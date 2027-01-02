@@ -9,11 +9,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 {
 	public static partial class TimelineExtensions
 	{
-		internal static string GetTimelineTargetFullName(this Timeline t)
-		{
-			return Storyboard.GetTargetName(t) + "." + Storyboard.GetTargetProperty(t);
-		}
-
 		internal static bool GetIsDurationZero(this Timeline timeline)
 		{
 			return timeline.GetCalculatedDuration() == TimeSpan.Zero;

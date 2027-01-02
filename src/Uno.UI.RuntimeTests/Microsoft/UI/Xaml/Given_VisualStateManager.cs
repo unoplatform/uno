@@ -211,6 +211,274 @@ public partial class Given_VisualStateManager
 		}
 	}
 
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Transition_Finished_Its_Values_Do_Not_Come_Back(bool leaveTree)
+	{
+		var (page, control, part) = await LoadTransitionsControl();
+		await GoToStateAndWait(control, "Shown");
+		Assert.AreEqual(Visibility.Visible, part.Visibility);
+
+		// The second round runs a transition that already finished once.
+		for (var i = 0; i < 2; i++)
+		{
+			await GoToStateAndWait(control, "Hidden");
+			AssertHidden("after the transition");
+
+			await ChangeThemeOrLeaveTree(page, control, leaveTree);
+			AssertHidden("afterwards");
+
+			await GoToStateAndWait(control, "Shown");
+			Assert.AreEqual(Visibility.Visible, part.Visibility);
+			Assert.AreEqual(1, part.Opacity);
+		}
+
+		void AssertHidden(string when)
+		{
+			Assert.AreEqual(Visibility.Collapsed, part.Visibility, when);
+			Assert.AreEqual(1, part.Opacity, when);
+		}
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Transition_Finished_State_Storyboard_Keeps_Its_Values(bool leaveTree)
+	{
+		var (page, control, part) = await LoadTransitionsControl();
+		await GoToStateAndWait(control, "Held");
+		AssertHeld("after the transition");
+
+		await ChangeThemeOrLeaveTree(page, control, leaveTree);
+		AssertHeld("afterwards");
+
+		void AssertHeld(string when)
+		{
+			// Width is animated by the transition and the state, Height and Opacity by the transition only.
+			Assert.AreEqual(30, part.Width, when);
+			Assert.AreEqual(10, part.Height, when);
+			Assert.AreEqual(1, part.Opacity, when);
+		}
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Transition_Interrupted_Its_Values_Do_Not_Come_Back(bool leaveTree)
+	{
+		var (page, control, part) = await LoadTransitionsControl();
+		await GoToStateAndWait(control, "Shown");
+
+		// The transition to Slow takes 10s.
+		VisualStateManager.GoToState(control, "Slow", true);
+		await UITestHelper.WaitForIdle();
+		await GoToStateAndWait(control, "Held");
+		AssertHeld("after the second transition");
+
+		await ChangeThemeOrLeaveTree(page, control, leaveTree);
+		AssertHeld("afterwards");
+
+		void AssertHeld(string when)
+		{
+			Assert.AreEqual(30, part.Width, when);
+			Assert.AreEqual(10, part.Height, when);
+			Assert.AreEqual(Visibility.Collapsed, part.Visibility, when);
+		}
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_State_Changed_Without_Transitions_Values_Stay(bool leaveTree)
+	{
+		var (page, control, part) = await LoadTransitionsControl();
+		await GoToStateAndWait(control, "Shown", useTransitions: false);
+		await GoToStateAndWait(control, "Hidden", useTransitions: false);
+		Assert.AreEqual(Visibility.Collapsed, part.Visibility);
+		await ChangeThemeOrLeaveTree(page, control, leaveTree);
+		Assert.AreEqual(Visibility.Collapsed, part.Visibility);
+		Assert.AreEqual(1, part.Opacity);
+
+		await GoToStateAndWait(control, "Held", useTransitions: false);
+		Assert.AreEqual(30, part.Width);
+		await ChangeThemeOrLeaveTree(page, control, leaveTree);
+		Assert.AreEqual(30, part.Width);
+		Assert.AreEqual(10, part.Height);
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Transition_Has_Only_A_GeneratedDuration_State_Keeps_Its_Values(bool leaveTree)
+	{
+		var (page, control, part) = await LoadTransitionsControl();
+		await GoToStateAndWait(control, "Generated");
+		await UITestHelper.WaitFor(() => part.Width == 40);
+
+		await ChangeThemeOrLeaveTree(page, control, leaveTree);
+		Assert.AreEqual(40, part.Width);
+	}
+
+	[TestMethod]
+	[DataRow(1)]
+	[DataRow(3)]
+	public async Task When_Interrupted_Transition_Runs_Again_For_Another_State(int interruptions)
+	{
+		var (_, control, part) = await LoadTransitionsControl(
+			"""
+			<VisualTransition From="A">
+				<Storyboard>
+					<DoubleAnimation Storyboard.TargetName="Part" Storyboard.TargetProperty="Opacity" To="0.2" Duration="0:0:0.3" />
+				</Storyboard>
+			</VisualTransition>
+			""",
+			"""
+			<VisualState x:Name="A" />
+			<VisualState x:Name="B">
+				<VisualState.Setters>
+					<Setter Target="Part.Height" Value="20" />
+				</VisualState.Setters>
+			</VisualState>
+			<VisualState x:Name="C">
+				<VisualState.Setters>
+					<Setter Target="Part.Width" Value="30" />
+				</VisualState.Setters>
+			</VisualState>
+			""");
+		VisualStateManager.GoToState(control, "A", false);
+		for (var i = 0; i < interruptions; i++)
+		{
+			VisualStateManager.GoToState(control, "B", true);
+			await UITestHelper.WaitForIdle();
+			VisualStateManager.GoToState(control, "A", false);
+			await UITestHelper.WaitForIdle();
+		}
+
+		var changes = new List<string>();
+		var group = VisualStateManager.GetVisualStateGroups((FrameworkElement)VisualTreeHelper.GetChild(control, 0))[0];
+		group.CurrentStateChanged += (s, e) => changes.Add($"{e.OldState?.Name}>{e.NewState?.Name}");
+		await GoToStateAndWait(control, "C");
+
+		CollectionAssert.AreEqual(new[] { "A>C" }, changes, string.Join(", ", changes));
+		Assert.AreEqual(30, part.Width);
+		Assert.AreEqual(10, part.Height, "The state of the interrupted transitions was applied.");
+	}
+
+	private static async Task GoToStateAndWait(Control control, string state, bool useTransitions = true)
+	{
+		var group = VisualStateManager.GetVisualStateGroups((FrameworkElement)VisualTreeHelper.GetChild(control, 0))[0];
+		var changed = false;
+		void OnChanged(object sender, VisualStateChangedEventArgs args) => changed |= args.NewState?.Name == state;
+		group.CurrentStateChanged += OnChanged;
+		Assert.IsTrue(VisualStateManager.GoToState(control, state, useTransitions));
+		await UITestHelper.WaitFor(() => changed, timeoutMS: 3000, message: $"The change to {state} never finished.");
+		group.CurrentStateChanged -= OnChanged;
+		await UITestHelper.WaitForIdle();
+	}
+
+	private static async Task ChangeThemeOrLeaveTree(Grid page, Control control, bool leaveTree)
+	{
+		if (leaveTree)
+		{
+			page.Children.Remove(control);
+			await UITestHelper.WaitForIdle();
+			page.Children.Add(control);
+			await UITestHelper.WaitFor(() => control.IsLoaded);
+		}
+		else
+		{
+			page.RequestedTheme = page.ActualTheme == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark;
+		}
+
+		// Animations restarted by either would show their values within a few frames.
+		await Task.Delay(200);
+		await UITestHelper.WaitForIdle();
+	}
+
+	private static Task<(Grid page, Control control, FrameworkElement part)> LoadTransitionsControl()
+		=> LoadTransitionsControl(
+			"""
+			<VisualTransition To="Hidden">
+				<Storyboard>
+					<ObjectAnimationUsingKeyFrames Storyboard.TargetName="Part" Storyboard.TargetProperty="Visibility">
+						<DiscreteObjectKeyFrame KeyTime="0:0:0" Value="Visible" />
+					</ObjectAnimationUsingKeyFrames>
+					<DoubleAnimation Storyboard.TargetName="Part" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.1" />
+				</Storyboard>
+			</VisualTransition>
+			<VisualTransition To="Held">
+				<Storyboard>
+					<ObjectAnimationUsingKeyFrames Storyboard.TargetName="Part" Storyboard.TargetProperty="Width">
+						<DiscreteObjectKeyFrame KeyTime="0:0:0" Value="20" />
+					</ObjectAnimationUsingKeyFrames>
+					<ObjectAnimationUsingKeyFrames Storyboard.TargetName="Part" Storyboard.TargetProperty="Height">
+						<DiscreteObjectKeyFrame KeyTime="0:0:0" Value="20" />
+					</ObjectAnimationUsingKeyFrames>
+					<DoubleAnimation Storyboard.TargetName="Part" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.1" />
+				</Storyboard>
+			</VisualTransition>
+			<VisualTransition To="Slow">
+				<Storyboard>
+					<ObjectAnimationUsingKeyFrames Storyboard.TargetName="Part" Storyboard.TargetProperty="Visibility">
+						<DiscreteObjectKeyFrame KeyTime="0:0:0" Value="Visible" />
+					</ObjectAnimationUsingKeyFrames>
+					<DoubleAnimation Storyboard.TargetName="Part" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:10" />
+				</Storyboard>
+			</VisualTransition>
+			<VisualTransition To="Generated" GeneratedDuration="0:0:0.1" />
+			""",
+			"""
+			<VisualState x:Name="Hidden" />
+			<VisualState x:Name="Slow" />
+			<VisualState x:Name="Shown">
+				<VisualState.Setters>
+					<Setter Target="Part.Visibility" Value="Visible" />
+				</VisualState.Setters>
+			</VisualState>
+			<VisualState x:Name="Held">
+				<Storyboard>
+					<ObjectAnimationUsingKeyFrames Storyboard.TargetName="Part" Storyboard.TargetProperty="Width">
+						<DiscreteObjectKeyFrame KeyTime="0:0:0" Value="30" />
+					</ObjectAnimationUsingKeyFrames>
+				</Storyboard>
+			</VisualState>
+			<VisualState x:Name="Generated">
+				<VisualState.Setters>
+					<Setter Target="Part.Width" Value="40" />
+				</VisualState.Setters>
+			</VisualState>
+			""",
+			partVisibility: Visibility.Collapsed);
+
+	private static async Task<(Grid page, Control control, FrameworkElement part)> LoadTransitionsControl(string transitions, string states, Visibility partVisibility = Visibility.Visible)
+	{
+		var control = (ContentControl)XamlReader.Load(
+			$"""
+			<ContentControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+							xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+				<ContentControl.Template>
+					<ControlTemplate TargetType="ContentControl">
+						<Grid>
+							<VisualStateManager.VisualStateGroups>
+								<VisualStateGroup>
+									<VisualStateGroup.Transitions>
+										{transitions}
+									</VisualStateGroup.Transitions>
+									{states}
+								</VisualStateGroup>
+							</VisualStateManager.VisualStateGroups>
+							<Border x:Name="Part" Width="10" Height="10" Visibility="{partVisibility}" />
+						</Grid>
+					</ControlTemplate>
+				</ContentControl.Template>
+			</ContentControl>
+			""");
+		var page = new Grid { Width = 100, Height = 100, Children = { control } };
+		await UITestHelper.Load(page);
+		return (page, control, (FrameworkElement)VisualTreeHelper.GetChild(VisualTreeHelper.GetChild(control, 0), 0));
+	}
+
 	private static async Task<(Control control, FrameworkElement bar)> LoadStatesControl()
 	{
 		var root = new When_GoToState_Current_State();
