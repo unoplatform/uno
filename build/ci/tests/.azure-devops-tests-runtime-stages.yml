@@ -34,6 +34,10 @@ stages:
     parameters:
       vmLinuxImage: '${{ parameters.vmLinuxImage }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+  - template: .azure-devops-tests-webassembly-accessibility.yml
+    parameters:
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
   # The same app on the WebGPU backend. The agents have no GPU: Chrome's bundled SwiftShader provides the adapter,
   # on the self-hosted pool because it renders on the CPU.
   - template: .azure-devops-tests-webassembly.yml
