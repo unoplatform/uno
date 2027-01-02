@@ -578,11 +578,11 @@ internal sealed class ManagedPathBuilder : IPathBuilder, IPrimitiveGeometryBuild
 		return new Vector2(cosPhi * dx - sinPhi * dy, sinPhi * dx + cosPhi * dy);
 	}
 
+	// atan2 in double keeps the sign of a near-zero sweep; acos in float32 rounds it to -0.
 	private static float Angle(float ux, float uy, float vx, float vy)
 	{
-		var dot = ux * vx + uy * vy;
-		var len = MathF.Sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy));
-		var ang = MathF.Acos(Math.Clamp(len <= 0 ? 1 : dot / len, -1f, 1f));
-		return (ux * vy - uy * vx) < 0 ? -ang : ang;
+		var cross = (double)ux * vy - (double)uy * vx;
+		var dot = (double)ux * vx + (double)uy * vy;
+		return (float)Math.Atan2(cross, dot);
 	}
 }
