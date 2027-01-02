@@ -72,10 +72,12 @@ test('state: missing or corrupt state starts empty', () => {
 	assert.deepEqual(parseState(`<!-- pr-intake:state ${Buffer.from('{"waivers":[]}').toString('base64')} -->`), emptyState());
 });
 
-test('isDashboardComment only trusts bot comments with the marker', () => {
-	assert.ok(isDashboardComment({ user: { type: 'Bot' }, body: `${DASHBOARD_MARKER}\nhi` }));
-	assert.ok(!isDashboardComment({ user: { type: 'User' }, body: `${DASHBOARD_MARKER}\nhi` }));
-	assert.ok(!isDashboardComment({ user: { type: 'Bot' }, body: 'hi' }));
+test('isDashboardComment only trusts comments of the given login with the marker', () => {
+	const body = `${DASHBOARD_MARKER}\nhi`;
+	assert.ok(isDashboardComment({ user: { login: 'github-actions[bot]' }, body }, 'github-actions[bot]'));
+	assert.ok(!isDashboardComment({ user: { login: 'other-app[bot]', type: 'Bot' }, body }, 'github-actions[bot]'));
+	assert.ok(!isDashboardComment({ user: { login: 'github-actions[bot]' }, body: 'hi' }, 'github-actions[bot]'));
+	assert.ok(!isDashboardComment({ body }, undefined));
 });
 
 test('tokenize handles straight, smart and single quotes', () => {

@@ -106,6 +106,8 @@ test('breaking-change: needs a description only when ticked', () => {
 	assert.equal(breakingChange.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix' })).status, 'skip');
 	assert.equal(breakingChange.evaluate(ctx({ body: breaking('### Breaking change\n\nRemoves `Foo`.\n\n### Migration\n\nUse `Bar`.') })).status, 'pass', 'subsections');
 	assert.equal(breakingChange.evaluate(ctx({ body: breaking('### Breaking change') })).status, 'fail', 'only a heading');
+	assert.equal(breakingChange.evaluate(ctx({ body: breaking('```shell\n# Update the package\ndotnet restore\n```') })).status, 'pass', 'a # comment in a code fence');
+	assert.equal(breakingChange.evaluate(ctx({ body: '```md\n## What changed?\nsample\n```\n' + breaking('') })).status, 'fail', 'a heading in a code fence');
 	assert.equal(breakingChange.draftOnFail, false);
 });
 
@@ -220,6 +222,17 @@ test('public-api-docs: detects added public types and members', () => {
 		' public class Unchanged',
 	].join('\n');
 	assert.deepEqual(publicApiDocs.addedPublicApi(patch), ['FancyThing', 'IsEnabled']);
+});
+
+test('public-api-docs: detects added constructors and operators', () => {
+	const patch = [
+		'+	public FancyThing(int size)',
+		'+	public static FancyThing operator +(FancyThing a, FancyThing b) => a;',
+		'+	public static bool operator ==(FancyThing a, FancyThing b) => true;',
+		'+	public static implicit operator FancyThing(int size) => new(size);',
+		'+	internal FancyThing()',
+	].join('\n');
+	assert.deepEqual(publicApiDocs.addedPublicApi(patch), ['FancyThing', 'operator +', 'operator ==', 'FancyThing']);
 });
 
 test('public-api-docs: Uno namespace without docs fails, WinUI namespace passes', async () => {

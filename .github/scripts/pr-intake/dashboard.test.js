@@ -285,6 +285,41 @@ test('a forged dashboard comment from a user is ignored', async () => {
 	assert.equal(github.calls.created.length, 1);
 });
 
+/** A comment with the dashboard marker and a waiver for the failing check. */
+function dashboardBy(login, type) {
+	const { serializeState } = require('./state');
+	return { id: 1, user: { login, type }, body: `${DASHBOARD_MARKER}\n${serializeState({ version: 1, waivers: { 'issue-linked': { reason: 'x', by: 'y', at: 'z' } } })}` };
+}
+
+test('a forged dashboard comment from another bot is ignored', async () => {
+	const pr = makePr({ body: '## PR Type:\n- [x] 🐞 Bugfix\n' });
+	const github = fakeGitHub({ pr, comments: [dashboardBy('other-app[bot]', 'Bot')] });
+	await runWith(github, prEvent(pr));
+	assert.equal(github.calls.statuses.at(-1).state, 'failure');
+	assert.equal(github.calls.created.length, 1);
+	assert.equal(github.calls.updated.length, 0);
+});
+
+test('with its own token, only comments of PR_INTAKE_BOT_LOGIN are trusted', async () => {
+	const env = { PR_INTAKE_CUSTOM_TOKEN: 'true', PR_INTAKE_BOT_LOGIN: 'intake-app[bot]' };
+	const pr = makePr({ body: '## PR Type:\n- [x] 🐞 Bugfix\n' });
+	const own = fakeGitHub({ pr, comments: [dashboardBy('intake-app[bot]', 'Bot')] });
+	await runWith(own, prEvent(pr), env);
+	assert.equal(own.calls.statuses.at(-1).state, 'success');
+
+	const other = fakeGitHub({ pr, comments: [dashboardBy('github-actions[bot]', 'Bot')] });
+	await runWith(other, prEvent(pr), env);
+	assert.equal(other.calls.statuses.at(-1).state, 'failure');
+});
+
+test('its own token without PR_INTAKE_BOT_LOGIN stops the run before it writes', async () => {
+	const pr = makePr();
+	const github = fakeGitHub({ pr });
+	await assert.rejects(runWith(github, prEvent(pr), { PR_INTAKE_CUSTOM_TOKEN: 'true' }), /PR_INTAKE_BOT_LOGIN/);
+	assert.equal(github.calls.created.length, 0);
+	assert.equal(github.calls.statuses.length, 0);
+});
+
 test('check_run: refreshes an existing dashboard, never creates one', async () => {
 	const pr = makePr();
 	const event = { eventName: 'check_run', repo, payload: { check_run: { name: 'Uno.UI - CI', head_sha: 'abc123', pull_requests: [{ number: 7, base: { repo: { full_name: 'unoplatform/uno' } } }] } } };
