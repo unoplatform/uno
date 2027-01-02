@@ -22,6 +22,9 @@ internal sealed class HeadlessWindowWrapper : NativeWindowWrapperBase, IXamlRoot
 {
 	private readonly float _scale;
 	private readonly HeadlessRenderer _renderer;
+
+	// Read by this window's CompositionTarget the first time it needs a backend.
+	Uno.UI.Composition.Drawing.IDrawingFactory? IXamlRootHost.Renderer => _renderer.Factory;
 	private int _rawWidth;
 	private int _rawHeight;
 	private bool _closed;
@@ -40,8 +43,6 @@ internal sealed class HeadlessWindowWrapper : NativeWindowWrapperBase, IXamlRoot
 			throw new ArgumentOutOfRangeException(nameof(options), $"{nameof(HeadlessWindowOptions)}.{nameof(HeadlessWindowOptions.Scale)} must be a finite, strictly positive value.");
 		}
 
-		XamlRootMap.Register(xamlRoot, this);
-
 		// Negotiate the graphics backend with a no-output software context, mirroring the native hosts:
 		// offscreen consumers (RenderTargetBitmap) require the negotiated DrawingFactory.Current, and the
 		// render cycle needs the negotiated renderer installed on the CompositionTarget.
@@ -51,17 +52,22 @@ internal sealed class HeadlessWindowWrapper : NativeWindowWrapperBase, IXamlRoot
 		var init = Uno.UI.Composition.Drawing.GraphicsRegistry.Initialize();
 		Microsoft.UI.Composition.Compositor.GetSharedCompositor().IsSoftwareRenderer = true;
 
-		// Create the renderer before publishing bounds: setting bounds can synchronously route an
-		// InvalidateRender back through this wrapper (as IXamlRootHost), which needs a live renderer.
 		_renderer = new HeadlessRenderer(this, init.Context, init.Renderer);
 
-		// The XamlRoot is already associated (base ctor), so bounds can be published synchronously.
-		ApplySize();
+		// Registered after the renderer and every field the XamlRoot.Changed handlers read, and before the bounds:
+		// publishing them raises XamlRoot.Changed, whose handlers resolve DisplayInformation through this registration.
+		XamlRootMap.Register(xamlRoot, this);
 
-		// The CompositionTarget may have requested a frame before this wrapper was registered in the
-		// XamlRootMap; that request is latched (not re-raised), so replay the invalidation now that
-		// render requests can be routed here.
-		_renderer.Invalidate();
+		// The XamlRoot is already associated (base ctor), so bounds can be published synchronously.
+		try
+		{
+			ApplySize();
+		}
+		catch
+		{
+			TearDown();
+			throw;
+		}
 	}
 
 	public override object? NativeWindow => null;
@@ -74,11 +80,10 @@ internal sealed class HeadlessWindowWrapper : NativeWindowWrapperBase, IXamlRoot
 
 	private void ApplySize()
 	{
-		RasterizationScale = _scale;
+		StageRasterizationScale(_scale);
 		var bounds = new Rect(0, 0, _rawWidth / _scale, _rawHeight / _scale);
-		SetBoundsAndVisibleBounds(bounds, bounds);
 		var rawSize = new SizeInt32(_rawWidth, _rawHeight);
-		SetSizes(rawSize, rawSize);
+		SetGeometry(rawSize, rawSize, bounds, bounds);
 	}
 
 	public override void Resize(SizeInt32 size)
@@ -101,7 +106,7 @@ internal sealed class HeadlessWindowWrapper : NativeWindowWrapperBase, IXamlRoot
 
 	/// <summary>
 	/// Unregisters the window from <see cref="XamlRootMap"/> and stops/disposes its renderer (joining the
-	/// render thread). Called on window close and on host shutdown. Unregistering first ensures no further
+	/// render thread). Called on window close, on host shutdown and when construction fails. Unregistering first ensures no further
 	/// invalidation is routed to this wrapper; the renderer additionally ignores late invalidations.
 	/// </summary>
 	internal void TearDown()

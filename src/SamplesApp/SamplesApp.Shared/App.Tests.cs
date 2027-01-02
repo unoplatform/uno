@@ -9,7 +9,6 @@ using System.Threading.Tasks;
 using Windows.UI.Core;
 using Uno.UI.RuntimeTests.Extensions;
 using Private.Infrastructure;
-using System.Runtime.InteropServices.JavaScript;
 using Uno.UI.Samples.UITests.Helpers;
 
 #if !HAS_UNO
@@ -105,6 +104,9 @@ partial class App
 
 			// Runtime tests should run in light theme by default
 			SampleControl.Presentation.SampleChooserViewModel.Instance.IsAppThemeLight = true;
+#if WINAPPSDK
+			SampleControl.Presentation.SampleChooserViewModel.Instance.Owner?.DisableSearchForRuntimeTests();
+#endif
 
 			await SampleControl.Presentation.SampleChooserViewModel.Instance.RunRuntimeTests(
 				CancellationToken.None,
@@ -431,10 +433,5 @@ partial class App
 
 	[Foundation.Export("getDisplayScreenScaling:")] // notice the colon at the end of the method name
 	public Foundation.NSString GetDisplayScreenScalingBackdoor(Foundation.NSString value) => new Foundation.NSString(GetDisplayScreenScaling(value).ToString());
-#endif
-
-#if __WASM__
-	[JSImport("globalThis.SampleRunner.init")]
-	public static partial void InitWasmSampleRunner();
 #endif
 }

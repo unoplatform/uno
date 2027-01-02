@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using Foundation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -14,9 +15,10 @@ using Uno.UI.Runtime.AppleUIKit.Controls;
 
 namespace Uno.UI.Runtime.AppleUIKit;
 
-internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension
+internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INativeTextLoupeExtension
 {
 	private readonly TextBoxView _owner;
+	private readonly InvisibleTextBoxLoupe _loupe = new();
 	private UIView? _latestNativeView;
 	private IInvisibleTextBoxView? _textBoxView;
 	private XamlRoot? _textBoxViewRoot;
@@ -29,7 +31,34 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension
 
 	internal TextBoxView Owner => _owner;
 
+	/// <summary>The invisible native text view (the first responder while the TextBox has focus), if created.</summary>
+	internal UIView? NativeView => _textBoxView as UIView;
+
 	private IImeSessionHost? ImeHost => _owner.Host as IImeSessionHost;
+
+	/// <summary>
+	/// Whether MaxLength lets the native view replace <paramref name="range"/> of its text. A change that fits goes in, and so
+	/// does a deletion, as on WinUI, and a change that results in the TextBox's own text, as when a PasswordBox's native field puts
+	/// its text back on focus.
+	/// </summary>
+	internal static bool IsAllowedByMaxLength(IImeSessionHost host, string? nativeText, NSRange range, string replacementString)
+	{
+		var text = nativeText ?? string.Empty;
+		if (host.MaxLength <= 0
+			|| replacementString.Length == 0
+			|| text.Length + replacementString.Length - range.Length <= host.MaxLength)
+		{
+			return true;
+		}
+
+		if (range.Location < 0 || range.Length < 0 || range.Location + range.Length > text.Length)
+		{
+			return false;
+		}
+
+		var start = (int)range.Location;
+		return text.Remove(start, (int)range.Length).Insert(start, replacementString) == host.Text;
+	}
 
 	internal AppleUIKitImeTextBoxExtension? GetImeExtension(IInvisibleTextBoxView source)
 	{
@@ -53,7 +82,8 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension
 		// with two different `FocusState`s (e.g, Programmatic and Keyboard/Pointer)
 		if (_textBoxView is not null)
 		{
-			if (!suppressSoftwareKeyboard && !_textBoxView.IsFirstResponder)
+			_textBoxView.SetSoftwareKeyboardSuppressed(suppressSoftwareKeyboard);
+			if (!_textBoxView.IsFirstResponder)
 			{
 				_textBoxView.BecomeFirstResponder();
 			}
@@ -71,11 +101,11 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension
 
 		AddViewToTextInputLayer(host.XamlRoot);
 
-		if (!suppressSoftwareKeyboard)
-		{
-			// change FirstResponder's View before removing the previous view to avoid flickering
-			_textBoxView.BecomeFirstResponder();
-		}
+		// A suppressed keyboard still needs the first responder: it is what hardware keyboards type into.
+		_textBoxView.SetSoftwareKeyboardSuppressed(suppressSoftwareKeyboard);
+
+		// change FirstResponder's View before removing the previous view to avoid flickering
+		_textBoxView.BecomeFirstResponder();
 
 		RemovePreviousViewFromTextInputLayer();
 
@@ -86,6 +116,8 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension
 
 	public void EndEntry()
 	{
+		_loupe.End();
+
 		if (_textBoxView is not null)
 		{
 			RemoveViewFromTextInputLayer();
@@ -219,6 +251,14 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension
 		}
 
 		_textBoxView.SecureTextEntry = host is TextBoxCore { IsPassword: true };
+
+		// Lets iOS offer AutoFill (saved passwords, contact details) for the field. Only assigned when there is a
+		// type: the proxy is created per entry, so its native default (none) stands otherwise.
+		if (InputScopeHelper.ConvertInputScopeToTextContentType(host.InputScope, host is TextBoxCore { IsPassword: true }) is { } contentType)
+		{
+			_textBoxView.TextContentType = contentType;
+		}
+
 		SetSoftKeyboardTheme();
 
 		// KeyboardType may have changed — re-evaluate the native view
@@ -508,6 +548,13 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension
 			element is AutoSuggestBox ||
 			element is NumberBox;
 	}
+
+	public bool BeginLoupe(XamlRoot xamlRoot, Windows.Foundation.Point point, Windows.Foundation.Rect caretRect)
+		=> GetOverlayLayer(xamlRoot) is { } layer && _loupe.Begin(layer, point, caretRect);
+
+	public void MoveLoupe(Windows.Foundation.Point point, Windows.Foundation.Rect caretRect) => _loupe.Move(point, caretRect);
+
+	public void EndLoupe() => _loupe.End();
 
 	internal static UIView? GetOverlayLayer(XamlRoot xamlRoot) =>
 		(XamlRootMap.GetHostForRoot(xamlRoot) as IAppleUIKitXamlRootHost)?.TextInputLayer;

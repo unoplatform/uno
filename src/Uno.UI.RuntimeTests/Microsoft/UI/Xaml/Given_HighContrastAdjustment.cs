@@ -28,7 +28,7 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public void When_HighContrast_Scheme_Is_Read_Repeatedly()
 	{
 		var settings = new AccessibilitySettings();
@@ -65,7 +65,8 @@ public class Given_HighContrastAdjustment
 
 #if HAS_UNO
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformSensitive]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Auto_Overrides_Combined_Opacity()
 	{
 		var originalAdjustment = Application.Current.HighContrastAdjustment;
@@ -144,7 +145,8 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformSensitive]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Application_Adjustment_Changes_Opacity_Live()
 	{
 		var originalAdjustment = Application.Current.HighContrastAdjustment;
@@ -194,7 +196,8 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformSensitive]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Parent_Adjustment_Changes_Opacity_Live()
 	{
 		var originalAdjustment = Application.Current.HighContrastAdjustment;
@@ -239,7 +242,8 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformSensitive]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_HighContrast_Activates_On_Existing_Element_Updates_Opacity()
 	{
 		var originalAdjustment = Application.Current.HighContrastAdjustment;
@@ -289,7 +293,8 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformSensitive]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Default_Adjustment_Element_Enters_Active_HighContrast_Renders_Opaque()
 	{
 		var originalAdjustment = Application.Current.HighContrastAdjustment;
@@ -328,7 +333,7 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Base_Theme_Changes_While_HighContrast_Active_Updates_Fallback_Variant()
 	{
 		var originalSystemTheme = SystemThemeHelper.SystemThemeOverride;
@@ -370,7 +375,7 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_HighContrast_Has_No_Platform_Palette_Uses_Fallback_System_Colors()
 	{
 		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;
@@ -401,7 +406,7 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_HighContrast_System_Color_Changes_Update_Brush_In_Place()
 	{
 		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;
@@ -437,7 +442,7 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public void When_HighContrast_Variant_Changes_ThemeDictionary()
 	{
 		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;
@@ -509,7 +514,8 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformSensitive]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Text_Adjustment_Uses_System_Backplate()
 	{
 		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;
@@ -583,7 +589,8 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformSensitive]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Disabled_Text_Uses_System_Disabled_Color()
 	{
 		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;
@@ -645,7 +652,8 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformSensitive]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Text_Highlighter_Uses_System_Selection_Colors()
 	{
 		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;
@@ -710,7 +718,8 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformSensitive]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_TextBox_Adjustment_Overrides_Background()
 	{
 		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;

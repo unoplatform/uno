@@ -17,6 +17,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
+using Uno.Extensions;
 using Uno.Foundation.Logging;
 using Uno.UI;
 using Uno.UI.DataBinding;
@@ -430,8 +431,7 @@ public partial class DependencyObject
 			// don't resolve here and fall through to the parse-time pinned dictionary in Phase B.
 			if (owner is UIElement { IsActiveInVisualTree: true })
 			{
-				var dicts = GetResourceDictionaries(includeAppResources: false);
-				foreach (var dict in dicts)
+				foreach (var dict in EnumerateResourceDictionaries(includeAppResources: false))
 				{
 					if (dict.TryGetValue(themeRef.ResourceKey, out var ancestorValue, shouldCheckSystem: false))
 					{
@@ -514,13 +514,19 @@ public partial class DependencyObject
 		}
 		catch (Exception e)
 		{
+			// Restore the ref even on failure to avoid losing it
+			_themeResources!.Set(property, precedence, themeRef);
+
+			// MUX: Theming.cpp:390 — IFC_RETURN(themeResource->RefreshValue()) fails the theme walk.
+			if (ThemeResourceReference.IsResourceNotFound(e))
+			{
+				throw;
+			}
+
 			if (this.Log().IsEnabled(LogLevel.Warning))
 			{
 				this.Log().Warn($"Failed to update theme resource binding for {property.Name}", e);
 			}
-
-			// Restore the ref even on failure to avoid losing it
-			_themeResources!.Set(property, precedence, themeRef);
 		}
 		finally
 		{
@@ -714,10 +720,10 @@ public partial class DependencyObject
 	{
 		_isUpdatingChildResourceBindings = true;
 
-		foreach (var propertyDetail in _properties.GetAllDetails())
+		foreach (var propertyDetail in AllPropertyDetails)
 		{
 			if (propertyDetail == null
-				|| propertyDetail == _properties.DataContextPropertyDetails)
+				|| propertyDetail == DataContextPropertyDetails)
 			{
 				continue;
 			}
@@ -799,6 +805,46 @@ public partial class DependencyObject
 		}
 	}
 
+	/// <summary>
+	/// Propagates a resource update to a child that is not stored as a property value
+	/// (e.g. TextBlock inlines or RichTextBlock blocks), and to the inlines nested in it
+	/// when it is a <see cref="Documents.Span"/> or a <see cref="Documents.Paragraph"/>.
+	/// </summary>
+	/// <remarks>
+	/// During a theme walk the child joins the walk, as WinUI's property walk notifies it (Theming.cpp:218-221).
+	/// Resolving it against <paramref name="resourceContextProvider"/> instead would use that element's
+	/// per-object theme, which is only persisted once its walk completes.
+	/// The inlines of a Span or Paragraph aren't a property value either (WinUI reaches them through Span_Inlines
+	/// and Paragraph_Inlines), so they get the same update.
+	/// </remarks>
+	internal void UpdateChildThemeBindings(DependencyObject child, ResourceUpdateReason updateReason, FrameworkElement resourceContextProvider)
+	{
+		if (IsProcessingThemeWalk)
+		{
+			child.NotifyThemeChanged(_walkTheme, _walkForceRefresh);
+		}
+		else
+		{
+			child.UpdateResourceBindings(updateReason, resourceContextProvider);
+		}
+
+		var inlines = child switch
+		{
+			Documents.Span span => span.Inlines,
+			Documents.Paragraph paragraph => paragraph.Inlines,
+			_ => null,
+		};
+
+		if (inlines is not null)
+		{
+			var enumerator = inlines.GetEnumeratorFast();
+			while (enumerator.MoveNext())
+			{
+				UpdateChildThemeBindings(enumerator.Current, updateReason, resourceContextProvider);
+			}
+		}
+	}
+
 	#endregion
 
 	#region Resource binding orchestration — WinUI: NotifyThemeChangedCoreImpl + FxCallbacks (Theming.cpp lines 166-255)
@@ -846,8 +892,7 @@ public partial class DependencyObject
 		// the now-removed legacy OnThemeChanged binding refresh handled); UpdateBindingExpressions both
 		// re-resolves the value and re-applies it (only when changed), so no second refresh pass is needed.
 		if ((updateReason & (ResourceUpdateReason.ThemeResource | ResourceUpdateReason.HotReload)) != 0 &&
-			_properties.HasBindings &&
-			_properties.HasThemeResourceBindingExpressions)
+			_properties is { HasBindings: true, HasThemeResourceBindingExpressions: true })
 		{
 			dictionariesInScope = GetResourceDictionaries(includeAppResources: false, resourceContextProvider, containingDictionary).ToArray();
 			for (var i = dictionariesInScope.Length - 1; i >= 0; i--)
@@ -880,6 +925,7 @@ public partial class DependencyObject
 		}
 
 		// Phase 2: Update remaining resource bindings (StaticResourceLoading, HotReload) via tree walk
+		List<string>? unresolvedKeys = null;
 		if (_resourceBindings?.HasBindings == true)
 		{
 			dictionariesInScope ??= GetResourceDictionaries(includeAppResources: false, resourceContextProvider, containingDictionary).ToArray();
@@ -899,8 +945,30 @@ public partial class DependencyObject
 			var bindings = _resourceBindings.GetAllBindings();
 			foreach (var binding in bindings)
 			{
-				InnerUpdateResourceBindings(updateReason, dictionariesInScope, binding.Property, binding.Binding);
+				var resolved = InnerUpdateResourceBindings(updateReason, dictionariesInScope, binding.Property, binding.Binding);
+				if (resolved == false && Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource)
+				{
+					if (IsUnresolvedResourceFatal(updateReason, binding.Property, binding.Binding, resourceContextProvider))
+					{
+						unresolvedKeys ??= new List<string>();
+						unresolvedKeys.Add($"'{binding.Binding.ResourceKey.Key}' (property '{binding.Property.Name}')");
+					}
+				}
 			}
+		}
+
+		if (unresolvedKeys is not null)
+		{
+			var error = ResourceResolver.CreateUnresolvedResourceException(
+				$"Could not resolve resource bindings on '{_originalObjectType.Name}': {string.Join(", ", unresolvedKeys)}.");
+
+			if ((updateReason & ResourceUpdateReason.ElementLoading) == 0)
+			{
+				throw error;
+			}
+
+			// Raised from the layout pass, so give the app a chance to handle it.
+			Application.Current.RaiseUnhandledExceptionOrThrow(error, this);
 		}
 
 		// Phase 3: Propagate to non-FE DOs (brushes, animations, etc.)
@@ -908,17 +976,45 @@ public partial class DependencyObject
 		UpdateChildResourceBindings(updateReason, resourceContextProvider);
 	}
 
+	/// <summary>
+	/// Whether a failed lookup is a genuine resource-resolution failure, as opposed to a pass that
+	/// is simply too early to conclude anything. Backs <see cref="FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource"/>.
+	/// </summary>
+	/// <remarks>
+	/// Resolution here is deferred and multi-pass, so most misses are expected:
+	/// <list type="bullet">
+	/// <item>A <c>{StaticResource}</c> binding only exists because the key could not be resolved at
+	/// parse time and must be retried once the tree scope is available (see
+	/// <see cref="ResourceUpdateReason.StaticResourceLoading"/>). Until the owner is live in the tree
+	/// the retry has not had its chance, so a miss proves nothing.</item>
+	/// <item>A <c>{ThemeResource}</c> is only a miss when its theme reference never resolved either. A
+	/// pinned reference still resolves through <see cref="ThemeResourceReference.RefreshValue"/>, e.g. popup
+	/// content reparented away from its opener's dictionaries, and a pinned dictionary lacking the key for
+	/// a new theme is reported there, as in WinUI.</item>
+	/// </list>
+	/// </remarks>
+	private bool IsUnresolvedResourceFatal(ResourceUpdateReason updateReason, DependencyProperty property, ResourceBinding binding, FrameworkElement? resourceContextProvider)
+		=> (ActualInstance as FrameworkElement ?? resourceContextProvider) is { } element
+			&& (element.IsLoaded || (element.IsLoading && (updateReason & ResourceUpdateReason.ElementLoading) != 0))
+			&& ((binding.UpdateReason & ResourceUpdateReason.ThemeResource) == 0
+				|| _themeResources?.Get(property, binding.Precedence) is not { IsResolved: true });
+
+	/// <summary>
+	/// Returns <c>true</c> if the resource was resolved, <c>false</c> if the binding update
+	/// completed without finding the resource, or <c>null</c> if the inner call threw (e.g.
+	/// the target was disposed mid-update) and the caller should ignore this binding.
+	/// </summary>
 	/// <remarks>
 	/// This method contains or is called by a try/catch containing method and
 	/// can be significantly slower than other methods as a result on WebAssembly.
 	/// See https://github.com/dotnet/runtime/issues/56309
 	/// </remarks>
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	private void InnerUpdateResourceBindings(ResourceUpdateReason updateReason, ResourceDictionary[] dictionariesInScope, DependencyProperty property, ResourceBinding binding)
+	private bool? InnerUpdateResourceBindings(ResourceUpdateReason updateReason, ResourceDictionary[] dictionariesInScope, DependencyProperty property, ResourceBinding binding)
 	{
 		try
 		{
-			InnerUpdateResourceBindingsUnsafe(updateReason, dictionariesInScope, property, binding);
+			return InnerUpdateResourceBindingsUnsafe(updateReason, dictionariesInScope, property, binding);
 		}
 		catch (Exception e)
 		{
@@ -926,6 +1022,7 @@ public partial class DependencyObject
 			{
 				this.Log().Warn($"Failed to update binding, target may have been disposed", e);
 			}
+			return null;
 		}
 	}
 
@@ -946,18 +1043,24 @@ public partial class DependencyObject
 	private bool IsProvisionalBindingOutsideLiveTree(ResourceBinding binding)
 		=> IsProvisionalBinding(binding) && !IsActive;
 
+	/// <summary>
+	/// Returns <c>true</c> when the resource was successfully resolved (either from the
+	/// in-scope dictionaries or from a top-level lookup), <c>false</c> when the lookup
+	/// missed across all sources.
+	/// </summary>
 	/// <remarks>
 	/// This method contains or is called by a try/catch containing method and
 	/// can be significantly slower than other methods as a result on WebAssembly.
 	/// See https://github.com/dotnet/runtime/issues/56309
 	/// </remarks>
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	private void InnerUpdateResourceBindingsUnsafe(ResourceUpdateReason updateReason, ResourceDictionary[] dictionariesInScope, DependencyProperty property, ResourceBinding binding)
+	private bool InnerUpdateResourceBindingsUnsafe(ResourceUpdateReason updateReason, ResourceDictionary[] dictionariesInScope, DependencyProperty property, ResourceBinding binding)
 	{
 		if ((binding.UpdateReason & updateReason) == ResourceUpdateReason.None)
 		{
-			// If the reason for the update doesn't match the reason(s) that the binding was created for, don't update it
-			return;
+			// If the reason for the update doesn't match the reason(s) that the binding was created for, don't update it.
+			// Treated as "resolved" for ThrowOnUnresolvedResource purposes — we did not look here.
+			return true;
 		}
 
 		// The Light/Dark sub-dictionary is selected at the dictionary leaf by the ambient active theme —
@@ -1020,7 +1123,8 @@ public partial class DependencyObject
 						this.Log().Debug($"Keeping provisional {{StaticResource {binding.ResourceKey.Key}}} on {ActualInstance?.GetType().Name}.{property.Name} until it enters the live tree.");
 					}
 
-					return;
+					// Deferred, not missing.
+					return true;
 				}
 
 				// The resource wasn't found in the in-scope (non-app) dictionaries, but an application-level
@@ -1050,8 +1154,14 @@ public partial class DependencyObject
 						themeRef?.SetTargetDictionary(providingDict);
 						themeRef?.SetLastResolvedValue(value);
 					}
+
+					return true;
 				}
+
+				return false;
 			}
+
+			return true;
 		}
 		finally
 		{

@@ -217,10 +217,10 @@ public partial class CompositionEffectBrush
 		var m = (float[])(e.GetProperty(idx) ?? new float[20]);
 		return new float[]
 		{
-			m[0], m[1], m[2], m[3], m[16],
-			m[4], m[5], m[6], m[7], m[17],
-			m[8], m[9], m[10], m[11], m[18],
-			m[12], m[13], m[14], m[15], m[19],
+			m[0], m[4], m[8], m[12], m[16],
+			m[1], m[5], m[9], m[13], m[17],
+			m[2], m[6], m[10], m[14], m[18],
+			m[3], m[7], m[11], m[15], m[19],
 		};
 	}
 

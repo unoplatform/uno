@@ -135,10 +135,76 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		public static string GetSemanticInputType(UIElement element)
 			=> InvokeBrowserJs($"(function(){{const e = document.getElementById('{GetSemanticElementId(element)}'); return e ? (e.getAttribute('type') || '') : ''; }})()");
 
+		/// <summary>Returns the id of the element that currently has DOM focus, or empty when none has.</summary>
+		public static string GetActiveElementId()
+			=> InvokeBrowserJs("(function(){return document.activeElement ? document.activeElement.id : '';})()");
+
+		/// <summary>
+		/// A key press as the browser delivers it: on the DOM-focused element, bubbling to the document
+		/// listener that feeds the XAML keyboard input.
+		/// </summary>
+		public static void PressKeyOnFocusedSemanticElement(string key)
+		{
+			var code = key == " " ? "Space" : key;
+			InvokeBrowserJs(
+				"(function(){" +
+				"const target = document.activeElement || document.body;" +
+				"['keydown','keyup'].forEach(function(type){" +
+				$"target.dispatchEvent(new KeyboardEvent(type, {{ key: '{key}', code: '{code}', bubbles: true, cancelable: true }}));" +
+				"});" +
+				"return 'ok';" +
+				"})()");
+		}
+
+		/// <summary>
+		/// Whether the hidden browser input that a focused TextBox takes its text from is in the DOM.
+		/// </summary>
+		public static bool HiddenNativeTextBoxExists()
+			=> InvokeBrowserJs("(function(){return document.getElementById('uno-input') ? '1' : '0';})()") == "1";
+
+		/// <summary>
+		/// Makes focus() and blur() raise their events in a page without the system focus as they do in one that has it, for the
+		/// runtime's own focus moves too. A key only reaches a focused page, but on CI the page can lose the system focus, and
+		/// DOM focus then moves without events. Undo it with <see cref="StopRaisingFocusEvents"/>.
+		/// </summary>
+		public static void RaiseFocusEventsInUnfocusedPage()
+			=> InvokeBrowserJs("""
+				(function(){
+					if (window.unoTestRestoreFocusMoves) { return 'ok'; }
+					const prototype = HTMLElement.prototype;
+					const { focus, blur } = prototype;
+					const focused = () => document.activeElement === document.body ? null : document.activeElement;
+					const raise = (element, type, relatedTarget) =>
+						element?.dispatchEvent(new FocusEvent(type, { relatedTarget, bubbles: type === 'focusin' || type === 'focusout' }));
+					const move = change => {
+						const from = focused();
+						change();
+						const to = focused();
+						if (document.hasFocus() || from === to) { return; }
+						raise(from, 'blur', to);
+						raise(from, 'focusout', to);
+						if (focused() !== to) { return; }
+						raise(to, 'focus', from);
+						raise(to, 'focusin', from);
+					};
+					prototype.focus = function(options) { move(() => focus.call(this, options)); };
+					prototype.blur = function() { move(() => blur.call(this)); };
+					window.unoTestRestoreFocusMoves = () => {
+						prototype.focus = focus;
+						prototype.blur = blur;
+						delete window.unoTestRestoreFocusMoves;
+					};
+					return 'ok';
+				})()
+				""");
+
+		public static void StopRaisingFocusEvents()
+			=> InvokeBrowserJs("(function(){window.unoTestRestoreFocusMoves?.(); return 'ok';})()");
+
 		/// <summary>
 		/// Invokes <c>Uno.Foundation.WebAssemblyRuntime.InvokeJS</c> via reflection. The runtime
 		/// assembly isn't a direct reference of the runtime-tests project, so the lookup is kept
-		/// here in one place — and intentionally fails fast (<see cref="Assert.IsNotNull"/>) so a
+		/// here in one place — and intentionally fails fast (<c>Assert.IsNotNull</c>) so a
 		/// runtime rename surfaces with a clear test failure instead of silently returning empty.
 		/// The resolved <see cref="MethodInfo"/> is cached because the DOM-level tests call this
 		/// many times per test (every attribute read goes through here), and re-resolving the

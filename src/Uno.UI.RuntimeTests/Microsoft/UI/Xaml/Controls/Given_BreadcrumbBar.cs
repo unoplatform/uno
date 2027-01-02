@@ -41,13 +41,14 @@ public class Given_BreadcrumbBar
 			var ellipsisItem = (BreadcrumbBarItem)repeater!.TryGetElement(0);
 			var ellipsisButton = ellipsisItem.FindFirstDescendant<Button>("PART_ItemButton");
 			((IInvokeProvider)new ButtonAutomationPeer(ellipsisButton).GetPattern(PatternInterface.Invoke)).Invoke();
-			await TestServices.WindowHelper.WaitForIdle();
 
-			var presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot)
-				.Select(p => p.Child as FlyoutPresenter ?? p.Child.FindFirstDescendant<FlyoutPresenter>())
-				.FirstOrDefault(p => p is not null);
-
-			Assert.IsNotNull(presenter);
+			FlyoutPresenter presenter = null;
+			await TestServices.WindowHelper.WaitFor(
+				() => (presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot)
+					.Select(p => p.Child as FlyoutPresenter ?? p.Child.FindFirstDescendant<FlyoutPresenter>())
+					.FirstOrDefault(p => p is not null)) is not null,
+				timeoutMS: 5000,
+				message: "The ellipsis flyout did not open.");
 			// BreadcrumbBarEllipsisFlyoutPresenterBackground aliases AcrylicBackgroundFillColorDefaultBrush,
 			// which only XamlControlsResources defines.
 			Assert.IsInstanceOfType(presenter.Background, typeof(AcrylicBrush));
@@ -70,6 +71,35 @@ public class Given_BreadcrumbBar
 		var items = Descendants(bar).OfType<BreadcrumbBarItem>().Where(i => AutomationProperties.GetPositionInSet(i) > 0).ToArray();
 		Assert.AreEqual(3, items.Length);
 		Assert.IsTrue(items.All(i => AutomationProperties.GetSizeOfSet(i) == 3));
+	}
+
+	[TestMethod]
+	public async Task When_ItemTemplate_Is_Custom_ElementFactory_Then_It_Creates_The_Items()
+	{
+		var factory = new BreadcrumbItemFactory();
+		var bar = new BreadcrumbBar { ItemsSource = new[] { "Home", "Library" }, ItemTemplate = factory };
+
+		await UITestHelper.Load(bar);
+
+		CollectionAssert.IsSubsetOf(new[] { "Home", "Library" }, factory.RequestedData.ToArray(), $"GetElement Data: [{string.Join(", ", factory.RequestedData)}]");
+		var items = Descendants(bar).OfType<BreadcrumbBarItem>().Where(i => i.Content is "Home" or "Library").ToArray();
+		Assert.AreEqual(2, items.Length);
+		Assert.IsTrue(items.All(i => i.Tag is "factory"), "The items should be the ones the factory created.");
+	}
+
+	private sealed partial class BreadcrumbItemFactory : IElementFactory
+	{
+		public List<object> RequestedData { get; } = new();
+
+		public UIElement GetElement(global::Microsoft.UI.Xaml.ElementFactoryGetArgs args)
+		{
+			RequestedData.Add(args.Data);
+			return new BreadcrumbBarItem { Tag = "factory" };
+		}
+
+		public void RecycleElement(global::Microsoft.UI.Xaml.ElementFactoryRecycleArgs args)
+		{
+		}
 	}
 
 	private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)

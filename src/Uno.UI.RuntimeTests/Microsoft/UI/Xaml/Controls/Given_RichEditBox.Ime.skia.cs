@@ -479,7 +479,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_Focused_Input_Options_Refresh_DOM_Input()
 	{
 		var sut = new RichEditBox
@@ -528,7 +528,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_Semantic_Composition_Commit_Is_Single_Undo_Unit()
 	{
 		await global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.EnsureAccessibilityEnabledAsync();
@@ -577,10 +577,12 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_Composition_Commit_And_Cancel_Follow_Browser_Events()
 	{
 		var sut = new RichEditBox();
+		var ended = new List<(int start, int length)>();
+		sut.TextCompositionEnded += (_, e) => ended.Add((e.StartIndex, e.Length));
 		try
 		{
 			WindowHelper.WindowContent = sut;
@@ -591,7 +593,7 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForIdle();
 
 			global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.InvokeBrowserJs(
-				"(function(){const input=document.getElementById('uno-input');input.dispatchEvent(new CompositionEvent('compositionstart'));input.value='AniB';input.setSelectionRange(2,2);input.dispatchEvent(new CompositionEvent('compositionupdate',{data:'ni'}));return 'ok';})()");
+				"(function(){const input=document.getElementById('uno-input');input.dispatchEvent(new CompositionEvent('compositionstart'));input.dispatchEvent(new CompositionEvent('compositionupdate',{data:'ni'}));input.value='AniB';input.setSelectionRange(2,2);input.dispatchEvent(new InputEvent('input',{isComposing:true,inputType:'insertCompositionText',data:'ni'}));return 'ok';})()");
 			await WindowHelper.WaitForIdle();
 			GetTextWithoutFinalEop(sut.Document, out var text);
 			Assert.AreEqual("AniB", text);
@@ -602,18 +604,20 @@ public partial class Given_RichEditBox
 					"(function(){const input=document.getElementById('uno-input');return `${input.value}|${input.selectionStart}`;})()"));
 
 			global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.InvokeBrowserJs(
-				"(function(){const input=document.getElementById('uno-input');input.value='AB';input.setSelectionRange(1,1);input.dispatchEvent(new CompositionEvent('compositionend',{data:''}));return 'ok';})()");
+				"(function(){const input=document.getElementById('uno-input');input.setSelectionRange(1,3);input.dispatchEvent(new CompositionEvent('compositionupdate',{data:''}));input.value='AB';input.setSelectionRange(1,1);input.dispatchEvent(new InputEvent('input',{isComposing:true,inputType:'deleteCompositionText'}));input.dispatchEvent(new CompositionEvent('compositionend',{data:''}));return 'ok';})()");
 			await WindowHelper.WaitForIdle();
 			GetTextWithoutFinalEop(sut.Document, out text);
 			Assert.AreEqual("AB", text);
+			CollectionAssert.AreEqual(new[] { (1, 0) }, ended, "the cancel ends the composition once, with nothing committed");
 
 			sut.Document.Selection.SetRange(1, 1);
 			await WindowHelper.WaitForIdle();
 			global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.InvokeBrowserJs(
-				"(function(){const input=document.getElementById('uno-input');input.dispatchEvent(new CompositionEvent('compositionstart'));input.value='AhaoB';input.setSelectionRange(3,3);input.dispatchEvent(new CompositionEvent('compositionupdate',{data:'hao'}));input.value='A好B';input.setSelectionRange(2,2);input.dispatchEvent(new CompositionEvent('compositionend',{data:'好'}));return 'ok';})()");
+				"(function(){const input=document.getElementById('uno-input');input.dispatchEvent(new CompositionEvent('compositionstart'));input.dispatchEvent(new CompositionEvent('compositionupdate',{data:'hao'}));input.value='AhaoB';input.setSelectionRange(4,4);input.dispatchEvent(new InputEvent('input',{isComposing:true,inputType:'insertCompositionText',data:'hao'}));input.setSelectionRange(1,4);input.dispatchEvent(new CompositionEvent('compositionupdate',{data:'好'}));input.value='A好B';input.setSelectionRange(2,2);input.dispatchEvent(new InputEvent('input',{isComposing:true,inputType:'insertCompositionText',data:'好'}));input.dispatchEvent(new CompositionEvent('compositionend',{data:'好'}));return 'ok';})()");
 			await WindowHelper.WaitForIdle();
 			GetTextWithoutFinalEop(sut.Document, out text);
 			Assert.AreEqual("A好B", text);
+			CollectionAssert.AreEqual(new[] { (1, 0), (1, 1) }, ended, "the commit ends the composition once, with the committed text");
 		}
 		finally
 		{
@@ -621,11 +625,14 @@ public partial class Given_RichEditBox
 		}
 	}
 
+	// Firefox dispatches the commit's input event after compositionend. The commit still belongs to the composition.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
-	public async Task When_Wasm_External_Edit_Invalidates_Stale_Composition_Callbacks()
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	public async Task When_Wasm_Commit_Input_Follows_CompositionEnd()
 	{
 		var sut = new RichEditBox();
+		string textAtCompositionEnded = null;
+		sut.TextCompositionEnded += (_, _) => GetTextWithoutFinalEop(sut.Document, out textAtCompositionEnded);
 		try
 		{
 			WindowHelper.WindowContent = sut;
@@ -636,17 +643,20 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForIdle();
 
 			global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.InvokeBrowserJs(
-				"(function(){const input=document.getElementById('uno-input');input.dispatchEvent(new CompositionEvent('compositionstart'));input.value='AniB';input.setSelectionRange(2,2);input.dispatchEvent(new CompositionEvent('compositionupdate',{data:'ni'}));return 'ok';})()");
+				"(function(){const input=document.getElementById('uno-input');input.dispatchEvent(new CompositionEvent('compositionstart'));input.dispatchEvent(new CompositionEvent('compositionupdate',{data:'hao'}));input.value='AhaoB';input.setSelectionRange(4,4);input.dispatchEvent(new InputEvent('input',{isComposing:true,inputType:'insertCompositionText',data:'hao'}));return 'ok';})()");
 			await WindowHelper.WaitForIdle();
-			sut.Document.SetText(TextSetOptions.None, "XY");
-			await WindowHelper.WaitForIdle();
-
 			global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.InvokeBrowserJs(
-				"(function(){const input=document.getElementById('uno-input');input.dispatchEvent(new CompositionEvent('compositionupdate',{data:'stale'}));input.dispatchEvent(new CompositionEvent('compositionend',{data:'stale'}));return 'ok';})()");
+				"(function(){const input=document.getElementById('uno-input');input.setSelectionRange(1,4);input.dispatchEvent(new CompositionEvent('compositionupdate',{data:'好'}));input.value='A好B';input.setSelectionRange(2,2);input.dispatchEvent(new CompositionEvent('compositionend',{data:'好'}));input.dispatchEvent(new InputEvent('input',{inputType:'insertFromComposition',data:'好'}));return 'ok';})()");
 			await WindowHelper.WaitForIdle();
 
 			GetTextWithoutFinalEop(sut.Document, out var text);
-			Assert.AreEqual("XY", text);
+			Assert.AreEqual("A好B", text);
+			Assert.AreEqual("A好B", textAtCompositionEnded);
+
+			sut.Document.Undo();
+			await WindowHelper.WaitForIdle();
+			GetTextWithoutFinalEop(sut.Document, out text);
+			Assert.AreEqual("AB", text, "the composition undoes in one step");
 		}
 		finally
 		{
@@ -655,7 +665,44 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	public async Task When_Wasm_External_Edit_Invalidates_Stale_Composition_Callbacks()
+	{
+		var sut = new RichEditBox();
+		var ended = 0;
+		sut.TextCompositionEnded += (_, _) => ended++;
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			sut.Document.SetText(TextSetOptions.None, "AB");
+			sut.Document.Selection.SetRange(1, 1);
+			sut.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+
+			global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.InvokeBrowserJs(
+				"(function(){const input=document.getElementById('uno-input');input.dispatchEvent(new CompositionEvent('compositionstart'));input.dispatchEvent(new CompositionEvent('compositionupdate',{data:'ni'}));input.value='AniB';input.setSelectionRange(2,2);input.dispatchEvent(new InputEvent('input',{isComposing:true,inputType:'insertCompositionText',data:'ni'}));return 'ok';})()");
+			await WindowHelper.WaitForIdle();
+			sut.Document.SetText(TextSetOptions.None, "XY");
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, ended, "the external edit ends the composition");
+
+			global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.InvokeBrowserJs(
+				"(function(){const input=document.getElementById('uno-input');input.dispatchEvent(new CompositionEvent('compositionupdate',{data:'stale'}));input.dispatchEvent(new CompositionEvent('compositionend',{data:'stale'}));return 'ok';})()");
+			await WindowHelper.WaitForIdle();
+
+			GetTextWithoutFinalEop(sut.Document, out var text);
+			Assert.AreEqual("XY", text);
+			Assert.AreEqual(1, ended, "the stale composition events must not end it again");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Focused_Wasm_RichEditBox_Is_Retemplated_Native_Input_Is_Transferred()
 	{
 		var sut = new RichEditBox();

@@ -98,9 +98,10 @@ partial class Window
 		InitializeAlcWindowMode();
 
 		UnmarkSecondaryAlcContent(_secondaryAlcContent);
+		// Marked before entering the host's tree, so elements can resolve their owner while loading.
+		MarkContentAsSecondaryAlc(value, OwnerAssemblyLoadContext);
 		host.Content = value;
 		_secondaryAlcContent = value;
-		MarkContentAsSecondaryAlc(value);
 
 		// Pin the owning app's explicit ApplicationTheme (if any) at the host boundary so the
 		// secondary app's theme governs its subtree without touching the shared FrameworkTheming —
@@ -496,14 +497,19 @@ partial class Window
 	internal bool IsAlcWindow => _isWindowFromSecondaryAlc || _alcState is not null;
 
 	/// <summary>
-	/// True for a hosted secondary-ALC window on macOS. <see cref="Uno.UI.Xaml.Controls.DesktopWindow.Initialize"/>
-	/// skips native window creation in this case (it would collide with MacOSWindowHost's native-window
-	/// registration), so the window has no native backing — callers that depend on one must skip their work
-	/// too (the native window itself, and the DisplayInformation registration whose macOS extension subscribes
-	/// to <c>MacOSWindowNative.NativeWindowReady</c> and would never unsubscribe).
+	/// True for a hosted secondary-ALC window on a platform where it must not get a native window of its own.
+	/// <see cref="Uno.UI.Xaml.Controls.DesktopWindow.Initialize"/> skips native window creation in this case, so the
+	/// window has no native backing — callers that depend on one must skip their work too (the native window itself,
+	/// and the DisplayInformation registration).
+	/// <list type="bullet">
+	/// <item>macOS: a native window would collide with MacOSWindowHost's native-window registration, and the macOS
+	/// DisplayInformation extension subscribes to <c>MacOSWindowNative.NativeWindowReady</c> and would never unsubscribe.</item>
+	/// <item>Android: the activity has a single native window, and binding it to the hosted window detaches the host
+	/// application's window from the screen.</item>
+	/// </list>
 	/// </summary>
-	internal bool IsMacOSHostedAlcWindow
-		=> OperatingSystem.IsMacOS() && ContentHostOverride is not null && IsAlcWindow;
+	internal bool IsHostedAlcWindow
+		=> (OperatingSystem.IsMacOS() || OperatingSystem.IsAndroid()) && ContentHostOverride is not null && IsAlcWindow;
 
 	/// <summary>
 	/// Checks if the given content element is from a secondary AssemblyLoadContext.
@@ -528,14 +534,23 @@ partial class Window
 	private static bool IsContentMarkedAsSecondaryAlc(object? value)
 		=> value is not null && _secondaryAlcMarkers.TryGetValue(value, out _);
 
-	private static void MarkContentAsSecondaryAlc(object? value)
+	/// <summary>
+	/// The load context of the guest app whose window has <paramref name="value"/> as its content, or
+	/// null when it is not guest window content.
+	/// </summary>
+	internal static AssemblyLoadContext? GetSecondaryAlcContentOwner(object value)
+		=> _secondaryAlcMarkers.TryGetValue(value, out var marker)
+			&& marker.Owner is { } weak
+			&& weak.TryGetTarget(out var alc) ? alc : null;
+
+	private static void MarkContentAsSecondaryAlc(object? value, AssemblyLoadContext? owner)
 	{
 		if (value is null)
 		{
 			return;
 		}
 
-		_secondaryAlcMarkers.GetValue(value, static _ => new SecondaryAlcMarker());
+		_secondaryAlcMarkers.AddOrUpdate(value, new SecondaryAlcMarker(owner));
 	}
 
 	private static void UnmarkSecondaryAlcContent(object? value)
@@ -572,5 +587,12 @@ partial class Window
 
 	private sealed class SecondaryAlcMarker
 	{
+		public SecondaryAlcMarker(AssemblyLoadContext? owner)
+			=> Owner = owner is null || ReferenceEquals(owner, AssemblyLoadContext.Default)
+				? null
+				: new WeakReference<AssemblyLoadContext>(owner);
+
+		// Weak: the content can outlive its app, and must not keep a collectible ALC alive.
+		public WeakReference<AssemblyLoadContext>? Owner { get; }
 	}
 }

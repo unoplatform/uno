@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Private.Infrastructure;
+using Uno.UI;
 using Uno.UI.RuntimeTests.Helpers;
 
 #if HAS_UNO
@@ -21,6 +22,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// Tests automation peer properties, range value pattern, and ARIA attribute mapping.
 	/// </summary>
 	[TestClass]
+	[PlatformSensitive]
 	public class Given_AccessibleSlider
 	{
 #if HAS_UNO
@@ -233,7 +235,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// <see cref="AutomationProperties.ItemStatus"/> and <see cref="AutomationProperties.Culture"/>
 		/// round-trip on a Slider so unrelated platforms still smoke-test the DP set/read path.
 		/// The actual a11y-mapping assertions (aria-level, aria-busy, lang) live in the
-		/// SkiaWasm-gated DOM tests below; this one only guards against an attached-DP regression.
+		/// Wasm-gated DOM tests below; this one only guards against an attached-DP regression.
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
@@ -309,6 +311,31 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			Assert.IsTrue(capabilities.CanRangeValue, "Slider should have CanRangeValue capability");
 		}
 #endif
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
+		public async Task When_Slider_On_Mobile_Then_Native_Range_Details_Match_Provider()
+		{
+#if __SKIA__
+			var slider = new Slider { Minimum = 0, Maximum = 100, Value = 60 };
+			AutomationProperties.SetAutomationId(slider, "slider-range-t045");
+
+			await UITestHelper.Load(slider);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var snapshot = MobileAccessibilityTestHelper.TryGetNativeSnapshot(slider);
+			Assert.IsNotNull(snapshot, "Native snapshot must be available on mobile Skia.");
+			Assert.IsNotNull(snapshot.Details?.Range, "Range must be populated for a Slider.");
+
+			var range = snapshot.Details!.Range!;
+			Assert.AreEqual(60.0, range.Value, "Range.Value must match Slider.Value.");
+			Assert.AreEqual(0.0, range.Minimum, "Range.Minimum must match Slider.Minimum.");
+			Assert.AreEqual(100.0, range.Maximum, "Range.Maximum must match Slider.Maximum.");
+			Assert.IsFalse(range.IsReadOnly, "An enabled Slider must report IsReadOnly=false.");
+#endif
+		}
+
 #if __SKIA__
 
 		/// <summary>
@@ -317,7 +344,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Slider_Then_Dom_ValueNow_Min_Max_Are_Set()
 		{
 			var slider = new Slider { Minimum = 0, Maximum = 100, Value = 50 };
@@ -342,7 +369,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Slider_Value_Changes_Then_Dom_ValueNow_Live_Syncs()
 		{
 			var slider = new Slider { Minimum = 0, Maximum = 100, Value = 25 };
@@ -368,7 +395,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Slider_Is_Vertical_Then_Dom_AriaOrientation_Is_Vertical()
 		{
 			var slider = new Slider { Orientation = Orientation.Vertical, Value = 50 };
@@ -389,7 +416,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_AutomationLevel_Set_Then_Dom_AriaLevel_Is_Set()
 		{
 			var slider = new Slider { Value = 50 };
@@ -411,7 +438,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ItemStatus_And_Culture_Set_Then_Dom_AriaBusy_And_Lang_Are_Set()
 		{
 			var slider = new Slider { Value = 50 };
@@ -428,12 +455,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			Assert.AreEqual("true", GetSemanticAttribute(slider, "aria-busy"), "ItemStatus=\"Busy\" must emit aria-busy=\"true\".");
 			Assert.AreEqual("en-US", GetSemanticAttribute(slider, "lang"), "Culture LCID 1033 must emit lang=\"en-US\".");
 		}
-
-
-
-
-
-
 
 #endif
 

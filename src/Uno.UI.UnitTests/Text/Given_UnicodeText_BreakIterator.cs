@@ -13,7 +13,7 @@ using Windows.Foundation;
 
 namespace Uno.UI.Tests.Text;
 
-[TestClass]
+[UITestClass]
 public class Given_UnicodeText_BreakIterator
 {
 	private const string LongText = "The quick brown fox jumps over the lazy dog while the band plays on and on into the night.";
@@ -89,7 +89,7 @@ public class Given_UnicodeText_BreakIterator
 		long allocated;
 		try
 		{
-			// U_USING_DEFAULT_WARNING, which ubrk_open reports on every call.
+			// U_USING_DEFAULT_WARNING.
 			const int warning = -127;
 			checkErrorCode(warning);
 

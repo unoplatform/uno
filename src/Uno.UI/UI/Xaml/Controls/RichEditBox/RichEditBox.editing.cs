@@ -249,6 +249,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			var shift = args.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Shift);
 			var ctrl = args.KeyboardModifiers.HasFlag(_platformCtrlKey);
+			var command = DeviceTargetHelper.IsCommandShortcut(args.KeyboardModifiers);
 
 			if (args.Key == VirtualKey.Enter && TryNavigateLinkAtCaret())
 			{
@@ -259,41 +260,41 @@ namespace Microsoft.UI.Xaml.Controls
 			// Text commands: always return from this switch, never break.
 			switch (args.Key)
 			{
-				case VirtualKey.Z when ctrl:
+				case VirtualKey.Z when command:
 					args.Handled = true;
 					DocumentUndoInteractive();
 					return;
-				case VirtualKey.Y when ctrl:
+				case VirtualKey.Y when command:
 					args.Handled = true;
 					DocumentRedoInteractive();
 					return;
-				case VirtualKey.X when ctrl:
+				case VirtualKey.X when command:
 					args.Handled = true;
 					CutSelectionToClipboard();
 					return;
-				case VirtualKey.C when ctrl:
-				case VirtualKey.Insert when ctrl:
+				case VirtualKey.C when command:
+				case VirtualKey.Insert when command:
 					args.Handled = true;
 					CopySelectionToClipboard();
 					return;
-				case VirtualKey.V when ctrl:
+				case VirtualKey.V when command:
 				case VirtualKey.Insert when shift:
 					args.Handled = true;
 					PasteFromClipboard();
 					return;
-				case VirtualKey.B when ctrl:
+				case VirtualKey.B when command:
 					if (TryToggleFormattingAccelerator(DisabledFormattingAccelerators.Bold))
 					{
 						args.Handled = true;
 					}
 					return;
-				case VirtualKey.I when ctrl:
+				case VirtualKey.I when command:
 					if (TryToggleFormattingAccelerator(DisabledFormattingAccelerators.Italic))
 					{
 						args.Handled = true;
 					}
 					return;
-				case VirtualKey.U when ctrl:
+				case VirtualKey.U when command:
 					if (TryToggleFormattingAccelerator(DisabledFormattingAccelerators.Underline))
 					{
 						args.Handled = true;
@@ -395,7 +396,7 @@ namespace Microsoft.UI.Xaml.Controls
 					}
 					Editor.KeyDownDelete(args, ref text, ctrl, shift, ref selectionStart, ref selectionLength);
 					break;
-				case VirtualKey.A when ctrl:
+				case VirtualKey.A when command:
 					args.Handled = true;
 					selectionStart = 0;
 					selectionLength = text.Length;
@@ -887,7 +888,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			var oldText = GetPlainTextContent();
 			var textChanged = !NativeTextMatchesDocument(text, oldText);
-			var diff = textChanged ? GetTextDiff(oldText, text) : default;
+			var diff = textChanged ? GetTextDiff(oldText, text, newTextIsNative: true) : default;
 			var nativeTextNeedsCorrection = false;
 			if (IsReadOnly
 				|| (_isComposing && !_platformTextApplyInProgress && !_compositionAppliedByPlatform)
@@ -949,8 +950,7 @@ namespace Microsoft.UI.Xaml.Controls
 			// reapply typing restrictions (for example during an AcceptsReturn transition).
 			for (var i = 0; i < nativeText.Length; i++)
 			{
-				if (nativeText[i] != documentText[i]
-					&& (nativeText[i] != '\n' || documentText[i] != '\r'))
+				if (!IsSameCharacter(documentText[i], nativeText[i], newCharacterIsNative: true))
 				{
 					return false;
 				}
@@ -989,18 +989,18 @@ namespace Microsoft.UI.Xaml.Controls
 			return global::Microsoft.UI.Text.TextHistoryKind.None;
 		}
 
-		private static TextDiff GetTextDiff(string oldText, string newText)
+		private static TextDiff GetTextDiff(string oldText, string newText, bool newTextIsNative = false)
 		{
 			var max = Math.Min(oldText.Length, newText.Length);
 			var prefix = 0;
-			while (prefix < max && oldText[prefix] == newText[prefix])
+			while (prefix < max && IsSameCharacter(oldText[prefix], newText[prefix], newTextIsNative))
 			{
 				prefix++;
 			}
 
 			var suffix = 0;
 			while (suffix < max - prefix
-				&& oldText[oldText.Length - 1 - suffix] == newText[newText.Length - 1 - suffix])
+				&& IsSameCharacter(oldText[oldText.Length - 1 - suffix], newText[newText.Length - 1 - suffix], newTextIsNative))
 			{
 				suffix++;
 			}
@@ -1010,6 +1010,11 @@ namespace Microsoft.UI.Xaml.Controls
 				oldText.Length - prefix - suffix,
 				newText.Length - prefix - suffix);
 		}
+
+		// A native editor's LF can be the mirror of an unchanged TOM paragraph mark (CR).
+		private static bool IsSameCharacter(char documentCharacter, char newCharacter, bool newCharacterIsNative)
+			=> documentCharacter == newCharacter
+				|| (newCharacterIsNative && documentCharacter == '\r' && newCharacter == '\n');
 
 		private static int RebaseNativePosition(int position, TextDiff diff)
 		{

@@ -157,13 +157,6 @@ namespace SamplesApp
 #endif
 			EnsureMainWindow();
 
-#if __WASM__
-			DispatcherQueue.Main.TryEnqueue(
-				DispatcherQueuePriority.High,
-				() => InitWasmSampleRunner()
-			);
-#endif
-
 			SetupAndroidEnvironment();
 
 #if __IOS__ && !TESTFLIGHT
@@ -220,10 +213,45 @@ namespace SamplesApp
 
 #if !WINAPPSDK
 			ApplicationView.GetForCurrentView().Title = appTitle;
+			if (RenderingInfo.Current is null)
+			{
+				UpdateWindowTitleOnceRendererIsKnown(appTitle);
+			}
 #else
 			MainWindow!.Title = appTitle;
 #endif
 		}
+
+#if HAS_UNO
+		// Android negotiates its renderer once its surface exists, however long that takes. Nothing renders before then,
+		// so the first frame means the renderer is known.
+		private static void UpdateWindowTitleOnceRendererIsKnown(string initialTitle)
+		{
+			if (MainWindow?.RootElement?.XamlRoot?.VisualTree.ContentRoot.CompositionTarget is not { } compositionTarget)
+			{
+				return;
+			}
+
+			var dispatcherQueue = MainWindow.DispatcherQueue;
+			compositionTarget.FrameRendered += OnFrameRendered;
+
+			void OnFrameRendered()
+			{
+				compositionTarget.FrameRendered -= OnFrameRendered;
+				dispatcherQueue.TryEnqueue(() =>
+				{
+					SampleChooserViewModel.Instance?.OnRendererKnown();
+
+					// The test runner writes its progress to the title; leave that alone.
+					var view = ApplicationView.GetForCurrentView();
+					if (view.Title == initialTitle)
+					{
+						view.Title = SampleChooserViewModel.DefaultAppTitle;
+					}
+				});
+			}
+		}
+#endif
 
 		[MemberNotNull(nameof(_mainWindow))]
 		private void EnsureMainWindow()
@@ -330,8 +358,10 @@ namespace SamplesApp
 		private void OnAppInstanceActivated(object? sender, AppActivationArguments args)
 		{
 			// An activation delivered into the running app: the window already exists, so only the
-			// payload needs handling.
-			ReportActivation(args, "Application activated", showDialog: true);
+			// payload needs handling. No dialog for the URLs the runtime tests open (Given_Window), as
+			// on iOS it is a native alert that would outlive the test.
+			var isRuntimeTestUrl = args.Data is ProtocolActivatedEventArgs { Uri.Host: "runtime-tests" };
+			ReportActivation(args, "Application activated", showDialog: !isRuntimeTestUrl);
 		}
 
 		/// <summary>
@@ -351,7 +381,7 @@ namespace SamplesApp
 				// Only for an activation delivered into the running app. Reporting at launch would pop a
 				// dialog on every run, including the CI runs driven by launch arguments.
 				if (showDialog &&
-					ApiInformation.IsMethodPresent("Windows.UI.Popups.MessageDialog, Uno", nameof(MessageDialog.ShowAsync)))
+					ApiInformation.IsMethodPresent("Windows.UI.Popups.MessageDialog, Uno.WinRT", nameof(MessageDialog.ShowAsync)))
 				{
 					await new MessageDialog($"Kind - {arguments.Kind}, {detail}", title).ShowAsync();
 				}
@@ -638,6 +668,13 @@ namespace SamplesApp
 #if HAS_UNO
 			Uno.UI.FeatureConfiguration.ToolTip.UseToolTips = true;
 			Uno.UI.FeatureConfiguration.DependencyProperty.ValidatePropertyOwnerOnReadWrite = true;
+
+			// Surface latent crashes that would otherwise be silently swallowed during Uno
+			// Platform development. Apps are still free to flip these off, but for SamplesApp
+			// (and the runtime-tests host) we want all errors to be visible.
+			Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions = true;
+			Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateDispatcherExceptions = true;
+			Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = true;
 
 			Uno.UI.FeatureConfiguration.Font.DefaultTextFontFamily = "ms-appx:///Uno.Fonts.OpenSans/Fonts/OpenSans.ttf";
 #endif

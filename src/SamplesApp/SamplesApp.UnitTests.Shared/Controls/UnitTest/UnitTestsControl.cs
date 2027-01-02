@@ -56,6 +56,9 @@ namespace Uno.UI.Samples.Tests
 		private const StringComparison StrComp = StringComparison.InvariantCultureIgnoreCase;
 		private Task _runner;
 		private CancellationTokenSource _cts = new CancellationTokenSource();
+#if WINAPPSDK
+		private Button _focusSink; // Non-text focus target, see ClearTextControlFocusAsync
+#endif
 		private bool _testResultsAutoScroll = true;
 		private double _lastTestResultsScrollableHeight;
 #if DEBUG
@@ -710,6 +713,10 @@ namespace Uno.UI.Samples.Tests
 			}
 			finally
 			{
+#if __ANDROID__
+				await TryExitFullScreenModeAsync();
+#endif
+
 				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 				{
 					testFilter.IsEnabled = runButton.IsEnabled = true; // Disable the testFilter to avoid SIP to re-open
@@ -764,6 +771,10 @@ namespace Uno.UI.Samples.Tests
 			}
 			finally
 			{
+#if __ANDROID__
+				await TryExitFullScreenModeAsync();
+#endif
+
 				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 				{
 					testFilter.IsEnabled = runButton.IsEnabled = true; // Disable the testFilter to avoid SIP to re-open
@@ -805,10 +816,92 @@ namespace Uno.UI.Samples.Tests
 			await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() => PlannedTestCount = planned);
 		}
 
-		private static IEnumerable<UnitTestMethodInfo> FilterTests(IEnumerable<UnitTestMethodInfo> tests, string[] filters)
-			=> tests.Where(test => !(filters?.Any() ?? false)
-				|| test.MatchesFilter(filters)
-				|| test.GetMatchingCases(filters).Any());
+		private static IEnumerable<UnitTestMethodInfo> FilterTests(IEnumerable<UnitTestMethodInfo> tests, UnitTestEngineConfig config)
+			=> tests.Where(test => test.IsInScope(config)
+				&& (!(config.Filters?.Any() ?? false)
+					|| test.MatchesFilter(config.Filters)
+					|| test.GetMatchingCases(config.Filters).Any()));
+
+#if __ANDROID__
+		/// <summary>
+		/// Android resizes the window some time after the mode changes, and the resulting XamlRoot.Changed closes any
+		/// open CommandBar. The mode is kept between consecutive tests, and a change is awaited before the test starts.
+		/// </summary>
+		private static async Task SetFullScreenModeAsync(bool isFullScreen)
+		{
+			var firstChangeTimeout = TimeSpan.FromSeconds(1);
+			var quietPeriod = TimeSpan.FromMilliseconds(500);
+
+			XamlRoot xamlRoot = null;
+			var start = Stopwatch.GetTimestamp();
+			var lastChange = 0L; // Written on the UI thread, read by the polling loop
+
+			void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+				=> Volatile.Write(ref lastChange, Stopwatch.GetTimestamp());
+
+			bool IsSettled()
+			{
+				var timestamp = Volatile.Read(ref lastChange);
+				return timestamp == 0
+					? Stopwatch.GetElapsedTime(start) >= firstChangeTimeout
+					: Stopwatch.GetElapsedTime(timestamp) >= quietPeriod;
+			}
+
+			try
+			{
+				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
+				{
+					var view = ApplicationView.GetForCurrentView();
+					if (view.IsFullScreenMode == isFullScreen)
+					{
+						return;
+					}
+
+					xamlRoot = TestServices.WindowHelper.XamlRoot;
+					xamlRoot.Changed += OnXamlRootChanged;
+
+					if (isFullScreen)
+					{
+						view.TryEnterFullScreenMode();
+					}
+					else
+					{
+						view.ExitFullScreenMode();
+					}
+				});
+
+				while (xamlRoot is not null && !IsSettled())
+				{
+					await Task.Delay(50);
+				}
+			}
+			finally
+			{
+				if (xamlRoot is not null)
+				{
+					await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() => xamlRoot.Changed -= OnXamlRootChanged);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Used at the end of a run, where a failure must not prevent the UI reset and the results from being written.
+		/// </summary>
+		private async Task TryExitFullScreenModeAsync()
+		{
+			try
+			{
+				await SetFullScreenModeAsync(false);
+			}
+			catch (Exception e)
+			{
+				if (_log.IsEnabled(LogLevel.Error))
+				{
+					_log.Error($"Failed to exit full screen: {e}");
+				}
+			}
+		}
+#endif
 
 		private async Task ExecuteTestsForInstance(
 			CancellationToken ct,
@@ -824,7 +917,7 @@ namespace Uno.UI.Samples.Tests
 				? planned
 				: FilterTests(
 					testClassInfo.Tests.Select(method => new UnitTestMethodInfo(instance, method)),
-					config.Filters)
+					config)
 					.ToArray();
 			if (!tests.Any())
 			{
@@ -902,15 +995,15 @@ namespace Uno.UI.Samples.Tests
 
 							try
 							{
+#if __ANDROID__
+								// Hide or restore the systray
+								await SetFullScreenModeAsync(test.RequiresFullWindow);
+#endif
+
 								if (test.RequiresFullWindow)
 								{
 									await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 									{
-#if __ANDROID__
-										// Hide the systray!
-										ApplicationView.GetForCurrentView().TryEnterFullScreenMode();
-#endif
-
 										Private.Infrastructure.TestServices.WindowHelper.UseActualWindowRoot = true;
 										Private.Infrastructure.TestServices.WindowHelper.SaveOriginalWindowContent();
 									});
@@ -918,10 +1011,6 @@ namespace Uno.UI.Samples.Tests
 									{
 										await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 										{
-#if __ANDROID__
-											// Restore the systray!
-											ApplicationView.GetForCurrentView().ExitFullScreenMode();
-#endif
 											Private.Infrastructure.TestServices.WindowHelper.RestoreOriginalWindowContent();
 											Private.Infrastructure.TestServices.WindowHelper.UseActualWindowRoot = false;
 										});
@@ -1146,6 +1235,7 @@ namespace Uno.UI.Samples.Tests
 				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 				{
 					ResetLastInputDeviceType();
+					TrackInputPane();
 
 					// KeyboardStateTracker is process-wide static state. Tests that raise
 					// synthetic KeyDown events without matching KeyUp (crashes, unbalanced
@@ -1161,8 +1251,66 @@ namespace Uno.UI.Samples.Tests
 #endif
 			}
 
+#if WINAPPSDK
+			// Native WinUI can crash (null read in WinUIEdit!ShowGrippersCore, https://github.com/unoplatform/uno/issues/27020)
+			// when a TextBox/RichEditBox/PasswordBox gains or loses focus. Moving the focus here to a non-text element of the
+			// runner, while the control is still in the tree, makes such a crash happen in the test that focused it, instead
+			// of in the next test that replaces the window content.
+			async Task ClearTextControlFocusAsync()
+			{
+				var needsLayout = false;
+
+				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
+				{
+					try
+					{
+						if (TestServices.WindowHelper.XamlRoot is { } xamlRoot
+							&& FocusManager.GetFocusedElement(xamlRoot) is TextBox or RichEditBox or PasswordBox
+							&& _focusSink is null)
+						{
+							// A tiny invisible button, so that the focus has a deterministic non-text target.
+							_focusSink = new Button { Width = 1, Height = 1, Opacity = 0, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+							ShellRunnerRoot.Children.Add(_focusSink);
+							needsLayout = true;
+						}
+					}
+					catch (Exception e)
+					{
+						_log?.Warn("Could not create the focus sink: " + e.Message);
+					}
+				});
+
+				if (needsLayout)
+				{
+					await TestServices.WindowHelper.WaitForIdle();
+				}
+
+				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
+				{
+					try
+					{
+						if (_focusSink is not null
+							&& TestServices.WindowHelper.XamlRoot is { } xamlRoot
+							&& FocusManager.GetFocusedElement(xamlRoot) is TextBox or RichEditBox or PasswordBox
+							&& !_focusSink.Focus(FocusState.Programmatic))
+						{
+							_log?.Warn("Could not move the focus away from the text control.");
+						}
+					}
+					catch (Exception e)
+					{
+						_log?.Warn("Could not clear the text control focus: " + e.Message);
+					}
+				});
+			}
+#endif
+
 			async Task GeneralCleanupAsync()
 			{
+#if WINAPPSDK
+				await ClearTextControlFocusAsync();
+#endif
+
 				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 				{
 					CloseRemainingPopups();
@@ -1172,11 +1320,19 @@ namespace Uno.UI.Samples.Tests
 						_log?.Warn("The test left UWP styles applied (StyleHelper.UseUwpStyles was not disposed); restored Fluent styles.");
 					}
 
+#if HAS_UNO
+					Uno.UI.RuntimeTests.Helpers.AccessibilityBridgeHelper.DisableMobileAccessibility(TestServices.WindowHelper.XamlRoot);
+#endif
+
 					if (config.IsUnloadingTestContent)
 					{
 						TestServices.WindowHelper.WindowContent = null;
 					}
 				});
+
+#if HAS_UNO
+				await WaitForInputPaneSettledAsync();
+#endif
 			}
 
 			async Task RunCleanup(object instance, UnitTestClassInfo testClassInfo, UnitTestMethodInfo testMethod, string testName, bool runsOnUIThread)
@@ -1236,6 +1392,55 @@ namespace Uno.UI.Samples.Tests
 		}
 
 #if HAS_UNO
+		private static readonly Stopwatch _inputPaneClock = Stopwatch.StartNew();
+		private static long _lastInputPaneChangeTicks = -1; // Written from the UI thread, read by the cleanup.
+		private static bool _isTrackingInputPane;
+
+		private static void TrackInputPane()
+		{
+			if (_isTrackingInputPane || !OperatingSystem.IsAndroid())
+			{
+				return;
+			}
+
+			_isTrackingInputPane = true;
+			var inputPane = InputPane.GetForCurrentView();
+			inputPane.Showing += (_, _) => Volatile.Write(ref _lastInputPaneChangeTicks, _inputPaneClock.Elapsed.Ticks);
+			inputPane.Hiding += (_, _) => Volatile.Write(ref _lastInputPaneChangeTicks, _inputPaneClock.Elapsed.Ticks);
+		}
+
+		// The Android keyboard's show and hide requests complete asynchronously and out of order, and InputPane.Visible
+		// can read false while one is still in flight. A test that used the keyboard would hand the next one an
+		// occlusion that changes mid-test, so wait for the keyboard to be hidden and its occlusion to stay put.
+		private async Task WaitForInputPaneSettledAsync()
+		{
+			if (!OperatingSystem.IsAndroid() || Volatile.Read(ref _lastInputPaneChangeTicks) < 0)
+			{
+				return;
+			}
+
+			var inputPane = InputPane.GetForCurrentView();
+			var quietPeriod = TimeSpan.FromMilliseconds(500);
+			var deadline = _inputPaneClock.Elapsed + TimeSpan.FromSeconds(5);
+			while (_inputPaneClock.Elapsed < deadline)
+			{
+				if (inputPane.Visible)
+				{
+					await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() => inputPane.TryHide());
+				}
+				else if (_inputPaneClock.Elapsed - TimeSpan.FromTicks(Volatile.Read(ref _lastInputPaneChangeTicks)) >= quietPeriod)
+				{
+					Volatile.Write(ref _lastInputPaneChangeTicks, -1);
+					return;
+				}
+
+				await Task.Delay(50);
+			}
+
+			_log?.Warn($"The input pane did not settle hidden within 5s after the test (visible: {inputPane.Visible}).");
+			Volatile.Write(ref _lastInputPaneChangeTicks, -1);
+		}
+
 		private static void ResetLastInputDeviceType()
 		{
 			// Some tests inject keyboard input, which can then mean that subsequent tests will display

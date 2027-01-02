@@ -42,6 +42,8 @@ public class MacOSHost : UnoPlatformHost, IApplicationHost
 	static MacOSHost()
 	{
 		MacOSWindowHost.Register();
+		// Each native element gets its own mask: see MacOSWindowHost.SendNativeElementMasks.
+		Microsoft.UI.Xaml.Media.CompositionTarget.CollectNativeElementRegions = true;
 
 		MacOSAnalyticsInfoExtension.Register();
 		MacOSApplicationViewExtension.Register();
@@ -55,9 +57,11 @@ public class MacOSHost : UnoPlatformHost, IApplicationHost
 		MacOSFolderPickerExtension.Register();
 		MacOSLauncherExtension.Register();
 		MacOSNativeElementHostingExtension.Register();
+		MacOSNativeViewPeer.Register();
 		MacOSNativeWindowFactoryExtension.Register();
 		MacOSSystemThemeHelperExtension.Register();
 		MacOSTextScaleFactorExtension.Register();
+		MacOSAccentColorExtension.Register();
 		MacOSNativeOpenGLWrapper.Register();
 		MacOSNativeWebViewProvider.Register();
 		MacOSMediaPlayerExtension.Register();

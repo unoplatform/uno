@@ -53,6 +53,9 @@
 		<!-- WinUI keeps the old head's name, which is deliberately absent from the Uno.UI.Extras /
 		     Uno.Foundation IVT lists — that is what avoids the duplicate-type collision there. -->
 		<AssemblyName Condition="'$(_Platform)' == 'windows'">SamplesApp.Windows</AssemblyName>
+		<!-- WinUI runtime tests are the parity oracle, so they must run on the referenced Windows App SDK.
+		     A framework-dependent MSIX binds to the newest runtime on the machine instead. -->
+		<WindowsAppSDKSelfContained Condition="'$(_Platform)' == 'windows'">true</WindowsAppSDKSelfContained>
 
 		<!--
 		Every non-WinUI TFM renders with Skia, so the runtime variant is Generic on all of them, and this
@@ -107,6 +110,8 @@
 		<UnoDrawingBackendSkia Condition="'$(UnoDrawingBackendSkia)'==''">true</UnoDrawingBackendSkia>
 		<!-- wgpu-native publishes no tvOS slice, so the backend's P/Invokes have nothing to link against there. -->
 		<UnoDrawingBackendWebGpu Condition="'$(UnoDrawingBackendWebGpu)'=='' and '$(_Platform)' == 'tvos'">false</UnoDrawingBackendWebGpu>
+		<!-- WinUI renders natively, so its head has no use for the wgpu-native download or webgpu.dll. -->
+		<UnoDrawingBackendWebGpu Condition="'$(_Platform)' == 'windows'">false</UnoDrawingBackendWebGpu>
 		<UnoDrawingBackendWebGpu Condition="'$(UnoDrawingBackendWebGpu)'==''">true</UnoDrawingBackendWebGpu>
 		<DefineConstants Condition="'$(UnoDrawingBackendSkia)'=='true'">$(DefineConstants);UNO_DRAWING_SKIA</DefineConstants>
 		<DefineConstants Condition="'$(UnoDrawingBackendWebGpu)'=='true'">$(DefineConstants);UNO_DRAWING_WEBGPU</DefineConstants>
@@ -118,10 +123,16 @@
 	     [DllImport("webgpu")] resolves there. Without it the WebGPU backend fails graphics init with a
 	     DllNotFoundException and the app never leaves its loading screen. -->
 	<Import Project="..\..\Uno.UI.Composition.WebGpu.Init\wgpu-wasm.targets" Condition="'$(_Platform)' == 'browserwasm' AND '$(UnoDrawingBackendWebGpu)'!='false'" />
+	<!-- iOS links the static wgpu-native through the package's own wiring, so the iOS lanes test what apps get. -->
+	<Import Project="..\..\Uno.UI.Composition.WebGpu\package\Uno.WinUI.Composition.WebGpu.targets" Condition="'$(_Platform)' == 'ios' AND '$(UnoDrawingBackendWebGpu)'!='false'" />
+	<!-- Except the native trim: its detection task ships only in the Uno.Sdk package, and this head reaches WebGPU anyway. -->
+	<PropertyGroup Condition="'$(_Platform)' == 'ios'">
+		<_UnoWebGpuNativeTrim>false</_UnoWebGpuNativeTrim>
+	</PropertyGroup>
 
 	<ItemGroup Condition="'$(_IsSkiaTfm)' == 'true'">
 		<ProjectReference Include="..\..\Uno.UI.Composition.Managed\Uno.UI.Composition.Managed.csproj" />
-		<ProjectReference Include="..\..\Uno.UI.Composition.Skia\Uno.UI.Composition.SkiaBackend.csproj" Condition="'$(UnoDrawingBackendSkia)'!='false'" />
+		<ProjectReference Include="..\..\Uno.UI.Composition.Skia\Uno.UI.Composition.Skia.csproj" Condition="'$(UnoDrawingBackendSkia)'!='false'" />
 		<ProjectReference Include="..\..\Uno.UI.Composition.WebGpu\Uno.UI.Composition.WebGpu.csproj" Condition="'$(UnoDrawingBackendWebGpu)'!='false'" />
 
 		<!-- Backend registration shared by every head's entry point. -->
@@ -139,11 +150,12 @@
 		<ProjectReference Include="..\..\Uno.UI.FluentTheme\Uno.UI.FluentTheme.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Extras\Uno.UI.Extras.Generic.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.RemoteControl\Uno.UI.RemoteControl.csproj" />
-		<ProjectReference Include="..\..\Uno.UI.RuntimeTests\Uno.UI.RuntimeTests.Skia.csproj" />
+		<ProjectReference Include="..\..\Uno.UI.RuntimeTests\Uno.UI.RuntimeTests.Generic.csproj" />
 		<!-- Svg and Graphics2DSK are SkiaSharp-backed: a Skia-free build drops them. -->
 		<ProjectReference Include="..\..\AddIns\Uno.UI.Svg\Uno.UI.Svg.csproj" Condition="'$(UnoDrawingBackendSkia)'!='false'" />
 		<ProjectReference Include="..\..\AddIns\Uno.WinUI.SpellChecking\Uno.WinUI.SpellChecking.csproj" />
 		<ProjectReference Include="..\..\AddIns\Uno.WinUI.Graphics3DGL\Uno.WinUI.Graphics3DGL.csproj" />
+		<ProjectReference Include="..\..\AddIns\Uno.WinUI.Graphics3DWebGpu\Uno.WinUI.Graphics3DWebGpu.csproj" Condition="'$(UnoDrawingBackendWebGpu)'!='false'" />
 		<ProjectReference Include="..\..\AddIns\Uno.WinUI.Graphics2DSK\Uno.WinUI.Graphics2DSK.Crossruntime.csproj" Condition="'$(UnoDrawingBackendSkia)'!='false'" />
 
 	</ItemGroup>
@@ -158,13 +170,14 @@
 		<TrimmerRootAssembly Include="Uno.UI.Extras" />
 	</ItemGroup>
 
-	<!-- Desktop framework variants + runtimes + AddIns (Win32/X11/FrameBuffer/macOS) -->
+	<!-- Desktop framework variants + runtimes + AddIns (Win32/Wayland/X11/FrameBuffer/macOS) -->
 	<ItemGroup Condition="'$(_Platform)' == 'desktop'">
 		<ProjectReference Include="..\..\Uno.Foundation\Uno.Foundation.Generic.csproj" />
 		<ProjectReference Include="..\..\Uno.WinRT\Uno.WinRT.Generic.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Dispatching\Uno.UI.Dispatching.Generic.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.Win32\Uno.UI.Runtime.Win32.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.Win32.Support\Uno.UI.Runtime.Win32.Support.csproj" />
+		<ProjectReference Include="..\..\Uno.UI.Runtime.Wayland\Uno.UI.Runtime.Wayland.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.X11\Uno.UI.Runtime.X11.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.Linux.FrameBuffer\Uno.UI.Runtime.Linux.FrameBuffer.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.MacOS\Uno.UI.Runtime.MacOS.csproj" />
@@ -211,9 +224,10 @@
 		<PackageReference Include="BenchmarkDotNet" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Console" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" />
-		<PackageReference Include="Microsoft.Graph" Condition="'$(Configuration)'!='Debug'" />
+		<!-- Not on wasm: Microsoft.Graph alone is ~40 MB of the staging download, for a single MSAL sample. -->
+		<PackageReference Include="Microsoft.Graph" Condition="'$(Configuration)'!='Debug' AND '$(_Platform)' != 'browserwasm'" />
 		<!-- Override vulnerable transitive Microsoft.Kiota.Abstractions 1.9.1 pulled in by Microsoft.Graph -->
-		<PackageReference Include="Microsoft.Kiota.Abstractions" Condition="'$(Configuration)'!='Debug'" />
+		<PackageReference Include="Microsoft.Kiota.Abstractions" Condition="'$(Configuration)'!='Debug' AND '$(_Platform)' != 'browserwasm'" />
 	</ItemGroup>
 
 	<!-- Skia-only packages (desktop/wasm/android/ios/tvos, NOT windows) -->
@@ -270,23 +284,20 @@
 		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
 		<NoWarn>$(NoWarn);NU1903;NU1902</NoWarn>
 		<NoWarn>$(NoWarn);$(_UnoTrimmingNoWarn);IL2007;IL2045;IL2090</NoWarn>
-		<PublishTrimmed>false</PublishTrimmed>
-		<WasmShellILLinkerEnabled>false</WasmShellILLinkerEnabled>
+		<!-- Partial: only assemblies marked trimmable (mostly the BCL) are trimmed. Full trimming strips the
+		     reflection-resolved drawing backends and the app fails at Build() with no backend. -->
+		<PublishTrimmed Condition="'$(Configuration)' != 'Debug'">true</PublishTrimmed>
+		<TrimMode>partial</TrimMode>
+		<!-- Trimming turns this off by default; the runtime tests harness serializes its results by reflection. -->
+		<JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
 		<WasmIncludeFullIcuData>true</WasmIncludeFullIcuData>
 		<InvariantGlobalization>false</InvariantGlobalization>
 		<WasmShellLoadAllSatelliteResources>true</WasmShellLoadAllSatelliteResources>
 		<WasmShellEnableIDBFS>true</WasmShellEnableIDBFS>
 		<WasmBuildNative>true</WasmBuildNative>
-		<!-- Workaround for https://github.com/dotnet/aspnetcore/issues/63970 -->
-		<WasmFingerprintAssets>false</WasmFingerprintAssets>
-		<!--
-		Bootstrap 10.1 rewrites uno-config.js to the fingerprinted dotnet.<hash>.js on publish. With
-		assets unfingerprinted it matches dotnet.runtime.js instead and the runtime fails to start.
-		-->
-		<WasmShellEnableDotnetJsFingerprinting>false</WasmShellEnableDotnetJsFingerprinting>
 		<!--
 		This wwwroot is mounted at two roots: the runtime tests serve it at localhost:8000/ and PR
-		staging from /pr-<N>/wasm-skia-net9/. Uno.Sdk defaults this to "/" for deep-link routing, which
+		staging from /pr-<N>/wasm-skia/. Uno.Sdk defaults this to "/" for deep-link routing, which
 		bakes absolute /package_<hash>/ paths into index.html and uno-config.js and 404s under any
 		sub-folder. SamplesApp routes by query string, so "./" (the bootstrapper default, and what the
 		pre-unification head used) is the correct value.
@@ -294,12 +305,17 @@
 		<WasmShellWebAppBasePath>./</WasmShellWebAppBasePath>
 	</PropertyGroup>
 	<!-- Opt-in AOT publish for the perf lane (-p:UnoWasmAot=true). Head-scoped: RunAOTCompilation/PublishTrimmed set
-	     globally break the netstandard2.0 generator projects in the graph. Only the opt-in (BCL) assemblies are trimmed:
-	     full trimming strips the reflection-resolved drawing seams and the app fails at Build() with no backend. -->
+	     globally break the netstandard2.0 generator projects in the graph. -->
 	<PropertyGroup Condition="'$(_Platform)' == 'browserwasm' AND '$(UnoWasmAot)' == 'true'">
 		<RunAOTCompilation>true</RunAOTCompilation>
 		<PublishTrimmed>true</PublishTrimmed>
-		<TrimMode>partial</TrimMode>
+		<!-- Left to the interpreter with the profile in Platforms/WebAssembly/aot.profile:
+		     - Array.GetGenericValueImpl<T>: the AOT compiler emits its icall wrapper for some Uno.UI structs in both Uno.UI
+		       and aot-instances, and the link fails on the duplicate symbols.
+		     - RichEditTextDocument.WriteStreamBytes: compiled, its exception-filtered catch runs in the interpreter, and the
+		       stream rollback it calls faults with "memory access out of bounds" (Given_RichEditBox). Drop this entry
+		       once https://github.com/unoplatform/uno/issues/26822 is fixed. -->
+		<WasmShellAOTProfileExcludedMethods>System\.Array\.GetGenericValueImpl;Microsoft\.UI\.Text\.RichEditTextDocument\.WriteStreamBytes</WasmShellAOTProfileExcludedMethods>
 	</PropertyGroup>
 	<!-- Interpreted under AOT: the cross-compiler runs out of memory on the giant ones, the Windows-compat shims reference
 	     assemblies absent from the publish set, and the rest is sample/test infrastructure off the render path. The
@@ -308,16 +324,6 @@
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Microsoft.Graph.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\SamplesApp.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Uno.UI.RuntimeTests.dll" />
-		<!-- The WebGPU interop layer stays interpreted: its wgpu callbacks take WGPUStringView by value, and an
-		     AOT-compiled call site and Dawn disagree on that shape, so the app traps with "function signature
-		     mismatch" on the first render. Nothing on the hot path lives here - the renderer itself is AOT. -->
-		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Uno.UI.Composition.WebGpu.Init.dll" />
-		<!-- HarfBuzz reaches back into managed code through DelegateProxies.ReferenceTableProxyImplementation
-		     while creating a font; AOT-compiled, that native-to-managed wrapper does not match what HarfBuzz
-		     calls, and the app dies during startup with "function signature mismatch" (symbolicated stack:
-		     hb_font_create -> hb_font_set_variations -> the proxy wrapper). Shaping stays fast regardless:
-		     the work is in native hb, and only the thin managed binding is interpreted. -->
-		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\HarfBuzzSharp.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\AwesomeAssertions.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Microsoft.CodeAnalysis.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Microsoft.CodeAnalysis.CSharp.dll" />
@@ -338,6 +344,8 @@
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Svg.Skia.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Svg.Model.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Svg.Custom.dll" />
+		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Svg.SceneGraph.dll" />
+		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Svg.Animation.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Silk.NET.OpenGL.dll" />
 	</ItemGroup>
 	<PropertyGroup Condition="'$(_Platform)' == 'browserwasm' AND '$(Configuration)'=='Debug'">
@@ -401,7 +409,9 @@
 		<ApplicationId>uno.platform.samplesapp.skia</ApplicationId>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(_Platform)' == 'android' AND '$(Configuration)'=='Release'">
-		<RuntimeIdentifiers>android-x64;android-arm64</RuntimeIdentifiers>
+		<!-- CI builds only the emulator's ABI. Not -p:RuntimeIdentifiers: a global property reaches every ProjectReference. -->
+		<RuntimeIdentifiers Condition="'$(SamplesAppAndroidRuntimeIdentifiers)' != ''">$(SamplesAppAndroidRuntimeIdentifiers)</RuntimeIdentifiers>
+		<RuntimeIdentifiers Condition="'$(SamplesAppAndroidRuntimeIdentifiers)' == ''">android-x64;android-arm64</RuntimeIdentifiers>
 	</PropertyGroup>
 
 	<ItemGroup Condition="'$(_Platform)' == 'android'">
@@ -434,12 +444,13 @@
 		<SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
 		<!-- iOS 17 compatibility -->
 		<MtouchExtraArgs>$(MtouchExtraArgs) --weak-framework=NewsstandKit</MtouchExtraArgs>
-		<!-- AOT currently fails (uno-private #648): interpret instead -->
-		<MtouchUseLlvm>false</MtouchUseLlvm>
-		<UseInterpreter>true</UseInterpreter>
-		<MtouchInterpreter>all</MtouchInterpreter>
 		<!-- The samples compile into the head here, so this target now trims them too. -->
 		<NoWarn>$(NoWarn);$(_UnoTrimmingNoWarn)</NoWarn>
+	</PropertyGroup>
+	<!-- iOS runs on CoreCLR with composite ReadyToRun by default; the iOS (NativeAOT) CI stage builds with -p:SkiaPublishAot=true. -->
+	<PropertyGroup Condition="'$(_Platform)' == 'ios' AND '$(SkiaPublishAot)' == 'true'">
+		<PublishAot>true</PublishAot>
+		<NoWarn>$(NoWarn);SYSLIB1045;IL2068;IL3000;IL3002;IL3050;IL3053</NoWarn>
 	</PropertyGroup>
 
 	<!--
@@ -463,6 +474,9 @@
 	</ItemGroup>
 	<ItemGroup Condition="'$(_Platform)' == 'tvos'">
 		<TrimmerRootDescriptor Include="Platforms\tvOS\LinkerConfig.xml" />
+	</ItemGroup>
+	<ItemGroup Condition="'$(_Platform)' == 'desktop'">
+		<TrimmerRootDescriptor Include="Platforms\Desktop\LinkerConfig.xml" />
 	</ItemGroup>
 	<ItemGroup Condition="'$(_IsSkiaTfm)' == 'true'">
 		<TrimmerRootAssembly Include="SamplesApp" RootMode="All" />
@@ -489,7 +503,7 @@
 	<PropertyGroup Condition="'$(_Platform)' == 'ios'">
 		<!-- https://github.com/dotnet/runtime/issues/109966 -->
 		<_IsDedupEnabled>false</_IsDedupEnabled>
-		<RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">iossimulator-x64</RuntimeIdentifier>
+		<RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">iossimulator-arm64</RuntimeIdentifier>
 	</PropertyGroup>
 
 	<PropertyGroup Condition="'$(_Platform)' == 'ios' AND '$(BuildForTestFlight)' == 'true'">
@@ -514,7 +528,7 @@
 		<PackageReference Include="JetBrains.Annotations" />
 	</ItemGroup>
 	<PropertyGroup Condition="'$(_Platform)' == 'tvos'">
-		<RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">tvossimulator-x64</RuntimeIdentifier>
+		<RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">tvossimulator-arm64</RuntimeIdentifier>
 
 		<!-- Only a default: a contributor or CI without that profile installed can override it. -->
 		<CodesignProvision Condition="'$(CodesignProvision)' == ''">Uno Dev Samples</CodesignProvision>
@@ -655,6 +669,21 @@
 	<Target Name="BuildUnoNativeMac" BeforeTargets="Compile"
 	        Condition="'$(_Platform)' == 'desktop' AND Exists('$(_libUnoNativeMacPath)')">
 		<Copy SourceFiles="$(_libUnoNativeMacPath)" DestinationFolder="$(OutDir)runtimes\osx\native\" />
+	</Target>
+
+	<!-- The Desktop (NativeAOT) CI stages publish with -p:SkiaPublishAot=true and a runtime identifier. -->
+	<PropertyGroup Condition="'$(_Platform)' == 'desktop' AND '$(SkiaPublishAot)' == 'true'">
+		<PublishAot>true</PublishAot>
+		<!-- IL2050: the Win32 host's UI Automation interop uses built-in COM, which NativeAOT doesn't support. -->
+		<NoWarn>$(NoWarn);$(_UnoTrimmingNoWarn);SYSLIB1045;IL2050;IL2068;IL3000;IL3002;IL3050;IL3053</NoWarn>
+	</PropertyGroup>
+	<!-- A native executable loads libUnoNativeMac.dylib (universal) from its own folder; Uno.UI.Runtime.MacOS builds it on macOS. -->
+	<Target Name="_PublishUnoNativeMac" AfterTargets="ComputeResolvedFilesToPublishList"
+	        Condition="'$(_Platform)' == 'desktop' AND '$(PublishAot)' == 'true' AND $(RuntimeIdentifier.StartsWith('osx'))">
+		<Error Condition="!Exists('$(_libUnoNativeMacPath)')" Text="libUnoNativeMac.dylib was not built: $(_libUnoNativeMacPath)" />
+		<ItemGroup>
+			<ResolvedFileToPublish Include="$(_libUnoNativeMacPath)" RelativePath="libUnoNativeMac.dylib" CopyToPublishDirectory="PreserveNewest" />
+		</ItemGroup>
 	</Target>
 
 	<!--

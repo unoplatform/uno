@@ -110,12 +110,12 @@ namespace Microsoft.UI.Xaml
 		{
 			var inMirroredSubtree = ShouldMirrorVisual();
 
-			// Text surfaces lay their own content out for right-to-left: the engines emit glyphs in
-			// visual order and align the lines themselves, so the element-level flip would mirror
-			// output that is already correct. WinUI cancels the flip with a second mirror inside its
-			// text drawing context; here it is suppressed instead.
-			var isMirroredTextSurface = this is FrameworkElement { FlowDirection: FlowDirection.RightToLeft }
-				and (TextBlock or RichTextBlock or RichTextBlockOverflow);
+			// TextBlock lays its own content out for right-to-left: the engine emits glyphs in visual
+			// order and aligns the lines itself, so the element-level flip would mirror output that is
+			// already correct. WinUI cancels the flip with a second mirror inside its text drawing
+			// context; here it is suppressed instead. RichTextBlock and its overflows keep the flip and
+			// cancel it when painting (see RichTextPagePainter).
+			var isMirroredTextSurface = this is TextBlock { FlowDirection: FlowDirection.RightToLeft };
 
 			return inMirroredSubtree ^ isMirroredTextSurface
 				? new Matrix3x2(-1.0f, 0.0f, 0.0f, 1.0f, (float)RenderSize.Width, 0.0f)
@@ -136,7 +136,7 @@ namespace Microsoft.UI.Xaml
 				{
 					// The popup panel covers the whole window and positions its child in absolute coordinates, so it never mirrors itself;
 					// popup content (whose flow direction is forwarded from the flyout's placement target) mirrors relative to the panel.
-					return fe is not PopupPanel && fe.FlowDirection != feParent.FlowDirection;
+					return fe is not PopupPanel && GetEffectiveFlowDirection(fe) != GetEffectiveFlowDirection(feParent);
 				}
 
 				parent = VisualTreeHelper.GetParent(parent);
@@ -144,6 +144,12 @@ namespace Microsoft.UI.Xaml
 
 			return false;
 		}
+
+		// The direction an element's content is laid out in. A linked RichTextBlockOverflow lays out its master's
+		// content in the master's direction and is mirrored by it, as in WinUI; the elements it hosts are compared with
+		// that direction, so each renders by its own FlowDirection.
+		internal static FlowDirection GetEffectiveFlowDirection(FrameworkElement element)
+			=> element is RichTextBlockOverflow overflow && overflow.GetMaster() is { } master ? master.FlowDirection : element.FlowDirection;
 #endif
 
 		private void SubscribeToOverridenRoutedEvents()
@@ -427,17 +433,8 @@ namespace Microsoft.UI.Xaml
 		/// <summary>
 		/// This is a Transformation for a UIElement.  It binds the Render Transform to the View
 		/// </summary>
-		public Transform RenderTransform
-		{
-			get => GetRenderTransformValue();
-			set => SetRenderTransformValue(value);
-		}
-
-		/// <summary>
-		/// Backing dependency property for <see cref="RenderTransform"/>
-		/// </summary>
 		[GeneratedDependencyProperty(DefaultValue = null, ChangedCallback = true)]
-		public static DependencyProperty RenderTransformProperty { get; } = CreateRenderTransformProperty();
+		public partial Transform RenderTransform { get; set; }
 
 		private void OnRenderTransformChanged(Transform _, Transform transform)
 		{
@@ -445,7 +442,7 @@ namespace Microsoft.UI.Xaml
 
 			_renderTransform?.Dispose();
 
-			if (transform is not null || !flowDirectionTransform.IsIdentity)
+			if (transform is not null || !flowDirectionTransform.IsIdentity || _transitionTarget is not null)
 			{
 				_renderTransform = new NativeRenderTransformAdapter(this, transform, RenderTransformOrigin, flowDirectionTransform);
 				OnRenderTransformSet();
@@ -467,14 +464,9 @@ namespace Microsoft.UI.Xaml
 		/// <summary>
 		/// This is a Transformation for a UIElement.  It binds the Render Transform to the View
 		/// </summary>
-		public Point RenderTransformOrigin
-		{
-			get => GetRenderTransformOriginValue();
-			set => SetRenderTransformOriginValue(value);
-		}
-
 		[GeneratedDependencyProperty(ChangedCallback = true)]
-		public static DependencyProperty RenderTransformOriginProperty { get; } = CreateRenderTransformOriginProperty();
+		public partial Point RenderTransformOrigin { get; set; }
+
 		private static object GetRenderTransformOriginDefaultValue() => default(Point);
 
 		private void OnRenderTransformOriginChanged(Point _, Point origin)
@@ -489,32 +481,27 @@ namespace Microsoft.UI.Xaml
 		/// <summary>
 		/// Gets or sets the perspective projection (3-D effect) to apply when rendering this element.
 		/// </summary>
-		public Media.Projection Projection
-		{
-			get => GetProjectionValue();
-			set => SetProjectionValue(value);
-		}
-
-		/// <summary>
-		/// Backing dependency property for <see cref="Projection"/>
-		/// </summary>
 		[GeneratedDependencyProperty(DefaultValue = null, ChangedCallback = true)]
-		public static DependencyProperty ProjectionProperty { get; } = CreateProjectionProperty();
+		public partial Media.Projection Projection { get; set; }
+
+		private IDisposable _projectionChangedRegistration;
 
 		private void OnProjectionChanged(Media.Projection oldValue, Media.Projection newValue)
 		{
 			if (oldValue is not null)
 			{
-				oldValue.Changed -= OnProjectionPropertyChanged;
 				oldValue.Owner = null;
 			}
 
+			_projectionChangedRegistration?.Dispose();
+			_projectionChangedRegistration = null;
 			_projection = newValue;
 
 			if (newValue is not null)
 			{
 				newValue.Owner = this;
-				newValue.Changed += OnProjectionPropertyChanged;
+				// Weak registration: a projection shared through a Style must not root discarded elements.
+				_projectionChangedRegistration = newValue.RegisterChanged(OnProjectionPropertyChanged);
 			}
 
 			// Update the visual transform
@@ -1417,61 +1404,47 @@ namespace Microsoft.UI.Xaml
 
 		// GetScaleFactorForLayoutRounding() returns the plateau scale in most cases. For ScrollContentPresenter children though,
 		// the plateau scale gets combined with the owning ScrollViewer's ZoomFactor if headers are present.
-		internal double GetScaleFactorForLayoutRounding() => RootScale.GetRasterizationScaleForElement(this);
+		// Layout rounds several values per measure and arrange, and finding the scale walks to the element's root, so
+		// it is kept until a scale changes or an element moves between trees (see RootScale.ScaleEpoch).
+		private float _layoutRoundingScale;
+		private int _layoutRoundingScaleEpoch = -1;
 
-		public XYFocusKeyboardNavigationMode XYFocusKeyboardNavigation
+		internal double GetScaleFactorForLayoutRounding()
 		{
-			get => GetXYFocusKeyboardNavigationValue();
-			set => SetXYFocusKeyboardNavigationValue(value);
+			var epoch = RootScale.ScaleEpoch;
+			if (_layoutRoundingScaleEpoch == epoch)
+			{
+				return _layoutRoundingScale;
+			}
+
+			// An element in no tree yet rounds at 1 and remembers nothing, so it looks again once it is in one.
+			if (RootScale.TryGetRasterizationScaleForElement(this, out var scale))
+			{
+				_layoutRoundingScale = scale;
+				_layoutRoundingScaleEpoch = epoch;
+				return scale;
+			}
+
+			return 1.0f;
 		}
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusKeyboardNavigationMode))]
-		public static DependencyProperty XYFocusKeyboardNavigationProperty { get; } = CreateXYFocusKeyboardNavigationProperty();
-
-		public XYFocusNavigationStrategy XYFocusDownNavigationStrategy
-		{
-			get => GetXYFocusDownNavigationStrategyValue();
-			set => SetXYFocusDownNavigationStrategyValue(value);
-		}
+		public partial XYFocusKeyboardNavigationMode XYFocusKeyboardNavigation { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusDownNavigationStrategyProperty { get; } = CreateXYFocusDownNavigationStrategyProperty();
-
-		public XYFocusNavigationStrategy XYFocusLeftNavigationStrategy
-		{
-			get => GetXYFocusLeftNavigationStrategyValue();
-			set => SetXYFocusLeftNavigationStrategyValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusDownNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusLeftNavigationStrategyProperty { get; } = CreateXYFocusLeftNavigationStrategyProperty();
-
-		public XYFocusNavigationStrategy XYFocusRightNavigationStrategy
-		{
-			get => GetXYFocusRightNavigationStrategyValue();
-			set => SetXYFocusRightNavigationStrategyValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusLeftNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusRightNavigationStrategyProperty { get; } = CreateXYFocusRightNavigationStrategyProperty();
-
-		public XYFocusNavigationStrategy XYFocusUpNavigationStrategy
-		{
-			get => GetXYFocusUpNavigationStrategyValue();
-			set => SetXYFocusUpNavigationStrategyValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusRightNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusUpNavigationStrategyProperty { get; } = CreateXYFocusUpNavigationStrategyProperty();
-
-		public KeyboardNavigationMode TabFocusNavigation
-		{
-			get => GetTabFocusNavigationValue();
-			set => SetTabFocusNavigationValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusUpNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(KeyboardNavigationMode))]
-		public static DependencyProperty TabFocusNavigationProperty { get; } = CreateTabFocusNavigationProperty();
+		public partial KeyboardNavigationMode TabFocusNavigation { get; set; }
 
 		// This depends on the implementation of ICorePointerInputSource.PointerCursor.
 		/// <summary>
@@ -1558,14 +1531,8 @@ namespace Microsoft.UI.Xaml
 			UpdateHitTest();
 		}
 
-		public bool UseLayoutRounding
-		{
-			get => GetUseLayoutRoundingValue();
-			set => SetUseLayoutRoundingValue(value);
-		}
-
 		[GeneratedDependencyProperty(DefaultValue = true, ChangedCallbackName = nameof(OnUseLayoutRoundingChanged))]
-		public static DependencyProperty UseLayoutRoundingProperty { get; } = CreateUseLayoutRoundingProperty();
+		public partial bool UseLayoutRounding { get; set; }
 
 		private void OnUseLayoutRoundingChanged(DependencyPropertyChangedEventArgs args) => (this as IBorderInfoProvider)?.UpdateBorderThickness();
 
@@ -1582,7 +1549,7 @@ namespace Microsoft.UI.Xaml
 
 		private void UpdateOpacity()
 		{
-			Visual.Opacity = Visibility == Visibility.Visible ? (float)Opacity : 0;
+			Visual.Opacity = Visibility == Visibility.Visible ? (float)GetOpacityCombined() : 0;
 		}
 
 		internal ContainerVisual Visual
@@ -1639,32 +1606,19 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
-			var currentParent = child.GetParent() as UIElement;
-
-			// Remove child from current parent, if any
-			if (currentParent != this && currentParent != null)
-			{
-				// ---IMPORTANT---
-				// This behavior is different than UWP:
-				// On UWP the behavior would be to throw an "Element already has a logical parent" exception.
-
-				// It is done here to align Wasm with Android and iOS where the control is
-				// simply "moved" when attached to another parent.
-
-				// This could lead to "child kidnapping", like the one happening in ComboBox & ComboBoxItem
-
-				this.Log().Info($"{this}.AddChild({child}): Removing child {child} from its current parent {currentParent}.");
-				currentParent.RemoveChild(child);
-			}
+			// An element has one parent. The children collection rejects one that is already listed (EnsureCanBeChild); here,
+			// as for the element a content property presents, it moves.
+			child.RemoveFromParentElement();
 
 			child.SetParent(this);
 
-			if (index is { } actualIndex && actualIndex != _children.Count)
+			// (Moving the child out of this element may have left the index past the end.)
+			if (index is { } actualIndex && actualIndex < _children.Count)
 			{
 				var currentVisual = _children[actualIndex];
 				_children.Insert(actualIndex, child);
 				TrackStubChild(child, 1);
-				Visual.Children.InsertAbove(child.Visual, currentVisual.Visual);
+				Visual.Children.InsertBelow(child.Visual, currentVisual.Visual);
 			}
 			else
 			{
@@ -1728,35 +1682,97 @@ namespace Microsoft.UI.Xaml
 				_children.Insert(newIndex, view);
 			}
 
+			// Drawing follows the visual list, so it has to follow the move too: below the next child this visual lists,
+			// or at the top. A child listed twice, or whose visual another parent took, is skipped.
+			var visual = view.Visual;
+			if (visual.Parent == Visual)
+			{
+				Visual next = null;
+				for (var i = newIndex + 1; i < _children.Count; i++)
+				{
+					var candidate = _children[i].Visual;
+					if (candidate != visual && candidate.Parent == Visual)
+					{
+						next = candidate;
+						break;
+					}
+				}
+
+				Visual.Children.Move(visual, next);
+			}
+
 			InvalidateMeasure();
 		}
 
 		internal bool RemoveChild(UIElement child)
 		{
-			if (_children.Remove(child))
+			var index = IndexOfChild(child);
+			if (index < 0)
 			{
-				TrackStubChild(child, -1);
-				UIElementAccessibilityHelper.ExternalOnChildRemoved?.Invoke(this, child);
-				InnerRemoveChild(child);
-
-				// Force a new measure of this element
-				InvalidateMeasure();
-
-				return true;
+				return false;
 			}
 
-			return false;
+			RemoveChildAtCore(index);
+			return true;
+		}
+
+		/// <summary>
+		/// Removes <paramref name="child"/>, expected at <paramref name="index"/>: without searching for it when it is there.
+		/// </summary>
+		internal void RemoveChildAt(int index, UIElement child)
+		{
+			if ((uint)index < (uint)_children.Count && ReferenceEquals(_children[index], child))
+			{
+				RemoveChildAtCore(index);
+			}
+			else
+			{
+				RemoveChild(child);
+			}
+		}
+
+		// Children are mostly removed at either end (a list recycling its containers, a stack of popups, a content swap).
+		private int IndexOfChild(UIElement child)
+		{
+			var children = _children;
+			var last = children.Count - 1;
+			if (last >= 0)
+			{
+				if (ReferenceEquals(children[0], child))
+				{
+					return 0;
+				}
+
+				if (ReferenceEquals(children[last], child))
+				{
+					return last;
+				}
+			}
+
+			return children.IndexOf(child);
+		}
+
+		private void RemoveChildAtCore(int index)
+		{
+			var child = _children[index];
+			_children.RemoveAt(index);
+			TrackStubChild(child, -1);
+			UIElementAccessibilityHelper.ExternalOnChildRemoved?.Invoke(this, child);
+			InnerRemoveChild(child, index);
+
+			// Force a new measure of this element
+			InvalidateMeasure();
 		}
 
 		internal UIElement ReplaceChild(int index, UIElement child)
 		{
 			var previous = _children[index];
 
-			if (!ReferenceEquals(child, previous))
-			{
-				RemoveChild(previous);
-				AddChild(child, index);
-			}
+			// Before the previous child goes; WinUI rejects the element even when it is the one at this index.
+			EnsureCanBeChild(child);
+
+			RemoveChildAt(index, previous);
+			AddChild(child, index);
 
 			return previous;
 		}
@@ -1787,12 +1803,21 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		private void InnerRemoveChild(UIElement child)
+		/// <param name="index">The index the child had among the children, or -1 if unknown.</param>
+		private void InnerRemoveChild(UIElement child, int index = -1)
 		{
 			child.SetParent(null);
-			if (Visual != null)
+			if (Visual is { } visual)
 			{
-				Visual.Children.Remove(child.Visual);
+				// A child's visual sits at its index among the children, unless other visuals were inserted below them
+				// (counted by the difference of the counts) or between them: the search covers that.
+				var visuals = visual.Children;
+				if (index < 0
+					|| !(visuals.RemoveIfAt(child.Visual, index)
+						|| visuals.RemoveIfAt(child.Visual, index + visuals.Count - _children.Count - 1)))
+				{
+					visuals.Remove(child.Visual);
+				}
 			}
 			OnChildRemoved(child);
 		}
@@ -1859,8 +1884,15 @@ namespace Microsoft.UI.Xaml
 
 			// This element now has a layout slot, so it may paint. Cleared before the no-change check
 			// below, which would otherwise leave a first arrange that happens to match the default rect
-			// permanently suppressed.
-			Visual.IsArrangePending = false;
+			// permanently suppressed. A non-finite offset (e.g. Canvas.Left = NaN) is accepted as in WinUI,
+			// but nothing can be painted there.
+			var hasFiniteOffset = double.IsFinite(finalRect.X) && double.IsFinite(finalRect.Y);
+			Visual.IsArrangePending = !hasFiniteOffset;
+
+			if (!hasFiniteOffset && this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().Debug($"{this}: ArrangeVisual({finalRect}) -- non-finite offset, element will not be rendered");
+			}
 
 			var oldFinalRect = _lastFinalRect;
 			var oldClippedFrame = _lastClippedFrame;
@@ -1885,8 +1917,6 @@ namespace Microsoft.UI.Xaml
 					|| newRect.Height < 0
 					|| double.IsNaN(newRect.Width)
 					|| double.IsNaN(newRect.Height)
-					|| double.IsNaN(newRect.X)
-					|| double.IsNaN(newRect.Y)
 				)
 				{
 					throw new InvalidOperationException($"{this}: Invalid frame size {newRect}. No dimension should be NaN or negative value.");
@@ -1911,7 +1941,7 @@ namespace Microsoft.UI.Xaml
 			visual.Size = new Vector2((float)rect.Width, (float)rect.Height);
 
 			var hasProjection = _projection is not null;
-			if (_renderTransform is null && (!GetFlowDirectionTransform().IsIdentity || hasProjection))
+			if (_renderTransform is null && (!GetFlowDirectionTransform().IsIdentity || hasProjection || _transitionTarget is not null))
 			{
 				_renderTransform = new NativeRenderTransformAdapter(this, RenderTransform, RenderTransformOrigin);
 			}
@@ -1928,6 +1958,12 @@ namespace Microsoft.UI.Xaml
 				{
 					_renderTransform.UpdateFlowDirectionTransform();
 				}
+			}
+
+			if (_transitionTarget is { HasClipAnimation: true })
+			{
+				// The clip transform origin is relative to the element size.
+				UpdateTransitionClip();
 			}
 
 			// The clipping applied by our parent due to layout constraints are pushed to the visual through the LayoutClip property
@@ -2009,9 +2045,5 @@ namespace Microsoft.UI.Xaml
 		}
 
 		Visual IVisualElement2.GetVisualInternal() => ElementCompositionPreview.GetElementVisual(this);
-
-#if DEBUG
-		public string ShowLocalVisualTree() => this.ShowLocalVisualTree(1000);
-#endif
 	}
 }

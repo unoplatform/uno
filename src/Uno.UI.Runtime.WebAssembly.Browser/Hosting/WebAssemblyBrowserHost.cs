@@ -23,6 +23,7 @@ using Microsoft.UI.Xaml.Media;
 using Uno.Helpers;
 using Microsoft.Windows.AppLifecycle;
 using Windows.ApplicationModel.Activation;
+using __Windows.ApplicationModel.Core;
 
 namespace Uno.UI.Runtime.WebAssembly.Browser;
 
@@ -33,6 +34,9 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 	private readonly bool _forceSoftwareRendering;
 	private readonly Func<Application> _appBuilder;
 	private BrowserRenderer? _renderer;
+
+	// Read by the CompositionTarget the first time it needs a backend.
+	Uno.UI.Composition.Drawing.IDrawingFactory? IXamlRootHost.Renderer => _renderer?.Factory;
 	private readonly ManualResetEvent _terminationGate = new(false);
 
 	/// <summary>
@@ -69,6 +73,7 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 		if (!_isInitialized)
 		{
 			_isInitialized = true;
+
 			NativeMethods.PersistBootstrapperLoader();
 
 			ApiExtensibility.Register(typeof(Uno.ApplicationModel.Core.ICoreApplicationExtension), o => _coreApplicationExtension!);
@@ -84,6 +89,8 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 			ApiExtensibility.Register<CoreWebView2>(typeof(INativeWebViewProvider), o => new BrowserWebViewProvider(o));
 			ApiExtensibility.Register(typeof(IDragDropExtension), _ => BrowserDragDropExtension.Instance);
 			ApiExtensibility.Register<XamlRoot>(typeof(INativeOpenGLWrapper), xamlRoot => new WasmNativeOpenGLWrapper(xamlRoot));
+
+			await CoreApplicationNative.InitializeExportsAsync();
 
 			await WebAssemblyWindowWrapper.Initialize();
 

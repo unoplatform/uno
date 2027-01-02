@@ -24,7 +24,7 @@ public partial class Given_RichEditBox
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Loaded_Large_Story_Local_Key_Edit_Stays_Range_Based()
 	{
 		using var imeDisposable = RichEditBox.SetImeExtensionForTesting(new FakeImeTextBoxExtension());
@@ -70,6 +70,51 @@ public partial class Given_RichEditBox
 			Assert.AreSame(first, block.Inlines[0]);
 			Assert.AreSame(last, block.Inlines[^1]);
 			Assert.IsTrue(editor.AreRenderedFragmentsValid());
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
+	public async Task When_Android_Accessibility_Listens_Large_Story_Key_Edit_Stays_Range_Based()
+	{
+		using var imeDisposable = RichEditBox.SetImeExtensionForTesting(new FakeImeTextBoxExtension());
+		const int length = 128 * 1024;
+		var editor = new RichEditBox
+		{
+			Width = 480,
+			Height = 120,
+			TextWrapping = TextWrapping.NoWrap,
+		};
+		try
+		{
+			editor.Document.SetText(TextSetOptions.None, new string('a', length));
+			WindowHelper.WindowContent = editor;
+			await WindowHelper.WaitForLoaded(editor);
+			editor.Focus(FocusState.Programmatic);
+			editor.Document.Selection.SetRange(length / 2, length / 2);
+			await WindowHelper.WaitForIdle();
+
+			// Reading events latches the bridge on, as any earlier test or accessibility client does.
+			var root = editor.XamlRoot!;
+			AccessibilityPeerHelper.AndroidClearAccessibilityEventsAction?.Invoke(root);
+			Assert.IsNotNull(AccessibilityPeerHelper.AndroidAccessibilityNodeSnapshotAccessor?.Invoke(editor));
+			await WindowHelper.WaitForIdle();
+			AccessibilityPeerHelper.AndroidClearAccessibilityEventsAction?.Invoke(root);
+			editor.Document.ResetTextBufferDiagnosticsForTesting();
+
+			RaiseKey(editor, VirtualKey.None, unicodeKey: 'Z');
+			await WindowHelper.WaitForIdle();
+
+			var events = AccessibilityPeerHelper.AndroidAccessibilityEventsAccessor?.Invoke(root) ?? [];
+			Assert.IsTrue(events.Any(e => e.Kind == AccessibilityNativeEventKind.TextChanged));
+			Assert.IsTrue(events.Any(e => e.Kind == AccessibilityNativeEventKind.SelectionChanged));
+			Assert.AreEqual("aZa", editor.Document.GetTextInRange(length / 2 - 1, length / 2 + 2));
+			Assert.AreEqual(0, editor.Document.TextBufferFullMaterializationCount);
 		}
 		finally
 		{
@@ -139,7 +184,7 @@ public partial class Given_RichEditBox
 	// Crossing the character threshold requires shaping a single 2 MiB paragraph, whose cluster graph
 	// exceeds the 32-bit browser heap. When_Bounded_Layout_Ends_Fragment_Heavy_Story_Is_Released covers
 	// the same release contract on WebAssembly through the fragment threshold.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	// The 2 MiB line is one glyph run whose vertices exceed WebGPU's 256 MB buffer limit, which aborts the process.
 	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
 	public async Task When_Bounded_Layout_Ends_Large_Story_Is_Released()
@@ -347,17 +392,17 @@ public partial class Given_RichEditBox
 	[DataRow(false)]
 	[DataRow(true)]
 	// Mono's conservative GC does not deterministically reclaim weakly referenced strings.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaUIKit)]
-	public void When_Large_Initial_Story_Is_Replaced_Or_Deleted_Original_Source_Is_Collectible(bool delete)
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.UIKit)]
+	public async Task When_Large_Initial_Story_Is_Replaced_Or_Deleted_Original_Source_Is_Collectible(bool delete)
 	{
 		var document = new RichEditBox().Document;
 		var source = ReplaceLargeInitialStory(document, delete);
 
-		GC.Collect();
-		GC.WaitForPendingFinalizers();
-		GC.Collect();
+		// Yields between collections: on WebAssembly AOT, a stale copy that the edit's compiled code leaves on the
+		// conservatively scanned stack keeps the string alive until the stack unwinds.
+		await LeakTestHelper.CollectAsync([source]);
 
-		Assert.IsFalse(source.TryGetTarget(out _));
+		Assert.IsFalse(source.IsAlive);
 		Assert.AreEqual(delete ? 0 : 11, document.TextLength);
 		Assert.IsTrue(document.AreTextBufferInvariantsValid());
 	}
@@ -417,10 +462,10 @@ public partial class Given_RichEditBox
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static WeakReference<string> ReplaceLargeInitialStory(RichEditTextDocument document, bool delete)
+	private static WeakReference ReplaceLargeInitialStory(RichEditTextDocument document, bool delete)
 	{
 		var text = new string('q', 1_000_000);
-		var reference = new WeakReference<string>(text);
+		var reference = new WeakReference(text);
 		document.SetText(TextSetOptions.None, text);
 		document.GetRange(0, document.TextLength).Text = delete ? string.Empty : "replacement";
 		document.ClearUndoRedoHistory();

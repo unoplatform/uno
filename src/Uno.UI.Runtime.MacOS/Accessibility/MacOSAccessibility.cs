@@ -14,6 +14,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Uno.Extensions;
 using Uno.Foundation.Logging;
 using Uno.Helpers;
@@ -40,6 +41,11 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 	private bool _isCreatingAOM;
 	private nint _activeModalHandle;
 	private nint _modalTriggerHandle;
+	private WeakReference<UIElement>? _rootElement;
+
+	// Detach actions for the ContentDialogs whose Opened/Closed events drive the modal state. A dialog re-enters the
+	// tree on every show, so it must be subscribed only once; weak so a closed dialog is not kept alive.
+	private readonly ConditionalWeakTable<ContentDialog, Action> _trackedDialogs = new();
 
 	/// <summary>
 	/// Registers the process-wide native callbacks. Must be called once from
@@ -88,6 +94,7 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 			if (_byWindow.TryGetValue(window, out var accessibility) && !accessibility.IsDisposed)
 			{
 				accessibility._clientRequestedTree = true;
+				AccessibilityRouter.EnsureTreeNotifications();
 				if (accessibility.RootElementProvider?.Invoke() is { } rootElement)
 				{
 					accessibility.BuildTree(rootElement);
@@ -270,13 +277,17 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 		}
 	}
 
+	// The bits of the native set-text callback's flags (UNOAccessibility.h).
+	private const int NativeSetTextSelectionIsBackward = 1;
+	private const int NativeSetTextIsValueSet = 2;
+
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static void OnNativeSetText(
 		nint handle,
 		nint valuePtr,
 		int selectionStart,
 		int selectionEnd,
-		int selectionIsBackward)
+		int flags)
 	{
 		if (handle == nint.Zero || valuePtr == nint.Zero)
 		{
@@ -295,15 +306,33 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 						value,
 						selectionStart,
 						selectionEnd,
-						selectionIsBackward != 0);
+						(flags & NativeSetTextSelectionIsBackward) != 0);
+				}
+				else if ((flags & NativeSetTextIsValueSet) == 0 && owner is ITextBoxHost { Core: { } core })
+				{
+					// A selected-text replacement, such as dictation, is user input, so MaxLength applies.
+					if (!core.ApplyAccessibilityTextInput(value, selectionStart, selectionEnd))
+					{
+						ResyncNativeText(owner);
+					}
 				}
 				else
 				{
+					// Setting the whole value is like UI Automation's SetValue: the peer refuses a value longer than MaxLength.
 					var peer = owner.GetOrCreateAutomationPeer();
 					if (peer?.GetPattern(PatternInterface.Value) is IValueProvider valueProvider &&
 						!valueProvider.IsReadOnly)
 					{
-						valueProvider.SetValue(value);
+						try
+						{
+							valueProvider.SetValue(value);
+						}
+						catch (InvalidOperationException) when (owner is ITextBoxHost)
+						{
+							ResyncNativeText(owner);
+							return;
+						}
+
 						if (owner is TextBox textBox)
 						{
 							var start = Math.Clamp(selectionStart, 0, textBox.Text.Length);
@@ -319,6 +348,10 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 			ApplicationExtensions.RaiseRecoverableUnhandledExceptionOrLog(Application.Current, e, typeof(MacOSAccessibility));
 		}
 	}
+
+	// After a refused edit, shows the native element the text again through the shared text sync, which hides a password.
+	private static void ResyncNativeText(UIElement owner)
+		=> (AccessibilityRouter.Resolve(owner) as MacOSAccessibility)?.ResyncTextValue(owner);
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static void OnNativeSetSelection(
@@ -368,6 +401,7 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 			return;
 		}
 
+		_rootElement = new(rootElement);
 		_accessibilityTreeInitialized = true;
 		InitializeAccessibilityTree(rootElement);
 		NativeUno.uno_accessibility_post_layout_changed(_windowHandle);
@@ -394,6 +428,15 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 		{
 			_isCreatingAOM = false;
 		}
+
+		// Focus changes are only pushed while the tree exists. Like WinUI's CUIAWindow::GetFocus, take the
+		// current focus from the FocusManager so an element focused before the first query is reported.
+		if (rootElement.XamlRoot is { } xamlRoot && FocusManager.GetFocusedElement(xamlRoot) is UIElement focusedElement)
+		{
+			SetNativeFocus(focusedElement.Visual.Handle);
+			TrackFocusedElement(focusedElement);
+		}
+
 		Control.OnIsFocusableChangedCallback = UpdateIsFocusable;
 	}
 
@@ -412,6 +455,24 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 		return new Vector3(x, y, 0);
 	}
 
+	/// <summary>
+	/// The element a new accessibility element belongs under: elements hidden from accessibility (<see cref="AccessibilityView.Raw"/>) are never part of the
+	/// native tree (the tree is built through them), so the nearest ancestor that is not hidden is the parent.
+	/// </summary>
+	private static UIElement ResolveAccessibilityParent(UIElement parent, ref int? index)
+	{
+		var resolved = parent;
+		while (AutomationProperties.GetAccessibilityView(resolved) == AccessibilityView.Raw
+			&& Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(resolved) is UIElement grandParent)
+		{
+			resolved = grandParent;
+			// The position among the children of a hidden container means nothing among those of the ancestor.
+			index = null;
+		}
+
+		return resolved;
+	}
+
 	protected override void OnChildAdded(UIElement parent, UIElement child, int? index)
 	{
 		if (_accessibilityTreeInitialized && !_isCreatingAOM)
@@ -420,6 +481,8 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 			{
 				return;
 			}
+
+			parent = ResolveAccessibilityParent(parent, ref index);
 
 			try
 			{
@@ -455,6 +518,9 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 	{
 		if (_accessibilityTreeInitialized && !_isCreatingAOM)
 		{
+			int? index = null;
+			parent = ResolveAccessibilityParent(parent, ref index);
+
 			var accessibilityView = AutomationProperties.GetAccessibilityView(child);
 			if (accessibilityView == AccessibilityView.Raw)
 			{
@@ -579,6 +645,7 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 
 		var handle = child.Visual.Handle;
 		AddAccessibilityElement(parentHandle, child, null);
+		TryRegisterModalDialog(child);
 		foreach (var childChild in child.GetChildren())
 		{
 			BuildAccessibilityTreeRecursive(handle, childChild);
@@ -948,21 +1015,20 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 			return;
 		}
 
-		// Match WinUI: resolve the EventsSource so ListItem/TabItem/TreeItem events target the data
-		// peer the client sees. ResolveProviderPeer returns `this` for every other peer.
+		var sourcePeer = peer;
 		peer = peer.ResolveProviderPeer(resolveEventsSource: true);
 
-		base.NotifyAutomationEvent(peer, eventId);
+		base.NotifyAutomationEvent(sourcePeer, eventId);
 
 		switch (eventId)
 		{
-			case AutomationEvents.InvokePatternOnInvoked when TryGetPeerOwner(peer, out _):
-			case AutomationEvents.SelectionItemPatternOnElementSelected when TryGetPeerOwner(peer, out _):
+			case AutomationEvents.InvokePatternOnInvoked when TryGetPeerOwner(peer, sourcePeer, out _):
+			case AutomationEvents.SelectionItemPatternOnElementSelected when TryGetPeerOwner(peer, sourcePeer, out _):
 			case AutomationEvents.SelectionPatternOnInvalidated:
 				NativeUno.uno_accessibility_post_layout_changed(_windowHandle);
 				break;
 
-			case AutomationEvents.TextPatternOnTextSelectionChanged when TryGetPeerOwner(peer, out var textElement):
+			case AutomationEvents.TextPatternOnTextSelectionChanged when TryGetPeerOwner(peer, sourcePeer, out var textElement):
 				if (textElement is ITextBoxHost { Core: { } textBox })
 				{
 					NativeUno.uno_accessibility_update_selection(
@@ -985,27 +1051,13 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 				}
 				break;
 
-			case AutomationEvents.LiveRegionChanged when TryGetPeerOwner(peer, out var liveElement):
+			case AutomationEvents.LiveRegionChanged when TryGetPeerOwner(peer, sourcePeer, out var liveElement):
 				if (_activeModalHandle != nint.Zero && !IsDescendantOf(liveElement, _activeModalHandle))
 				{
 					break;
 				}
 
 				NativeUno.uno_accessibility_post_live_region_changed(liveElement.Visual.Handle);
-
-				var label = ResolveLabel(peer);
-				if (!string.IsNullOrEmpty(label))
-				{
-					var liveSetting = AutomationProperties.GetLiveSetting(liveElement);
-					if (liveSetting == AutomationLiveSetting.Assertive)
-					{
-						AnnounceAssertive(label);
-					}
-					else
-					{
-						AnnouncePolite(label);
-					}
-				}
 				break;
 		}
 	}
@@ -1033,11 +1085,34 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 	protected override void SetNativeFocus(nint handle)
 		=> NativeUno.uno_accessibility_set_focused(handle);
 
+	protected override void OnAccessibilityViewChanged(
+		UIElement element,
+		AccessibilityView oldValue,
+		AccessibilityView newValue)
+	{
+		if (!_accessibilityTreeInitialized ||
+			_rootElement is null ||
+			!_rootElement.TryGetTarget(out var rootElement))
+		{
+			return;
+		}
+
+		NativeUno.uno_accessibility_init_context(_windowHandle);
+		InitializeAccessibilityTree(rootElement);
+		NativeUno.uno_accessibility_post_children_changed(_windowHandle);
+	}
+
 	protected override void OnNativeStructureChanged()
 		=> NativeUno.uno_accessibility_post_children_changed(_windowHandle);
 
 	protected override void AnnounceOnPlatform(string text, bool assertive)
-		=> NativeUno.uno_accessibility_announce(_windowHandle, text, assertive);
+		=> NativeDispatcher.Main.Enqueue(() =>
+		{
+			if (!IsDisposed)
+			{
+				NativeUno.uno_accessibility_announce(_windowHandle, text, assertive);
+			}
+		});
 
 	protected override void DisposeCore()
 	{
@@ -1054,8 +1129,15 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 		_byWindow.Remove(windowHandle);
 		_windowHandle = nint.Zero;
 		_accessibilityTreeInitialized = false;
+		_rootElement = null;
 		_activeModalHandle = nint.Zero;
 		_modalTriggerHandle = nint.Zero;
+
+		foreach (var (_, detach) in _trackedDialogs)
+		{
+			detach();
+		}
+		_trackedDialogs.Clear();
 
 		if (windowHandle != nint.Zero)
 		{
@@ -1077,9 +1159,9 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 
 	private void TryRegisterModalDialog(UIElement element)
 	{
-		if (element is ContentDialog dialog)
+		if (element is ContentDialog dialog && !_trackedDialogs.TryGetValue(dialog, out _))
 		{
-			dialog.Opened += (s, e) =>
+			void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
 			{
 				if (!IsAccessibilityEnabled)
 				{
@@ -1098,9 +1180,9 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 				{
 					AnnounceAssertive(dialogTitle);
 				}
-			};
+			}
 
-			dialog.Closed += (s, e) =>
+			void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
 			{
 				if (!IsAccessibilityEnabled)
 				{
@@ -1113,16 +1195,12 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 				{
 					NativeUno.uno_accessibility_set_focused(_modalTriggerHandle);
 				}
-				else
+				else if (_rootElement is not null && _rootElement.TryGetTarget(out var rootElement))
 				{
-					var rootElement = Microsoft.UI.Xaml.Window.CurrentSafe?.RootElement;
-					if (rootElement is not null)
+					var firstFocusable = FindFirstFocusableChild(rootElement);
+					if (firstFocusable is not null)
 					{
-						var firstFocusable = FindFirstFocusableChild(rootElement);
-						if (firstFocusable is not null)
-						{
-							NativeUno.uno_accessibility_set_focused(firstFocusable.Visual.Handle);
-						}
+						NativeUno.uno_accessibility_set_focused(firstFocusable.Visual.Handle);
 					}
 				}
 
@@ -1130,7 +1208,15 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 				_modalTriggerHandle = nint.Zero;
 
 				ResetAnnouncementTracking();
-			};
+			}
+
+			dialog.Opened += OnOpened;
+			dialog.Closed += OnClosed;
+			_trackedDialogs.AddOrUpdate(dialog, () =>
+			{
+				dialog.Opened -= OnOpened;
+				dialog.Closed -= OnClosed;
+			});
 		}
 	}
 }

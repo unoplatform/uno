@@ -37,14 +37,16 @@ namespace Windows.ApplicationModel.DataTransfer
 
 			var title = dataPackage.Properties.Title ?? string.Empty;
 
-			if (dataPackageView.Contains(StandardDataFormats.Text))
+			var text = dataPackageView.Contains(StandardDataFormats.Text) ? await dataPackageView.GetTextAsync() : null;
+			var uri = await GetSharedUriAsync(dataPackageView);
+			var nsUrl = uri is null ? null : NSUrl.FromString(uri.OriginalString);
+			// If conversion fails, the text may be the only copy of the link.
+			if (GetSharedText(text, nsUrl is null ? null : uri) is { } sharedText)
 			{
-				var text = await dataPackageView.GetTextAsync();
-				sharedData.Add(new DataActivityItemSource(new NSString(text), title));
+				sharedData.Add(new DataActivityItemSource(new NSString(sharedText), title));
 			}
 
-			var uri = await GetSharedUriAsync(dataPackageView);
-			if (uri != null && NSUrl.FromString(uri.OriginalString) is { } nsUrl)
+			if (nsUrl != null)
 			{
 				sharedData.Add(new DataActivityItemSource(nsUrl, title));
 			}

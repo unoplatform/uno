@@ -32,7 +32,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 	{
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[RequiresScaling(1f)]
 		public async Task When_TransformToVisual_WithMargin()
 		{
@@ -79,6 +79,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		{
 			var listView = new ListView
 			{
+				// No inline selection indicator, so the content is not offset.
+				SelectionMode = ListViewSelectionMode.None,
 				ItemContainerStyle = new Style(typeof(ListViewItem))
 				{
 					Setters = { new Setter(ListViewItem.PaddingProperty, new Thickness(0)) }
@@ -116,7 +118,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 
 				var container = listView.ContainerFromIndex(index) as ContentControl
 					?? throw new NullReferenceException($"Cannot find the container of item {index}");
-				var border = DependencyObjectExtensions.FindFirstChild<Border>(container)
+				var border = container.FindFirstDescendant<Border>((Border b) => b.Background is SolidColorBrush { Color: var color } && color == Colors.Red)
 					?? throw new NullReferenceException($"Cannot find the materialized border of item {index}");
 
 				var containerToListView = container.TransformToVisual(listView).TransformBounds(new Rect(0, 0, 42, 42));
@@ -170,7 +172,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			AssertItem(0, 0);
 			AssertItem(1, 29);
 
-			var sv = listView.FindFirstChild<ScrollViewer>();
+			var sv = listView.FindFirstDescendant<ScrollViewer>();
 			Assert.IsNotNull(sv);
 			sv.ChangeView(null, 10, null);
 			// The change is animated; a software-rendered frame can take most of the default second.
@@ -201,7 +203,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[RequiresScaling(1f)]
 		public async Task When_TransformToVisual_WithTransformOrigin()
 		{
@@ -760,7 +762,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Not_InLiveVisualTree()
 		{
 			var inner = new Rectangle
@@ -823,7 +825,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Triple_Nesting_Margin_Item()
 		{
 			var setup = await SetupTripleScrollViewerScenarioAsync();
@@ -844,7 +846,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[RequiresScaling(1f)]
 		public async Task When_Triple_Nesting_Scroll_Paddings()
 		{
@@ -868,7 +870,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Double_Nesting_Scroll_Offsets()
 		{
 			var outer = new ScrollViewer()

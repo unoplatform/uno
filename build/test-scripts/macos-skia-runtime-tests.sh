@@ -29,6 +29,11 @@ if [ -f "$UNO_TESTS_FAILED_LIST" ]; then
 	if [ -n "$UITEST_RUNTIME_TESTS_FILTER" ]; then
 		echo "Tests to run: $UITEST_RUNTIME_TESTS_FILTER"
 	fi
+else
+	export UITEST_RUNTIME_TESTS_FILTER=`bash $BUILD_SOURCESDIRECTORY/build/test-scripts/pr-runtime-tests-scope.sh`
+	if [ -n "$UITEST_RUNTIME_TESTS_FILTER" ]; then
+		echo "Pull request: running only the tests that reach platform code"
+	fi
 fi
 
 cd $SamplesAppArtifactPath
@@ -42,12 +47,23 @@ export DOTNET_CreateDumpDiagnostics=1
 export DOTNET_CreateDumpLogToFile="$BUILD_SOURCESDIRECTORY/build/uitests-failure-results/createdump-macos.log"
 export DOTNET_EnableCrashReport=1
 
+## Turns an over-released Objective-C object into a "message sent to deallocated instance" error naming its class,
+## instead of a segfault inside an autorelease pool drain.
+export NSZombieEnabled=YES
+
 ## The runtime's crash report only symbolizes managed frames. macOS writes its own .ips report, with
 ## symbolized AppKit/Foundation frames and the faulting address, so collect it when the app dies.
 CRASH_REPORTS_MARKER=$(mktemp)
 
 set +e
-dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE
+# A NativeAOT publish is a native executable; the JIT build runs through the dotnet host.
+if [ "${UNO_TEST_APP_NATIVE:-false}" = "true" ]; then
+	# Pipeline artifacts don't keep the executable bit.
+	chmod +x ./SamplesApp
+	./SamplesApp --runtime-tests=$TEST_RESULTS_FILE
+else
+	dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE
+fi
 APP_EXIT_CODE=$?
 set -e
 
@@ -75,7 +91,7 @@ echo "Running NUnitTransformTool"
 dotnet run fail-empty $TEST_RESULTS_FILE
 
 if [ $? -eq 0 ]; then
-	dotnet run list-failed $TEST_RESULTS_FILE $UNO_TESTS_FAILED_LIST
+	dotnet run list-failed $TEST_RESULTS_FILE $UNO_TESTS_FAILED_LIST --report
 fi
 
 popd

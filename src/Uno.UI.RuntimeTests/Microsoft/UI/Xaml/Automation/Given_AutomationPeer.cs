@@ -47,6 +47,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public void When_Uno_Detached_CalendarViewDayItem_Patterns_Are_Queried()
+		{
+			var item = new CalendarViewDayItem();
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(item);
+
+			Assert.IsNotNull(peer);
+			Assert.IsNull(peer.GetPattern(PatternInterface.Window));
+			Assert.IsNull(peer.GetPattern(PatternInterface.GridItem));
+			Assert.IsNotNull(peer.GetPattern(PatternInterface.ScrollItem));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		public void When_AutomationPeer_Default_GetAcceleratorKey()
 		{
 			var automationPeer = new TestAutomationPeer();
@@ -70,6 +84,45 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			var automationPeer = new TestAutomationPeer();
 			var result = automationPeer.GetAutomationControlType();
 			Assert.AreEqual(AutomationControlType.Custom, result);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public void When_AutomationPeer_With_AutomationPeer_Reference_GetAutomationControlType()
+		{
+			var grid = new Grid();
+			AutomationProperties.SetName(grid, "Tools");
+			AutomationProperties.SetAutomationControlType(grid, AutomationControlType.ToolBar);
+			AutomationPeer peer = FrameworkElementAutomationPeer.CreatePeerForElement(grid);
+
+			Assert.IsNotNull(peer);
+			Assert.AreEqual(AutomationControlType.ToolBar, peer.GetAutomationControlType());
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public void When_AutomationPeer_With_AutomationPeer_Reference_GetLocalizedControlType()
+		{
+			var grid = new Grid();
+			AutomationPeer peer = new CustomLocalizedControlTypePeer(grid);
+
+			Assert.AreEqual("CustomCore", peer.GetLocalizedControlType());
+
+			AutomationProperties.SetLocalizedControlType(grid, "Tools");
+			Assert.AreEqual("Tools", peer.GetLocalizedControlType(), "AutomationProperties.LocalizedControlType should take precedence over the peer's Core value.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public void When_AutomationPeer_With_AutomationPeer_Reference_And_Button_GetAutomationControlType()
+		{
+			var button = new Button();
+			AutomationProperties.SetName(button, "my_button");
+			AutomationProperties.SetAutomationControlType(button, AutomationControlType.ToolBar);
+			AutomationPeer peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
+
+			Assert.IsNotNull(peer);
+			Assert.AreEqual(AutomationControlType.ToolBar, peer.GetAutomationControlType());
 		}
 
 		[TestMethod]
@@ -119,7 +172,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia | RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform | RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_FrameworkElementAutomationPeer_GetClickablePoint()
 		{
 			var button = new Button
@@ -158,7 +211,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_PartiallyClipped_FrameworkElementAutomationPeer_GetClickablePoint()
 		{
 			var button = new Button
@@ -201,7 +254,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_SelfClipped_FrameworkElementAutomationPeer_GetClickablePoint()
 		{
 			var button = new Button
@@ -235,7 +288,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia | RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform | RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ToggleSwitchAutomationPeer_GetClickablePoint()
 		{
 			var toggleSwitch = new ToggleSwitch
@@ -279,7 +332,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_ColorSpectrumAutomationPeer_GetClickablePoint()
 		{
 			var colorSpectrum = new ColorSpectrum
@@ -441,7 +494,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)] // IsOffscreen clipping is Skia-only.
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)] // IsOffscreen clipping is Skia-only.
 		public async Task When_Element_Scrolled_Out_Of_ScrollViewer_IsOffscreen()
 		{
 			var target = new Button { Content = "Subject", Width = 120, Height = 40 };
@@ -484,7 +537,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)] // IsOffscreen clipping is Skia-only.
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)] // IsOffscreen clipping is Skia-only.
 		public async Task When_Popup_Content_InWindow_IsOffscreen()
 		{
 			var target = new Button { Content = "Subject", Width = 120, Height = 40 };
@@ -515,7 +568,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)] // IsOffscreen clipping is Skia-only.
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)] // IsOffscreen clipping is Skia-only.
 		public async Task When_Popup_Content_Outside_Window_IsOffscreen()
 		{
 			var target = new Button { Content = "Subject", Width = 120, Height = 40 };
@@ -546,7 +599,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)] // IsOffscreen clipping is Skia-only.
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)] // IsOffscreen clipping is Skia-only.
 		public async Task When_Element_Scrolled_Out_Inside_Popup_IsOffscreen()
 		{
 			var target = new Button { Content = "Subject", Width = 120, Height = 40 };
@@ -872,6 +925,16 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			{
 				WindowHelper.WindowContent = null;
 			}
+		}
+
+		private sealed class CustomLocalizedControlTypePeer : FrameworkElementAutomationPeer
+		{
+			public CustomLocalizedControlTypePeer(FrameworkElement owner)
+				: base(owner)
+			{
+			}
+
+			protected override string GetLocalizedControlTypeCore() => "CustomCore";
 		}
 
 		private class TestAutomationPeer : AutomationPeer

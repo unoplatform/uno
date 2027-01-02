@@ -1,4 +1,8 @@
-﻿#nullable enable
+﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference RadioButton_Partial.cpp
+
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -95,6 +99,18 @@ namespace Microsoft.UI.Xaml.Controls
 
 			Unregister(strOldValue ?? "", this);
 			Register(strNewValue ?? "", this);
+
+			UpdateRadioButtonGroup();
+		}
+
+		// Called when the element enters the tree. Ensures multiple radio buttons in a group are not checked
+		private protected override void EnterImpl(bool live)
+		{
+			base.EnterImpl(live);
+			if (live)
+			{
+				UpdateRadioButtonGroup();
+			}
 		}
 
 		private protected override void OnChecked()
@@ -246,12 +262,32 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void UpdateRadioButtonGroup()
 		{
-			RadioButton? pRadioButtonNoRef = null;
 			bool bIsChecked = false;
 
+			// If we are not checked then we don't have any effect on other buttons
+			var spIsCheckedReference = IsChecked;
+			if (spIsCheckedReference != null)
+			{
+				bIsChecked = spIsCheckedReference.Value;
+				if (!bIsChecked)
+				{
+					return;
+				}
+			}
+
+			RadioButton? pRadioButtonNoRef = null;
 			bool groupNameExists = false;
 			string? groupName;
 			GetGroupName(out groupNameExists, out groupName);
+			DependencyObject? spParent = GetParentForGroup(groupNameExists, this);
+
+			// If we don't get a parent then don't do anything and let it be handled on enter impl.  Without
+			// a parent we don't know what the scope of a named group item is and for unnamed items, they
+			// will all share the same group preventing different groups from having buttons selected.
+			if (spParent == null)
+			{
+				return;
+			}
 
 			var groupsByName = DXamlCore.Current.GetRadioButtonGroupsByName(false);
 
@@ -260,8 +296,6 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (groupsByName.TryGetValue(groupName, out var groupElements))
 				{
-					DependencyObject? spParent = GetParentForGroup(groupNameExists, this);
-
 					foreach (var radioButtonRef in groupElements)
 					{
 						// Resolve the weak reference to get an actual RadioButton
@@ -275,7 +309,7 @@ namespace Microsoft.UI.Xaml.Controls
 						// Cast to a class so we can call all the members
 						pRadioButtonNoRef = radioButton;
 
-						var spIsCheckedReference = pRadioButtonNoRef.IsChecked;
+						spIsCheckedReference = pRadioButtonNoRef.IsChecked;
 						if (spIsCheckedReference != null)
 						{
 							bIsChecked = spIsCheckedReference.Value;
@@ -292,13 +326,9 @@ namespace Microsoft.UI.Xaml.Controls
 						}
 					}
 				}
-				else
-				{
-					if (!groupNameExists)
-					{
-						throw new InvalidOperationException("Trying to update RadioButton group which does not exist.");
-					}
-				}
+				// WinUI treats a missing named group as an error (IFCEXPECT_RETURN(!groupNameExists)), since it keeps a
+				// button registered until its peer is destroyed. Uno unregisters a button when it is unloaded, so a
+				// checked button can be missing from the table whatever its group, and then there is nothing to uncheck.
 			}
 		}
 
@@ -315,28 +345,18 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		private DependencyObject? GetParentForGroup(bool groupNameExists, RadioButton radioButton)
+		private static DependencyObject? GetParentForGroup(bool groupNameExists, RadioButton radioButton)
 		{
-			DependencyObject? parent = null;
-			DependencyObject? radioButtonParent;
-
-			// If there is no groupName, then get the parent of the RadioButton.
-			if (!groupNameExists)
-			{
-				radioButtonParent = radioButton.Parent;
-			}
-			// Otherwise, use the root
-			else
-			{
-				radioButtonParent = VisualTree.GetRootForElement(radioButton); //Uno specific: Return RootVisual instead of VisualTreeHelper.GetRootStatic(radioButton);
-			}
-
-			if (radioButtonParent != null)
-			{
-				parent = radioButtonParent;
-			}
-
-			return parent;
+			// Previously we used to return the DXaml peer but that requires us to be able to get the peer of the parent and
+			// there are scenarios when we are trying to get the parent for an item not in the tree that is the process
+			// of being destructed.  In this case we will try to resurrect the peer and will fail.  In addition, the methods
+			// used to get the DXaml peer always return null if the element is not in the active tree.  This caused us to
+			// improperly group all radio buttons not in the tree into a single group and we end up unchecking the wrong buttons.
+			// So currently we only walk the core side which ensure we always have some kind of a parent AND does not get
+			// the Dxaml peer when it isn't needed.
+			return CoreImports.DependencyObject_GetVisualRelative(
+				radioButton,
+				groupNameExists ? VisualRelativeKind.Root : VisualRelativeKind.Parent);
 		}
 
 		internal void AutomationRadioButtonOnToggle()

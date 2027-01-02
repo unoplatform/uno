@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Numerics;
 using Windows.Foundation;
 using Microsoft.UI.Input;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Uno.UI;
@@ -60,7 +61,13 @@ internal interface ITextSelectionGripperHost
 	/// A gripper was pressed down. Dismiss any open transient selection UI (the selection flyout) so a
 	/// fresh interaction starts clean; the gesture result (hold -> context menu, release -> flyout) re-shows it.
 	/// </summary>
-	void OnGripperPressed();
+	void OnGripperPressed(PointerRoutedEventArgs args);
+
+	/// <summary>
+	/// A gripper lost its pointer: after a release, or when the system cancelled the touch mid-drag (which never
+	/// gets a release). End whatever the drag started.
+	/// </summary>
+	void OnGripperPointerLost();
 
 	/// <summary>The gripper was long-pressed: open the context menu.</summary>
 	void RequestGripperContextMenu(PointerRoutedEventArgs args);
@@ -74,14 +81,11 @@ internal interface ITextSelectionGripperHost
 	void QueueGripperSelectionFlyout(PointerRoutedEventArgs args, bool allowEmptySelection);
 
 	/// <summary>
-	/// The gripper was tapped (not dragged or held): treat it like a tap on the text at the character the gripper
-	/// points at. <paramref name="anchorIndex"/> is that character index (the gripper's own selection edge / caret),
-	/// so the tap pins there instead of re-sampling the finger — which sits on the thumb below the caret line and
-	/// would spill onto the line below (on a single-line box, the end of the text). <paramref name="press"/> is the
-	/// tap's <em>press</em> point, so the host can fold it into its multi-tap counter (a tap landing on the insertion
-	/// handle is still the second tap of a double-tap-to-select-word).
+	/// The gripper was tapped (not dragged or held). <paramref name="anchorIndex"/> is the caret or selection edge it
+	/// points at, and <paramref name="press"/> the tap's press point, which the host folds into its multi-tap counter.
+	/// Returns false when the host took it as a tap on the text below the handle, which doesn't re-open the flyout.
 	/// </summary>
-	void OnGripperTapped(PointerPoint press, int anchorIndex);
+	bool OnGripperTapped(PointerPoint press, int anchorIndex);
 }
 
 /// <summary>
@@ -114,8 +118,8 @@ internal sealed class TextSelectionGripperPresenter
 			gripper.PointerPressed += OnGripperPointerPressed;
 			gripper.PointerReleased += OnGripperPointerReleased;
 			gripper.PointerMoved += OnGripperPointerMoved;
-			gripper.PointerCanceled += ClearGripperPointerState;
-			gripper.PointerCaptureLost += ClearGripperPointerState;
+			gripper.PointerCanceled += OnGripperPointerLost;
+			gripper.PointerCaptureLost += OnGripperPointerLost;
 		}
 
 		// Keep the grippers glued to the selection ends as the text surface is (re)drawn.
@@ -269,10 +273,17 @@ internal sealed class TextSelectionGripperPresenter
 	{
 		args.Handled = true;
 
-		// Dismiss the selection flyout on press; it re-appears on release (or yields to the context menu on hold).
-		_host.OnGripperPressed();
-
 		var gripper = (CaretWithStemAndThumb)sender;
+		if (gripper.HasPointerCapture && !IsGripperPointer(gripper, args))
+		{
+			// Another pointer is already manipulating this gripper: ignore the press (mirrors WinUI
+			// CTextSelectionGripper::OnPointerPressed).
+			return;
+		}
+
+		// Dismiss the selection flyout on press; it re-appears on release (or yields to the context menu on hold).
+		_host.OnGripperPressed(args);
+
 		if (gripper.CapturePointer(args.Pointer))
 		{
 			gripper.SetStemVisible(true);
@@ -294,8 +305,9 @@ internal sealed class TextSelectionGripperPresenter
 	private void OnGripperPointerMoved(object sender, PointerRoutedEventArgs args)
 	{
 		var gripper = (CaretWithStemAndThumb)sender;
-		if (!gripper.HasPointerCapture)
+		if (!gripper.HasPointerCapture || !IsGripperPointer(gripper, args))
 		{
+			// Only the pointer that pressed the gripper drags it.
 			return;
 		}
 		args.Handled = true;
@@ -306,13 +318,8 @@ internal sealed class TextSelectionGripperPresenter
 		var moveSurface = args.GetCurrentPoint(surface).Position;
 		var sampleY = moveSurface.Y - gripper.GrabOffsetY - surface.Padding.Top;
 
-		// Clamp the sampled Y into the text's vertical span (first line's centre .. last line's centre) so a finger
-		// that drifts above or below the text still adjusts the caret horizontally, instead of GetIndexAt clamping
-		// the out-of-range Y and snapping the caret to a line's start/end. GetRectForIndex clamps its index, so
-		// int.MaxValue yields the last line's rect.
-		var firstLine = surface.ParsedText.GetRectForIndex(0);
-		var lastLine = surface.ParsedText.GetRectForIndex(int.MaxValue);
-		sampleY = Math.Clamp(sampleY, firstLine.GetMidY(), lastLine.GetMidY());
+		// A finger drifting above or below the text still moves the caret along the nearest line.
+		sampleY = surface.ParsedText.ClampYToLines(sampleY);
 
 		var point = new Point(moveSurface.X - surface.Padding.Left, sampleY);
 		var index = Math.Max(0, surface.ParsedText.GetIndexAt(point, false, true));
@@ -353,10 +360,20 @@ internal sealed class TextSelectionGripperPresenter
 
 	private void OnGripperPointerReleased(object sender, PointerRoutedEventArgs args)
 	{
+		var gripper = (CaretWithStemAndThumb)sender;
+		// Read before ClearGripperPointerState consumes the press.
+		var previous = gripper.LastPointerDown;
+		if (previous is null || !IsGripperPointer(gripper, args))
+		{
+			// A release can reach a gripper that did not receive the matching press: there is no press on record, or
+			// the press belongs to another pointer, whose drag must go on (mirrors WinUI
+			// CTextSelectionGripper::PointerReleasedWorker).
+			args.Handled = true;
+			return;
+		}
+
 		ClearGripperPointerState(sender, args);
 
-		var gripper = (CaretWithStemAndThumb)sender;
-		var previous = gripper.LastPointerDown;
 		var current = args.GetCurrentPoint(null);
 
 		var holdDuration = current.Timestamp - previous.Timestamp;
@@ -374,9 +391,9 @@ internal sealed class TextSelectionGripperPresenter
 			// the thumb below the caret line, so re-sampling the release point would spill onto the line below and
 			// jump to the end of the text — the same hazard the drag path avoids with GrabOffsetY.
 			var anchorIndex = gripper == _startGripper ? _host.SelectionLowerIndex : _host.SelectionUpperIndex;
-			_host.OnGripperTapped(previous, anchorIndex);
+			var tappedHandle = _host.OnGripperTapped(previous, anchorIndex);
 			// A tap on the (single) insertion handle re-opens the flyout even over a collapsed caret.
-			_host.QueueGripperSelectionFlyout(args, allowEmptySelection: true);
+			_host.QueueGripperSelectionFlyout(args, allowEmptySelection: tappedHandle);
 		}
 		else
 		{
@@ -389,9 +406,27 @@ internal sealed class TextSelectionGripperPresenter
 	{
 		args.Handled = true;
 		var gripper = (CaretWithStemAndThumb)sender;
+		gripper.LastPointerDown = null;
 		gripper.SetStemVisible(false);
 		gripper.ReleasePointerCaptures();
 	}
+
+	private void OnGripperPointerLost(object sender, PointerRoutedEventArgs args)
+	{
+		if (!IsGripperPointer((CaretWithStemAndThumb)sender, args))
+		{
+			// Not the pointer this gripper was pressed with, or a capture loss that follows its release.
+			args.Handled = true;
+			return;
+		}
+
+		ClearGripperPointerState(sender, args);
+		_host.OnGripperPointerLost();
+	}
+
+	/// <summary>Is this event from the pointer whose press the gripper has on record?</summary>
+	private static bool IsGripperPointer(CaretWithStemAndThumb gripper, PointerRoutedEventArgs args)
+		=> gripper.LastPointerDown is { } press && press.PointerId == args.Pointer.PointerId;
 
 	private static bool IsMultiTapGesture((ulong id, ulong ts, Point position) previousTap, PointerPoint down)
 	{

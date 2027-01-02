@@ -340,7 +340,7 @@ namespace UITests.Windows_UI_Xaml.DragAndDrop
 			}
 			else if (object.ReferenceEquals(sender, this.DragImageSourceImage))
 			{
-				var imageUri = RandomAccessStreamReference.CreateFromUri(new Uri(@"https://upload.wikimedia.org/wikipedia/commons/thumb/d/da/Rain_over_Beinn_Eich%2C_Luss_Hills%2C_Scotland.jpg/2560px-Rain_over_Beinn_Eich%2C_Luss_Hills%2C_Scotland.jpg"));
+				var imageUri = RandomAccessStreamReference.CreateFromUri(new Uri(@"https://uno-assets.platform.uno/tests/images/rain-over-luss-hills-1920.jpg"));
 				args.Data.SetBitmap(imageUri);
 
 				availableStdFormats = nameof(StandardDataFormats.Bitmap);
