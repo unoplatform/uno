@@ -12,153 +12,44 @@ public partial class ListViewBase : global::Microsoft.UI.Xaml.Controls.Primitive
 	// Skipping already declared property DataFetchSizeProperty
 	// Skipping already declared property FooterProperty
 	// Skipping already declared property FooterTemplateProperty
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty FooterTransitionsProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(FooterTransitions), typeof(global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection),
-		typeof(global::Microsoft.UI.Xaml.Controls.ListViewBase),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection)));
-#endif
+	// Skipping already declared property FooterTransitionsProperty
 	// Skipping already declared property HeaderProperty
 	// Skipping already declared property HeaderTemplateProperty
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty HeaderTransitionsProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(HeaderTransitions), typeof(global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection),
-		typeof(global::Microsoft.UI.Xaml.Controls.ListViewBase),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection)));
-#endif
+	// Skipping already declared property HeaderTransitionsProperty
 	// Skipping already declared property IncrementalLoadingThresholdProperty
 	// Skipping already declared property IncrementalLoadingTriggerProperty
 	// Skipping already declared property IsActiveViewProperty
 	// Skipping already declared property IsItemClickEnabledProperty
 	// Skipping already declared property IsMultiSelectCheckBoxEnabledProperty
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty IsSwipeEnabledProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(IsSwipeEnabled), typeof(bool),
-		typeof(global::Microsoft.UI.Xaml.Controls.ListViewBase),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(global::Uno.UI.Helpers.Boxes.BoolBoxes.False));
-#endif
+	// Skipping already declared property IsSwipeEnabledProperty
 	// Skipping already declared property IsZoomedInViewProperty
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty ReorderModeProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(ReorderMode), typeof(global::Microsoft.UI.Xaml.Controls.ListViewReorderMode),
-		typeof(global::Microsoft.UI.Xaml.Controls.ListViewBase),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Microsoft.UI.Xaml.Controls.ListViewReorderMode)));
-#endif
+	// Skipping already declared property ReorderModeProperty
 	// Skipping already declared property SelectionModeProperty
 	// Skipping already declared property SemanticZoomOwnerProperty
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty ShowsScrollingPlaceholdersProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(ShowsScrollingPlaceholders), typeof(bool),
-		typeof(global::Microsoft.UI.Xaml.Controls.ListViewBase),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(global::Uno.UI.Helpers.Boxes.BoolBoxes.False));
-#endif
+	// Skipping already declared property ShowsScrollingPlaceholdersProperty
 	// Skipping already declared property SingleSelectionFollowsFocusProperty
 	// Skipping already declared property CanDragItems
 	// Skipping already declared property CanReorderItems
 	// Skipping already declared property DataFetchSize
 	// Skipping already declared property Footer
 	// Skipping already declared property FooterTemplate
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection FooterTransitions
-	{
-		get
-		{
-			return (global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection)this.GetValue(FooterTransitionsProperty);
-		}
-		set
-		{
-			this.SetValue(FooterTransitionsProperty, value);
-		}
-	}
-#endif
+	// Skipping already declared property FooterTransitions
 	// Skipping already declared property Header
 	// Skipping already declared property HeaderTemplate
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection HeaderTransitions
-	{
-		get
-		{
-			return (global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection)this.GetValue(HeaderTransitionsProperty);
-		}
-		set
-		{
-			this.SetValue(HeaderTransitionsProperty, value);
-		}
-	}
-#endif
+	// Skipping already declared property HeaderTransitions
 	// Skipping already declared property IncrementalLoadingThreshold
 	// Skipping already declared property IncrementalLoadingTrigger
 	// Skipping already declared property IsActiveView
 	// Skipping already declared property IsItemClickEnabled
 	// Skipping already declared property IsMultiSelectCheckBoxEnabled
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public bool IsSwipeEnabled
-	{
-		get
-		{
-			return (bool)this.GetValue(IsSwipeEnabledProperty);
-		}
-		set
-		{
-			this.SetValue(IsSwipeEnabledProperty, global::Uno.UI.Helpers.Boxes.Boxer.Box(value));
-		}
-	}
-#endif
+	// Skipping already declared property IsSwipeEnabled
 	// Skipping already declared property IsZoomedInView
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Controls.ListViewReorderMode ReorderMode
-	{
-		get
-		{
-			return (global::Microsoft.UI.Xaml.Controls.ListViewReorderMode)this.GetValue(ReorderModeProperty);
-		}
-		set
-		{
-			this.SetValue(ReorderModeProperty, value);
-		}
-	}
-#endif
+	// Skipping already declared property ReorderMode
 	// Skipping already declared property SelectedItems
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::System.Collections.Generic.IReadOnlyList<global::Microsoft.UI.Xaml.Data.ItemIndexRange> SelectedRanges
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ListViewBase", "SelectedRanges");
-		}
-	}
-#endif
+	// Skipping already declared property SelectedRanges
 	// Skipping already declared property SelectionMode
 	// Skipping already declared property SemanticZoomOwner
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public bool ShowsScrollingPlaceholders
-	{
-		get
-		{
-			return (bool)this.GetValue(ShowsScrollingPlaceholdersProperty);
-		}
-		set
-		{
-			this.SetValue(ShowsScrollingPlaceholdersProperty, global::Uno.UI.Helpers.Boxes.Boxer.Box(value));
-		}
-	}
-#endif
+	// Skipping already declared property ShowsScrollingPlaceholders
 	// Skipping already declared property SingleSelectionFollowsFocus
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.ListViewBase.ListViewBase()
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.ListViewBase.ListViewBase()
@@ -184,63 +75,15 @@ public partial class ListViewBase : global::Microsoft.UI.Xaml.Controls.Primitive
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.ListViewBase.ShowsScrollingPlaceholdersProperty.get
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.ListViewBase.SingleSelectionFollowsFocusProperty.get
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.ListViewBase.ScrollIntoView(object)
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void SelectAll()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ListViewBase", "SelectAll()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Windows.Foundation.IAsyncOperation<global::Microsoft.UI.Xaml.Data.LoadMoreItemsResult> LoadMoreItemsAsync()
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ListViewBase", "LoadMoreItemsAsync()");
-	}
-#endif
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ListViewBase.SelectAll()
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ListViewBase.LoadMoreItemsAsync()
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.ListViewBase.ScrollIntoView(object, Microsoft.UI.Xaml.Controls.ScrollIntoViewAlignment)
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void SetDesiredContainerUpdateDuration(global::System.TimeSpan duration)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ListViewBase", "SetDesiredContainerUpdateDuration(TimeSpan duration)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void SelectRange(global::Microsoft.UI.Xaml.Data.ItemIndexRange itemIndexRange)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ListViewBase", "SelectRange(ItemIndexRange itemIndexRange)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void DeselectRange(global::Microsoft.UI.Xaml.Data.ItemIndexRange itemIndexRange)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ListViewBase", "DeselectRange(ItemIndexRange itemIndexRange)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public bool IsDragSource()
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ListViewBase", "IsDragSource()");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Windows.Foundation.IAsyncOperation<bool> TryStartConnectedAnimationAsync(global::Microsoft.UI.Xaml.Media.Animation.ConnectedAnimation animation, object item, string elementName)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ListViewBase", "TryStartConnectedAnimationAsync(ConnectedAnimation animation, object item, string elementName)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Media.Animation.ConnectedAnimation PrepareConnectedAnimation(string key, object item, string elementName)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ListViewBase", "PrepareConnectedAnimation(string key, object item, string elementName)");
-	}
-#endif
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ListViewBase.SetDesiredContainerUpdateDuration(System.TimeSpan)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ListViewBase.SelectRange(Microsoft.UI.Xaml.Data.ItemIndexRange)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ListViewBase.DeselectRange(Microsoft.UI.Xaml.Data.ItemIndexRange)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ListViewBase.IsDragSource()
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ListViewBase.TryStartConnectedAnimationAsync(Microsoft.UI.Xaml.Media.Animation.ConnectedAnimation, object, string)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ListViewBase.PrepareConnectedAnimation(string, object, string)
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.ListViewBase.ChoosingGroupHeaderContainer.add
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.ListViewBase.ChoosingGroupHeaderContainer.remove
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.ListViewBase.ChoosingItemContainer.add
@@ -304,38 +147,8 @@ public partial class ListViewBase : global::Microsoft.UI.Xaml.Controls.Primitive
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.ListViewBase.ShowsScrollingPlaceholders.set
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.ListViewBase.SingleSelectionFollowsFocus.get
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.ListViewBase.SingleSelectionFollowsFocus.set
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public event global::Windows.Foundation.TypedEventHandler<global::Microsoft.UI.Xaml.Controls.ListViewBase, global::Microsoft.UI.Xaml.Controls.ChoosingGroupHeaderContainerEventArgs> ChoosingGroupHeaderContainer
-	{
-		[global::Uno.NotImplemented("__SKIA__")]
-		add
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ListViewBase", "event ChoosingGroupHeaderContainer");
-		}
-		[global::Uno.NotImplemented("__SKIA__")]
-		remove
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ListViewBase", "event ChoosingGroupHeaderContainer");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public event global::Windows.Foundation.TypedEventHandler<global::Microsoft.UI.Xaml.Controls.ListViewBase, global::Microsoft.UI.Xaml.Controls.ChoosingItemContainerEventArgs> ChoosingItemContainer
-	{
-		[global::Uno.NotImplemented("__SKIA__")]
-		add
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ListViewBase", "event ChoosingItemContainer");
-		}
-		[global::Uno.NotImplemented("__SKIA__")]
-		remove
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.ListViewBase", "event ChoosingItemContainer");
-		}
-	}
-#endif
+	// Skipping already declared event Microsoft.UI.Xaml.Controls.ListViewBase.ChoosingGroupHeaderContainer
+	// Skipping already declared event Microsoft.UI.Xaml.Controls.ListViewBase.ChoosingItemContainer
 	// Skipping already declared event Microsoft.UI.Xaml.Controls.ListViewBase.ContainerContentChanging
 	// Skipping already declared event Microsoft.UI.Xaml.Controls.ListViewBase.DragItemsCompleted
 	// Skipping already declared event Microsoft.UI.Xaml.Controls.ListViewBase.DragItemsStarting

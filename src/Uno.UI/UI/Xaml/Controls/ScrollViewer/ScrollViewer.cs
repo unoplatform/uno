@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -34,6 +34,9 @@ namespace Microsoft.UI.Xaml.Controls
 {
 	public partial class ScrollViewer : ContentControl, IFrameworkTemplatePoolAware
 	{
+		// Default physical amount to scroll with Up/Down/Left/Right key
+		private const double ScrollViewerLineDelta = 16.0;
+
 #pragma warning disable CS0649 // Field is never assigned to, and will always have its default value
 		private bool m_isInConstantVelocityPan;
 #pragma warning restore CS0649 // Field is never assigned to, and will always have its default value
@@ -88,6 +91,8 @@ namespace Microsoft.UI.Xaml.Controls
 		/// Occurs when manipulations such as scrolling and zooming have caused the view to change.
 		/// </summary>
 		public event EventHandler<ScrollViewerViewChangedEventArgs>? ViewChanged;
+
+		public event EventHandler<ScrollViewerViewChangingEventArgs>? ViewChanging;
 
 		internal event SizeChangedEventHandler? ExtentSizeChanged;
 
@@ -310,24 +315,10 @@ namespace Microsoft.UI.Xaml.Controls
 				typeof(ZoomMode),
 				typeof(ScrollViewer),
 				new FrameworkPropertyMetadata(
-					ZoomMode.Disabled,
-					propertyChangedCallback: (o, e) =>
-					{
-						// Attached property: it can also be set on other elements, e.g. SemanticZoom's template.
-						if (o is ScrollViewer scrollViewer)
-						{
-							scrollViewer.OnZoomModeChanged((ZoomMode)e.NewValue);
-						}
-					}
+					ZoomMode.Disabled
 				)
 			);
 
-		private void OnZoomModeChanged(ZoomMode zoomMode)
-		{
-			OnZoomModeChangedPartial(zoomMode);
-		}
-
-		partial void OnZoomModeChangedPartial(ZoomMode zoomMode);
 		#endregion
 
 		#region MinZoomFactor (DP)
@@ -698,7 +689,7 @@ namespace Microsoft.UI.Xaml.Controls
 			var vpHeight = (_presenter as IFrameworkElement)?.ActualHeight ?? ActualHeight;
 			var vpWidth = (_presenter as IFrameworkElement)?.ActualWidth ?? ActualWidth;
 
-			if (vpHeight == 0 || vpWidth == 0)
+			if (vpHeight == 0 && vpWidth == 0)
 			{
 				// Do not update properties if we don't have any valid size yet.
 				// This is useful essentially for the first size changed on the Content,
@@ -981,7 +972,8 @@ namespace Microsoft.UI.Xaml.Controls
 			OnApplyTemplatePartial();
 
 			// Apply correct initial zoom settings
-			OnZoomModeChanged(ZoomMode);
+			_presenter?.OnMinZoomFactorChanged(MinZoomFactor);
+			_presenter?.OnMaxZoomFactorChanged(MaxZoomFactor);
 
 			OnBringIntoViewOnFocusChangeChangedPartial(BringIntoViewOnFocusChange);
 
@@ -1010,18 +1002,18 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		#region Content forwarding to the ScrollContentPresenter
-		protected override void OnContentChanged(object? oldValue, object? newValue)
+		protected override void OnContentChanged(object? oldContent, object? newContent)
 		{
-			base.OnContentChanged(oldValue, newValue);
+			base.OnContentChanged(oldContent, newContent);
 
 			if (_presenter is not null)
 			{
-				ApplyScrollContentPresenterContent(newValue);
+				ApplyScrollContentPresenterContent(newContent);
 			}
 
 			UpdateSizeChangedSubscription();
 
-			_snapPointsInfo = newValue as IScrollSnapPointsInfo;
+			_snapPointsInfo = newContent as IScrollSnapPointsInfo;
 		}
 
 		private void ApplyScrollContentPresenterContent(object? content)
@@ -1169,16 +1161,16 @@ namespace Microsoft.UI.Xaml.Controls
 		// internal so runtime tests can drive the scrollbar-drag path directly.
 		internal void OnVerticalScrollBarScrolled(object sender, ScrollEventArgs e)
 		{
-			// We animate only if the user clicked in the scroll bar, and disable otherwise
-			// (especially, we disable animation when dragging the thumb)
+			// MUX Reference ScrollContentPresenter_Partial.cpp: PageDownImpl sets the offset directly, so a track click is not animated.
+			// TODO Uno: WinUI's LineDownImpl sets the offset directly too, but here the line buttons still animate.
 
 			// On Windows, ScrollViewer ignores ScrollBar's SmallChange/LargeChange values.
 			// No matter how SmallChange/LargeChange are set, ScrollViewer will always scroll by 16 (instead of SmallChange)
 			// or ScrollViewer's Height (instead of LargeChange).
 			var (immediate, offset) = e.ScrollEventType switch
 			{
-				ScrollEventType.LargeIncrement => (false, VerticalOffset + ActualHeight),
-				ScrollEventType.LargeDecrement => (false, VerticalOffset - ActualHeight),
+				ScrollEventType.LargeIncrement => (true, VerticalOffset + ActualHeight),
+				ScrollEventType.LargeDecrement => (true, VerticalOffset - ActualHeight),
 				ScrollEventType.SmallIncrement => (false, VerticalOffset + 16),
 				ScrollEventType.SmallDecrement => (false, VerticalOffset - 16),
 				_ => (true, e.NewValue)
@@ -1198,16 +1190,16 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void OnHorizontalScrollBarScrolled(object sender, ScrollEventArgs e)
 		{
-			// We animate only if the user clicked in the scroll bar, and disable otherwise
-			// (especially, we disable animation when dragging the thumb)
+			// MUX Reference ScrollContentPresenter_Partial.cpp: PageRightImpl sets the offset directly, so a track click is not animated.
+			// TODO Uno: WinUI's LineRightImpl sets the offset directly too, but here the line buttons still animate.
 
 			// On Windows, ScrollViewer ignores ScrollBar's SmallChange/LargeChange values.
 			// No matter how SmallChange/LargeChange are set, ScrollViewer will always scroll by 16 (instead of SmallChange)
 			// or ScrollViewer's Width (instead of LargeChange).
 			var (immediate, offset) = e.ScrollEventType switch
 			{
-				ScrollEventType.LargeIncrement => (false, HorizontalOffset + ActualWidth),
-				ScrollEventType.LargeDecrement => (false, HorizontalOffset - ActualWidth),
+				ScrollEventType.LargeIncrement => (true, HorizontalOffset + ActualWidth),
+				ScrollEventType.LargeDecrement => (true, HorizontalOffset - ActualWidth),
 				ScrollEventType.SmallIncrement => (false, HorizontalOffset + 16),
 				ScrollEventType.SmallDecrement => (false, HorizontalOffset - 16),
 				_ => (true, e.NewValue)
@@ -1224,6 +1216,35 @@ namespace Microsoft.UI.Xaml.Controls
 				shouldSnap: true);
 		}
 		#endregion
+
+		// MUX Reference ScrollViewer_Partial.cpp, RaiseViewChanging.
+		// Raised synchronously, unlike an intermediate ViewChanged: whatever tracks the view moves in the frame the content moves.
+		internal void RaiseViewChanging(
+			double nextHorizontalOffset,
+			double nextVerticalOffset,
+			float nextZoomFactor,
+			double finalHorizontalOffset,
+			double finalVerticalOffset,
+			bool isInertial)
+		{
+			if (ViewChanging is { } handler)
+			{
+				ScrollViewerView nextView = new(nextHorizontalOffset, nextVerticalOffset, nextZoomFactor);
+				ScrollViewerView finalView = new(finalHorizontalOffset, finalVerticalOffset, nextZoomFactor);
+				handler(this, new ScrollViewerViewChangingEventArgs(nextView, finalView, isInertial));
+			}
+		}
+
+		// Called internally when a zoom factor change is processed in order to invoke RaiseViewChanging
+		// with the correct offsets.
+		// TODO Uno: no m_targetHorizontalOffset or m_targetVerticalOffset, an animated scroll gives its current offsets.
+		private void NotifyZoomFactorChanging(float targetZoomFactor)
+		{
+			if (targetZoomFactor != ZoomFactor)
+			{
+				RaiseViewChanging(HorizontalOffset, VerticalOffset, targetZoomFactor, HorizontalOffset, VerticalOffset, isInertial: false);
+			}
+		}
 
 		// Presenter to Control, i.e. OnPresenterScrolled
 		internal void OnPresenterScrolled(double horizontalOffset, double verticalOffset, bool isIntermediate)
@@ -1276,6 +1297,7 @@ namespace Microsoft.UI.Xaml.Controls
 		// Presenter to Control, i.e. OnPresenterZoomed
 		internal void OnPresenterZoomed(float zoomFactor)
 		{
+			NotifyZoomFactorChanging(zoomFactor);
 			ZoomFactor = zoomFactor;
 
 			// Recalculate scrollable dimensions with new zoom factor
@@ -1440,13 +1462,67 @@ namespace Microsoft.UI.Xaml.Controls
 		/// Scroll content to the beginning.
 		/// </summary>
 		internal void PageHome()
-			=> HandleVerticalScroll(ScrollEventType.First);
+			=> HandleHorizontalScroll(ScrollEventType.First);
 
 		/// <summary>
 		/// Scroll content to the end.
 		/// </summary>
 		internal void PageEnd()
-			=> HandleVerticalScroll(ScrollEventType.Last);
+			=> HandleHorizontalScroll(ScrollEventType.Last);
+
+		/// <summary>
+		/// Scrolls the view in the specified direction.
+		/// </summary>
+		internal void ScrollInDirection(VirtualKey key)
+		{
+			// TODO Uno: The animated (DManip) variant is not supported.
+			var invert = FlowDirection == FlowDirection.RightToLeft;
+
+			switch (key)
+			{
+				case VirtualKey.Up:
+					LineUp();
+					break;
+				case VirtualKey.Down:
+					LineDown();
+					break;
+				case VirtualKey.Left:
+					if (invert)
+					{
+						LineRight();
+					}
+					else
+					{
+						LineLeft();
+					}
+					break;
+				case VirtualKey.Right:
+					if (invert)
+					{
+						LineLeft();
+					}
+					else
+					{
+						LineRight();
+					}
+					break;
+				case VirtualKey.PageUp:
+					PageUp();
+					break;
+				case VirtualKey.PageDown:
+					PageDown();
+					break;
+				case VirtualKey.Home:
+					PageHome();
+					break;
+				case VirtualKey.End:
+					PageEnd();
+					break;
+				default:
+					// Do nothing
+					break;
+			}
+		}
 
 		/// <summary>
 		/// The offsets a requested view is compared with: the target of an animated ChangeView that hasn't moved the view yet,
@@ -1584,7 +1660,7 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		private float GetTargetZoomFactor(float? zoomFactor)
 		{
-			if (zoomFactor is float z && !float.IsNaN(z) && ZoomMode == ZoomMode.Enabled)
+			if (zoomFactor is float z && !float.IsNaN(z))
 			{
 				// The same bounds the presenter applies the zoom with.
 				var min = Math.Max(0.1f, MinZoomFactor);
@@ -1803,11 +1879,11 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 		#endregion
 
-		protected override void OnKeyDown(KeyRoutedEventArgs args)
+		protected override void OnKeyDown(KeyRoutedEventArgs e)
 		{
-			base.OnKeyDown(args);
+			base.OnKeyDown(e);
 
-			var key = args.Key;
+			var key = e.Key;
 
 			// WinUI stops keyboard scrolling if TemplatedParentHandlesScrolling
 			// but interestingly that doesn't seem to affect pointer wheel scrolling
@@ -1822,6 +1898,13 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				// we'll just ignore all keyboard input while an animation is occurring
 				// since DM will send out completed events if we don't.
+				return;
+			}
+
+			if (FocusHelper.IsGamepadNavigationDirection(e.OriginalKey) ||
+				FocusHelper.IsGamepadPageNavigationDirection(e.OriginalKey))
+			{
+				e.Handled = ProcessGamepadNavigation(key, e.OriginalKey);
 				return;
 			}
 
@@ -1859,7 +1942,7 @@ namespace Microsoft.UI.Xaml.Controls
 							var newVerticalOffset = (VerticalOffset + viewportCenterY) * zoomRatio - viewportCenterY;
 
 							ChangeView(newHorizontalOffset, newVerticalOffset, newZoom, disableAnimation: false);
-							args.Handled = true;
+							e.Handled = true;
 						}
 						return;
 					}
@@ -1870,7 +1953,7 @@ namespace Microsoft.UI.Xaml.Controls
 			var oldVerticalOffset = Presenter.TargetVerticalOffset;
 
 			// Check whether scrolling is allowed and focus can be moved.
-			var (shouldScroll, shouldMoveFocus) = HandleKeyDownForXYNavigation(args);
+			var (shouldScroll, shouldMoveFocus) = HandleKeyDownForXYNavigation(e);
 
 			if (!shouldScroll)
 			{
@@ -1903,21 +1986,21 @@ namespace Microsoft.UI.Xaml.Controls
 				if (canScrollHorizontally && key is VirtualKey.Left or VirtualKey.Right)
 				{
 					ScrollToHorizontalOffset(newOffset);
-					args.Handled = !NumericExtensions.AreClose(oldHorizontalOffset, Presenter.TargetHorizontalOffset);
+					e.Handled = !NumericExtensions.AreClose(oldHorizontalOffset, Presenter.TargetHorizontalOffset);
 				}
 				else if (canScrollVertically && key is not (VirtualKey.Left or VirtualKey.Right))
 				{
 					ScrollToVerticalOffset(newOffset);
-					args.Handled = !NumericExtensions.AreClose(oldVerticalOffset, Presenter.TargetVerticalOffset);
+					e.Handled = !NumericExtensions.AreClose(oldVerticalOffset, Presenter.TargetVerticalOffset);
 				}
 
-				args.Handled |= key is VirtualKey.PageUp or VirtualKey.PageDown;
+				e.Handled |= key is VirtualKey.PageUp or VirtualKey.PageDown;
 			}
 
-			if (args.Handled && shouldMoveFocus)
+			if (e.Handled && shouldMoveFocus)
 			{
 				// Continue bubbling the event so that the focus can be moved.
-				args.Handled = false;
+				e.Handled = false;
 			}
 
 			// This gets the delta that should be applied when arrow keys are pressed as a function of the
@@ -1972,7 +2055,22 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		internal void HandleVerticalScroll(ScrollEventType scrollEventType, double offset = 0)
 		{
-			//UNO TODO: Implement HandleVerticalScroll on ScrollViewer
+			// If style changes and Content cannot be found - just exit.
+			if (Presenter is null)
+			{
+				return;
+			}
+
+			var oldOffset = VerticalOffset;
+			var newOffset = GetScrollTargetOffset(scrollEventType, oldOffset, offset, ViewportHeight);
+
+			// Clamp the new offset at this stage to prevent unnecessary layout.
+			newOffset = Math.Min(ScrollableHeight, Math.Max(newOffset, 0.0));
+
+			if (!NumericExtensions.AreClose(oldOffset, newOffset))
+			{
+				ScrollToVerticalOffset(newOffset);
+			}
 		}
 
 		/// <summary>
@@ -1980,8 +2078,40 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		internal void HandleHorizontalScroll(ScrollEventType scrollEventType, double offset = 0)
 		{
-			//UNO TODO: Implement HandleHorizontalScroll on ScrollViewer
+			// If style changes and Content cannot be found - just exit.
+			if (Presenter is null)
+			{
+				return;
+			}
+
+			var oldOffset = HorizontalOffset;
+			var newOffset = GetScrollTargetOffset(scrollEventType, oldOffset, offset, ViewportWidth);
+
+			// Clamp the new offset at this stage to prevent unnecessary layout.
+			newOffset = Math.Min(ScrollableWidth, Math.Max(newOffset, 0.0));
+
+			if (!NumericExtensions.AreClose(oldOffset, newOffset))
+			{
+				ScrollToHorizontalOffset(newOffset);
+			}
 		}
+
+		// Uno specific: WinUI delegates the line and page steps to IScrollInfo, which Uno doesn't have. These are the steps
+		// of its ScrollContentPresenter implementation (LineDownImpl, PageDownImpl).
+		// TODO Uno: Not supported: panels with their own IScrollInfo steps, headers (excluded from the page size), the unclamped
+		// offsets of carousel panels, EndScroll/ThumbTrack intermediate view changes and deferred scrolling.
+		private static double GetScrollTargetOffset(ScrollEventType scrollEventType, double oldOffset, double offset, double viewport)
+			=> scrollEventType switch
+			{
+				ScrollEventType.ThumbPosition or ScrollEventType.ThumbTrack => offset,
+				ScrollEventType.LargeDecrement => oldOffset - Math.Max(ScrollViewerLineDelta, viewport),
+				ScrollEventType.LargeIncrement => oldOffset + Math.Max(ScrollViewerLineDelta, viewport),
+				ScrollEventType.SmallDecrement => oldOffset - ScrollViewerLineDelta,
+				ScrollEventType.SmallIncrement => oldOffset + ScrollViewerLineDelta,
+				ScrollEventType.First => double.MinValue,
+				ScrollEventType.Last => double.MaxValue,
+				_ => oldOffset,
+			};
 
 		/// <summary>
 		/// Determines whether this ScrollViewer is pannable.
@@ -2000,26 +2130,5 @@ namespace Microsoft.UI.Xaml.Controls
 			);
 		}
 
-#nullable disable
-		partial void OnZoomModeChangedPartial(ZoomMode zoomMode)
-		{
-			if (_presenter is ScrollContentPresenter scp)
-			{
-				switch (zoomMode)
-				{
-					case ZoomMode.Disabled:
-						// When zoom is disabled, set min/max to 1 to prevent any zooming
-						scp.OnMinZoomFactorChanged(1f);
-						scp.OnMaxZoomFactorChanged(1f);
-						break;
-					case ZoomMode.Enabled:
-						// When zoom is enabled, use the actual min/max values
-						scp.OnMinZoomFactorChanged(MinZoomFactor);
-						scp.OnMaxZoomFactorChanged(MaxZoomFactor);
-						break;
-				}
-			}
-		}
-#nullable enable
 	}
 }

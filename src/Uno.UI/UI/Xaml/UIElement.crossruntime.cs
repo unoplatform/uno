@@ -5,6 +5,7 @@ using System.Numerics;
 using Windows.Foundation;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Uno.Collections;
 using Uno.Extensions;
 using Uno.Foundation;
@@ -64,16 +65,45 @@ namespace Microsoft.UI.Xaml
 			return null;
 		}
 
-		internal void RemoveFromParentElement() => GetParentElement()?.RemoveChild(this);
+		internal void RemoveFromParentElement()
+		{
+			if (GetParentElement() is null)
+			{
+				return;
+			}
+
+			OnAssociationFailure();
+			GetParentElement()?.RemoveChild(this);
+		}
+
+		// MUX Reference uielement.cpp (CUIElement::OnAssociationFailure), tag winui3/release/2.7.2, commit 1b5b1a0cc
+		// Frees an element that is kept in its old place only for an unload transition.
+		// TODO Uno: there are no implicit hide animations to cancel.
+		private void OnAssociationFailure()
+		{
+			for (var pParent = this; pParent is not null; pParent = pParent.GetParentElement())
+			{
+				if (Transition.HasActiveTransition(pParent, TransitionTrigger.Unload))
+				{
+					Transition.CancelTransitions(pParent);
+					break;
+				}
+			}
+		}
 
 		// Throws as WinUI's CDOCollection::PreAddToCollection does when another element lists the child, whether or not that
 		// element is in the live tree; WinUI's indexer reaches it too, as its SetAt inserts the new element before it removes the
-		// old one. (WinUI's OnAssociationFailure first frees an element that is only kept for an unload transition or a hide
-		// animation; Uno has neither and unparents a removed element at once.)
+		// old one.
 		// WinUI reports this as a COMException with HRESULT 0x800F1000; Uno throws InvalidOperationException with it.
 		internal static void EnsureCanBeChild(UIElement child)
 		{
 			if (child?._visual?.Parent is null || child.GetParentElement() is null)
+			{
+				return;
+			}
+
+			child.OnAssociationFailure();
+			if (child.GetParentElement() is null)
 			{
 				return;
 			}

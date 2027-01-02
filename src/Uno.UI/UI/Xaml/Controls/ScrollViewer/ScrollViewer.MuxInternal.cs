@@ -19,6 +19,49 @@ namespace Microsoft.UI.Xaml.Controls
 	{
 		private IDisposable? _directManipulationHandlerSubscription;
 
+		// MUX Reference ScrollViewer_Partial.cpp, IsContentScrollable, tag winui3/release/2.5.1
+		// Determine if content can be scrolled.
+		// It can, if for either dimension scrolling is enabled AND content size is greater than size of viewport.
+		internal void IsContentScrollable(
+			bool ignoreScrollMode,
+			bool ignoreScrollBarVisibility,
+			out bool isContentHorizontallyScrollable,
+			out bool isContentVerticallyScrollable)
+		{
+			isContentHorizontallyScrollable = false;
+			isContentVerticallyScrollable = false;
+
+			if (IsEnabled)
+			{
+				// TODO Uno: no IScrollInfo, the viewport and extent always come from the ScrollViewer itself.
+				// TODO Uno: GetEffective*ScrollMode is not ported, Auto counts as enabled.
+				double minOffset = 0.0;
+
+				var horizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+				var verticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+
+				if (!ignoreScrollBarVisibility)
+				{
+					horizontalScrollBarVisibility = HorizontalScrollBarVisibility;
+					verticalScrollBarVisibility = VerticalScrollBarVisibility;
+				}
+
+				if ((ignoreScrollMode || VerticalScrollMode != ScrollMode.Disabled) &&
+					(ignoreScrollBarVisibility || verticalScrollBarVisibility != ScrollBarVisibility.Disabled) &&
+					(ExtentHeight - minOffset) > ViewportHeight)
+				{
+					isContentVerticallyScrollable = true;
+				}
+
+				if ((ignoreScrollMode || HorizontalScrollMode != ScrollMode.Disabled) &&
+					(ignoreScrollBarVisibility || horizontalScrollBarVisibility != ScrollBarVisibility.Disabled) &&
+					(ExtentWidth - minOffset) > ViewportWidth)
+				{
+					isContentHorizontallyScrollable = true;
+				}
+			}
+		}
+
 		private bool m_isPointerLeftButtonPressed;
 
 		internal bool m_templatedParentHandlesMouseButton;
@@ -352,8 +395,7 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 #if HAS_UNO
 					// TODO Uno: ZoomFactor has no setter and there is no DirectManipulation in Uno; ChangeView applies the zoom
-					// factor through the ScrollContentPresenter, which keeps it at 1 while ZoomMode is Disabled (unlike WinUI,
-					// where a programmatic zoom factor change is applied whatever the ZoomMode).
+					// factor through the ScrollContentPresenter.
 					zoomChanged = ChangeView(null, null, value, disableAnimation: true);
 #else
 					if (m_isDirectManipulationZoomFactorChange || !IsInDirectManipulation() || m_currentZoomMode != ZoomMode.Disabled)
@@ -565,7 +607,7 @@ namespace Microsoft.UI.Xaml.Controls
 			return messageZoomDirection;
 		}
 
-		protected override void OnPointerPressed(PointerRoutedEventArgs pArgs)
+		protected override void OnPointerPressed(PointerRoutedEventArgs e)
 		{
 			// If our templated parent is handling mouse button, we should not take
 			// focus away.  They're handling it, not us.
@@ -574,17 +616,17 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
-			var spPointerPoint = pArgs.GetCurrentPoint(this);
+			var spPointerPoint = e.GetCurrentPoint(this);
 			var spPointerProperties = spPointerPoint.Properties;
 			m_isPointerLeftButtonPressed = spPointerProperties.IsLeftButtonPressed;
 
 			// Don't handle PointerPressed event to raise up
 		}
 
-		protected override void OnPointerReleased(PointerRoutedEventArgs args)
+		protected override void OnPointerReleased(PointerRoutedEventArgs e)
 		{
-			base.OnPointerReleased(args);
-			var handled = args.Handled;
+			base.OnPointerReleased(e);
+			var handled = e.Handled;
 			if (handled)
 			{
 				return;
@@ -597,7 +639,7 @@ namespace Microsoft.UI.Xaml.Controls
 				// Reset the pointer left button pressed state
 				m_isPointerLeftButtonPressed = false;
 
-				//var gestureFollowing = args.GestureFollowing;
+				//var gestureFollowing = e.GestureFollowing;
 
 				//if (gestureFollowing == GestureModes.RightTapped)
 				//{
@@ -615,7 +657,7 @@ namespace Microsoft.UI.Xaml.Controls
 					}
 					if (isFocusedOnLightDismissPopupOfFlyout)
 					{
-						args.Handled = true;
+						e.Handled = true;
 					}
 					else
 					{
@@ -636,14 +678,14 @@ namespace Microsoft.UI.Xaml.Controls
 							// - ScrollViewer.IsTabStop is False and
 							// - Currently focused element is within this ScrollViewer.
 							// In that case, leave the focus as is by marking this event handled.
-							args.Handled = true;
+							e.Handled = true;
 						}
 						else
 						{
 							// Focus now.
 							// Set focus to the ScrollViewer to capture key input for scrolling
 							var focused = Focus(FocusState.Pointer);
-							args.Handled = focused;
+							e.Handled = focused;
 						}
 					}
 				}

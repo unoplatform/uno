@@ -1,6 +1,6 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference ThemeGenerator.cpp, tag winui3/release/2.5.1, commit ba3a8d59e
+// MUX Reference ThemeGenerator.cpp, tag winui3/release/2.7.2, commit 1b5b1a0cc
 
 #nullable enable
 
@@ -423,16 +423,18 @@ partial class ThemeGenerator
 		AddTimelinesForThemeAnimation(storyboardID, targetID, pSupplier);
 	}
 
+	// Uno-specific: takes the target, as Uno resolves "(UIElement.TransitionTarget)" paths when the timelines are created.
 	internal static void AddTimelinesForThemeAnimation(
 		int storyboardID,
 		int targetID,
+		DependencyObject? pTarget,
 		bool onlyGenerateSteadyState,
 		Point startOffset,
 		Point destinationOffset,
 		long additionalTime,
 		IList<Timeline> timelineCollection)
 	{
-		ThemeGeneratorHelper pSupplier = new(startOffset, destinationOffset, null, null, onlyGenerateSteadyState, timelineCollection);
+		ThemeGeneratorHelper pSupplier = new(startOffset, destinationOffset, null, pTarget, onlyGenerateSteadyState, timelineCollection);
 		pSupplier.Initialize();
 		pSupplier.SetAdditionalTime(additionalTime);
 

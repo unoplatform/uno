@@ -33,6 +33,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private (double hOffset, double vOffset, bool isIntermediate) _lastScrolledEvent;
 
+		/// <summary>Where the content is drawn. <see cref="VerticalOffset"/> is already at the target of an animated scroll.</summary>
+		internal double LastPublishedVerticalOffset => _lastScrolledEvent.vOffset;
+
 		// Set while an update replaces the running scroll animation, so the one cut short does not report its stop as final.
 		private bool _isReplacingScrollAnimation;
 
@@ -300,13 +303,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void OnMinZoomFactorChanged(float newValue)
 		{
-			// While zoom is disabled the range must stay pinned to 1, otherwise a later MinZoomFactor
-			// change would silently re-open the zoom range.
-			if (Scroller?.ZoomMode == ZoomMode.Disabled)
-			{
-				newValue = 1f;
-			}
-
 			_minZoomFactor = Math.Max(0.1f, newValue);
 			// Clamp current zoom if it's now below the new minimum
 			if (_zoomFactor < _minZoomFactor)
@@ -317,11 +313,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void OnMaxZoomFactorChanged(float newValue)
 		{
-			if (Scroller?.ZoomMode == ZoomMode.Disabled)
-			{
-				newValue = 1f;
-			}
-
 			_maxZoomFactor = Math.Max(_minZoomFactor, newValue);
 			// Clamp current zoom if it's now above the new maximum
 			if (_zoomFactor > _maxZoomFactor)
@@ -487,7 +478,13 @@ namespace Microsoft.UI.Xaml.Controls
 				// For the OnPresenterScrolled, we cannot rely only on the `updated` flag, we must also check for the isIntermediate flag!
 				if (_lastScrolledEvent != (updatedHorizontalOffset, updatedVerticalOffset, isIntermediate))
 				{
+					var offsetsChanged = _lastScrolledEvent.hOffset != updatedHorizontalOffset || _lastScrolledEvent.vOffset != updatedVerticalOffset;
 					_lastScrolledEvent = (updatedHorizontalOffset, updatedVerticalOffset, isIntermediate);
+
+					if (offsetsChanged)
+					{
+						RaiseViewChanging(updatedHorizontalOffset, updatedVerticalOffset);
+					}
 
 					Scroller?.OnPresenterScrolled(updatedHorizontalOffset, updatedVerticalOffset, isIntermediate);
 
@@ -500,23 +497,44 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
+		private void RaiseViewChanging(double nextHorizontalOffset, double nextVerticalOffset)
+		{
+			if (Scroller is not { } scroller)
+			{
+				return;
+			}
+
+			var (finalHorizontalOffset, finalVerticalOffset, isInertial) = (_isWheelMotionRunning, _isFlingRunning, _runningScrollAnimation) switch
+			{
+				(true, _, _) => (_wheelMotionH.ProjectedEnd, _wheelMotionV.ProjectedEnd, true),
+				(_, true, _) => (_flingH.FinalPosition, _flingV.FinalPosition, true),
+				// An animated scroll has already moved the offsets to its target.
+				(_, _, not null) => (HorizontalOffset, VerticalOffset, true),
+				_ => (nextHorizontalOffset, nextVerticalOffset, false),
+			};
+
+			scroller.RaiseViewChanging(
+				nextHorizontalOffset,
+				nextVerticalOffset,
+				_zoomFactor,
+				Math.Clamp(finalHorizontalOffset, 0, Math.Max(0, scroller.ScrollableWidth)),
+				Math.Clamp(finalVerticalOffset, 0, Math.Max(0, scroller.ScrollableHeight)),
+				isInertial);
+		}
+
+		// This matches WinUI behavior where zoomed content smaller than the viewport stays centered in it.
+		internal Point GetCenteringOffset(float zoom)
+			=> new(
+				Math.Max(0, (ViewportWidth - ExtentWidth * zoom) / 2),
+				Math.Max(0, (ViewportHeight - ExtentHeight * zoom) / 2));
+
 		private void Update(UIElement view, double horizontalOffset, double verticalOffset, float zoom, ScrollOptions options)
 		{
-			// Calculate centering offset when zoomed content is smaller than viewport
-			// This matches WinUI behavior where content stays centered when zoomed out
-			var scaledExtentWidth = ExtentWidth * zoom;
-			var scaledExtentHeight = ExtentHeight * zoom;
-
-			var centeringOffsetX = scaledExtentWidth < ViewportWidth
-				? (ViewportWidth - scaledExtentWidth) / 2
-				: 0;
-			var centeringOffsetY = scaledExtentHeight < ViewportHeight
-				? (ViewportHeight - scaledExtentHeight) / 2
-				: 0;
+			var centeringOffset = GetCenteringOffset(zoom);
 
 			var target = new Vector2(
-				(float)(-horizontalOffset + centeringOffsetX),
-				(float)(-verticalOffset + centeringOffsetY));
+				(float)(-horizontalOffset + centeringOffset.X),
+				(float)(-verticalOffset + centeringOffset.Y));
 			var targetScale = new Vector3(zoom, zoom, 1);
 			var visual = view.Visual;
 
@@ -627,8 +645,8 @@ namespace Microsoft.UI.Xaml.Controls
 				// The pixel it is drawn at can be past a fractional target, e.g. 907 before a final 906.67, or behind the
 				// fractional offset last reported: kept between the two, the reported offsets never move back.
 				var start = ScrollOffsets;
-				double GetAnimatedHorizontalOffset() => Between(Math.Round(-visual.AnchorPoint.X + centeringOffsetX), start.X, horizontalOffset);
-				double GetAnimatedVerticalOffset() => Between(Math.Round(-visual.AnchorPoint.Y + centeringOffsetY), start.Y, verticalOffset);
+				double GetAnimatedHorizontalOffset() => Between(Math.Round(-visual.AnchorPoint.X + centeringOffset.X), start.X, horizontalOffset);
+				double GetAnimatedVerticalOffset() => Between(Math.Round(-visual.AnchorPoint.Y + centeringOffset.Y), start.Y, verticalOffset);
 				static double Between(double value, double from, double to) => Math.Clamp(value, Math.Min(from, to), Math.Max(from, to));
 				bool IsAwayFromStart(double animatedHorizontalOffset, double animatedVerticalOffset) => animatedHorizontalOffset != start.X || animatedVerticalOffset != start.Y;
 
@@ -714,6 +732,13 @@ namespace Microsoft.UI.Xaml.Controls
 
 			StopFling();
 			Set(options: new ScrollOptions(DisableAnimation: true, IsTouch: true, IsIntermediate: false));
+		}
+
+		internal void StopInertialManipulation()
+		{
+			CompleteTouchInertia();
+			StopFling();
+			StopWheelMotion();
 		}
 
 		/// <summary>
@@ -843,10 +868,9 @@ namespace Microsoft.UI.Xaml.Controls
 			if (_runningScrollAnimation is not null && Content is UIElement { Visual: { } visual })
 			{
 				// AnchorPoint also carries the centering offset of content smaller than the viewport, cf. Update.
-				var centeringX = Math.Max(0, (ViewportWidth - ExtentWidth * _zoomFactor) / 2);
-				var centeringY = Math.Max(0, (ViewportHeight - ExtentHeight * _zoomFactor) / 2);
+				var centeringOffset = GetCenteringOffset(_zoomFactor);
 
-				return (-visual.AnchorPoint.X + centeringX, -visual.AnchorPoint.Y + centeringY);
+				return (-visual.AnchorPoint.X + centeringOffset.X, -visual.AnchorPoint.Y + centeringOffset.Y);
 			}
 
 			return (HorizontalOffset, VerticalOffset);

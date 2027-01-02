@@ -275,6 +275,11 @@ namespace Windows.UI.Input
 			}
 		}
 
+		/// <summary>
+		/// Forgets the last tap, so the next press isn't the second one of a double-tap.
+		/// </summary>
+		internal void EndTapRun() => _lastSingleTap = default;
+
 		/// <returns>The set of events that can be raised by this recognizer for this pointer ID</returns>
 		internal GestureSettings PreventEvents(PointerIdentifier pointerId, GestureSettings events)
 		{

@@ -108,7 +108,7 @@ internal sealed partial class LiveRegionManager
 			{
 				return true;
 			}
-			current = (current as FrameworkElement)?.Parent;
+			current = (current as FrameworkElement)?.InheritanceParent;
 		}
 		return false;
 	}

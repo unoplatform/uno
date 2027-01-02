@@ -19,6 +19,7 @@ namespace Microsoft.UI.Xaml.Controls
 			DefaultStyleKey = typeof(ListViewItem);
 		}
 
+		// Uno: a plain property instead of WinUI's read-only DP, which PrepareState sets once.
 		public ListViewItemTemplateSettings TemplateSettings { get; } = new();
 
 		protected override AutomationPeer OnCreateAutomationPeer()

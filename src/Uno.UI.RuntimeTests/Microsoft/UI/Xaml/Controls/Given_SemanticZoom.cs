@@ -607,10 +607,47 @@ public partial class Given_SemanticZoom
 	}
 
 	[TestMethod]
+	public async Task When_ViewToggled_ActiveViewFillsControl()
+	{
+		var sut = new SemanticZoom
+		{
+			Width = 300,
+			Height = 300,
+			ZoomedInView = new ListView { ItemsSource = Enumerable.Range(0, 50).ToList() },
+			ZoomedOutView = new ListView { ItemsSource = Enumerable.Range(0, 5).ToList() },
+		};
+		var recorder = new ViewChangeRecorder(sut);
+
+		try
+		{
+			await UITestHelper.Load(sut, x => x.IsLoaded);
+
+			for (var i = 0; i < 2; i++)
+			{
+				sut.ToggleActiveView();
+				await WindowHelper.WaitFor(() => recorder.Completed.Count == i + 1, ViewChangeTimeout);
+				var view = (FrameworkElement)(sut.IsZoomedInViewActive ? sut.ZoomedInView : sut.ZoomedOutView);
+				Rect Bounds() => view.TransformToVisual(sut).TransformBounds(new Rect(0, 0, view.ActualWidth, view.ActualHeight));
+				await WindowHelper.WaitFor(
+					() => Bounds() is var b && Math.Abs(b.X) <= 1 && Math.Abs(b.Y) <= 1 && Math.Abs(b.Width - 300) <= 1 && Math.Abs(b.Height - 300) <= 1,
+					timeoutMS: 3000,
+					message: $"Bounds of {(sut.IsZoomedInViewActive ? "zoomed-in" : "zoomed-out")} view: {Bounds()}");
+			}
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	[PlatformSensitive]
-	public async Task When_ZoomedOutGroupClicked_ZoomsInScrolledToGroup()
+	[DataRow(ListViewSelectionMode.Single)]
+	[DataRow(ListViewSelectionMode.None)]
+	public async Task When_ZoomedOutGroupClicked_ZoomsInScrolledToGroup(ListViewSelectionMode selectionMode)
 	{
 		var (sut, zoomedInView, zoomedOutView, groups) = CreateGroupedSemanticZoom(groupCount: 10, itemsPerGroup: 8, height: 300);
+		zoomedOutView.SelectionMode = selectionMode;
 		var recorder = new ViewChangeRecorder(sut);
 
 		try

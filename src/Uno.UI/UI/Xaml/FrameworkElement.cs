@@ -239,11 +239,28 @@ namespace Microsoft.UI.Xaml
 		/// <summary>
 		/// Gets the parent of this FrameworkElement in the object tree.
 		/// </summary>
-		public new DependencyObject Parent =>
-			LogicalParentOverride ??
-			((DependencyObject)this).Parent as DependencyObject;
+		public new DependencyObject Parent
+		{
+			get
+			{
+				if (LogicalParentOverride is { } logicalParent)
+				{
+					return logicalParent;
+				}
+
+				var parent = ((DependencyObject)this).Parent as DependencyObject;
+
+				// MUX Reference FrameworkElement.cpp, GetLogicalParentNoRef: panel inside itemspresenter is not the logical parent of its visual children.
+				return parent is Panel panel && ((DependencyObject)panel).Parent is ItemsPresenter ? null : parent;
+			}
+		}
 
 		internal bool HasParent() => Parent != null;
+
+		// MUX Reference framework.cpp, GetInheritanceParentInternal(true): the logical parent, falling back to the visual parent.
+		// Unlike Parent, this doesn't hide the items host panel, so resource lookup still reaches the ItemsControl's ancestors.
+		internal DependencyObject InheritanceParent =>
+			LogicalParentOverride ?? ((DependencyObject)this).Parent as DependencyObject;
 
 		public global::System.Uri BaseUri
 		{
@@ -505,7 +522,8 @@ namespace Microsoft.UI.Xaml
 
 		private static Thickness GetFocusVisualSecondaryThicknessDefaultValue() => new Thickness(1);
 
-		[GeneratedDependencyProperty(DefaultValue = default(Brush))]
+		// The default depends on the element's theme (DependencyProperty.GetDefaultValue), so it can't be cached.
+		[GeneratedDependencyProperty(DefaultValue = default(Brush), LocalCache = false)]
 		public partial Brush FocusVisualSecondaryBrush { get; set; }
 
 		[GeneratedDependencyProperty]
@@ -513,7 +531,8 @@ namespace Microsoft.UI.Xaml
 
 		private static Thickness GetFocusVisualPrimaryThicknessDefaultValue() => new Thickness(2);
 
-		[GeneratedDependencyProperty(DefaultValue = default(Brush))]
+		// The default depends on the element's theme (DependencyProperty.GetDefaultValue), so it can't be cached.
+		[GeneratedDependencyProperty(DefaultValue = default(Brush), LocalCache = false)]
 		public partial Brush FocusVisualPrimaryBrush { get; set; }
 
 		[GeneratedDependencyProperty]
@@ -537,8 +556,15 @@ namespace Microsoft.UI.Xaml
 		internal virtual
 			bool HasFocus()
 		{
-			var focused = VisualTree.GetFocusManagerForElement(this)?.FocusedElement;
-			return focused is not null && (focused == this || this.IsAncestorOf(focused));
+			// MUX Reference FrameworkElement_partial.cpp, FrameworkElement::HasFocus: walk up the visual tree to see if you, or one of your visual children, have the focus.
+			DependencyObject current = VisualTree.GetFocusManagerForElement(this)?.FocusedElement;
+
+			while (current is not null && current != this)
+			{
+				current = VisualTreeHelper.GetParent(current);
+			}
+
+			return current == this;
 		}
 
 		/// <summary>
