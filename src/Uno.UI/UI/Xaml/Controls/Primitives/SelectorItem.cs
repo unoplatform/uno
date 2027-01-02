@@ -78,6 +78,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private TimeSpan _pauseStateUpdateUntil;
 		private bool _canRaiseClickOnPointerRelease;
 		private (PointerIdentifier Pointer, ulong Timestamp) _clickPress;
+		// The pointers whose press reached the item unhandled, i.e. which no child took.
+		private HashSet<PointerIdentifier> _pressesOnItem;
 
 		protected SelectorItem()
 		{
@@ -470,6 +472,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// <inheritdoc />
 		protected override void OnPointerPressed(PointerRoutedEventArgs args)
 		{
+			(_pressesOnItem ??= new()).Add(args.Pointer.UniqueId);
+
 			if (ShouldHandlePressed
 				&& IsItemClickEnabled
 				&& args.GetCurrentPoint(null) is { Properties.IsLeftButtonPressed: true } point)
@@ -503,7 +507,15 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			else
 			{
 				// Selector item focus should be triggered only when pointer is released.
-				Focus(FocusState.Pointer);
+				// Like WinUI, an item doesn't take it from a child which was held, and a ListViewBaseItem doesn't take it
+				// on the release of a hold (with a pen, its RightTapped focuses it).
+				if (args.GestureFollowing != GestureModes.RightTapped
+					|| (!IsListViewBaseItem && _pressesOnItem?.Contains(args.Pointer.UniqueId) is true))
+				{
+					Focus(FocusState.Pointer);
+				}
+
+				_pressesOnItem?.Remove(args.Pointer.UniqueId);
 
 				var update = ManipulationUpdateKind.End;
 
@@ -526,22 +538,27 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		// WinUI's ListViewBaseItem runs its tap interaction (ItemClick and selection) only when a Tapped follows (ListViewBaseItem_Partial.cpp, OnPointerReleased),
 		// while a touch or pen hold is followed by a RightTapped. ListBoxItem and ComboBoxItem still select on a hold.
-		// TODO Uno: Use args.GestureFollowing once implemented (it is always None for now): https://github.com/unoplatform/uno/issues/25673
 		private bool IsListViewBaseItemHold(PointerRoutedEventArgs args)
 		{
-			if (!IsListViewBaseItem
-				|| !Uno.WinRTFeatureConfiguration.GestureRecognizer.SuppressTapOnHold
-				|| (PointerDeviceType)args.Pointer.PointerDeviceType is not (PointerDeviceType.Touch or PointerDeviceType.Pen))
+			if (!IsListViewBaseItem)
 			{
 				return false;
 			}
 
-			var release = args.GetCurrentPoint(null);
-			var isHold = Microsoft.UI.Input.GestureRecognizer.IsHold(release.Pointer, _clickPress.Timestamp, release.Timestamp);
+			var isHold = args.GestureFollowing == GestureModes.RightTapped;
+
+			// A hold which drifted out of the tap range is followed by neither a RightTapped nor a Tapped.
+			if (!isHold
+				&& Uno.WinRTFeatureConfiguration.GestureRecognizer.SuppressTapOnHold
+				&& (PointerDeviceType)args.Pointer.PointerDeviceType is PointerDeviceType.Touch or PointerDeviceType.Pen)
+			{
+				var release = args.GetCurrentPoint(null);
+				isHold = Microsoft.UI.Input.GestureRecognizer.IsHold(release.Pointer, _clickPress.Timestamp, release.Timestamp);
+			}
 
 			if (isHold && this.Log().IsEnabled(LogLevel.Debug))
 			{
-				this.Log().Debug($"{release.Pointer} hold of {release.Timestamp - _clickPress.Timestamp} µs on {this}: no ItemClick nor selection.");
+				this.Log().Debug($"{args.Pointer.UniqueId} hold on {this}: no ItemClick nor selection.");
 			}
 
 			return isHold;
@@ -550,6 +567,9 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// <inheritdoc />
 		private void CleanUpPointerState(PointerRoutedEventArgs args)
 		{
+			// Like WinUI's ListBoxItem and ComboBoxItem, the item is no longer pressed once the pointer left it.
+			_pressesOnItem?.Remove(args.Pointer.UniqueId);
+
 			// Not like a Button, if the pointer goes out of this item, we abort the ItemClick
 			_canRaiseClickOnPointerRelease = false;
 			UpdateCommonStatesWithoutNeedsLayout(true, (PointerDeviceType)args.Pointer.PointerDeviceType, ManipulationUpdateKind.End);

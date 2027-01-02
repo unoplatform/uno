@@ -317,8 +317,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var finger = injector.GetFinger();
 
-			// Unlike a ListViewItem, a Button clicks on a touch hold which opens no menu: WinUI's ButtonBase clicks on the
-			// unhandled RightTapped, while Uno clicks on the release as it doesn't implement GestureFollowing yet.
+			// Unlike a ListViewItem, a Button clicks on a touch hold which opens no menu: like WinUI's ButtonBase,
+			// it clicks on the unhandled RightTapped which follows the hold (GestureFollowing).
 			await finger.Hold(SUT.GetAbsoluteCenter());
 			await WindowHelper.WaitForIdle();
 
