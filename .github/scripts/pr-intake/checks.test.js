@@ -104,6 +104,8 @@ test('breaking-change: needs a description only when ticked', () => {
 	assert.equal(breakingChange.evaluate(ctx({ body: breaking('Removes `Foo`. Use `Bar` instead.') })).status, 'pass');
 	assert.equal(breakingChange.evaluate(ctx({ body: breaking('') })).status, 'fail');
 	assert.equal(breakingChange.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix' })).status, 'skip');
+	assert.equal(breakingChange.evaluate(ctx({ body: breaking('### Breaking change\n\nRemoves `Foo`.\n\n### Migration\n\nUse `Bar`.') })).status, 'pass', 'subsections');
+	assert.equal(breakingChange.evaluate(ctx({ body: breaking('### Breaking change') })).status, 'fail', 'only a heading');
 	assert.equal(breakingChange.draftOnFail, false);
 });
 
@@ -129,6 +131,16 @@ test('screenshots: asked for only when visual files change', () => {
 		assert.equal(screenshots.evaluate(ctx({ body: bugfix(''), files: [file] })).status, 'skip', JSON.stringify(file));
 	}
 	assert.equal(screenshots.draftOnFail, false);
+});
+
+test('screenshots: an image inside a code span does not count', () => {
+	const files = [{ filename: 'src/Uno.UI/UI/Xaml/Style/Generic/Generic.xaml', status: 'modified' }];
+	const status = text => screenshots.evaluate(ctx({ body: `${text}\n\n## PR Type:\n- [x] 🐞 Bugfix`, files })).status;
+	const image = '![shot](https://example.com/a.png)';
+	assert.equal(status(`\`${image}\``), 'fail');
+	assert.equal(status(`\`\`${image}\`\``), 'fail');
+	assert.equal(status(`\`\` a \` b ${image}\`\``), 'fail');
+	assert.equal(status(`\`\`code\`\` ${image} \`code\``), 'pass');
 });
 
 test('screenshots: skipped for types that change no visuals', () => {

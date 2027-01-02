@@ -100,6 +100,16 @@ test('parseCommands finds trigger lines outside code fences', () => {
 	]);
 });
 
+test('parseCommands only ends a code fence at a matching closing fence', () => {
+	const names = (...lines) => parseCommands(lines.join('\n'), '/intake').map(c => c.name);
+	const command = '/intake ignore "title" "example"';
+	assert.deepEqual(names('````', '```', command, '```', command, '````', '/intake recheck'), ['recheck'], 'shorter fence');
+	assert.deepEqual(names('```', '~~~', command, '```', '/intake recheck'), ['recheck'], 'other character');
+	assert.deepEqual(names('```', '```js', command, '```', '/intake recheck'), ['recheck'], 'a closing fence has no info string');
+	assert.deepEqual(names('```', command), [], 'never closed');
+	assert.deepEqual(names('```code```', '/intake recheck'), ['recheck'], 'a code span is not a fence');
+});
+
 function apply(body, access, state = emptyState()) {
 	const outcomes = applyCommands(parseCommands(body, '/intake'), {
 		commands: COMMANDS, checks: CHECKS, state, actor: 'alice', actorAccess: access, now: '2026-12-02T00:00:00Z', trigger: '/intake',

@@ -60,7 +60,7 @@ function fakeGitHub({ pr = makePr(), files = ['src/a.cs', 'src/Uno.UI.RuntimeTes
 				listFiles: () => files.map(f => typeof f === 'string' ? { filename: f, status: 'modified', patch: '' } : f),
 				list: async () => ({ data: openPulls }),
 			},
-			checks: { listForRef: () => checkRuns.map((r, i) => ({ html_url: `https://ci/${i}`, started_at: '2026-12-01T00:00:00Z', ...r })) },
+			checks: { listForRef: () => checkRuns.map((r, i) => ({ id: i + 1, html_url: `https://ci/${i}`, started_at: '2026-12-01T00:00:00Z', ...r })) },
 			issues: {
 				listComments: () => commentList,
 				createComment: async ({ body }) => {
@@ -299,6 +299,54 @@ test('check_run: refreshes an existing dashboard, never creates one', async () =
 	github.rest.checks.listForRef = () => ciRuns({ status: 'completed', conclusion: 'success' });
 	await runWith(github, event);
 	assert.equal(github.calls.statuses.at(-1).state, 'success');
+});
+
+test('a queued CI re-run replaces the earlier success', async () => {
+	const pr = makePr();
+	const github = fakeGitHub({ pr });
+	await runWith(github, prEvent(pr));
+	assert.equal(github.calls.statuses.at(-1).state, 'success');
+
+	const runs = [
+		{ id: 1, name: 'Uno.UI - CI', app: AZURE, status: 'completed', conclusion: 'success', started_at: '2026-12-01T00:00:00Z' },
+		{ id: 2, name: 'Uno.UI - CI', app: AZURE, status: 'queued', conclusion: null, started_at: null },
+		DOCS_RUN,
+	];
+	const event = { eventName: 'check_run', repo, payload: { action: 'created', check_run: { name: 'Uno.UI - CI', head_sha: 'abc123', pull_requests: [{ number: 7 }] } } };
+	for (const order of [runs, [...runs].reverse()]) {
+		github.rest.checks.listForRef = () => order;
+		await runWith(github, event);
+		assert.equal(github.calls.statuses.at(-1).state, 'pending');
+	}
+});
+
+test('a reaction or reply that fails does not hold back the status', async () => {
+	const pr = makePr({ body: '## PR Type:\n- [x] 🐞 Bugfix\n' });
+	const github = fakeGitHub({ pr });
+	await runWith(github, prEvent(pr));
+	await runWith(github, commentEvent('/intake ignore "Issue linked" "Tracked internally"'));
+	assert.equal(github.calls.statuses.at(-1).state, 'success');
+
+	github.rest.reactions.createForIssueComment = async () => { throw new Error('Not Found'); };
+	const createComment = github.rest.issues.createComment;
+	github.rest.issues.createComment = async () => { throw new Error('Locked'); };
+	github.comments.push(
+		{ id: 500, body: '/intake unignore "Issue linked"', user: { login: 'alice', type: 'User' } },
+		{ id: 501, body: '/intake ignore "nope" "x"', user: { login: 'alice', type: 'User' } },
+	);
+	await runWith(github, prEvent(pr));
+	github.rest.issues.createComment = createComment;
+	assert.equal(github.calls.statuses.at(-1).state, 'failure');
+});
+
+test('a draft explanation that fails does not hold back the status', async () => {
+	const pr = makePr();
+	const github = fakeGitHub({ pr });
+	await runWith(github, prEvent(pr));
+	pr.title = 'bad title';
+	github.rest.issues.createComment = async () => { throw new Error('Locked'); };
+	await runWith(github, prEvent(pr), { PR_INTAKE_ENFORCE: 'true' }).catch(() => { });
+	assert.equal(github.calls.statuses.at(-1).state, 'failure');
 });
 
 test('check_run on a fork PR finds the PR by head SHA', async () => {
