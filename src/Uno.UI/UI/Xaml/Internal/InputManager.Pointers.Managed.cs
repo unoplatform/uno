@@ -53,6 +53,7 @@ internal partial class InputManager
 		private static readonly StalePredicate _isOver = new(e => e.IsPointerOver, "IsPointerOver");
 
 		private readonly Dictionary<Pointer, UIElement> _pressedElements = new();
+		private readonly Dictionary<PointerIdentifier, HashSet<UIElement>> _pendingPublicExits = new();
 
 		private IUnoCorePointerInputSource? _source;
 
@@ -415,6 +416,7 @@ internal partial class InputManager
 		private void OnPointerExited(Windows.UI.Core.PointerEventArgs args, bool isInjected = false)
 		{
 			_cachedWheelHitTestSource = null;
+			_pendingPublicExits.Remove(args.CurrentPoint.Pointer);
 
 			if (IsRedirectedToManipulations(args.CurrentPoint.Pointer))
 			{
@@ -592,6 +594,9 @@ internal partial class InputManager
 					break;
 			}
 
+			// The capture has ended: raise the exits that were deferred while it was active.
+			RaisePendingPublicExits(args.CurrentPoint.Pointer, routedArgs);
+
 			AfterReleaseForManipulations(args);
 
 			args.DispatchResult = result;
@@ -732,9 +737,73 @@ internal partial class InputManager
 			// Finally raise the event, either on the OriginalSource or on the capture owners if any
 			result += RaiseUsingCaptures(Move, originalSource, routedArgs, setCursor: true);
 
+			RaisePendingPublicExits(args.CurrentPoint.Pointer, routedArgs);
+
 			AfterMoveForManipulations(routedArgs);
 
 			args.DispatchResult = result;
+		}
+
+		private void RaisePendingPublicExits(PointerIdentifier pointer, PointerRoutedEventArgs routedArgs)
+		{
+			if (!_pendingPublicExits.TryGetValue(pointer, out var pending) || pending.Count == 0)
+			{
+				return;
+			}
+
+			if (PointerCapture.TryGet(pointer, out var capture) && capture.IsImplicitOnly is false)
+			{
+				// Still explicitly captured - keep them pending until the capture ends.
+				return;
+			}
+
+			foreach (var element in pending.ToList())
+			{
+				pending.Remove(element);
+
+				if (!element.IsInLiveTree || element.IsPointerOver)
+				{
+					continue;
+				}
+
+				// The args were just used for the move/release: clear Handled so handlers of the
+				// previous event don't suppress this PointerExited.
+				routedArgs.Reset();
+				element.RaisePendingPointerExited(routedArgs);
+			}
+
+			if (pending.Count == 0)
+			{
+				_pendingPublicExits.Remove(pointer);
+			}
+		}
+
+		private void RemovePendingExit(PointerIdentifier pointer, UIElement element)
+		{
+			if (_pendingPublicExits.TryGetValue(pointer, out var pending))
+			{
+				pending.Remove(element);
+				if (pending.Count == 0)
+				{
+					_pendingPublicExits.Remove(pointer);
+				}
+			}
+		}
+
+		private void ClearPendingExits(PointerIdentifier pointer, VisualTreeHelper.Branch branch)
+		{
+			if (_pendingPublicExits.TryGetValue(pointer, out var pending))
+			{
+				foreach (var element in branch.EnumerateLeafToRoot())
+				{
+					pending.Remove(element);
+				}
+
+				if (pending.Count == 0)
+				{
+					_pendingPublicExits.Remove(pointer);
+				}
+			}
 		}
 
 		private void OnPointerCancelled(PointerEventArgs args, bool isInjected = false)
@@ -757,6 +826,7 @@ internal partial class InputManager
 		internal void CancelPointer(PointerEventArgs args, bool isInjected = false, bool isDirectManipulation = false, bool isDirectManipulationResume = false)
 		{
 			_inputManager.ContextMenuProcessor.StopContextMenuTimer();
+			_pendingPublicExits.Remove(args.CurrentPoint.Pointer);
 
 			if (!HitTestOrRoot(args, _isOver, out var originalSource, out var overStaleBranch))
 			{
@@ -877,6 +947,7 @@ internal partial class InputManager
 			if (overStaleBranch is { } branch)
 			{
 				result = Raise(Leave, branch.Leaf, args);
+				ClearPendingExits(args.CoreArgs.CurrentPoint.Pointer, branch);
 				HitTestIfStale(result, args, ref originalSource, nameof(RaiseLeave), entryPoint, entryLine);
 			}
 
@@ -915,9 +986,40 @@ internal partial class InputManager
 
 					isOriginalSourceStale |= leaveCaptureResult.VisualTreeAltered;
 					result += leaveCaptureResult;
+					RemovePendingExit(args.CoreArgs.CurrentPoint.Pointer, captureTarget);
 				}
 				if (overStaleBranch is not null)
 				{
+					// Remember the ancestors of the capture target whose IsPointerOver is about to be
+					// silently cleared while an explicit capture is active: their public PointerExited is
+					// deferred until the capture ends and the pointer is outside them (see RaisePendingPublicExits).
+					// Only the capture target's ancestors were publicly entered with the pointer; descendants
+					// that were silently entered during the capture must not get a public PointerExited.
+					var pointer = args.CoreArgs.CurrentPoint.Pointer;
+					if (captureTarget.XamlRoot is not null)
+					{
+						HashSet<UIElement>? captureAncestors = null;
+						foreach (var element in overStaleBranch.Value.EnumerateLeafToRoot())
+						{
+							if (!element.IsPointerOver)
+							{
+								continue;
+							}
+
+							captureAncestors ??= new HashSet<UIElement>(VisualTreeHelper.Branch.ToPublicRoot(captureTarget).EnumerateLeafToRoot());
+							if (captureAncestors.Contains(element))
+							{
+								if (!_pendingPublicExits.TryGetValue(pointer, out var pending))
+								{
+									pending = new HashSet<UIElement>();
+									_pendingPublicExits.Add(pointer, pending);
+								}
+
+								pending.Add(element);
+							}
+						}
+					}
+
 					// Second, we raise again the leave but starting from the originalSource and **silently**.
 					// This is to make sure to not leave element flagged as IsOver = true.
 					// Note: This means that, public listener of the exit events will **never** be raised for those elements.
@@ -957,6 +1059,25 @@ internal partial class InputManager
 					var enterResult = Raise(Enter, originalSource, args, enterCtx);
 					isOriginalSourceStale |= enterCaptureResult.VisualTreeAltered;
 					result += enterResult;
+
+					// Elements that are over again have their deferred exit cancelled, so enter/exit stay paired.
+					var pointer = args.CoreArgs.CurrentPoint.Pointer;
+					if (_pendingPublicExits.TryGetValue(pointer, out var pending))
+					{
+						if (originalSource.XamlRoot is not null)
+						{
+							foreach (var element in VisualTreeHelper.Branch.ToPublicRoot(originalSource).EnumerateLeafToRoot())
+							{
+								pending.Remove(element);
+							}
+						}
+
+						if (pending.Count == 0)
+						{
+							_pendingPublicExits.Remove(pointer);
+						}
+
+					}
 				}
 			}
 			else
@@ -967,6 +1088,7 @@ internal partial class InputManager
 					var leaveResult = Raise(Leave, branch, args);
 					isOriginalSourceStale |= leaveResult.VisualTreeAltered;
 					result += leaveResult;
+					ClearPendingExits(args.CoreArgs.CurrentPoint.Pointer, branch);
 				}
 
 				// #1.1 - Refresh OriginalSource
