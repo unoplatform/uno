@@ -95,6 +95,8 @@ internal static partial class Xlate
 	{
 		AddGenerated(table, native);
 		AddHand(table);
+		// Before the batching, which wraps the submits it finds in the table.
+		AddDeviceLossGuards(table);
 		if (batchUploads)
 		{
 			AddUploads(table);

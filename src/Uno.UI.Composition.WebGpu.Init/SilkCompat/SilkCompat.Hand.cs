@@ -356,6 +356,7 @@ internal static unsafe partial class Xlate
 			Userdata1 = (IntPtr)request,
 		};
 		SetMapState(buffer, SW.BufferMapState.Pending);
+		Interlocked.Increment(ref _pendingMaps);
 		WGPU.wgpuBufferMapAsync(buffer, (WGPUMapMode)(ulong)mode, offset, size, info);
 	}
 
@@ -365,6 +366,7 @@ internal static unsafe partial class Xlate
 	{
 		var request = *(MapRequest*)requestPointer;
 		NativeMemory.Free((void*)requestPointer);
+		Interlocked.Decrement(ref _pendingMaps);
 		// Settled before the callback runs, which may read it.
 		SetMapState(request.Buffer, status == WGPUMapAsyncStatus.Success ? SW.BufferMapState.Mapped : SW.BufferMapState.Unmapped);
 		// The old BufferMapAsyncStatus: Success = 0, ValidationError = 1, Unknown = 2.
@@ -436,6 +438,12 @@ internal static unsafe partial class Xlate
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static uint wgpuDevicePoll(nint device, uint wait, nint wrappedSubmissionIndex)
 	{
+		// Pending maps still have to settle, or whoever spins on one never returns.
+		if (device == _rendererDevice && IsRendererDeviceLost && Volatile.Read(ref _pendingMaps) == 0)
+		{
+			return 1;
+		}
+
 		var index = wrappedSubmissionIndex == 0 ? null : &((SX.WrappedSubmissionIndex*)wrappedSubmissionIndex)->SubmissionIndex;
 		return WGPU.wgpuDevicePoll(device, wait, index);
 	}
