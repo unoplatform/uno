@@ -201,6 +201,64 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27066")]
+		public async Task When_GetUIElementForFocusCandidate_Hyperlink_Then_Returns_Ancestor()
+		{
+			var link = new Hyperlink();
+			link.Inlines.Add(new Run { Text = "link" });
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(link);
+			var SUT = new RichTextBlock();
+			SUT.Blocks.Add(paragraph);
+
+			try
+			{
+				await UITestHelper.Load(SUT);
+
+				Assert.AreSame(SUT, FocusHelper.GetUIElementForFocusCandidate(link), "A Hyperlink should resolve to its RichTextBlock.");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27066")]
+		public async Task When_Arrow_Key_In_ScrollViewer_Toward_Hyperlink_Then_Does_Not_Hang()
+		{
+			var top = new Button { Content = "top" };
+			var link = new Hyperlink();
+			link.Inlines.Add(new Run { Text = "link" });
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(link);
+			var rtb = new RichTextBlock();
+			rtb.Blocks.Add(paragraph);
+			var SUT = new ScrollViewer
+			{
+				Height = 200,
+				Content = new StackPanel { Children = { top, rtb } },
+			};
+
+			try
+			{
+				await UITestHelper.Load(SUT);
+
+				Assert.IsTrue(top.Focus(FocusState.Keyboard));
+				await WindowHelper.WaitForIdle();
+
+				// The ScrollViewer resolves the Hyperlink candidate to its UIElement ancestor, which must terminate.
+				await TapKey(VirtualKey.Down);
+
+				Assert.AreSame(top, FocusManager.GetFocusedElement(WindowHelper.XamlRoot!), "The focus should stay on the Button, as in WinUI.");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 		// Goes through the InputManager, so the key is routed from the focused element like a real key press.
 		private static async Task TapKey(VirtualKey key)
 		{
