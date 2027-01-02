@@ -88,6 +88,9 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	private Matrix4x4 _shadowFallbackMatrix;
 	private bool _hasShadowFallbackDamageRect;
 	private Rect _shadowFallbackDamageRect;
+	// What the fallback recording and its shadow cover, in local space, and the shadow it was measured with.
+	private Rect? _shadowFallbackContentBounds;
+	private Uno.UI.Composition.Composition.ShadowState? _shadowFallbackBoundsShadow;
 	// Cached analytic-shadow silhouette walk result (regions are in this visual's local space, so ancestor moves
 	// keep them valid). The walk does per-visual geometry booleans over the whole subtree — far too expensive to
 	// redo every frame for every shadowed item in a scrolling list. Same invalidation gates as the fallback cache.
@@ -864,6 +867,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 					}
 
 					renderData = recording.Finish();
+					_shadowFallbackBoundsShadow = null;
 					_shadowFallbackContent?.Dispose();
 					// A descendant can invalidate mid-render (see RenderChildrenStep) — don't cache a stale record.
 					if ((_flags & VisualFlags.ChildrenSKPictureInvalid) == 0)
@@ -887,7 +891,14 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 						shadowDamage.UnionRect(_shadowFallbackDamageRect);
 					}
 
-					_hasShadowFallbackDamageRect = TryGetPaintDamageRegion(clipBounds, out var shadowBounds);
+					// Measuring walks the whole subtree, so it's only redone for a new record or shadow, not for a move.
+					if (!ReferenceEquals(_shadowFallbackBoundsShadow, ShadowState))
+					{
+						_shadowFallbackContentBounds = TryGetLocalContentBounds(out var contentBounds) ? (Rect?)contentBounds : null;
+						_shadowFallbackBoundsShadow = ShadowState;
+					}
+
+					_hasShadowFallbackDamageRect = TryMapToDamageRegion(_shadowFallbackContentBounds, clipBounds, out var shadowBounds);
 					if (_hasShadowFallbackDamageRect)
 					{
 						shadowDamage.UnionRect(shadowBounds);
