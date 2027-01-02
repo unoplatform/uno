@@ -1038,11 +1038,25 @@ namespace Uno.UI.Runtime {
 		}
 
 		/**
-		 * Updates the value of a slider element and its ARIA attributes.
+		 * Updates the value of a range element (a slider's range input or a progress bar) and its ARIA attributes.
 		 */
-		public static updateSliderValue(handle: number, value: number, min: number, max: number, valueText: string | null): void {
+		public static updateRangeValue(handle: number, value: number, min: number, max: number, valueText: string | null): void {
 			const element = document.getElementById(`uno-semantics-${handle}`) as HTMLInputElement;
-			if (element && element.type === 'range') {
+			if (element && element.getAttribute('role') === 'progressbar') {
+				// A progress bar is a plain node with a role, not a range input: it carries only the aria value attributes.
+				element.setAttribute('aria-valuemin', String(min));
+				element.setAttribute('aria-valuemax', String(max));
+				if (Number.isNaN(value)) {
+					element.removeAttribute('aria-valuenow');
+				} else {
+					element.setAttribute('aria-valuenow', String(value));
+				}
+				if (valueText) {
+					element.setAttribute('aria-valuetext', valueText);
+				} else {
+					element.removeAttribute('aria-valuetext');
+				}
+			} else if (element && element.type === 'range') {
 				element.min = String(min);
 				element.max = String(max);
 				element.value = String(value);
@@ -1254,6 +1268,40 @@ namespace Uno.UI.Runtime {
 			SemanticElements.applyItemStateWhenCreated(`uno-semantics-${handle}`, 'selected', element => {
 				element.setAttribute('aria-selected', String(selected));
 			});
+		}
+
+		/**
+		 * Updates the place of a tree item in its tree. Position and size count its siblings, unlike the index of
+		 * the realized item, which counts all visible nodes.
+		 */
+		public static updateVirtualizedTreeItem(handle: number, level: number, positionInSet: number, sizeOfSet: number, isLeaf: boolean): void {
+			SemanticElements.applyItemStateWhenCreated(`uno-semantics-${handle}`, 'tree', element => {
+				Accessibility.updateAriaLevel(handle, level);
+				if (positionInSet > 0 && sizeOfSet > 0) {
+					Accessibility.updatePositionInSet(handle, positionInSet, sizeOfSet);
+				}
+				if (isLeaf) {
+					element.removeAttribute('aria-expanded');
+				}
+			});
+		}
+
+		/**
+		 * Records the index of a realized item, which orders its node among the others, and exposes it as the
+		 * position in the set. A tree item keeps the position among its siblings that updateVirtualizedTreeItem sets.
+		 */
+		private static applyVirtualizedItemIndex(element: HTMLElement, index: number, totalCount: number): void {
+			element.dataset.unoItemIndex = String(index);
+			if (element.getAttribute('role') !== 'treeitem') {
+				// aria-posinset is 1-based, index is 0-based
+				element.setAttribute('aria-posinset', String(index + 1));
+				element.setAttribute('aria-setsize', String(totalCount));
+			}
+		}
+
+		private static getVirtualizedItemIndex(element: Element): number {
+			const index = (element as HTMLElement).dataset.unoItemIndex;
+			return index !== undefined ? Number(index) : Number(element.getAttribute('aria-posinset')) - 1;
 		}
 
 		/**
@@ -2011,18 +2059,18 @@ namespace Uno.UI.Runtime {
 		}
 
 		/**
-		 * Inserts a new item node before the first sibling with a higher aria-posinset: browse mode reads the DOM
+		 * Inserts a new item node before the first sibling with a higher index: browse mode reads the DOM
 		 * order, and an item realized or shown after its siblings would otherwise be read last.
 		 */
-		private static insertInSetOrder(container: HTMLElement, element: HTMLElement, positionInSet: number): void {
+		private static insertInSetOrder(container: HTMLElement, element: HTMLElement, index: number): void {
 			const last = container.lastElementChild;
-			if (!last || Number(last.getAttribute('aria-posinset')) <= positionInSet) {
+			if (!last || SemanticElements.getVirtualizedItemIndex(last) <= index) {
 				container.appendChild(element);
 				return;
 			}
 
 			for (let sibling = container.firstElementChild; sibling; sibling = sibling.nextElementSibling) {
-				if (Number(sibling.getAttribute('aria-posinset')) > positionInSet) {
+				if (SemanticElements.getVirtualizedItemIndex(sibling) > index) {
 					container.insertBefore(element, sibling);
 					return;
 				}
@@ -2059,14 +2107,13 @@ namespace Uno.UI.Runtime {
 				// just update it instead of creating a duplicate.
 				const existingItem = document.getElementById(`uno-semantics-${itemHandle}`);
 				if (existingItem) {
-					existingItem.setAttribute('aria-posinset', String(index + 1));
-					existingItem.setAttribute('aria-setsize', String(totalCount));
+					SemanticElements.applyVirtualizedItemIndex(existingItem, index, totalCount);
 					if (label) {
 						existingItem.setAttribute('aria-label', label);
 					}
 					// Moved only when re-parented: moving a node in place would take browser focus off it.
 					if (existingItem.parentElement !== container) {
-						SemanticElements.insertInSetOrder(container, existingItem, index + 1);
+						SemanticElements.insertInSetOrder(container, existingItem, index);
 					}
 					// Without a selection model (an ItemsRepeater) the node's own peer already set its state.
 					if (ownsSelection) {
@@ -2078,9 +2125,7 @@ namespace Uno.UI.Runtime {
 				const element = document.createElement('div');
 				SemanticElements.applyCommonStyles(element, x, y, width, height, itemHandle);
 				element.setAttribute('role', role);
-				// aria-posinset is 1-based, index is 0-based
-				element.setAttribute('aria-posinset', String(index + 1));
-				element.setAttribute('aria-setsize', String(totalCount));
+				SemanticElements.applyVirtualizedItemIndex(element, index, totalCount);
 				element.tabIndex = -1;
 				element.style.pointerEvents = 'none';
 
@@ -2096,7 +2141,7 @@ namespace Uno.UI.Runtime {
 					}
 				});
 
-				SemanticElements.insertInSetOrder(container, element, index + 1);
+				SemanticElements.insertInSetOrder(container, element, index);
 				if (ownsSelection) {
 					SemanticElements.applyVirtualizedSelection(container, element, selectable, selected, active);
 				} else if (selectable) {
@@ -2110,7 +2155,10 @@ namespace Uno.UI.Runtime {
 		 */
 		public static updateVirtualizedItemIndex(itemHandle: number, index: number, totalCount: number): void {
 			SemanticElements.scheduleVirtualizedMutation(() => {
-				Accessibility.updatePositionInSet(itemHandle, index + 1, totalCount);
+				const element = document.getElementById(`uno-semantics-${itemHandle}`);
+				if (element) {
+					SemanticElements.applyVirtualizedItemIndex(element, index, totalCount);
+				}
 			});
 		}
 
@@ -2242,7 +2290,7 @@ namespace Uno.UI.Runtime {
 			if (!container) {
 				return;
 			}
-			const items = container.querySelectorAll<HTMLElement>('[aria-posinset]');
+			const items = container.querySelectorAll<HTMLElement>('[aria-posinset]:not([role="treeitem"])');
 			items.forEach((el) => {
 				el.setAttribute('aria-setsize', String(totalCount));
 			});

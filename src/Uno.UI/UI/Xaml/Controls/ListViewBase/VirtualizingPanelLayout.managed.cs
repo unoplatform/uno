@@ -852,7 +852,10 @@ namespace Microsoft.UI.Xaml.Controls
 				range: count,
 				action: NotifyCollectionChangedAction.Add,
 				elementType: CollectionChangedOperation.Element.Item
-				));
+				)
+			{
+				PrecedingItemsCount = GetPrecedingItemsCount(section),
+			});
 
 			LightRefresh();
 		}
@@ -864,7 +867,10 @@ namespace Microsoft.UI.Xaml.Controls
 				range: count,
 				action: NotifyCollectionChangedAction.Remove,
 				elementType: CollectionChangedOperation.Element.Item
-				));
+				)
+			{
+				PrecedingItemsCount = GetPrecedingItemsCount(section),
+			});
 
 			LightRefresh();
 		}
@@ -877,10 +883,16 @@ namespace Microsoft.UI.Xaml.Controls
 				range: count,
 				action: NotifyCollectionChangedAction.Move,
 				elementType: CollectionChangedOperation.Element.Item
-				));
+				)
+			{
+				PrecedingItemsCount = GetPrecedingItemsCount(section),
+			});
 
 			LightRefresh();
 		}
+
+		private int GetPrecedingItemsCount(int section)
+			=> section == 0 ? 0 : GetFlatItemIndex(Uno.UI.IndexPath.FromRowSection(0, section));
 
 		/// <summary>
 		/// Update the display of the panel without clearing caches.

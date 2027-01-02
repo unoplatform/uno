@@ -935,6 +935,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 			UpdateItems(args);
 			(CachedAutomationPeer as ItemsControlAutomationPeer)?.OnItemsChanged(args);
+			CollectionChangeApplied?.Invoke(this, EventArgs.Empty);
 		}
 
 		/// <summary>
@@ -948,7 +949,14 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 			UpdateItems(args);
 			(CachedAutomationPeer as ItemsControlAutomationPeer)?.OnItemsChanged(args);
+			CollectionChangeApplied?.Invoke(this, EventArgs.Empty);
 		}
+
+		/// <summary>
+		/// Raised once a change of the items has been applied to the containers. Unlike the VectorChanged event of
+		/// <see cref="Items"/>, it is also raised for changes of a grouped source.
+		/// </summary>
+		internal event EventHandler CollectionChangeApplied;
 
 		internal virtual void OnGroupPropertyChanged(ICollectionViewGroup group, int groupIndex)
 		{

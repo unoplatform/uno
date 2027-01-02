@@ -15,6 +15,10 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
+#if !IS_UNIT_TESTS
+using Uno.UI.RuntimeTests.Helpers;
+using static Private.Infrastructure.TestServices;
+#endif
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 {
@@ -405,6 +409,48 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.IsTrue(indexWasExpected);
 #endif
 		}
+
+#if !IS_UNIT_TESTS
+		[TestMethod]
+		[DataRow("RemoveFirst", "a,b,d")]
+		[DataRow("RemoveLast", "a,b,c")]
+		[DataRow("InsertFirst", "a,b,new,c,d")]
+		[DataRow("RemoveFirstGroup", "c,d")]
+		[DataRow("InsertGroup", "new,a,b,c,d")]
+		public async Task When_Later_Group_Changes_Then_Containers_Keep_Their_Item(string change, string expected)
+		{
+			var first = new ObservableCollection<string> { "a", "b" };
+			var second = new ObservableCollection<string> { "c", "d" };
+			var groups = new ObservableCollection<ObservableCollection<string>> { first, second };
+			var SUT = new ListView { ItemsSource = new CollectionViewSource { Source = groups, IsSourceGrouped = true }.View };
+			await UITestHelper.Load(SUT, x => x.ContainerFromIndex(3) is not null);
+
+			switch (change)
+			{
+				case "RemoveFirst":
+					second.RemoveAt(0);
+					break;
+				case "RemoveLast":
+					second.RemoveAt(1);
+					break;
+				case "InsertFirst":
+					second.Insert(0, "new");
+					break;
+				case "RemoveFirstGroup":
+					groups.RemoveAt(0);
+					break;
+				case "InsertGroup":
+					groups.Insert(0, new ObservableCollection<string> { "new" });
+					break;
+			}
+			await WindowHelper.WaitForIdle();
+
+			var items = expected.Split(',');
+			var containers = items.Select((_, i) => SUT.ContainerFromIndex(i) as ListViewItem).ToArray();
+			Assert.AreEqual(expected, string.Join(",", containers.Select(c => c?.Content ?? "(none)")));
+			Assert.AreEqual(items.Length, containers.Distinct().Count());
+		}
+#endif
 
 		[TestMethod]
 		public void When_ItemsSource_ObservableCollection_Selection()
