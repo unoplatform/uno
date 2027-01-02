@@ -1608,6 +1608,18 @@ namespace Microsoft.UI.Xaml
 				base.InsertItem(index, item);
 			}
 
+			protected override void ClearItems()
+			{
+				// Clear raises a Reset notification with no OldItems, so the
+				// CollectionChanged handler cannot detach the removed dictionaries.
+				foreach (var item in this)
+				{
+					item._parent = null;
+				}
+
+				base.ClearItems();
+			}
+
 			protected override void SetItem(int index, ResourceDictionary item)
 			{
 				ThrowIfCycle(item);
