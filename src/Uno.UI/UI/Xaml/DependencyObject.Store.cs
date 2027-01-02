@@ -685,6 +685,16 @@ namespace Microsoft.UI.Xaml
 				var previousValue = GetValue(propertyDetails);
 				var previousPrecedence = GetCurrentHighestValuePrecedence(propertyDetails);
 
+				// As WinUI's SetEffectiveValue (VerifyCanAssociate), before anything changes; the same element again is accepted.
+				// Only a set that becomes the effective value is checked (a lower precedence value is a higher precedence).
+				if (property.RejectsElementWithParent
+					&& value is UIElement element
+					&& !ReferenceEquals(element, previousValue)
+					&& precedence <= previousPrecedence)
+				{
+					UIElement.EnsureCanBeContent(element, actualInstanceAlias);
+				}
+
 				// Coercion must be applied before we set the new value
 				// see https://github.com/unoplatform/uno/pull/12884
 				ApplyCoercion(actualInstanceAlias, propertyDetails, previousValue, value, precedence);

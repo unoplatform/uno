@@ -371,6 +371,14 @@ partial class ComboBox
 
 	private void SetContentPresenter(int index, bool forceSelectionBoxToNull = false)
 	{
+		if (index == -1 && _contentPresenter is { Content: UIElement })
+		{
+			// As WinUI: an element the selection box shows goes back to its item, and the box shows its empty content.
+			GiveBackSwappedOutContent();
+			ShowEmptyContent();
+			return;
+		}
+
 		UpdateContentPresenter(); // TODO MZ: This should not happen
 		return; // TODO MZ: This should not happen
 
@@ -569,6 +577,14 @@ partial class ComboBox
 
 	protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
 	{
+		if (item is UIElement && _contentPresenter is not null && ReferenceEquals(_contentPresenter.Content, item))
+		{
+			// Uno specific: the selection box shows an element a new container is about to take (its items were
+			// regenerated); the container takes it, and the swap below takes it back from that container.
+			m_tpSwappedOutComboBoxItem = null;
+			_contentPresenter.Content = null;
+		}
+
 		base.PrepareContainerForItemOverride(element, item);
 
 		var isDropDownOpen = IsDropDownOpen;
@@ -699,14 +715,7 @@ partial class ComboBox
 
 		m_skipFocusSuggestion = !isDropDownOpen;
 
-		var spElement = m_tpEmptyContent as UIElement;
-		if (spElement is not null)
-		{
-			int selectedIndex = SelectedIndex;
-
-			// hide default placeholder text is we open dropdown or have anything is selected.
-			spElement.Opacity = isDropDownOpen || selectedIndex >= 0 ? 0 : 1;
-		}
+		// Uno: the empty content's opacity is set where the box shows it (ShowEmptyContent).
 
 		if (m_isDropDownClosing && isDropDownOpen)
 		{
@@ -774,15 +783,7 @@ partial class ComboBox
 				SetContentPresenter(newSelectedIndex);
 			}
 
-			var spElement = m_tpEmptyContent as UIElement;
-			if (spElement is not null)
-			{
-				int selectedIndex = SelectedIndex;
-
-				// Hide the default placeholder text if we have any selected item,
-				// or show it if we don't.
-				spElement.Opacity = selectedIndex >= 0 ? 0 : 1;
-			}
+			// Uno: the empty content's opacity is set where the box shows it (ShowEmptyContent).
 
 			// When ComboBox is Editable we need to keep track of the restore index as soon as selection changes, not only
 			// on Open as non-editable ComboBox does. This allows us to revert when Selection Trigger is set to Always.

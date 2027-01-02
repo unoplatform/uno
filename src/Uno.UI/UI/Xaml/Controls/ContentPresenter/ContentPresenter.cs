@@ -584,6 +584,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	private protected override void ApplyTemplate(out bool addedVisuals)
 	{
 		SetDefaultTemplateBindings();
+		RetryPresentingContent();
 		base.ApplyTemplate(out addedVisuals);
 
 		// MUX Reference framework.cpp (CFrameworkElement::InvokeApplyTemplate): OnApplyTemplate runs from measure too.
@@ -729,10 +730,12 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		var contentTemplate = ContentTemplate;
 		var contentTemplateSelector = ContentTemplateSelector;
 
-		if (oldValue is View || newValue is View)
+		// MUX: CContentPresenter::Content only invalidates when no template is in use: a root that a template made stays and follows
+		// the new Content. Any other root is the old Content itself or the placeholder for its text, and goes.
+		if ((oldValue is View || newValue is View)
+			&& _contentTemplateRoot is { } root
+			&& (ReferenceEquals(root, oldValue) || root is ImplicitTextBlock))
 		{
-			// Make sure not to reuse the previous Content as a ContentTemplateRoot (i.e., in case there's no data template)
-			// If setting Content to a new View, recreate the template
 			ContentTemplateRoot = null;
 		}
 		else if (ContentTemplateRoot is not null)
@@ -826,6 +829,13 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 			if (previousValue != null)
 			{
+				// A dropped DataTemplate root isn't reused (pooling is off): its bindings to this presenter would otherwise
+				// still set the Content it showed into it, after a new root has taken that Content.
+				if (previousValue is UIElement droppedRoot && ReferenceEquals(droppedRoot.GetTemplatedParent(), this))
+				{
+					ClearTemplateBindingsTo(droppedRoot);
+				}
+
 				CleanupView(previousValue);
 
 				UnregisterContentTemplateRoot();
@@ -843,6 +853,25 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 			}
 
 			ReportContentTemplateRootToTemplatedParent();
+		}
+	}
+
+	private void ClearTemplateBindingsTo(UIElement element)
+	{
+		if (ReferenceEquals(element.GetTemplatedParent(), this))
+		{
+			// As on WinUI, an element shown through such a binding leaves the dropped root: the content property lets go of it.
+			element.ClearTemplateBindings(releasesElements: true);
+		}
+
+		foreach (var child in element.GetChildren())
+		{
+			ClearTemplateBindingsTo(child);
+		}
+
+		if (element is Primitives.Popup { Child: { } popupChild })
+		{
+			ClearTemplateBindingsTo(popupChild);
 		}
 	}
 
@@ -997,6 +1026,10 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		{
 			SetUpdateTemplate();
 		}
+		else if (newValue == Visibility.Collapsed)
+		{
+			RetryRefusedPresenter();
+		}
 	}
 
 	public void UpdateContentTemplateRoot() => UpdateContentTemplateRoot(resolvedTemplate: null, isTemplateResolved: false);
@@ -1031,11 +1064,32 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 			Uno.UI.TemplateUpdateSubscription.Attach(this, dataTemplate, OnCurrentTemplateUpdated);
 		}
 
+		View content = null;
+		var contentResolved = false;
+		View PresentableContent()
+		{
+			if (!contentResolved)
+			{
+				contentResolved = true;
+				content = GetPresentableContent();
+			}
+
+			return content;
+		}
+
 		// Only apply the template if it has changed
 		if (!object.Equals(dataTemplate, _dataTemplateUsedLastUpdate))
 		{
 			_dataTemplateUsedLastUpdate = dataTemplate;
-			ContentTemplateRoot = dataTemplate?.LoadContentCached(this) ?? Content as View;
+
+			// The old root lets go of an element Content first, so that the new one can take it (MUX: CContentPresenter::SetValue
+			// invalidates the tree when the selected template changes, before the next one is applied).
+			if (ContentTemplateRoot is not null)
+			{
+				ContentTemplateRoot = null;
+			}
+
+			ContentTemplateRoot = dataTemplate?.LoadContentCached(this) ?? PresentableContent();
 			if (ContentTemplateRoot != null)
 			{
 				IsUsingDefaultTemplate = false;
@@ -1051,10 +1105,10 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 			SetContentTemplateRootToPlaceholder();
 		}
 
-		if (ContentTemplateRoot == null && Content is View contentView && dataTemplate == null)
+		if (ContentTemplateRoot == null && Content is View && dataTemplate == null && PresentableContent() is { } contentView)
 		{
 			// No template and Content is a View, set it directly as root
-			ContentTemplateRoot = contentView as View;
+			ContentTemplateRoot = contentView;
 		}
 
 		IsUsingDefaultTemplate = ContentTemplateRoot is ImplicitTextBlock;
