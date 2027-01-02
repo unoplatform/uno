@@ -83,7 +83,7 @@ namespace Microsoft.UI.Xaml.Controls
 		//private bool m_bClosing;
 		private bool m_bIsOpenAsAutomaticToolTip;
 		private bool m_bCallPerformPlacementAtNextPopupOpen;
-		internal AutomaticToolTipInputMode m_inputMode = AutomaticToolTipInputMode.Mouse; // TODO Uno: This should be set from ToolTipService
+		internal AutomaticToolTipInputMode m_inputMode = AutomaticToolTipInputMode.None;
 		internal bool m_isSliderThumbToolTip;
 		private bool m_isToolTipRequestedThemeOverridden;
 #pragma warning restore CS0649
@@ -168,6 +168,7 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				ForwardOwnerThemePropertyToToolTip();
 				AttachToPopup();
+				SetPopupOpacity(1);
 				SubscribeOwnerThemeChanged();
 
 				Opened?.Invoke(this, new RoutedEventArgs(this));
@@ -194,8 +195,33 @@ namespace Microsoft.UI.Xaml.Controls
 					m_bIsOpenAsAutomaticToolTip = false;
 					ToolTipService.OnToolTipClosed(this);
 				}
+
+				if (!isOpen)
+				{
+					m_inputMode = AutomaticToolTipInputMode.None;
+				}
 			}
 		}
+
+		private protected override void OnIsEnabledChanged(IsEnabledChangedEventArgs pArgs)
+		{
+			base.OnIsEnabledChanged(pArgs);
+
+			if (IsOpen)
+			{
+				var isEnabled = IsEnabled;
+				if (isEnabled)
+				{
+					PerformPlacementInternal();
+				}
+
+				// Make the ToolTip visible if IsEnabled=True, or hidden otherwise.
+				SetPopupOpacity(isEnabled ? 1 : 0);
+			}
+		}
+
+		// TODO Uno: WinUI sets the Popup's own Opacity, but here the child is drawn by the PopupPanel.
+		private void SetPopupOpacity(double opacity) => Popup.PopupPanel.Opacity = opacity;
 
 		private void AttachToPopup()
 		{
