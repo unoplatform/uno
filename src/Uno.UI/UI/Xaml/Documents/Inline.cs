@@ -42,7 +42,7 @@ namespace Microsoft.UI.Xaml.Documents
 		private protected void InvalidateInlinesForFormatChange() => InvalidateInlines(updateText: false, inherited: true);
 
 		// A brush only colors what is drawn: RichTextBlock repaints with the new brush and keeps its layouts, as WinUI's
-		// CRichTextBlock::OnContentChanged only re-renders for a Foreground change. TextBlock lays its inlines out again.
+		// CRichTextBlock::OnContentChanged only re-renders for a Foreground change. TextBlock does the same unless it has to be laid out.
 		private protected void InvalidateInlinesForForegroundChange()
 		{
 			switch (this.GetParent())
@@ -52,6 +52,8 @@ namespace Microsoft.UI.Xaml.Documents
 					break;
 				case Block block:
 					block.InvalidateForeground();
+					break;
+				case TextBlock textBlock when textBlock.TryInvalidateForegrounds():
 					break;
 				default:
 					InvalidateInlinesForFormatChange();

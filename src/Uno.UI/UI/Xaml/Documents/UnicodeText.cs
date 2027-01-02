@@ -1276,8 +1276,11 @@ internal readonly partial struct UnicodeText : IParsedText
 	internal void UpdateForegrounds(IEnumerable<Inline> inlines, bool withContainers)
 	{
 		var i = 0;
+		var inlineIndex = 0;
 		foreach (var inline in inlines)
 		{
+			_shapedText?.UpdateForeground(inlineIndex++, inline.Foreground);
+
 			if (string.IsNullOrEmpty(inline.GetText()) && !(withContainers && inline is InlineUIContainer))
 			{
 				continue;
