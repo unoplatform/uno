@@ -26,7 +26,7 @@ internal static class MacOSActivation
 		// A managed exception unwinding into AppKit terminates the process, and this runs app Activated handlers.
 		try
 		{
-			TryReportUrl(Marshal.PtrToStringUTF8((IntPtr)url));
+			TryReportUrl(Marshal.PtrToStringUTF8((IntPtr)url), AppInstance.GetCurrent());
 		}
 		catch (Exception ex)
 		{
@@ -34,7 +34,7 @@ internal static class MacOSActivation
 		}
 	}
 
-	internal static bool TryReportUrl(string? url)
+	internal static bool TryReportUrl(string? url, AppInstance instance)
 	{
 		if (string.IsNullOrEmpty(url))
 		{
@@ -50,7 +50,6 @@ internal static class MacOSActivation
 			return false;
 		}
 
-		var instance = AppInstance.GetCurrent();
 		var previousExecutionState = instance.HasLaunched ? ApplicationExecutionState.Running : ApplicationExecutionState.NotRunning;
 
 		instance.SetOrRaiseActivation(AppActivationArguments.CreateProtocol(new ProtocolActivatedEventArgs(uri, previousExecutionState)));

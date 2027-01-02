@@ -4,6 +4,8 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using Windows.ApplicationModel.Activation;
 
@@ -70,15 +72,76 @@ public class Given_MacOSActivation
 		Assert.IsFalse(raised);
 	}
 
-	private static bool TryReportUrl(string? url)
+	[TestMethod]
+	public void When_Url_Opened_Before_Launch()
+	{
+		// AppInstance.GetCurrent() has already launched here, so a fresh instance stands in for a cold start.
+		AppInstance instance = new();
+
+		var raised = false;
+		instance.Activated += (_, _) => raised = true;
+
+		Assert.IsTrue(TryReportUrl("web+unotest://macos/cold", instance));
+
+		Assert.IsFalse(raised);
+
+		var args = instance.GetActivatedEventArgs();
+		Assert.AreEqual(ExtendedActivationKind.Protocol, args.Kind);
+
+		var protocol = args.Data as ProtocolActivatedEventArgs;
+		Assert.IsNotNull(protocol);
+		Assert.AreEqual(new Uri("web+unotest://macos/cold"), protocol!.Uri);
+		Assert.AreEqual(ApplicationExecutionState.NotRunning, protocol.PreviousExecutionState);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	public unsafe void When_Activated_Handler_Throws()
+	{
+		var instance = AppInstance.GetCurrent();
+		InvalidOperationException expected = new("Thrown by an Activated handler");
+
+		void OnActivated(object? sender, AppActivationArguments args) => throw expected;
+
+		Exception? reported = null;
+		void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+		{
+			reported = e.Exception;
+			e.Handled = true;
+		}
+
+		// An UnmanagedCallersOnly method can only be called through its native entry point, as AppKit does.
+		var callback = (delegate* unmanaged[Cdecl]<sbyte*, void>)GetActivationMethod("OnOpenUrl").MethodHandle.GetFunctionPointer();
+		var url = Marshal.StringToCoTaskMemUTF8("web+unotest://macos/throws");
+
+		instance.Activated += OnActivated;
+		Application.Current.UnhandledException += OnUnhandledException;
+		try
+		{
+			callback((sbyte*)url);
+		}
+		finally
+		{
+			Application.Current.UnhandledException -= OnUnhandledException;
+			instance.Activated -= OnActivated;
+			Marshal.FreeCoTaskMem(url);
+		}
+
+		Assert.AreSame(expected, reported);
+	}
+
+	private static bool TryReportUrl(string? url, AppInstance? instance = null)
+		=> (bool)GetActivationMethod("TryReportUrl").Invoke(null, [url, instance ?? AppInstance.GetCurrent()])!;
+
+	private static MethodInfo GetActivationMethod(string name)
 	{
 		var activationType = Type.GetType("Uno.UI.Runtime.MacOS.MacOSActivation, Uno.UI.Runtime.MacOS", throwOnError: false);
 		Assert.IsNotNull(activationType, "MacOSActivation type was not found in Uno.UI.Runtime.MacOS.");
 
-		var tryReportUrl = activationType.GetMethod("TryReportUrl", BindingFlags.NonPublic | BindingFlags.Static);
-		Assert.IsNotNull(tryReportUrl, "MacOSActivation.TryReportUrl was not found.");
+		var method = activationType.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static);
+		Assert.IsNotNull(method, $"MacOSActivation.{name} was not found.");
 
-		return (bool)tryReportUrl.Invoke(null, new object?[] { url })!;
+		return method;
 	}
 }
 #endif
