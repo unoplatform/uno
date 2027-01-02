@@ -51,30 +51,50 @@ public class Given_DependencyProperty_CacheThreading
 	public void When_Registered_During_Its_Own_Lookup_Then_Miss_Is_Not_Cached()
 	{
 		using var barrier = new Barrier(2);
+		using var registrationFailed = new CancellationTokenSource();
 
 		var registration = Task.Run(() =>
 		{
-			for (var i = 0; i < Iterations; i++)
+			try
 			{
-				Assert.IsTrue(barrier.SignalAndWait(_timeout));
-				Register(typeof(RegisteredOwner), $"Registered{i}");
-				Assert.IsTrue(barrier.SignalAndWait(_timeout));
+				for (var i = 0; i < Iterations; i++)
+				{
+					Assert.IsTrue(barrier.SignalAndWait(_timeout));
+					Register(typeof(RegisteredOwner), $"Registered{i}");
+					Assert.IsTrue(barrier.SignalAndWait(_timeout));
+				}
+			}
+			catch
+			{
+				// Releases the lookups right away, so that the test fails with this exception.
+				registrationFailed.Cancel();
+				throw;
 			}
 		});
 
-		for (var i = 0; i < Iterations; i++)
+		try
 		{
-			var name = $"Registered{i}";
-			Assert.IsTrue(barrier.SignalAndWait(_timeout));
-
-			// Looks the property up until the registration is visible, or has ended without becoming visible.
-			while (DependencyProperty.GetProperty(typeof(RegisteredOwner), name) is null && barrier.ParticipantsRemaining == 2)
+			for (var i = 0; i < Iterations; i++)
 			{
+				var name = $"Registered{i}";
+				Assert.IsTrue(barrier.SignalAndWait(_timeout, registrationFailed.Token));
+
+				// Looks the property up until the registration is visible, or has ended without becoming visible.
+				while (DependencyProperty.GetProperty(typeof(RegisteredOwner), name) is null
+					&& barrier.ParticipantsRemaining == 2
+					&& !registrationFailed.IsCancellationRequested)
+				{
+					Thread.SpinWait(1);
+				}
+
+				Assert.IsTrue(barrier.SignalAndWait(_timeout, registrationFailed.Token));
+
+				Assert.IsNotNull(DependencyProperty.GetProperty(typeof(RegisteredOwner), name), $"The lookup cached a stale miss for {name}.");
 			}
-
-			Assert.IsTrue(barrier.SignalAndWait(_timeout));
-
-			Assert.IsNotNull(DependencyProperty.GetProperty(typeof(RegisteredOwner), name), $"The lookup cached a stale miss for {name}.");
+		}
+		catch (OperationCanceledException)
+		{
+			// Rethrows the failure of the registration below.
 		}
 
 		registration.GetAwaiter().GetResult();
