@@ -260,6 +260,7 @@ namespace Microsoft.UI.Xaml.Controls
 					return;
 				}
 
+				hyperlink.Focus(FocusState.Pointer);
 				hyperlink.SetPointerPressed(e.Pointer);
 				e.Handled = true;
 				that.CompleteGesture();
