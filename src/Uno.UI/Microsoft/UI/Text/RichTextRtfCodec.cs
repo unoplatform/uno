@@ -1327,6 +1327,7 @@ namespace Microsoft.UI.Text
 					builder.Append(@"\par ");
 					break;
 				case '\n':
+				case '\v':
 					builder.Append(@"\line ");
 					break;
 				case '\t':
@@ -3515,7 +3516,7 @@ namespace Microsoft.UI.Text
 					frame.UnicodeFallbackRemaining = state.UnicodeSkipCount;
 					break;
 				case "par": AppendParsedCharacter('\r', frame, output, skipFallback: false, budget: budget); break;
-				case "line":
+				case "line": AppendParsedCharacter('\v', frame, output, skipFallback: false, budget: budget); break;
 				case "softline": AppendParsedCharacter('\n', frame, output, skipFallback: false, budget: budget); break;
 				case "tab":
 				case "cell":
