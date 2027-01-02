@@ -1610,8 +1610,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.WinAppSDK)]
-		public async Task When_GetRect_ScreenCoordinates_Apply_RasterizationScale()
+		[PlatformSensitive]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
+		public async Task When_GetPoint_ScreenCoordinates_Apply_RasterizationScale()
 		{
 			var SUT = new RichEditBox { Width = 400 };
 			WindowHelper.WindowContent = SUT;
@@ -1621,13 +1622,26 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			SUT.Document.SetText(TextSetOptions.None, "Hello world");
 			await WindowHelper.WaitForIdle();
 
-			var range = SUT.Document.GetRange(2, 5);
-			range.GetRect(PointOptions.None, out var screenRect, out _);
-			range.GetRect(PointOptions.ClientCoordinates, out var clientRect, out _);
+			SUT.Document.GetRange(2, 2).GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Top, PointOptions.None, out var screenStart);
+			SUT.Document.GetRange(5, 5).GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Top, PointOptions.None, out var screenEnd);
+			SUT.Document.GetRange(2, 2).GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Top, PointOptions.ClientCoordinates, out var clientStart);
+			SUT.Document.GetRange(5, 5).GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Top, PointOptions.ClientCoordinates, out var clientEnd);
 
 			var scale = SUT.XamlRoot.RasterizationScale;
-			Assert.AreEqual(clientRect.Width * scale, screenRect.Width, 1, "Screen width should be expressed in physical pixels.");
-			Assert.AreEqual(clientRect.Height * scale, screenRect.Height, 1, "Screen height should be expressed in physical pixels.");
+			Assert.AreEqual((clientEnd.X - clientStart.X) * scale, screenEnd.X - screenStart.X, 1, "Screen distances should be expressed in physical pixels.");
+
+			var content = (UIElement)GetGeometryScrollViewer(SUT).Content;
+			var local = content.TransformToVisual(null).TransformPoint(default);
+#if HAS_UNO
+			// XamlRoot.CoordinateConverter isn't implemented in Uno.
+			Assert.IsTrue(SUT.XamlRoot.VisualTree.ContentRoot.GetOwnerWindow().NativeWrapper.TryConvertLocalToScreen(local, out var origin));
+#else
+			var origin = SUT.XamlRoot.CoordinateConverter.ConvertLocalToScreen(local);
+#endif
+			// WinUI drops the fraction of the text origin's DIP position, so it can be up to one DIP off, plus pixel rounding.
+			var tolerance = scale + 0.5;
+			Assert.AreEqual(origin.X + clientStart.X * scale, screenStart.X, tolerance, "The point should be where the text is on the screen.");
+			Assert.AreEqual(origin.Y + clientStart.Y * scale, screenStart.Y, tolerance, "The point should be where the text is on the screen.");
 		}
 
 		[TestMethod]
@@ -1734,7 +1748,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				SUT.Document.SetText(TextSetOptions.None, "first\rsecond");
 				await WindowHelper.WaitForIdle();
 
-				var above = SUT.Document.GetRangeFromPoint(new Windows.Foundation.Point(10, -100), PointOptions.ClientCoordinates);
+				var above = SUT.Document.GetRangeFromPoint(new Windows.Foundation.Point(0, -100), PointOptions.ClientCoordinates);
 				var below = SUT.Document.GetRangeFromPoint(new Windows.Foundation.Point(250, 1000), PointOptions.ClientCoordinates);
 				var left = SUT.Document.GetRangeFromPoint(new Windows.Foundation.Point(-100, 10), PointOptions.ClientCoordinates);
 				var right = SUT.Document.GetRangeFromPoint(new Windows.Foundation.Point(1000, 10), PointOptions.ClientCoordinates);

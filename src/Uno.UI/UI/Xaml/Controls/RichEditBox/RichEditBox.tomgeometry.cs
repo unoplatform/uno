@@ -17,6 +17,10 @@ namespace Microsoft.UI.Xaml.Controls
 	// geometry match what the control renders. All helpers no-op (return false) when the view is not
 	// laid out.
 	//
+	// As RichEdit reports them on WinUI, ClientCoordinates are document coordinates relative to the text
+	// origin, so neither padding nor scrolling changes them. Without the flag, positions are screen pixels
+	// of the rendered (scrolled) text, except for GetRect, which stays in client coordinates.
+	//
 	partial class RichEditBox
 	{
 		// The caret rect of the single character position <paramref name="index"/>, in the coordinate
@@ -97,7 +101,7 @@ namespace Microsoft.UI.Xaml.Controls
 				includesFinalEndOfParagraph,
 				isSelection);
 			kind |= GetViewportClipping(local);
-			if (!TryTransformRectFromDisplaySpace(displayBlock, local, options, out var rect))
+			if (!TryTransformRectFromDisplaySpace(displayBlock, local, options | PointOptions.ClientCoordinates, out var rect))
 			{
 				result = new RichEditTextGeometryHitResult(default, kind);
 				return false;
@@ -469,28 +473,54 @@ namespace Microsoft.UI.Xaml.Controls
 			return result;
 		}
 
+		// TOM client coordinates are relative to the top-left of the text content before scrolling.
+		private UIElement GetTomClientOrigin()
+			=> (_contentElement as ScrollViewer)?.Presenter ?? (UIElement?)_contentElement ?? this;
+
+		private Point GetTomScrollOffset()
+			=> _contentElement is ScrollViewer scrollViewer
+				? new Point(scrollViewer.HorizontalOffset, scrollViewer.VerticalOffset)
+				: default;
+
+		private Rect TransformDisplayToTomClient(TextBlock displayBlock, Rect rect)
+		{
+			var origin = displayBlock.TransformToVisual(GetTomClientOrigin()).TransformBounds(rect);
+			var scroll = GetTomScrollOffset();
+			return new Rect(origin.X + scroll.X, origin.Y + scroll.Y, origin.Width, origin.Height);
+		}
+
+		// Root-relative geometry of the rendered (scrolled) text from TOM client coordinates, and back.
+		internal Rect TransformTomClientToRoot(Rect clientRect)
+		{
+			var scroll = GetTomScrollOffset();
+			return GetTomClientOrigin().TransformToVisual(null).TransformBounds(
+				new Rect(clientRect.X - scroll.X, clientRect.Y - scroll.Y, clientRect.Width, clientRect.Height));
+		}
+
+		internal bool TryTransformRootToTomClient(Point rootPoint, out Point clientPoint)
+		{
+			if (!GetTomClientOrigin().TransformToVisual(null).TryTransformInverse(rootPoint, out var rendered))
+			{
+				clientPoint = default;
+				return false;
+			}
+
+			var scroll = GetTomScrollOffset();
+			clientPoint = new Point(rendered.X + scroll.X, rendered.Y + scroll.Y);
+			return true;
+		}
+
 		private bool TryTransformRectFromDisplaySpace(TextBlock displayBlock, Rect rect, PointOptions options, out Rect transformed)
 		{
 			try
 			{
-				var clientRect = displayBlock.TransformToVisual(this).TransformBounds(rect);
-				if (_contentElement is ScrollViewer scrollViewer)
-				{
-					clientRect = new Rect(
-						clientRect.X + scrollViewer.HorizontalOffset,
-						clientRect.Y + scrollViewer.VerticalOffset,
-						clientRect.Width,
-						clientRect.Height);
-				}
-
 				if (options.HasFlag(PointOptions.ClientCoordinates))
 				{
-					transformed = clientRect;
+					transformed = TransformDisplayToTomClient(displayBlock, rect);
 					return true;
 				}
 
-				var rootRect = TransformToVisual(null).TransformBounds(clientRect);
-				return TryConvertRootToScreen(rootRect, out transformed);
+				return TryConvertRootToScreen(displayBlock.TransformToVisual(null).TransformBounds(rect), out transformed);
 			}
 			catch (Exception error) when (error is InvalidOperationException or ArgumentException)
 			{
@@ -506,13 +536,9 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (options.HasFlag(PointOptions.ClientCoordinates))
 				{
-					transformed = TransformToVisual(displayBlock).TransformPoint(point);
-					if (_contentElement is ScrollViewer screenScrollViewer)
-					{
-						transformed = new Point(
-							transformed.X - screenScrollViewer.HorizontalOffset,
-							transformed.Y - screenScrollViewer.VerticalOffset);
-					}
+					var scroll = GetTomScrollOffset();
+					transformed = GetTomClientOrigin().TransformToVisual(displayBlock).TransformPoint(
+						new Point(point.X - scroll.X, point.Y - scroll.Y));
 					return true;
 				}
 
@@ -523,12 +549,6 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 				var root = (XamlRoot?.Content as UIElement) ?? this;
 				transformed = root.TransformToVisual(displayBlock).TransformPoint(rootPoint);
-				if (_contentElement is ScrollViewer scrollViewer)
-				{
-					transformed = new Point(
-						transformed.X - scrollViewer.HorizontalOffset,
-						transformed.Y - scrollViewer.VerticalOffset);
-				}
 				return true;
 			}
 			catch (Exception error) when (error is InvalidOperationException or ArgumentException)
@@ -543,21 +563,14 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			try
 			{
-				var clientPoint = displayBlock.TransformToVisual(this).TransformPoint(point);
-				if (_contentElement is ScrollViewer scrollViewer)
-				{
-					clientPoint = new Point(
-						clientPoint.X + scrollViewer.HorizontalOffset,
-						clientPoint.Y + scrollViewer.VerticalOffset);
-				}
-
 				if (options.HasFlag(PointOptions.ClientCoordinates))
 				{
-					transformed = clientPoint;
+					var rect = TransformDisplayToTomClient(displayBlock, new Rect(point, point));
+					transformed = new Point(rect.X, rect.Y);
 					return true;
 				}
 
-				return TryConvertRootToScreen(TransformToVisual(null).TransformPoint(clientPoint), out transformed);
+				return TryConvertRootToScreen(displayBlock.TransformToVisual(null).TransformPoint(point), out transformed);
 			}
 			catch (Exception error) when (error is InvalidOperationException or ArgumentException)
 			{

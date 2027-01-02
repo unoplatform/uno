@@ -87,7 +87,7 @@ public partial class Given_RichEditBox
 				$"<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mtable>{rows}</mtable></math>");
 			await WindowHelper.WaitForIdle();
 
-			var parsed = GetMathLayout(editor, out var block);
+			var parsed = GetMathLayout(editor, out _);
 			var story = editor.Document.GetRange(0, int.MaxValue).Text;
 			var bracket = parsed.GetRectForIndex(0);
 			var firstCell = parsed.GetRectForIndex(story.IndexOf("\U0001D465", StringComparison.Ordinal));
@@ -104,8 +104,7 @@ public partial class Given_RichEditBox
 			Assert.IsGreaterThanOrEqualTo(lastCell.Bottom - firstCell.Y, bracket.Height);
 
 			// The leading quarter, not the exact center: the center is the 0/1 tie and the transform round-trip can tip it.
-			var point = block.TransformToVisual(editor).TransformPoint(
-				new Point(bracket.X + bracket.Width / 4, bracket.Y + bracket.Height / 2));
+			var point = new Point(bracket.X + bracket.Width / 4, bracket.Y + bracket.Height / 2);
 			Assert.AreEqual(0, editor.Document.GetRangeFromPoint(point, PointOptions.ClientCoordinates).StartPosition);
 			Assert.IsTrue(editor.Document.AreRunIndexesValid());
 		}

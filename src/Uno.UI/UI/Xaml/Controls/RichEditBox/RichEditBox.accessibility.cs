@@ -124,7 +124,7 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		// UIA text geometry is root-relative and follows the rendered (scrolled) text, while TOM
-		// ClientCoordinates are document-relative, so the ContentElement scroll offset is removed.
+		// ClientCoordinates are relative to the text content before scrolling.
 		internal bool TryGetAccessibilityRangeRectangles(int start, int end, out Rect[] rectangles)
 		{
 			if (!TryGetRangeRectangles(start, end, PointOptions.ClientCoordinates, out var clientRectangles))
@@ -133,17 +133,10 @@ namespace Microsoft.UI.Xaml.Controls
 				return false;
 			}
 
-			var toRoot = TransformToVisual(null);
-			var scrollOffset = GetAccessibilityScrollOffset();
 			rectangles = new Rect[clientRectangles.Length];
 			for (var i = 0; i < clientRectangles.Length; i++)
 			{
-				var rectangle = clientRectangles[i];
-				rectangles[i] = toRoot.TransformBounds(new Rect(
-					rectangle.X - scrollOffset.X,
-					rectangle.Y - scrollOffset.Y,
-					rectangle.Width,
-					rectangle.Height));
+				rectangles[i] = TransformTomClientToRoot(clientRectangles[i]);
 			}
 
 			return true;
@@ -151,24 +144,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		// The inverse mapping: a root-relative point to the ClientCoordinates GetRangeFromPoint expects.
 		internal bool TryGetAccessibilityClientPoint(Point rootPoint, out Point clientPoint)
-		{
-			if (!TransformToVisual(null).TryTransformInverse(rootPoint, out var local)
-				|| !double.IsFinite(local.X)
-				|| !double.IsFinite(local.Y))
-			{
-				clientPoint = default;
-				return false;
-			}
-
-			var scrollOffset = GetAccessibilityScrollOffset();
-			clientPoint = new Point(local.X + scrollOffset.X, local.Y + scrollOffset.Y);
-			return true;
-		}
-
-		private Point GetAccessibilityScrollOffset()
-			=> _contentElement is ScrollViewer scrollViewer
-				? new Point(scrollViewer.HorizontalOffset, scrollViewer.VerticalOffset)
-				: default;
+			=> TryTransformRootToTomClient(rootPoint, out clientPoint)
+				&& double.IsFinite(clientPoint.X)
+				&& double.IsFinite(clientPoint.Y);
 
 		internal bool IsAccessibilityRangeFocused(int start, int end)
 		{
