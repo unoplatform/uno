@@ -1,9 +1,12 @@
-using System;
+﻿using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.UI.Input.Preview.Injection;
 using Microsoft.UI.Xaml;
+using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -305,6 +308,32 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				SUT.IsOpen = false;
 				await WindowHelper.WaitForIdle();
 				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[DataRow(3, 0, 3)]
+		[DataRow(3, 2, 4)]
+		public async Task When_Primary_Commands_Have_A_Set_Size(int primary, int secondary, int expected)
+		{
+			CommandBar bar = new() { DefaultLabelPosition = CommandBarDefaultLabelPosition.Right };
+			for (var i = 0; i < primary; i++)
+			{
+				bar.PrimaryCommands.Add(new AppBarButton { Label = $"Primary {i}", Icon = new SymbolIcon(Symbol.Add) });
+			}
+			for (var i = 0; i < secondary; i++)
+			{
+				bar.SecondaryCommands.Add(new AppBarButton { Label = $"Secondary {i}" });
+			}
+			await UITestHelper.Load(bar);
+
+			var sizes = bar.PrimaryCommands.Select(c => FrameworkElementAutomationPeer.CreatePeerForElement((UIElement)c).GetSizeOfSet());
+			Assert.AreEqual(string.Join(", ", Enumerable.Repeat(expected, primary)), string.Join(", ", sizes));
+
+			if (secondary > 0)
+			{
+				var more = FrameworkElementAutomationPeer.CreatePeerForElement(bar.FindFirstDescendant<Button>("MoreButton"));
+				Assert.AreEqual($"{expected} of {expected}", $"{more.GetPositionInSet()} of {more.GetSizeOfSet()}");
 			}
 		}
 
