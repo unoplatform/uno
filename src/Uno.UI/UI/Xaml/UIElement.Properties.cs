@@ -71,7 +71,8 @@ namespace Microsoft.UI.Xaml
 		[GeneratedDependencyProperty(DefaultValue = Visibility.Visible, ChangedCallback = true, Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
 		public partial Visibility Visibility { get; set; }
 
-		[GeneratedDependencyProperty(DefaultValue = null)]
+		// Not cached: clearing the value makes the next read create a new collection.
+		[GeneratedDependencyProperty(DefaultValue = null, LocalCache = false)]
 		public partial TransitionCollection Transitions { get; set; }
 
 		/// <summary>

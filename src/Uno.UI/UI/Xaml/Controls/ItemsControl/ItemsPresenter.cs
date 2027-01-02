@@ -80,10 +80,8 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		[GeneratedDependencyProperty(ChangedCallback = true)]
+		[GeneratedDependencyProperty(DefaultValue = null, ChangedCallback = true, LocalCache = false)]
 		public partial TransitionCollection HeaderTransitions { get; set; }
-
-		private static TransitionCollection GetHeaderTransitionsDefaultValue() => new TransitionCollection();
 
 		private void OnHeaderTransitionsChanged(DependencyPropertyChangedEventArgs args)
 		{
@@ -93,10 +91,8 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		[GeneratedDependencyProperty(ChangedCallback = true)]
+		[GeneratedDependencyProperty(DefaultValue = null, ChangedCallback = true, LocalCache = false)]
 		public partial TransitionCollection FooterTransitions { get; set; }
-
-		private static TransitionCollection GetFooterTransitionsDefaultValue() => new TransitionCollection();
 
 		private void OnFooterTransitionsChanged(DependencyPropertyChangedEventArgs args)
 		{

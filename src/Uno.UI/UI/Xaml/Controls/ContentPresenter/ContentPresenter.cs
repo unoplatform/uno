@@ -830,7 +830,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 				UnregisterContentTemplateRoot();
 
-				UpdateContentTransitions(this.ContentTransitions, null);
+				UpdateContentTransitions((TransitionCollection)CheckOnDemandProperty(ContentTransitionsProperty), null);
 			}
 
 			_contentTemplateRoot = value;
@@ -839,7 +839,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 			{
 				RegisterContentTemplateRoot();
 
-				UpdateContentTransitions(null, this.ContentTransitions);
+				UpdateContentTransitions(null, (TransitionCollection)CheckOnDemandProperty(ContentTransitionsProperty));
 			}
 
 			ReportContentTemplateRootToTemplatedParent();

@@ -32,6 +32,11 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			_source = source;
 		}
 
+		// Checks without creating the on-demand collection on every child.
+		private static bool HasTransitions(IFrameworkElement element)
+			=> element is UIElement uiElement
+				&& uiElement.CheckOnDemandProperty(UIElement.TransitionsProperty) is TransitionCollection { Count: > 0 };
+
 		internal void SetInitialChildrenPositions()
 		{
 			_childsInitialPositions = GetChildrenPositionsFromSource();
@@ -45,7 +50,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		internal void AddElement(IFrameworkElement element)
 		{
-			if (element.Transitions.Safe().Any())
+			if (HasTransitions(element))
 			{
 				return;
 			}
@@ -91,7 +96,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 				//Restore the view before animating
 
-				if (child.Transitions.Safe().Any() || !_elements.Contains(child))
+				if (HasTransitions(child) || !_elements.Contains(child))
 				{
 					continue;
 				}
@@ -136,7 +141,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				var childElement = newChildPosition.Key as IFrameworkElement;
 
 				//if the element has a transitions inside or it is was removed. Do not add it to the collection of transitions.
-				if (childElement == null || childElement.Transitions.Safe().Any())
+				if (childElement == null || HasTransitions(childElement))
 				{
 					continue;
 				}
