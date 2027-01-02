@@ -131,6 +131,42 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27094")]
+		public async Task When_SelectionMode_None_And_Container_IsSelected_Set_Twice()
+		{
+			var list = new ListView
+			{
+				Width = 200,
+				Height = 300,
+				SelectionMode = ListViewSelectionMode.None,
+				ItemsSource = new[] { "A", "B", "C" },
+			};
+
+			var events = new List<string>();
+			list.SelectionChanged += (s, e) =>
+				events.Add($"+[{string.Join(",", e.AddedItems)}] -[{string.Join(",", e.RemovedItems)}]");
+
+			WindowHelper.WindowContent = list;
+			await WindowHelper.WaitForLoaded(list);
+			await UITestHelper.WaitFor(() => list.ContainerFromIndex(2) is ListViewItem { IsLoaded: true }, timeoutMS: 3000);
+
+			var a = (ListViewItem)list.ContainerFromIndex(0);
+			var b = (ListViewItem)list.ContainerFromIndex(1);
+
+			// None only blocks selection by the user: IsSelected on a container still selects, as a single selection.
+			a.IsSelected = true;
+			b.IsSelected = true;
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsFalse(a.IsSelected);
+			Assert.IsTrue(b.IsSelected);
+			Assert.AreEqual("B", list.SelectedItem);
+			Assert.AreEqual(1, list.SelectedIndex);
+			CollectionAssert.AreEqual(new[] { "+[A] -[]", "+[B] -[A]" }, events);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		public async Task ContainerIndicesAreUpdated()
 		{
 			var source = new ObservableCollection<string>();
