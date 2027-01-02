@@ -117,6 +117,7 @@ public class Win32Host : UnoPlatformHost, IApplicationHost
 		ApiExtensibility.Register(typeof(IImeTextBoxExtension), _ => Win32ImeTextBoxExtension.Instance);
 		ApiExtensibility.Register<XamlRoot>(typeof(INativeOpenGLWrapper), xamlRoot => new Win32NativeOpenGLWrapper(xamlRoot));
 
+		Win32AppTaskInfoExtension.Register();
 		AccessibilityRouter.EnsureInitialized();
 		// A Win32 bridge is enabled as soon as its window exists.
 		AccessibilityRouter.EnsureTreeNotifications();
@@ -216,6 +217,7 @@ public class Win32Host : UnoPlatformHost, IApplicationHost
 	internal static void RegisterWindow(HWND hwnd)
 	{
 		Interlocked.Increment(ref _openWindows);
+		Win32AppTaskInfoExtension.ApplyToWindow(hwnd);
 	}
 
 	internal static void UnregisterWindow(HWND hwnd)

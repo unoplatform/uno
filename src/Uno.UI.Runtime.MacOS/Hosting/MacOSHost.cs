@@ -65,6 +65,7 @@ public class MacOSHost : UnoPlatformHost, IApplicationHost
 		MacOSNativeWebViewProvider.Register();
 		MacOSMediaPlayerExtension.Register();
 		MacOSMediaPlayerPresenterExtension.Register();
+		MacOSAppTaskInfoExtension.Register();
 		MacOSSpeechRecognizerExtension.Register();
 		AccessibilityRouter.EnsureInitialized();
 		MacOSAccessibility.RegisterCallbacks();
