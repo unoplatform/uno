@@ -59,5 +59,6 @@ internal sealed class ManagedPlaceholderFont : IFont
 
 	public float GetGlyphAdvance(ushort glyph) => 0;
 
+	// Empty marks the placeholder: FrameRenderHelper keeps asking for a font until it gets a named one.
 	public string FamilyName => string.Empty;
 }
