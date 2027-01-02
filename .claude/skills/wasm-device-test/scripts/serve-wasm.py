@@ -18,6 +18,7 @@ import mimetypes
 import os
 import socket
 import sys
+import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 DEFAULT_PORT = 8123
@@ -39,6 +40,7 @@ _MIME_TYPES = {
 
 class Handler(SimpleHTTPRequestHandler):
     _seen_clients = set()
+    _seen_clients_lock = threading.Lock()
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store, must-revalidate")
@@ -48,8 +50,10 @@ class Handler(SimpleHTTPRequestHandler):
         # One page load is hundreds of requests: log only new clients, which shows whether a device
         # got through at all, and errors.
         client = self.client_address[0]
-        if client not in self._seen_clients:
+        with self._seen_clients_lock:
+            is_new = client not in self._seen_clients
             self._seen_clients.add(client)
+        if is_new:
             print(f"First request from {client}", flush=True)
         if isinstance(code, int) and code >= 400:
             print(f"{int(code)} {client} {self.path}", flush=True)
@@ -62,7 +66,7 @@ def _lan_addresses():
     """Best-effort list of addresses another device on the network could use.
 
     Excludes loopback and link-local. Virtual adapters (VPN, WSL, Hyper-V) cannot be told
-    apart reliably here, so all candidates are printed and the user picks the reachable one.
+    apart reliably here, so all are returned, the default route's address first: that is the likely one.
     """
     addresses = []
     try:

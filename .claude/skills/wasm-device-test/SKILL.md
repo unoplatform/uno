@@ -149,10 +149,11 @@ Tell the user the server is still running and offer to stop it. It holds the por
 
 ## Notes and Limitations
 
-- **HTTP only.** Browser APIs gated on a secure context (clipboard, geolocation, service workers,
-  `SharedArrayBuffer`) will not work over a plain LAN address. If the user needs
-  those, they need HTTPS with a trusted certificate or a tunnel; say so rather than debugging the
-  symptom.
+- **HTTP only.** Browser APIs gated on a secure context (clipboard, geolocation, service workers) will
+  not work over a plain LAN address. If the user needs those, they need HTTPS with a trusted certificate
+  or a tunnel; say so rather than debugging the symptom.
+- **No multithreaded builds.** They need `SharedArrayBuffer`, so a secure context plus COOP/COEP headers,
+  which this server does not send, not even on `localhost`.
 - **Same network required.** Guest/isolated Wi-Fi and many corporate networks block client-to-client
   traffic even when both devices are online. If the phone cannot connect but the desktop can, and
   the firewall rule is present, suspect AP isolation.
