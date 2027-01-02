@@ -1584,9 +1584,10 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		private float GetTargetZoomFactor(float? zoomFactor)
 		{
-			if (zoomFactor is float z && !float.IsNaN(z) && ZoomMode == ZoomMode.Enabled)
+			if (zoomFactor is float z && !float.IsNaN(z))
 			{
-				// The same bounds the presenter applies the zoom with.
+				// The same bounds the presenter applies the zoom with. ZoomMode only gates user input, so a
+				// programmatic view change zooms (and validates its offsets) whatever the ZoomMode, as in WinUI.
 				var min = Math.Max(0.1f, MinZoomFactor);
 				return Math.Clamp(z, min, Math.Max(min, MaxZoomFactor));
 			}
@@ -2003,21 +2004,12 @@ namespace Microsoft.UI.Xaml.Controls
 #nullable disable
 		partial void OnZoomModeChangedPartial(ZoomMode zoomMode)
 		{
+			// ZoomMode only gates user zoom input (pinch, Ctrl+wheel, Ctrl+/-), as in WinUI.
+			// Also called from OnApplyTemplate to seed the presenter with the Min/MaxZoomFactor range.
 			if (_presenter is ScrollContentPresenter scp)
 			{
-				switch (zoomMode)
-				{
-					case ZoomMode.Disabled:
-						// When zoom is disabled, set min/max to 1 to prevent any zooming
-						scp.OnMinZoomFactorChanged(1f);
-						scp.OnMaxZoomFactorChanged(1f);
-						break;
-					case ZoomMode.Enabled:
-						// When zoom is enabled, use the actual min/max values
-						scp.OnMinZoomFactorChanged(MinZoomFactor);
-						scp.OnMaxZoomFactorChanged(MaxZoomFactor);
-						break;
-				}
+				scp.OnMinZoomFactorChanged(MinZoomFactor);
+				scp.OnMaxZoomFactorChanged(MaxZoomFactor);
 			}
 		}
 #nullable enable

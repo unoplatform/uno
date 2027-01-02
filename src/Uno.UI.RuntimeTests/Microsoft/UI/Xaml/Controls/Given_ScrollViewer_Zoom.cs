@@ -8,6 +8,14 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
 using Microsoft.UI;
 using Windows.UI;
+#if HAS_UNO
+using Uno.Extensions;
+using Uno.UI.DevTools.Input;
+using Uno.UI.Extensions;
+using Uno.UI.RuntimeTests.Helpers;
+using Windows.System;
+using Windows.UI.Input.Preview.Injection;
+#endif
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
@@ -45,16 +53,15 @@ public class Given_ScrollViewer_Zoom
 		// Change to zoom factor 2.0
 		var result = sut.ChangeView(null, null, 2.0f, disableAnimation: true);
 		// WinUI applies the zoom asynchronously, so WaitForIdle alone can observe the old factor.
-		await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 2.0f) < 0.01f);
+		await WaitForZoomFactor(sut, 2.0f);
 
 		Assert.IsTrue(result, "ChangeView should return true");
 		Assert.AreEqual(2.0f, sut.ZoomFactor, 0.01f, "Zoom factor should be 2.0 after ChangeView");
 	}
 
 	[TestMethod]
-	// WinUI (CI WinAppSDK leg): flaky, ZoomFactor sometimes reaches the requested 2.0.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
-	public async Task When_ZoomMode_Disabled_ZoomFactor_Stays_1()
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24988")]
+	public async Task When_ZoomMode_Disabled_ChangeView_Still_Zooms()
 	{
 		var content = new Border
 		{
@@ -75,12 +82,49 @@ public class Given_ScrollViewer_Zoom
 		await TestServices.WindowHelper.WaitForLoaded(sut);
 		await TestServices.WindowHelper.WaitForIdle();
 
-		// Try to change zoom when disabled
+		// ZoomMode only blocks user zoom; programmatic ChangeView still applies the zoom factor.
+		// WinUI applies the zoom asynchronously, so WaitForIdle alone can return before ZoomFactor changes.
 		sut.ChangeView(null, null, 2.0f, disableAnimation: true);
+		await WaitForZoomFactor(sut, 2.0f);
+
+		Assert.AreEqual(2.0f, sut.ZoomFactor, 0.01f, "ChangeView should zoom even when ZoomMode is Disabled");
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24988")]
+	public async Task When_ZoomMode_Disabled_ChangeView_Offset_Uses_Target_Zoom()
+	{
+		// 500x500 content in a 200x200 viewport: scrollable is 300 at zoom 1.0 and 800 at zoom 2.0, so an offset
+		// of 600 is only reachable at the target zoom. WinUI validates the offset against the target zoom whatever
+		// the ZoomMode.
+		var content = new Border
+		{
+			Width = 500,
+			Height = 500,
+			Background = new SolidColorBrush(Colors.Green)
+		};
+
+		var sut = new ScrollViewer
+		{
+			Width = 200,
+			Height = 200,
+			ZoomMode = ZoomMode.Disabled,
+			Content = content
+		};
+
+		TestServices.WindowHelper.WindowContent = sut;
+		await TestServices.WindowHelper.WaitForLoaded(sut);
 		await TestServices.WindowHelper.WaitForIdle();
 
-		// Zoom should remain at 1.0 when ZoomMode is Disabled
-		Assert.AreEqual(1.0f, sut.ZoomFactor, 0.01f, "Zoom factor should stay 1.0 when ZoomMode is Disabled");
+		sut.ChangeView(null, 600, 2.0f, disableAnimation: true);
+		await WaitForZoomFactor(sut, 2.0f);
+		await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.VerticalOffset - 600) < 1, timeoutMS: 2000, message: "VerticalOffset did not reach 600");
+
+		// Another layout pass must not pull the offset back to the range at zoom 1.0 (300).
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(2.0f, sut.ZoomFactor, 0.01f, "ChangeView should zoom even when ZoomMode is Disabled");
+		Assert.AreEqual(600, sut.VerticalOffset, 1, "VerticalOffset should be validated against the target zoom, not zoom 1.0");
 	}
 
 	[TestMethod]
@@ -110,7 +154,7 @@ public class Given_ScrollViewer_Zoom
 		// Try to zoom below minimum
 		sut.ChangeView(null, null, 0.1f, disableAnimation: true);
 		// WinUI applies the zoom asynchronously, so WaitForIdle alone can observe the old factor.
-		await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 0.5f) < 0.01f);
+		await WaitForZoomFactor(sut, 0.5f);
 
 		// Zoom should be clamped to minimum
 		Assert.AreEqual(0.5f, sut.ZoomFactor, 0.01f, "Zoom factor should be clamped to MinZoomFactor");
@@ -143,7 +187,7 @@ public class Given_ScrollViewer_Zoom
 		// Try to zoom above maximum
 		sut.ChangeView(null, null, 10.0f, disableAnimation: true);
 		// WinUI applies the zoom asynchronously, so WaitForIdle alone can observe the old factor.
-		await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 4.0f) < 0.01f);
+		await WaitForZoomFactor(sut, 4.0f);
 
 		// Zoom should be clamped to maximum
 		Assert.AreEqual(4.0f, sut.ZoomFactor, 0.01f, "Zoom factor should be clamped to MaxZoomFactor");
@@ -193,8 +237,7 @@ public class Given_ScrollViewer_Zoom
 	}
 
 	[TestMethod]
-	// WinUI keeps the current ZoomFactor when ZoomMode becomes Disabled; Uno resets it to 1.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24988")]
 	public async Task When_ZoomMode_Changed_At_Runtime()
 	{
 		var content = new Border
@@ -220,17 +263,101 @@ public class Given_ScrollViewer_Zoom
 
 		// Zoom to 2x while enabled
 		sut.ChangeView(null, null, 2.0f, disableAnimation: true);
-		await TestServices.WindowHelper.WaitForIdle();
+		await WaitForZoomFactor(sut, 2.0f);
 		Assert.AreEqual(2.0f, sut.ZoomFactor, 0.01f, "Zoom should be 2.0 when enabled");
 
-		// Disable zoom mode - current zoom should reset to 1
+		// Disabling ZoomMode only blocks user zoom; the current zoom is kept
 		sut.ZoomMode = ZoomMode.Disabled;
 		await TestServices.WindowHelper.WaitForIdle();
 
-		// When ZoomMode is Disabled, min and max are both set to 1,
-		// which should clamp the current zoom to 1
-		Assert.AreEqual(1.0f, sut.ZoomFactor, 0.01f, "Zoom should reset to 1.0 when ZoomMode is Disabled");
+		Assert.AreEqual(2.0f, sut.ZoomFactor, 0.01f, "Zoom should stay 2.0 when ZoomMode becomes Disabled");
 	}
+
+#if HAS_UNO
+	// With ZoomMode Disabled, Min/MaxZoomFactor are no longer pinned to 1, so the ZoomMode checks in the
+	// Ctrl+wheel and Ctrl+Plus handlers are what keep the user from zooming. The Enabled rows show that the
+	// injected input does zoom, so the Disabled rows cannot pass just because the input was lost.
+	[TestMethod]
+#if !HAS_INPUT_INJECTOR
+	[Ignore("InputInjector is not supported on this platform.")]
+#endif
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24988")]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	[DataRow(ZoomMode.Enabled)]
+	[DataRow(ZoomMode.Disabled)]
+	public async Task When_Ctrl_Wheel_Zooms_Only_When_ZoomMode_Enabled(ZoomMode zoomMode)
+	{
+		var sut = await CreateLoadedZoomableScrollViewer(zoomMode);
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+		using var mouse = injector.GetMouse();
+		mouse.MoveTo(sut.GetAbsoluteBounds().GetCenter());
+		mouse.Wheel(120, VirtualKeyModifiers.Control);
+
+		await AssertUserZoom(sut, zoomMode, "Ctrl+wheel");
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24988")]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	[DataRow(ZoomMode.Enabled)]
+	[DataRow(ZoomMode.Disabled)]
+	public async Task When_Ctrl_Plus_Zooms_Only_When_ZoomMode_Enabled(ZoomMode zoomMode)
+	{
+		var sut = await CreateLoadedZoomableScrollViewer(zoomMode);
+
+		await TestServices.KeyboardHelper.PressKeySequence("$d$_ctrl#$d$_+#$u$_+#$u$_ctrl", sut);
+
+		await AssertUserZoom(sut, zoomMode, "Ctrl+Plus");
+	}
+
+	private static async Task<ScrollViewer> CreateLoadedZoomableScrollViewer(ZoomMode zoomMode)
+	{
+		var sut = new ScrollViewer
+		{
+			Width = 200,
+			Height = 200,
+			ZoomMode = zoomMode,
+			MinZoomFactor = 0.5f,
+			MaxZoomFactor = 4.0f,
+			Content = new Border
+			{
+				Width = 500,
+				Height = 500,
+				Background = new SolidColorBrush(Colors.Teal)
+			}
+		};
+
+		TestServices.WindowHelper.WindowContent = sut;
+		await TestServices.WindowHelper.WaitForLoaded(sut);
+		await TestServices.WindowHelper.WaitForIdle();
+		Assert.AreEqual(1.0f, sut.ZoomFactor, 0.001f, "Initial zoom factor should be 1.0");
+
+		return sut;
+	}
+
+	private static async Task AssertUserZoom(ScrollViewer sut, ZoomMode zoomMode, string input)
+	{
+		if (zoomMode == ZoomMode.Enabled)
+		{
+			await TestServices.WindowHelper.WaitFor(
+				() => sut.ZoomFactor > 1.05f,
+				timeoutMS: 2000,
+				message: $"{input} should zoom in when ZoomMode is Enabled");
+		}
+		else
+		{
+			await UITestHelper.WaitForIdle(waitForCompositionAnimations: true);
+			Assert.AreEqual(1.0f, sut.ZoomFactor, 0.001f, $"{input} should not zoom when ZoomMode is Disabled");
+		}
+	}
+#endif
+
+	private static async Task WaitForZoomFactor(ScrollViewer sut, float expected)
+		=> await TestServices.WindowHelper.WaitFor(
+			() => Math.Abs(sut.ZoomFactor - expected) < 0.01f,
+			timeoutMS: 2000,
+			message: $"ZoomFactor did not reach {expected}");
 
 	[TestMethod]
 	// WinUI: the zoomed extent/offsets are not reflected yet after ChangeView and WaitForIdle (reads the pre-zoom values).
