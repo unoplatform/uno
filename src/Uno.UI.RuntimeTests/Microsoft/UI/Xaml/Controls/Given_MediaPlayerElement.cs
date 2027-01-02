@@ -223,6 +223,32 @@ public partial class Given_MediaPlayerElement
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28174")]
+	public void When_SetMediaPlayer_Then_Player_Keeps_Its_Source()
+	{
+		CheckMediaPlayerExtensionAvailability();
+		var source = MediaSource.CreateFromUri(TestVideoUrl);
+		var player = new Windows.Media.Playback.MediaPlayer
+		{
+			Source = source,
+		};
+		var sut = new MediaPlayerElement();
+
+		sut.SetMediaPlayer(player);
+
+		Assert.AreSame(source, player.Source);
+
+		// A Source set on the element is still copied to the player.
+		var elementSource = MediaSource.CreateFromUri(TestVideoUrl);
+		var sutWithSource = new MediaPlayerElement { Source = elementSource };
+		var playerWithoutSource = new Windows.Media.Playback.MediaPlayer();
+
+		sutWithSource.SetMediaPlayer(playerWithoutSource);
+
+		Assert.AreSame(elementSource, playerWithoutSource.Source);
+	}
+
+	[TestMethod]
 	public async Task When_MediaPlayerElement_Added_In_Opening()
 	{
 		CheckMediaPlayerExtensionAvailability();
