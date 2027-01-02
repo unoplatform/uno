@@ -29,6 +29,8 @@ internal sealed partial class UnoWebGpuView : SurfaceView, ISurfaceHolderCallbac
 	public UnoExploreByTouchHelper ExploreByTouchHelper { get; }
 	public TextInputPlugin TextInputPlugin { get; }
 
+	private static readonly TimeSpan RenderRetryDelay = TimeSpan.FromMilliseconds(100);
+
 	private Thread? _renderThread;
 	private volatile bool _renderRequested;
 	private volatile bool _surfaceReady;
@@ -36,10 +38,18 @@ internal sealed partial class UnoWebGpuView : SurfaceView, ISurfaceHolderCallbac
 	private int _width, _height;
 	private readonly ManualResetEventSlim _renderEvent = new(false);
 	private readonly ApplicationActivity _activity;
+	private readonly ChoreographerFramePacer _framePacer;
 
 	public UnoWebGpuView(ApplicationActivity activity) : base(activity)
 	{
 		_activity = activity;
+
+		// Frames start on vsync, and the vsync time travels with the request to the render thread.
+		_framePacer = new ChoreographerFramePacer(() =>
+		{
+			_renderRequested = true;
+			_renderEvent.Set();
+		});
 
 		ExploreByTouchHelper = new UnoExploreByTouchHelper(this);
 		TextInputPlugin = new TextInputPlugin(this);
@@ -57,8 +67,7 @@ internal sealed partial class UnoWebGpuView : SurfaceView, ISurfaceHolderCallbac
 
 	public void InvalidateRender()
 	{
-		_renderRequested = true;
-		_renderEvent.Set();
+		_framePacer.RequestFrame();
 	}
 
 	protected override void OnSizeChanged(int width, int height, int oldWidth, int oldHeight)
@@ -152,7 +161,8 @@ internal sealed partial class UnoWebGpuView : SurfaceView, ISurfaceHolderCallbac
 		{
 			while (_surfaceReady && !_disposed && ReferenceEquals(Volatile.Read(ref _renderThread), Thread.CurrentThread))
 			{
-				_renderEvent.Wait(TimeSpan.FromMilliseconds(100));
+				// A request RenderFrame couldn't serve yet has no event coming for it, so it is retried on a delay.
+				_renderEvent.Wait(_renderRequested ? RenderRetryDelay : Timeout.InfiniteTimeSpan);
 				_renderEvent.Reset();
 
 				if (!_surfaceReady || _disposed || !_renderRequested)
@@ -229,7 +239,7 @@ internal sealed partial class UnoWebGpuView : SurfaceView, ISurfaceHolderCallbac
 		try
 		{
 			compositionTarget.Renderer = session.Renderer!;
-			var nativeClipPath = compositionTarget.OnNativePlatformFrameRequested(context);
+			var nativeClipPath = compositionTarget.OnNativePlatformFrameRequested(context, vsyncTimestamp: _framePacer.TakeVsyncTimestamp());
 
 			if (_activity.NativeLayerHost is { } nativeLayerHost)
 			{
@@ -377,6 +387,7 @@ internal sealed partial class UnoWebGpuView : SurfaceView, ISurfaceHolderCallbac
 			return;
 		}
 
+		_framePacer.Dispose();
 		_renderEvent.Dispose();
 	}
 
