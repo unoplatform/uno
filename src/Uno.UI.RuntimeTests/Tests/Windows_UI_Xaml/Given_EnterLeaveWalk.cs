@@ -23,6 +23,8 @@ public class Given_EnterLeaveWalk
 	[TestMethod]
 	public async Task When_Element_Enters_Tree_EnterImpl_Runs_Exactly_Once()
 	{
+		using var _ = UITestHelper.ResetWindowContent();
+
 		var leaf = new CountingBorder();
 		var middle = new CountingBorder { Child = leaf };
 		var root = new CountingBorder { Child = middle };
@@ -44,6 +46,8 @@ public class Given_EnterLeaveWalk
 	[TestMethod]
 	public async Task When_Element_Enters_Tree_Depth_Is_Parent_Plus_One()
 	{
+		using var _ = UITestHelper.ResetWindowContent();
+
 		var leaf = new Border();
 		var middle = new Border { Child = leaf };
 		var root = new Border { Child = middle };
@@ -66,6 +70,8 @@ public class Given_EnterLeaveWalk
 	[TestMethod]
 	public async Task When_Element_Added_At_Runtime_EnterImpl_Runs_Exactly_Once()
 	{
+		using var _ = UITestHelper.ResetWindowContent();
+
 		var host = new Grid();
 		await UITestHelper.Load(host, x => x.IsLoaded);
 
@@ -85,6 +91,8 @@ public class Given_EnterLeaveWalk
 	[TestMethod]
 	public async Task When_ContextFlyout_Owner_Enters_Tree_Content_Receives_Dead_Enter()
 	{
+		using var _ = UITestHelper.ResetWindowContent();
+
 		var flyoutContent = new CountingBorder();
 		var owner = new Border
 		{
@@ -101,6 +109,8 @@ public class Given_EnterLeaveWalk
 	[TestMethod]
 	public async Task When_Button_Flyout_Owner_Enters_Tree_Content_Receives_Dead_Enter()
 	{
+		using var _ = UITestHelper.ResetWindowContent();
+
 		var flyoutContent = new CountingBorder();
 		var owner = new Button
 		{
