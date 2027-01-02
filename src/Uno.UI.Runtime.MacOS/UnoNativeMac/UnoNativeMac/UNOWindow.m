@@ -1458,8 +1458,12 @@ NSEventModifierFlags _previousFlags;
 NSOperatingSystemVersion _osVersion;
 
 + (void)initialize {
-    windows = [[NSMutableSet alloc] initWithCapacity:10];
-    _osVersion = [[NSProcessInfo processInfo] operatingSystemVersion];
+    // AppKit can create a KVO subclass of UNOWindow, which runs this again.
+    // Only set up once, or the subclass would replace the set of open windows.
+    if (self == [UNOWindow class]) {
+        windows = [[NSMutableSet alloc] initWithCapacity:10];
+        _osVersion = [[NSProcessInfo processInfo] operatingSystemVersion];
+    }
 }
 
 // Borderless / title-bar-hidden NSWindows return NO from the default
