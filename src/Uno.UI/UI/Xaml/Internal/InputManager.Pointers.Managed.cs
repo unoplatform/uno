@@ -354,6 +354,9 @@ internal partial class InputManager
 						tracker.ReceivePointerWheel((double)args.CurrentPoint.Properties.MouseWheelDelta / global::Microsoft.UI.Xaml.Controls.ScrollContentPresenter.ScrollViewerDefaultMouseWheelDelta, args.CurrentPoint.Properties.IsHorizontalMouseWheel);
 					}
 
+					// The interaction trackers consumed the wheel, even at their extent. Like the managed ScrollViewer,
+					// this doesn't chain the scroll to the host page.
+					args.Handled = true;
 					return;
 				}
 
@@ -365,6 +368,10 @@ internal partial class InputManager
 
 			// First raise the event, either on the OriginalSource or on the capture owners if any
 			var result = RaiseUsingCaptures(Wheel, originalSource, routedArgs, setCursor: true);
+
+			// The enter/leave pass below re-uses (and resets) the args, but the host needs to know whether the wheel
+			// itself was handled, e.g. to let an unhandled one scroll the page hosting the app.
+			var isWheelHandled = routedArgs.Handled;
 
 			// On iOS (trackpad scroll), skip the expensive post-scroll hit-test during active scrolling.
 			// The pointer hasn't physically moved — only the content underneath has scrolled.
@@ -386,6 +393,7 @@ internal partial class InputManager
 				SetSourceCursor(originalSource);
 			}
 
+			args.Handled = isWheelHandled;
 			args.DispatchResult = result;
 		}
 
