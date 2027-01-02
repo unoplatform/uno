@@ -707,7 +707,14 @@ namespace Microsoft.UI.Text
 					}
 					else
 					{
-						SpliceRuns(start, end - start, insert.Length, sourceRange?.UsesForwardCharacterFormatting == true, unlink, unhide);
+						SpliceRuns(
+							start,
+							end - start,
+							insert.Length,
+							sourceRange?.UsesForwardCharacterFormatting == true,
+							unlink,
+							unhide,
+							isTyping: historyKind == TextHistoryKind.Typing);
 					}
 					SpliceParagraphRuns(_textBuffer, start, end - start, insert.Length);
 					_preservedRtfMetadata = _preservedRtfMetadata.ApplyEdit(start, end - start, insert.Length);

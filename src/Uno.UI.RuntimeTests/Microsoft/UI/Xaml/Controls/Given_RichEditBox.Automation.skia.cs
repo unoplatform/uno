@@ -857,7 +857,9 @@ public partial class Given_RichEditBox
 			var originalPeer = child.AutomationPeer;
 			var originalBounds = originalPeer?.GetBoundingRectangle();
 
-			sut.Document.GetRange(0, 3).Text = "two";
+			// Typed, because setting the text of a whole link removes the link.
+			sut.Document.Selection.SetRange(0, 3);
+			sut.Document.Selection.TypeText("two");
 			await WindowHelper.WaitForIdle();
 
 			var current = textProvider.DocumentRange.GetChildren().Single();
