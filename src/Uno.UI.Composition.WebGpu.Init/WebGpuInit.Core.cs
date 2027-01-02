@@ -87,7 +87,7 @@ internal sealed unsafe class WebGpuInitDevice : IWebGpuDeviceContext
 	public readonly TextureFormat ColorFormat;
 	/// <summary>A Vulkan adapter that rasterizes on the CPU (SwiftShader, lavapipe), so one frame can take seconds.</summary>
 	public bool IsSoftwareVulkan { get; private set; }
-	public WebGpuAdapterInfo AdapterInfo { get; private set; }
+	public WebGpuAdapterInfo AdapterInfo => ReadAdapterInfo(Adapter);
 	public Sampler* Smp;                     // present-blit sampler (used by the swapchain/browser contexts)
 	public JSObject JsDeviceObject;          // browser only: the live JS GPUDevice, for textures created in JS
 
@@ -206,7 +206,6 @@ internal sealed unsafe class WebGpuInitDevice : IWebGpuDeviceContext
 		CreatePresentSampler();
 		System.Console.WriteLine($"[webgpu] init device — engine={(WebGpuLoader.IsDawn ? "Dawn" : OperatingSystem.IsBrowser() ? "browser" : "wgpu-native")} library={WebGpuLoader.Source} {DescribeAdapter(Adapter, out var adapterType, out var backend)} colorFormat={ColorFormat}");
 		IsSoftwareVulkan = adapterType == AdapterType.Cpu && backend == BackendType.Vulkan;
-		AdapterInfo = ReadAdapterInfo(Adapter);
 	}
 
 	private WebGpuInitDevice(TextureFormat colorFormat, Instance* inst, Device* dev)
