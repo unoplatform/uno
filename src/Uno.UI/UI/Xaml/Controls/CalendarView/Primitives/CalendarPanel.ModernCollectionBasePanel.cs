@@ -265,6 +265,12 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 								_entries.Add(entry);
 							}
 
+							if (kind == CacheEntryKind.Recycled)
+							{
+								// The container is reused for another item without leaving the tree.
+								entry.Container.ForgetPressOnRecycle();
+							}
+
 							entry.Index = index;
 							entry.Item = item;
 

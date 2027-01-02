@@ -72,14 +72,7 @@ public partial class UIElement : global::Microsoft.UI.Xaml.DependencyObject, glo
 		typeof(global::Microsoft.UI.Xaml.UIElement),
 		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(global::Uno.UI.Helpers.Boxes.BoolBoxes.False));
 #endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty IsDoubleTapEnabledProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(IsDoubleTapEnabled), typeof(bool),
-		typeof(global::Microsoft.UI.Xaml.UIElement),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(global::Uno.UI.Helpers.Boxes.BoolBoxes.False));
-#endif
+	// Skipping already declared property IsDoubleTapEnabledProperty
 	// Skipping already declared property IsHitTestVisibleProperty
 #if __SKIA__
 	[global::Uno.NotImplemented("__SKIA__")]
@@ -307,20 +300,7 @@ public partial class UIElement : global::Microsoft.UI.Xaml.DependencyObject, glo
 		}
 	}
 #endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public bool IsDoubleTapEnabled
-	{
-		get
-		{
-			return (bool)this.GetValue(IsDoubleTapEnabledProperty);
-		}
-		set
-		{
-			this.SetValue(IsDoubleTapEnabledProperty, global::Uno.UI.Helpers.Boxes.Boxer.Box(value));
-		}
-	}
-#endif
+	// Skipping already declared property IsDoubleTapEnabled
 	// Skipping already declared property IsHitTestVisible
 #if __SKIA__
 	[global::Uno.NotImplemented("__SKIA__")]

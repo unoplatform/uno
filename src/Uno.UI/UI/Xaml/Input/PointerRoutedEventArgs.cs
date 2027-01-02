@@ -70,6 +70,11 @@ namespace Microsoft.UI.Xaml.Input
 		/// </summary>
 		internal bool IsPartOfDoubleTap { get; set; }
 
+		/// <summary>
+		/// The number GestureRecognizer gave this press, or 0 before the first UIElement saw it.
+		/// </summary>
+		internal ulong PressId { get; set; }
+
 		public VirtualKeyModifiers KeyModifiers { get; }
 
 		public Pointer Pointer { get; }

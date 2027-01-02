@@ -143,6 +143,9 @@ partial class ViewManager
 	{
 		m_owner.OnElementClearing(element);
 
+		// Uno specific: the element can be reused for another item without leaving the tree.
+		element.ForgetPressOnRecycle();
+
 		var virtInfo = ItemsRepeater.GetVirtualizationInfo(element);
 		virtInfo.MoveOwnershipToElementFactory();
 

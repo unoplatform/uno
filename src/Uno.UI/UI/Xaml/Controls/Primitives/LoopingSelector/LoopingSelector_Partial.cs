@@ -1337,6 +1337,9 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			//spItemAsLSI.As(spItemAsUI);
 			spItemAsUI = spItemAsLSI;
 
+			// Uno specific: the item can be reused for another one without leaving the tree.
+			pItem.ForgetPressOnRecycle();
+
 			_recycledItems.Push(pItem);
 
 			// Removing from the visual tree is expensive. Place offscreen instead.

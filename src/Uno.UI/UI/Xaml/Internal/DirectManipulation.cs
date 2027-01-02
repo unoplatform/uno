@@ -254,7 +254,7 @@ internal sealed class DirectManipulation : InputManager.PointerManager.IGestureR
 	public void ProcessMove(PointerRoutedEventArgs routedArgs)
 	{
 		var args = routedArgs.CoreArgs;
-		if (!IsTracking(args.CurrentPoint.Pointer)) // The IGestureRecognizer is being called for all pointers of the same type, but direct-manipulation should only process the ones that are currently tracked.
+		if (!IsTracking(args.CurrentPoint.Pointer)) // Called for every message of the press it was registered on, including once it no longer tracks the pointer (completed or inertial).
 		{
 			return;
 		}
@@ -296,7 +296,7 @@ internal sealed class DirectManipulation : InputManager.PointerManager.IGestureR
 	/// <inheritdoc />
 	public void ProcessUp(_PointerEventArgs args)
 	{
-		if (!IsTracking(args.CurrentPoint.Pointer)) // The IGestureRecognizer is being called for all pointers of the same type, but direct-manipulation should only process the ones that are currently tracked.
+		if (!IsTracking(args.CurrentPoint.Pointer)) // Called for every message of the press it was registered on, including once it no longer tracks the pointer (completed or inertial).
 		{
 			return;
 		}
@@ -332,7 +332,7 @@ internal sealed class DirectManipulation : InputManager.PointerManager.IGestureR
 	/// <inheritdoc />
 	public void ProcessCancel(_PointerEventArgs args)
 	{
-		if (!IsTracking(args.CurrentPoint.Pointer)) // The IGestureRecognizer is being called for all pointers of the same type, but direct-manipulation should only process the ones that are currently tracked.
+		if (!IsTracking(args.CurrentPoint.Pointer)) // Called for every message of the press it was registered on, including once it no longer tracks the pointer (completed or inertial).
 		{
 			return;
 		}
