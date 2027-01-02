@@ -691,10 +691,14 @@ namespace Microsoft.UI.Xaml.Controls
 			OnIsTextSelectionEnabledChangedPartial();
 		}
 
+		// Set by hosts that manage the link cursor themselves (RichEditBox shows an
+		// I-beam or arrow over links depending on Ctrl/read-only, never a hand).
+		internal bool SuppressHyperlinkCursor { get; set; }
+
 		// The cursor while hovering a hyperlink takes precedence over the text-selection I-beam,
 		// matching WinUI where the innermost element wins the cursor resolution.
 		private void UpdateProtectedCursor() =>
-			ProtectedCursor = HyperlinkOver is not null
+			ProtectedCursor = HyperlinkOver is not null && !SuppressHyperlinkCursor
 				? InputSystemCursor.Create(InputSystemCursorShape.Hand)
 				: IsTextSelectionEnabled
 					? InputSystemCursor.Create(InputSystemCursorShape.IBeam)
