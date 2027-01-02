@@ -7,7 +7,11 @@ using System.Threading.Tasks;
 using AwesomeAssertions.Execution;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -16,6 +20,7 @@ using MUXControlsTestApp.Utilities;
 using Private.Infrastructure;
 using Windows.Foundation;
 using Windows.Foundation.Metadata;
+using Windows.System;
 using Microsoft.UI;
 using Windows.UI;
 using Windows.UI.Input.Preview.Injection;
@@ -1317,6 +1322,140 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = null;
 			}
 		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(200)]
+		[DataRow(10)] // A page is never smaller than a line.
+		public async Task When_AutomationPeer_Scroll(double size)
+		{
+			var sv = new ScrollViewer
+			{
+				Width = size,
+				Height = size,
+				HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+				VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+				Content = new Border { Width = 1000, Height = 1000 },
+			};
+
+			try
+			{
+				await UITestHelper.Load(sv);
+
+				var provider = FrameworkElementAutomationPeer.CreatePeerForElement(sv).GetPattern(PatternInterface.Scroll) as IScrollProvider;
+				Assert.IsNotNull(provider);
+
+				const double line = 16;
+				var page = Math.Max(line, size);
+
+				await ScrollAndAssert(ScrollAmount.SmallIncrement, ScrollAmount.NoAmount, line, 0);
+				await ScrollAndAssert(ScrollAmount.NoAmount, ScrollAmount.SmallIncrement, line, line);
+				await ScrollAndAssert(ScrollAmount.LargeIncrement, ScrollAmount.LargeIncrement, line + page, line + page);
+				await ScrollAndAssert(ScrollAmount.SmallDecrement, ScrollAmount.SmallDecrement, page, page);
+				await ScrollAndAssert(ScrollAmount.LargeDecrement, ScrollAmount.LargeDecrement, 0, 0);
+
+				// Offsets are clamped to the scrollable range.
+				await ScrollAndAssert(ScrollAmount.LargeDecrement, ScrollAmount.SmallDecrement, 0, 0);
+
+				async Task ScrollAndAssert(ScrollAmount horizontal, ScrollAmount vertical, double expectedHorizontal, double expectedVertical)
+				{
+					provider.Scroll(horizontal, vertical);
+					await WindowHelper.WaitForIdle();
+
+					// WinUI can update the offsets only after the next frame.
+					await WindowHelper.WaitForEqual(expectedHorizontal, () => sv.HorizontalOffset);
+					await WindowHelper.WaitForEqual(expectedVertical, () => sv.VerticalOffset);
+				}
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+#if HAS_UNO // ScrollInDirection and the scroll bar handlers are internal
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(FlowDirection.LeftToRight)]
+		[DataRow(FlowDirection.RightToLeft)]
+		public async Task When_ScrollInDirection(FlowDirection flowDirection)
+		{
+			var sv = new ScrollViewer
+			{
+				Width = 200,
+				Height = 200,
+				FlowDirection = flowDirection,
+				HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+				VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+				Content = new Border { Width = 1000, Height = 1000 },
+			};
+
+			try
+			{
+				await UITestHelper.Load(sv);
+
+				sv.ChangeView(300, 300, null, disableAnimation: true);
+				await WindowHelper.WaitForIdle();
+
+				var right = flowDirection == FlowDirection.RightToLeft ? -16 : 16;
+
+				await ScrollAndAssert(VirtualKey.Right, 300 + right, 300);
+				await ScrollAndAssert(VirtualKey.Left, 300, 300);
+				await ScrollAndAssert(VirtualKey.Down, 300, 316);
+				await ScrollAndAssert(VirtualKey.Up, 300, 300);
+				await ScrollAndAssert(VirtualKey.PageDown, 300, 500);
+				await ScrollAndAssert(VirtualKey.PageUp, 300, 300);
+
+				// Home and End scroll horizontally, as in WinUI (ScrollViewer::PageHome and PageEnd).
+				await ScrollAndAssert(VirtualKey.End, sv.ScrollableWidth, 300);
+				await ScrollAndAssert(VirtualKey.Home, 0, 300);
+
+				async Task ScrollAndAssert(VirtualKey key, double expectedHorizontal, double expectedVertical)
+				{
+					sv.ScrollInDirection(key);
+					await WindowHelper.WaitForIdle();
+					sv.HorizontalOffset.Should().BeApproximately(expectedHorizontal, 1, $"{key} was pressed");
+					sv.VerticalOffset.Should().BeApproximately(expectedVertical, 1, $"{key} was pressed");
+				}
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_ScrollBar_Page_Then_Scrolls_By_Viewport()
+		{
+			// The padding makes the viewport smaller than the ScrollViewer.
+			var sv = new ScrollViewer
+			{
+				Width = 200,
+				Height = 200,
+				Padding = new Thickness(0, 30, 0, 30),
+				Content = new Border { Width = 100, Height = 1000 },
+			};
+
+			try
+			{
+				await UITestHelper.Load(sv);
+				sv.ViewportHeight.Should().BeApproximately(140, 1);
+
+				sv.OnVerticalScrollBarScrolled(sv, new ScrollEventArgs { ScrollEventType = ScrollEventType.LargeIncrement });
+				await UITestHelper.WaitForIdle(waitForCompositionAnimations: true);
+				sv.VerticalOffset.Should().BeApproximately(140, 1);
+
+				sv.OnVerticalScrollBarScrolled(sv, new ScrollEventArgs { ScrollEventType = ScrollEventType.LargeDecrement });
+				await UITestHelper.WaitForIdle(waitForCompositionAnimations: true);
+				sv.VerticalOffset.Should().BeApproximately(0, 1);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+#endif
 
 
 		[TestMethod]

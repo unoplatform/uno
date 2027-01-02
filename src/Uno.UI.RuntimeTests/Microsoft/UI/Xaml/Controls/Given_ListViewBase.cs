@@ -2429,6 +2429,150 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24714")]
+		public async Task When_Page_Keys_Not_From_Item_ListView_Scrolls()
+		{
+			var header = new Button { Content = "Header" };
+			var SUT = new ListView
+			{
+				Height = 200,
+				Header = header,
+				ItemContainerStyle = NoSpaceContainerStyle,
+				ItemTemplate = FixedSizeItemTemplate,
+				ItemsSource = Enumerable.Range(0, 100).ToArray(),
+			};
+
+			try
+			{
+				await UITestHelper.Load(SUT);
+
+				var sv = (ScrollViewer)SUT.GetTemplateChild("ScrollViewer");
+				var viewport = sv.ViewportHeight;
+				Assert.IsTrue(sv.ScrollableHeight > viewport * 3);
+
+				// Keys are raised on the ListView itself, like a key pressed while the list (not an item) has focus.
+				await PressAndAssert(KeyboardHelper.PageDown, SUT, viewport);
+				await PressAndAssert(KeyboardHelper.PageDown, SUT, viewport * 2);
+				await PressAndAssert(KeyboardHelper.PageUp, SUT, viewport);
+				await PressAndAssert(KeyboardHelper.End, SUT, sv.ScrollableHeight);
+				await PressAndAssert(KeyboardHelper.Home, SUT, 0);
+
+				// The list's header isn't an item either.
+				await PressAndAssert(KeyboardHelper.PageDown, header, viewport);
+
+				async Task PressAndAssert(Func<UIElement, Task> press, UIElement source, double expectedOffset)
+				{
+					await press(source);
+					await WindowHelper.WaitForIdle();
+					sv.VerticalOffset.Should().BeApproximately(expectedOffset, 1);
+				}
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24714")]
+		[DataRow(FlowDirection.LeftToRight)]
+		[DataRow(FlowDirection.RightToLeft)]
+		public async Task When_Page_Keys_Not_From_Item_Horizontal_ListView_Scrolls(FlowDirection flowDirection)
+		{
+			var SUT = (ListView)XamlReader.Load("""
+				<ListView
+					xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					Width="200"
+					Height="100"
+					ScrollViewer.HorizontalScrollBarVisibility="Hidden"
+					ScrollViewer.HorizontalScrollMode="Enabled"
+					ScrollViewer.VerticalScrollBarVisibility="Disabled"
+					ScrollViewer.VerticalScrollMode="Disabled">
+					<ListView.ItemsPanel>
+						<ItemsPanelTemplate>
+							<ItemsStackPanel Orientation="Horizontal" />
+						</ItemsPanelTemplate>
+					</ListView.ItemsPanel>
+				</ListView>
+				""");
+			SUT.FlowDirection = flowDirection;
+			SUT.ItemContainerStyle = NoSpaceContainerStyle;
+			SUT.ItemTemplate = FixedSizeItemTemplate;
+			SUT.ItemsSource = Enumerable.Range(0, 100).ToArray();
+
+			try
+			{
+				await UITestHelper.Load(SUT);
+
+				var sv = (ScrollViewer)SUT.GetTemplateChild("ScrollViewer");
+				var viewport = sv.ViewportWidth;
+				Assert.IsTrue(sv.ScrollableWidth > viewport * 4);
+
+				var start = viewport * 2;
+				sv.ScrollToHorizontalOffset(start);
+				await WindowHelper.WaitForIdle();
+
+				// WinUI inverts only the page keys in right-to-left (Selector::ElementScrollViewerScrollInDirection).
+				var page = flowDirection == FlowDirection.RightToLeft ? -viewport : viewport;
+
+				await PressAndAssert(KeyboardHelper.PageDown, start + page);
+				await PressAndAssert(KeyboardHelper.PageUp, start);
+				await PressAndAssert(KeyboardHelper.End, sv.ScrollableWidth);
+				await PressAndAssert(KeyboardHelper.Home, 0);
+
+				async Task PressAndAssert(Func<UIElement, Task> press, double expectedOffset)
+				{
+					await press(SUT);
+					await WindowHelper.WaitForIdle();
+					sv.HorizontalOffset.Should().BeApproximately(expectedOffset, 1);
+				}
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24714")]
+		public async Task When_Page_Keys_From_Item_Then_List_Not_Scrolled_As_A_Page()
+		{
+			var SUT = new ListView
+			{
+				Height = 200,
+				ItemContainerStyle = NoSpaceContainerStyle,
+				ItemTemplate = FixedSizeItemTemplate,
+				ItemsSource = Enumerable.Range(0, 100).ToArray(),
+			};
+
+			try
+			{
+				await UITestHelper.Load(SUT);
+
+				var sv = (ScrollViewer)SUT.GetTemplateChild("ScrollViewer");
+				var item = (ListViewItem)SUT.ContainerFromIndex(0);
+
+				// From an item these keys move the focus, which scrolls by less than one item here.
+				await KeyboardHelper.PageDown(item);
+				await WindowHelper.WaitForIdle();
+				sv.VerticalOffset.Should().BeLessThan(FixedSizeItemHeight);
+
+				// The item's key must not affect the next one, which comes from the list.
+				var offset = sv.VerticalOffset;
+				await KeyboardHelper.PageDown(SUT);
+				await WindowHelper.WaitForIdle();
+				sv.VerticalOffset.Should().BeApproximately(offset + sv.ViewportHeight, 1);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UnoPlatform)] // Especially flaky on all Skia targets #9080
 		public async Task When_SmallExtent_And_Large_List_Scroll_To_End_And_Back_Half_Size()
 		{

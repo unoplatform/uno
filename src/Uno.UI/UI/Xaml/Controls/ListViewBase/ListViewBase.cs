@@ -96,16 +96,41 @@ namespace Microsoft.UI.Xaml.Controls
 
 		protected override void OnKeyDown(KeyRoutedEventArgs args)
 		{
+			// MUX Reference ListViewBase_Partial_Interaction.cpp, OnKeyDown, tag winui3/release/2.7.2, commit 1b5b1a0cc
+			var handleEvent = m_bKeyDownArgsFromItem;
+
+			// reset the m_bKeyDownArgsFromItem variable
+			SetHandleKeyDownArgsFromItem(false /* fFromItem */);
+
 			base.OnKeyDown(args);
 
-			args.Handled = TryHandleKeyDown(args);
+			args.Handled = TryHandleKeyDown(args, handleEvent);
 		}
 
-		internal bool TryHandleKeyDown(KeyRoutedEventArgs args)
+		// Tells our KeyDown handler that the key down args came from an item so we should handle them.
+		// Otherwise we should pass them to the scroll view.
+		internal void SetHandleKeyDownArgsFromItem(bool fFromItem) => m_bKeyDownArgsFromItem = fFromItem;
+
+		private bool TryHandleKeyDown(KeyRoutedEventArgs args, bool handleEvent)
 		{
 			if (!IsEnabled)
 			{
 				return false;
+			}
+
+			if (IsInExclusiveInteraction())
+			{
+				// During an exclusive interaction (drag/drop), disable all keyboard interaction.
+				// Handle the event, since other controls don't have the necessary context around drag/drop interactions.
+				return true;
+			}
+
+			// For Keyboard home/end/page keys, if the key came from something other than an item, we scroll the ScrollViewer.
+			// TODO Uno: WinUI also ignores every other keyboard key that didn't come from an item.
+			if (!handleEvent && args.Key is VirtualKey.End or VirtualKey.Home or VirtualKey.PageUp or VirtualKey.PageDown)
+			{
+				ElementScrollViewerScrollInDirection(args.Key);
+				return true;
 			}
 
 			var focusedElement = XamlRoot is { } xamlRoot ?

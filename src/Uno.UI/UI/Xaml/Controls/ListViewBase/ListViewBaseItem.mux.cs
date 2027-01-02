@@ -856,7 +856,7 @@ partial class ListViewBaseItem
 		// instead of an item ListView will just forward the event back to the ScrollView.
 		if (!isHandled && spListView is not null)
 		{
-			// TODO Uno: ListViewBase.SetHandleKeyDownArgsFromItem not ported.
+			spListView.SetHandleKeyDownArgsFromItem(true);
 		}
 
 		if (isHandled)

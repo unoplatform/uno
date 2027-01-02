@@ -34,6 +34,9 @@ namespace Microsoft.UI.Xaml.Controls
 {
 	public partial class ScrollViewer : ContentControl, IFrameworkTemplatePoolAware
 	{
+		// Default physical amount to scroll with Up/Down/Left/Right key
+		private const double ScrollViewerLineDelta = 16.0;
+
 #pragma warning disable CS0649 // Field is never assigned to, and will always have its default value
 		private bool m_isInConstantVelocityPan;
 #pragma warning restore CS0649 // Field is never assigned to, and will always have its default value
@@ -1174,13 +1177,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 			// On Windows, ScrollViewer ignores ScrollBar's SmallChange/LargeChange values.
 			// No matter how SmallChange/LargeChange are set, ScrollViewer will always scroll by 16 (instead of SmallChange)
-			// or ScrollViewer's Height (instead of LargeChange).
+			// or the viewport's height (instead of LargeChange).
 			var (immediate, offset) = e.ScrollEventType switch
 			{
-				ScrollEventType.LargeIncrement => (false, VerticalOffset + ActualHeight),
-				ScrollEventType.LargeDecrement => (false, VerticalOffset - ActualHeight),
-				ScrollEventType.SmallIncrement => (false, VerticalOffset + 16),
-				ScrollEventType.SmallDecrement => (false, VerticalOffset - 16),
+				ScrollEventType.LargeIncrement or ScrollEventType.LargeDecrement or ScrollEventType.SmallIncrement or ScrollEventType.SmallDecrement
+					=> (false, GetScrollTargetOffset(e.ScrollEventType, VerticalOffset, e.NewValue, ViewportHeight)),
 				_ => (true, e.NewValue)
 			};
 
@@ -1203,13 +1204,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 			// On Windows, ScrollViewer ignores ScrollBar's SmallChange/LargeChange values.
 			// No matter how SmallChange/LargeChange are set, ScrollViewer will always scroll by 16 (instead of SmallChange)
-			// or ScrollViewer's Width (instead of LargeChange).
+			// or the viewport's width (instead of LargeChange).
 			var (immediate, offset) = e.ScrollEventType switch
 			{
-				ScrollEventType.LargeIncrement => (false, HorizontalOffset + ActualWidth),
-				ScrollEventType.LargeDecrement => (false, HorizontalOffset - ActualWidth),
-				ScrollEventType.SmallIncrement => (false, HorizontalOffset + 16),
-				ScrollEventType.SmallDecrement => (false, HorizontalOffset - 16),
+				ScrollEventType.LargeIncrement or ScrollEventType.LargeDecrement or ScrollEventType.SmallIncrement or ScrollEventType.SmallDecrement
+					=> (false, GetScrollTargetOffset(e.ScrollEventType, HorizontalOffset, e.NewValue, ViewportWidth)),
 				_ => (true, e.NewValue)
 			};
 
@@ -1440,13 +1439,67 @@ namespace Microsoft.UI.Xaml.Controls
 		/// Scroll content to the beginning.
 		/// </summary>
 		internal void PageHome()
-			=> HandleVerticalScroll(ScrollEventType.First);
+			=> HandleHorizontalScroll(ScrollEventType.First);
 
 		/// <summary>
 		/// Scroll content to the end.
 		/// </summary>
 		internal void PageEnd()
-			=> HandleVerticalScroll(ScrollEventType.Last);
+			=> HandleHorizontalScroll(ScrollEventType.Last);
+
+		/// <summary>
+		/// Scrolls the view in the specified direction.
+		/// </summary>
+		internal void ScrollInDirection(VirtualKey key)
+		{
+			// TODO Uno: The animated (DManip) variant is not supported.
+			var invert = FlowDirection == FlowDirection.RightToLeft;
+
+			switch (key)
+			{
+				case VirtualKey.Up:
+					LineUp();
+					break;
+				case VirtualKey.Down:
+					LineDown();
+					break;
+				case VirtualKey.Left:
+					if (invert)
+					{
+						LineRight();
+					}
+					else
+					{
+						LineLeft();
+					}
+					break;
+				case VirtualKey.Right:
+					if (invert)
+					{
+						LineLeft();
+					}
+					else
+					{
+						LineRight();
+					}
+					break;
+				case VirtualKey.PageUp:
+					PageUp();
+					break;
+				case VirtualKey.PageDown:
+					PageDown();
+					break;
+				case VirtualKey.Home:
+					PageHome();
+					break;
+				case VirtualKey.End:
+					PageEnd();
+					break;
+				default:
+					// Do nothing
+					break;
+			}
+		}
 
 		/// <summary>
 		/// The offsets a requested view is compared with: the target of an animated ChangeView that hasn't moved the view yet,
@@ -1972,7 +2025,22 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		internal void HandleVerticalScroll(ScrollEventType scrollEventType, double offset = 0)
 		{
-			//UNO TODO: Implement HandleVerticalScroll on ScrollViewer
+			// If style changes and Content cannot be found - just exit.
+			if (Presenter is null)
+			{
+				return;
+			}
+
+			var oldOffset = VerticalOffset;
+			var newOffset = GetScrollTargetOffset(scrollEventType, oldOffset, offset, ViewportHeight);
+
+			// Clamp the new offset at this stage to prevent unnecessary layout.
+			newOffset = Math.Min(ScrollableHeight, Math.Max(newOffset, 0.0));
+
+			if (!NumericExtensions.AreClose(oldOffset, newOffset))
+			{
+				ScrollToVerticalOffset(newOffset);
+			}
 		}
 
 		/// <summary>
@@ -1980,8 +2048,40 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		internal void HandleHorizontalScroll(ScrollEventType scrollEventType, double offset = 0)
 		{
-			//UNO TODO: Implement HandleHorizontalScroll on ScrollViewer
+			// If style changes and Content cannot be found - just exit.
+			if (Presenter is null)
+			{
+				return;
+			}
+
+			var oldOffset = HorizontalOffset;
+			var newOffset = GetScrollTargetOffset(scrollEventType, oldOffset, offset, ViewportWidth);
+
+			// Clamp the new offset at this stage to prevent unnecessary layout.
+			newOffset = Math.Min(ScrollableWidth, Math.Max(newOffset, 0.0));
+
+			if (!NumericExtensions.AreClose(oldOffset, newOffset))
+			{
+				ScrollToHorizontalOffset(newOffset);
+			}
 		}
+
+		// Uno specific: WinUI delegates the line and page steps to IScrollInfo, which Uno doesn't have. These are the steps
+		// of its ScrollContentPresenter implementation (LineDownImpl, PageDownImpl).
+		// TODO Uno: Not supported: panels with their own IScrollInfo steps, headers (excluded from the page size), the unclamped
+		// offsets of carousel panels, EndScroll/ThumbTrack intermediate view changes and deferred scrolling.
+		private static double GetScrollTargetOffset(ScrollEventType scrollEventType, double oldOffset, double offset, double viewport)
+			=> scrollEventType switch
+			{
+				ScrollEventType.ThumbPosition or ScrollEventType.ThumbTrack => offset,
+				ScrollEventType.LargeDecrement => oldOffset - Math.Max(ScrollViewerLineDelta, viewport),
+				ScrollEventType.LargeIncrement => oldOffset + Math.Max(ScrollViewerLineDelta, viewport),
+				ScrollEventType.SmallDecrement => oldOffset - ScrollViewerLineDelta,
+				ScrollEventType.SmallIncrement => oldOffset + ScrollViewerLineDelta,
+				ScrollEventType.First => double.MinValue,
+				ScrollEventType.Last => double.MaxValue,
+				_ => oldOffset,
+			};
 
 		/// <summary>
 		/// Determines whether this ScrollViewer is pannable.
