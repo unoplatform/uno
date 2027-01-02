@@ -31,7 +31,8 @@ namespace Uno.UI.Runtime {
 		}
 
 		private setCanvasSize() {
-			var scale = window.devicePixelRatio || 1;
+			// A float, as the managed scale is: in double precision, 315px at 1.1 would round to the other side.
+			var scale = Math.fround(window.devicePixelRatio || 1);
 			var rect = document.documentElement.getBoundingClientRect();
 			var width = rect.width;
 			var height = rect.height;
