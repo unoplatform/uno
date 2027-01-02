@@ -19,6 +19,11 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		void SeekAlignedToLastTick(TimeSpan offset);
 		void SkipToFill();
 		void Deactivate();
+
+		/// <summary>
+		/// Ends the timeline at a time of its parent's iteration, which can be before its own end. It then holds the value of that time.
+		/// </summary>
+		void HoldAt(TimeSpan time);
 		void RegisterListener(ITimelineListener storyboard);
 		void UnregisterListener(ITimelineListener storyboard);
 	}

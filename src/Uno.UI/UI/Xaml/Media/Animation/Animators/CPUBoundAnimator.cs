@@ -146,7 +146,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				_endTimer.Tick += OnEndTimerTick;
 			}
 
-			_endTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(0, StartDelay + Duration - _elapsed.ElapsedMilliseconds));
+			// A timer can't wait for more than 49 days. The tick arms it again when it is early.
+			var remaining = Math.Max(0, StartDelay + Duration - _elapsed.ElapsedMilliseconds);
+			_endTimer.Interval = TimeSpan.FromMilliseconds(Math.Min(remaining, TimeSpan.MillisecondsPerDay));
 			_endTimer.Start();
 		}
 
@@ -194,6 +196,12 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		protected void OnFrame(object sender, object e)
 		{
+			if (!IsRunning)
+			{
+				// CompositionTarget.Rendering still calls a handler that was removed earlier in the same frame.
+				return;
+			}
+
 			var elapsed = _elapsed.ElapsedMilliseconds;
 
 			if (elapsed < StartDelay)
@@ -235,6 +243,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				Update?.Invoke(this, EventArgs.Empty);
 			}
 		}
+
+		/// <inheritdoc />
+		public object GetValueAt(long playTime) => playTime >= Duration ? _to : GetUpdatedValue(playTime, _from, _to);
 
 		protected abstract T GetUpdatedValue(long frame, T from, T to);
 

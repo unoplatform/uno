@@ -65,6 +65,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		void ITimeline.Deactivate() => _animationImplementation.Deactivate();
 
+		void ITimeline.HoldAt(TimeSpan time) => _animationImplementation.HoldAt(time);
+
 		private protected override void Dispose(bool disposing)
 		{
 			if (disposing)

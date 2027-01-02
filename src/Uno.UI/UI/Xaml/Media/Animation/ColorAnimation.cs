@@ -110,6 +110,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		void ITimeline.Deactivate() => _animationImplementation.Deactivate();
 
+		void ITimeline.HoldAt(TimeSpan time) => _animationImplementation.HoldAt(time);
+
 		/// <summary>
 		/// Dispose the Double animation.
 		/// </summary>

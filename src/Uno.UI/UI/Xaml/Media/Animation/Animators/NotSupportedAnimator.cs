@@ -57,6 +57,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			this.Log().Error("NotSupportedAnimator.SetEasingFunction");
 		}
 
+		public object GetValueAt(long playTime) => AnimatedValue;
+
 		public event EventHandler AnimationEnd;
 
 		public event EventHandler AnimationPause;

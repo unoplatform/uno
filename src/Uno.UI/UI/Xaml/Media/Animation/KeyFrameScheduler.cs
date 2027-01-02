@@ -203,6 +203,12 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				(_frameSubscription ??= new SerialDisposable()).Disposable = frameSubscription;
 			}
 
+			if (_state != States.Running)
+			{
+				// The frame has stopped it.
+				return;
+			}
+
 			if (duration > TimeSpan.Zero)
 			{
 				ScheduleNextFrame(duration);
