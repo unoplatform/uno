@@ -7,21 +7,12 @@ using Windows.Foundation;
 using Windows.UI.Core;
 using Microsoft.UI.Xaml.Controls;
 using Uno.UI.Hosting;
+using static Uno.UI.Runtime.X11.X11PointerButtons;
 
 namespace Uno.UI.Runtime.X11;
 
 internal partial class X11PointerInputSource
 {
-	private const int LEFT = 1;
-	private const int MIDDLE = 2;
-	private const int RIGHT = 3;
-	private const int SCROLL_UP = 4;
-	private const int SCROLL_DOWN = 5;
-	private const int SCROLL_LEFT = 6;
-	private const int SCROLL_RIGHT = 7;
-	private const int XButton1 = 8;
-	private const int XButton2 = 9;
-
 	private Point _mousePosition;
 	private int _pressedButtons; // // bit 0 is not used
 
@@ -57,7 +48,7 @@ internal partial class X11PointerInputSource
 	public void ProcessButtonPressedEvent(XButtonEvent ev)
 	{
 		_mousePosition = new Point(ev.x, ev.y);
-		_pressedButtons = (byte)(_pressedButtons | 1 << ev.button);
+		_pressedButtons = Press(_pressedButtons, ev.button);
 
 		var args = CreatePointerEventArgsFromCurrentState(ev.time, ev.state, ev.window);
 
@@ -94,7 +85,7 @@ internal partial class X11PointerInputSource
 		}
 
 		_mousePosition = new Point(ev.x, ev.y);
-		_pressedButtons = (byte)(_pressedButtons & ~(1 << ev.button));
+		_pressedButtons = Release(_pressedButtons, ev.button);
 
 		var args = CreatePointerEventArgsFromCurrentState(ev.time, ev.state, ev.window);
 		X11XamlRootHost.QueueAction(_host, () => RaisePointerReleased(args));
@@ -113,13 +104,7 @@ internal partial class X11PointerInputSource
 	/// </summary>
 	private PointerPoint CreatePointFromCurrentState(IntPtr time)
 	{
-		var properties = new PointerPointProperties
-		{
-			// TODO: fill this comprehensively
-			IsLeftButtonPressed = (_pressedButtons & (1 << LEFT)) != 0,
-			IsMiddleButtonPressed = (_pressedButtons & (1 << MIDDLE)) != 0,
-			IsRightButtonPressed = (_pressedButtons & (1 << RIGHT)) != 0
-		};
+		var properties = CreateMouseProperties(_pressedButtons);
 
 		var scale = ((IXamlRootHost)_host).RootElement?.XamlRoot is { } root
 			? root.RasterizationScale
