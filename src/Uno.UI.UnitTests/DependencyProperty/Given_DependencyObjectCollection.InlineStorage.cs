@@ -204,14 +204,14 @@ namespace Uno.UI.Tests.BinderTests
 		}
 
 		[TestMethod]
-		public void When_Spilled_Then_Removed_Back_To_Inline_Size()
+		public void When_Spilled_Then_Shrunk_Keeps_Content()
 		{
 			var items = CreateItems(5);
 			var SUT = CreateCollection(items);
 
 			for (var i = 0; i < 4; i++)
 			{
-				Assert.IsTrue(SUT.Remove(items[0 + i]));
+				Assert.IsTrue(SUT.Remove(items[i]));
 			}
 
 			AssertContent(SUT, items[4]);
@@ -231,6 +231,56 @@ namespace Uno.UI.Tests.BinderTests
 			}
 
 			AssertContent(SUT, reAdded);
+		}
+
+		[TestMethod]
+		[DataRow(0)]
+		[DataRow(1)]
+		[DataRow(2)]
+		[DataRow(3)]
+		[DataRow(5)]
+		public void When_ReplaceRange_Of_Any_Position_And_Size(int initialCount)
+		{
+			for (var index = 0; index <= initialCount; index++)
+			{
+				for (var count = 0; count <= initialCount - index; count++)
+				{
+					for (var replacementCount = 0; replacementCount <= 4; replacementCount++)
+					{
+						var items = CreateItems(initialCount);
+						var replacement = CreateItems(replacementCount);
+						var SUT = CreateCollection(items);
+						var changes = new List<CollectionChange>();
+						SUT.VectorChanged += (s, e) => changes.Add(e.CollectionChange);
+
+						SUT.ReplaceRange(index, count, replacement);
+
+						var removed = items.Skip(index).Take(count).ToArray();
+						var expected = items.Take(index).Concat(replacement).Concat(items.Skip(index + count)).ToArray();
+						AssertContent(SUT, expected);
+						Assert.IsTrue(expected.All(item => ReferenceEquals(item.GetParent(), SUT)));
+						Assert.IsTrue(removed.All(item => item.GetParent() is null));
+						CollectionAssert.AreEqual(
+							count + replacementCount == 0 ? Array.Empty<CollectionChange>() : new[] { CollectionChange.Reset },
+							changes);
+					}
+				}
+			}
+		}
+
+		[TestMethod]
+		public void When_ReplaceRange_Keeps_Some_Items()
+		{
+			var items = CreateItems(2);
+			var added = CreateItems(2);
+			var SUT = CreateCollection(items);
+
+			// The first item stays in place, and the third one no longer fits inline.
+			SUT.ReplaceRange(0, 2, new DependencyObject[] { items[0], added[0], added[1] });
+
+			AssertContent(SUT, items[0], added[0], added[1]);
+			Assert.AreSame(SUT, items[0].GetParent());
+			Assert.IsNull(items[1].GetParent());
 		}
 
 		[TestMethod]
