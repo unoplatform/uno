@@ -69,6 +69,30 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
+		private List<object> GetVisibleItems() => ModernPanelLayouter?.GetVisibleItems();
+
+		// Like ModernCollectionBasePanel::OnCollectionReset in WinUI, which anchors on the first item that was on screen
+		// and is still in the items, and goes back to the start when there is none. Uno keeps the offset instead of the
+		// anchor's position. With no realized item on screen (nothing laid out since the last refresh, or a header that
+		// fills the viewport), there is nothing to judge by: keep the offset.
+		private void ScrollToStartIfAllGone(List<object> visibleItems)
+		{
+			if (visibleItems is not { Count: > 0 })
+			{
+				return;
+			}
+
+			foreach (var item in visibleItems)
+			{
+				if (IndexFromItem(item) >= 0)
+				{
+					return;
+				}
+			}
+
+			ModernPanelLayouter?.ScrollToStart();
+		}
+
 		private void AddGroup(int groupIndexInView)
 		{
 			Refresh();

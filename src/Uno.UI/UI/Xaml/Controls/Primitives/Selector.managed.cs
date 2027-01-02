@@ -33,6 +33,16 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			}
 		}
 
+		/// <summary>
+		/// The layout of the items panel when it is an <see cref="ItemsStackPanel"/>, Uno's counterpart of WinUI's
+		/// ModernCollectionBasePanel. WinUI's VirtualizingStackPanel and CarouselPanel keep their offset when the items change.
+		/// </summary>
+		private protected VirtualizingPanelLayout ModernPanelLayouter => ItemsPanelRoot is ItemsStackPanel ? VirtualizingPanel?.GetLayouter() : null;
+
+		// Like ModernCollectionBasePanel::RefreshImpl in WinUI: new items start from the top.
+		partial void OnItemsSourceReplacedPartial()
+			=> ModernPanelLayouter?.ScrollToStart();
+
 		// Scrolls a realized container into view, or has the virtualizing panel bring the item in.
 		private protected void ScrollIntoViewManaged(object item, ScrollIntoViewAlignment alignment)
 		{

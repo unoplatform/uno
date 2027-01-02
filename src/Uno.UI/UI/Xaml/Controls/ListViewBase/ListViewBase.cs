@@ -1285,8 +1285,10 @@ namespace Microsoft.UI.Xaml.Controls
 
 					break;
 				case NotifyCollectionChangedAction.Reset:
+					var visibleItems = GetVisibleItems();
 					CleanUpAllContainers();
 					Refresh();
+					ScrollToStartIfAllGone(visibleItems);
 					break;
 			}
 
