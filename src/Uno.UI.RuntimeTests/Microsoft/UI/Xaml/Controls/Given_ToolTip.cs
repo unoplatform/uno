@@ -1813,12 +1813,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			{
 				await UITestHelper.Load(new Grid { Width = 500, Height = 400, Children = { owner } }, x => x.IsLoaded);
 
-				// Opened by keyboard focus, which places the tooltip next to its owner rather than at the pointer.
-				owner.Focus(FocusState.Keyboard);
-				await UITestHelper.WaitFor(() => toolTip.IsOpen, timeoutMS: 5000, message: "The tooltip did not open on focus.");
+				// Opened by the app, as ColorPickerSlider does: WinUI closes one opened by ToolTipService when its owner moves.
+				toolTip.IsOpen = true;
 				await TestServices.WindowHelper.WaitForLoaded(toolTip);
 				await TestServices.WindowHelper.WaitForIdle();
-				var before = toolTip.TransformToVisual(null).TransformPoint(default).X;
+				Assert.AreEqual(GetCenterX(owner), GetCenterX(toolTip), 2, "The tooltip should open centered on its owner.");
 
 				owner.Margin = new Thickness(250, 200, 0, 0);
 				await TestServices.WindowHelper.WaitForIdle();
@@ -1828,8 +1827,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				toolTip.IsEnabled = true;
 				await TestServices.WindowHelper.WaitForIdle();
 
-				var after = toolTip.TransformToVisual(null).TransformPoint(default).X;
-				Assert.AreEqual(before + 150, after, 1);
+				Assert.AreEqual(GetCenterX(owner), GetCenterX(toolTip), 2, "The tooltip should move to its owner's new position.");
 			}
 			finally
 			{
@@ -1883,6 +1881,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				return opacity;
 			}
 		}
+#endif
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/20572")]
@@ -1894,29 +1893,40 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			{
 				await UITestHelper.Load(picker);
 
-				var slider = (ColorPickerSlider)picker.FindName("ThirdDimensionSlider");
-				slider.Focus(FocusState.Keyboard);
-				await UITestHelper.WaitFor(() => VisualTreeHelper.GetOpenPopupsForXamlRoot(picker.XamlRoot).Any(p => p.Child is ToolTip));
-				var toolTip = (ToolTip)VisualTreeHelper.GetOpenPopupsForXamlRoot(picker.XamlRoot).First(p => p.Child is ToolTip).Child;
-				await TestServices.WindowHelper.WaitForIdle();
-				var before = toolTip.TransformToVisual(null).TransformPoint(default).X;
+				var slider = (ColorPickerSlider)MUXControlsTestApp.Utilities.VisualTreeUtils.FindVisualChildByName(picker, "ThirdDimensionSlider");
+				var thumb = (Thumb)MUXControlsTestApp.Utilities.VisualTreeUtils.FindVisualChildByName(slider, "HorizontalThumb");
+				var toolTip = (ToolTip)ToolTipService.GetToolTip(thumb);
 
+				slider.Focus(FocusState.Keyboard);
+				await UITestHelper.WaitFor(() => toolTip.IsOpen);
+				await TestServices.WindowHelper.WaitForLoaded(toolTip);
+				await TestServices.WindowHelper.WaitForIdle();
+				var thumbBefore = GetCenterX(thumb);
+				Assert.AreEqual(thumbBefore, GetCenterX(toolTip), 2, "The tooltip should open centered on the thumb.");
+
+				var thumbBeforeLastStep = thumbBefore;
 				for (var value = slider.Maximum; value >= slider.Maximum / 2; value -= 5)
 				{
+					thumbBeforeLastStep = GetCenterX(thumb);
 					slider.Value = value;
 					await TestServices.WindowHelper.WaitForIdle();
 				}
 
-				var after = toolTip.TransformToVisual(null).TransformPoint(default).X;
-				Assert.IsTrue(after < before - 20, $"The tooltip should follow the thumb (before: {before}, after: {after}).");
+				Assert.IsTrue(GetCenterX(thumb) < thumbBefore - 20, "The thumb should have moved.");
+				Assert.IsTrue(toolTip.IsOpen);
+
+				// WinUI places the tooltip before the thumb's own layout, so it can be one step behind.
+				var lastStep = thumbBeforeLastStep - GetCenterX(thumb);
+				Assert.AreEqual(GetCenterX(thumb), GetCenterX(toolTip), lastStep + 2, "The tooltip should follow the thumb.");
 			}
 			finally
 			{
-				VisualTreeHelper.CloseAllPopups(TestServices.WindowHelper.XamlRoot);
 				TestServices.WindowHelper.WindowContent = null;
 			}
 		}
-#endif
+
+		private static double GetCenterX(FrameworkElement element)
+			=> element.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(element.ActualWidth / 2, 0)).X;
 
 		private static async Task<WeakReference> HoverToolTipOwnerThenLeaveBeforeOpening(ContentControl root, Mouse mouse)
 		{
