@@ -3721,7 +3721,11 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 							{
 								IEventSymbol? eventSymbol = null;
 								var declaringTypeSymbol = FindType(member.Member.DeclaringType);
-								if (
+								if (declaringTypeSymbol is null)
+								{
+									GenerateError(writer, $"The type '{member.Member.DeclaringType}' could not be found", member);
+								}
+								else if (
 									!IsType(declaringTypeSymbol, objectDefinitionType)
 									|| IsAttachedProperty(member)
 									|| (eventSymbol = _metadataHelper.FindEventType(declaringTypeSymbol, member.Member.Name)) != null
