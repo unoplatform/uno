@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
@@ -8,6 +9,8 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using MUXControlsTestApp.Utilities;
 using Private.Infrastructure;
 using SamplesApp.UITests;
 using Uno.UI.RuntimeTests.Helpers;
@@ -21,6 +24,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 	public sealed partial class ThrowingElement : FrameworkElement
 	{
 		public ThrowingElement() => throw new Exception("Inner exception");
+	}
+
+	public partial class DerivedCommandBarOverflowPresenter : CommandBarOverflowPresenter
+	{
+	}
+
+	public partial class DerivedListBoxItem : ListBoxItem
+	{
 	}
 
 	[TestClass]
@@ -274,6 +285,68 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			}
 		}
 #endif
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/4396")]
+		[DataRow(nameof(Button))]
+		[DataRow(nameof(CommandBarOverflowPresenter))]
+		[DataRow(nameof(ListBoxItem))]
+		[DataRow(nameof(MenuFlyoutSeparator))]
+		public async Task When_Explicit_Style_Sets_Only_Background_Then_Default_Template_Is_Kept(string controlType)
+		{
+			(Control SUT, Func<Control, bool> HasDefaultTemplate) testCase = controlType switch
+			{
+				nameof(Button) => (new Button(), x => x.FindVisualChildByName("ContentPresenter") is not null),
+				nameof(CommandBarOverflowPresenter) => (new CommandBarOverflowPresenter(), x => x.FindVisualChildByName("LayoutRoot") is not null),
+				nameof(ListBoxItem) => (new ListBoxItem(), x => x.FindVisualChildByName("LayoutRoot") is not null),
+				nameof(MenuFlyoutSeparator) => (new MenuFlyoutSeparator(), x => VisualTreeUtils.FindVisualChildByType<Rectangle>(x) is not null),
+				_ => throw new ArgumentOutOfRangeException(nameof(controlType)),
+			};
+			var SUT = testCase.SUT;
+			SUT.Style = new Style(SUT.GetType())
+			{
+				Setters = { new Setter(Control.BackgroundProperty, new SolidColorBrush(Colors.Red)) },
+			};
+
+			try
+			{
+				await UITestHelper.Load(new Border { Width = 200, Height = 100, Child = SUT });
+
+				Assert.AreEqual(Colors.Red, (SUT.Background as SolidColorBrush)?.Color);
+				Assert.IsTrue(testCase.HasDefaultTemplate(SUT), "The default template should be kept under the explicit style");
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/4396")]
+		[DataRow(nameof(DerivedCommandBarOverflowPresenter))]
+		[DataRow(nameof(DerivedListBoxItem))]
+		public async Task When_Subclass_Sets_No_DefaultStyleKey_Then_Base_Default_Style_Is_Used(string controlType)
+		{
+			Control SUT = controlType switch
+			{
+				nameof(DerivedCommandBarOverflowPresenter) => new DerivedCommandBarOverflowPresenter(),
+				nameof(DerivedListBoxItem) => new DerivedListBoxItem(),
+				_ => throw new ArgumentOutOfRangeException(nameof(controlType)),
+			};
+
+			try
+			{
+				await UITestHelper.Load(new Border { Width = 200, Height = 100, Child = SUT });
+
+				Assert.IsNotNull(SUT.FindVisualChildByName("LayoutRoot"));
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
 
 		[TestMethod]
 		[RunsOnUIThread]

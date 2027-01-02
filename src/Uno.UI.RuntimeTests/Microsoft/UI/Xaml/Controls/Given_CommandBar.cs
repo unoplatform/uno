@@ -1,7 +1,9 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.UI.Input.Preview.Injection;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Uno.UI.RuntimeTests.Helpers;
 using Microsoft.UI.Xaml.Controls;
@@ -9,6 +11,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Uno.UI.RuntimeTests.MUX.Helpers;
+using MUXControlsTestApp.Utilities;
 using static Private.Infrastructure.TestServices;
 using Uno.UI.DevTools.Input;
 
@@ -299,6 +302,56 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				Assert.IsFalse(SUT.IsOpen);
 				Assert.IsFalse(GetOverflowPopup(SUT).IsOpen);
+			}
+			finally
+			{
+				SUT.IsOpen = false;
+				await WindowHelper.WaitForIdle();
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/4396")]
+		public async Task When_OverflowPresenterStyle_Sets_Only_Background_Then_Background_Is_Drawn()
+		{
+			var SUT = new CommandBar
+			{
+				CommandBarOverflowPresenterStyle = new Style(typeof(CommandBarOverflowPresenter))
+				{
+					Setters = { new Setter(Control.BackgroundProperty, new SolidColorBrush(Colors.Red)) }
+				},
+				SecondaryCommands =
+				{
+					new AppBarButton { Label = "About" },
+					new AppBarButton { Label = "Sign out" }
+				}
+			};
+
+			await UITestHelper.Load(SUT);
+
+			try
+			{
+				SUT.IsOpen = true;
+
+				CommandBarOverflowPresenter presenter = null;
+				await WindowHelper.WaitFor(() =>
+				{
+					presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot)
+						.SelectMany(popup => VisualTreeUtils.FindVisualChildrenByType<CommandBarOverflowPresenter>(popup.Child))
+						.FirstOrDefault();
+					return presenter is { ActualHeight: > 0 };
+				});
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreSame(SUT.CommandBarOverflowPresenterStyle, presenter.Style);
+
+				// The opening animation moves the presenter through its RenderTransform, which doesn't affect a screenshot of its child.
+				var templateRoot = (FrameworkElement)VisualTreeHelper.GetChild(presenter, 0);
+				// The items are transparent at rest, so the background shows beside their labels.
+				var screenshot = await UITestHelper.ScreenShot(templateRoot);
+				ImageAssert.HasColorAt(screenshot, screenshot.Width - 10, screenshot.Height / 2, Colors.Red, tolerance: 3);
 			}
 			finally
 			{
