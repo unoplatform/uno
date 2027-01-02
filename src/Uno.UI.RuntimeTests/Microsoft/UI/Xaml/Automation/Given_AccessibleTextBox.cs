@@ -685,6 +685,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		{
 			var textBox = new TextBox { AcceptsReturn = acceptsReturn, Text = "Hello" };
 
+			using var _ = SimulateAndroidBrowser(false);
 			await UITestHelper.Load(textBox);
 			textBox.GetOrCreateAutomationPeer();
 
@@ -693,6 +694,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			await UITestHelper.WaitForIdle();
 
 			Assert.AreEqual("off", GetSemanticAttribute(textBox, "autocomplete"));
+			Assert.IsFalse(SemanticElementHasAttribute(textBox, "name"));
 		}
 
 		/// <summary>
@@ -717,6 +719,166 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 			Assert.AreEqual(expected, GetSemanticAttribute(textBox, "autocomplete"));
 			Assert.AreEqual("input-1", GetSemanticAttribute(textBox, "name"));
+		}
+
+		/// <summary>
+		/// An InputScope with an autofill token lets the browser offer the user's saved address. The name keeps typed text
+		/// out of the form history, which a token turns back on. Every other TextBox keeps autocomplete off.
+		/// </summary>
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		[DataRow(InputScopeNameValue.EmailSmtpAddress, true, false, "email")]
+		[DataRow(InputScopeNameValue.TelephoneNumber, true, false, "tel")]
+		[DataRow(InputScopeNameValue.EmailSmtpAddress, false, false, "off")]
+		[DataRow(InputScopeNameValue.EmailSmtpAddress, true, true, "off")]
+		[DataRow(InputScopeNameValue.Url, true, false, "off")]
+		[DataRow(InputScopeNameValue.Search, true, false, "off")]
+		public async Task When_TextBox_Has_InputScope_Then_Dom_Input_Has_Autofill_Token(InputScopeNameValue scope, bool isTextPredictionEnabled, bool acceptsReturn, string expected)
+		{
+			var textBox = new TextBox { InputScope = CreateInputScope(scope), IsTextPredictionEnabled = isTextPredictionEnabled, AcceptsReturn = acceptsReturn };
+			using var _ = SimulateAndroidBrowser(false);
+			await LoadWithSemanticElement(textBox);
+
+			AssertAutofill(textBox, expected);
+		}
+
+		/// <summary>
+		/// The browser fills every empty field of an autofill section at once, so two boxes on a page must not share one.
+		/// </summary>
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Two_TextBoxes_Have_InputScope_Then_Dom_Inputs_Have_Own_Autofill_Section()
+		{
+			var email = new TextBox { InputScope = CreateInputScope(InputScopeNameValue.EmailSmtpAddress) };
+			var phone = new TextBox { InputScope = CreateInputScope(InputScopeNameValue.TelephoneNumber) };
+
+			await UITestHelper.Load(new StackPanel { Children = { email, phone } });
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(email) && SemanticElementExists(phone), timeoutMS: 5000, message: "Timed out waiting for the semantic inputs to be created.");
+			await UITestHelper.WaitForIdle();
+
+			var emailTokens = GetSemanticAttribute(email, "autocomplete").Split(' ');
+			var phoneTokens = GetSemanticAttribute(phone, "autocomplete").Split(' ');
+			CollectionAssert.AreEqual(new[] { "section-" + GetSemanticElementId(email), "email" }, emailTokens);
+			CollectionAssert.AreEqual(new[] { "section-" + GetSemanticElementId(phone), "tel" }, phoneTokens);
+			Assert.AreNotEqual(emailTokens[0], phoneTokens[0]);
+		}
+
+		/// <summary>
+		/// The semantic input follows later changes of the properties its autofill depends on.
+		/// </summary>
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_TextBox_InputScope_Changes_Then_Dom_Input_Autofill_Is_Updated()
+		{
+			var textBox = new TextBox();
+			using var _ = SimulateAndroidBrowser(false);
+			await LoadWithSemanticElement(textBox);
+			AssertAutofill(textBox, "off");
+
+			textBox.InputScope = CreateInputScope(InputScopeNameValue.EmailSmtpAddress);
+			await UITestHelper.WaitForIdle();
+			AssertAutofill(textBox, "email");
+
+			textBox.IsTextPredictionEnabled = false;
+			await UITestHelper.WaitForIdle();
+			AssertAutofill(textBox, "off");
+
+			textBox.IsTextPredictionEnabled = true;
+			textBox.InputScope = CreateInputScope(InputScopeNameValue.TelephoneNumber);
+			await UITestHelper.WaitForIdle();
+			AssertAutofill(textBox, "tel");
+
+			textBox.InputScope = CreateInputScope(InputScopeNameValue.Default);
+			await UITestHelper.WaitForIdle();
+			AssertAutofill(textBox, "off");
+		}
+
+		/// <summary>
+		/// On Android, a token leaves the keyboard's suggestions on, and turning text prediction off still turns them off.
+		/// </summary>
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		[DataRow(InputScopeNameValue.Default, "on", "input-1")]
+		[DataRow(InputScopeNameValue.EmailSmtpAddress, "email", AutofillInputName)]
+		public async Task When_IsTextPredictionEnabled_Changes_On_Android_Browser_Then_Dom_Input_Is_Updated(InputScopeNameValue scope, string expected, string expectedName)
+		{
+			var textBox = new TextBox { InputScope = CreateInputScope(scope) };
+			expected = expected == "on" ? expected : GetAutofillValue(textBox, expected);
+
+			using var _ = SimulateAndroidBrowser();
+			await LoadWithSemanticElement(textBox);
+			Assert.AreEqual(expected, GetSemanticAttribute(textBox, "autocomplete"));
+			Assert.AreEqual(expectedName, GetSemanticAttribute(textBox, "name"));
+
+			textBox.IsTextPredictionEnabled = false;
+			await UITestHelper.WaitForIdle();
+			Assert.AreEqual("off", GetSemanticAttribute(textBox, "autocomplete"));
+			Assert.AreEqual("input-1", GetSemanticAttribute(textBox, "name"));
+
+			textBox.IsTextPredictionEnabled = true;
+			await UITestHelper.WaitForIdle();
+			Assert.AreEqual(expected, GetSemanticAttribute(textBox, "autocomplete"));
+			Assert.AreEqual(expectedName, GetSemanticAttribute(textBox, "name"));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_RichEditBox_IsTextPredictionEnabled_Changes_On_Android_Browser_Then_Dom_Input_Is_Updated()
+		{
+			var richEditBox = new RichEditBox();
+
+			using var _ = SimulateAndroidBrowser();
+			await LoadWithSemanticElement(richEditBox);
+			Assert.AreEqual("on", GetSemanticAttribute(richEditBox, "autocomplete"));
+
+			richEditBox.IsTextPredictionEnabled = false;
+			await UITestHelper.WaitForIdle();
+			Assert.AreEqual("off", GetSemanticAttribute(richEditBox, "autocomplete"));
+		}
+
+		/// <summary>
+		/// A PasswordBox shares the TextBox code that reports these changes, and must not get a TextBox's autofill.
+		/// </summary>
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_PasswordBox_InputScope_Changes_Then_Dom_Input_Autofill_Is_Unchanged()
+		{
+			var passwordBox = new PasswordBox();
+			await LoadWithSemanticElement(passwordBox);
+			var expected = GetSemanticAttribute(passwordBox, "autocomplete");
+
+			passwordBox.InputScope = CreateInputScope(InputScopeNameValue.EmailSmtpAddress);
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreEqual(expected, GetSemanticAttribute(passwordBox, "autocomplete"));
+			Assert.IsFalse(SemanticElementHasAttribute(passwordBox, "name"));
+		}
+
+		private const string AutofillInputName = "input-730915482";
+
+		private static InputScope CreateInputScope(InputScopeNameValue scope) => new() { Names = { new InputScopeName(scope) } };
+
+		// Each input is a section of its own, so an accepted suggestion doesn't fill other boxes.
+		private static string GetAutofillValue(TextBox textBox, string token) => $"section-{GetSemanticElementId(textBox)} {token}";
+
+		private static void AssertAutofill(TextBox textBox, string expected)
+		{
+			Assert.AreEqual(expected == "off" ? expected : GetAutofillValue(textBox, expected), GetSemanticAttribute(textBox, "autocomplete"));
+			if (expected == "off")
+			{
+				Assert.IsFalse(SemanticElementHasAttribute(textBox, "name"));
+			}
+			else
+			{
+				Assert.AreEqual(AutofillInputName, GetSemanticAttribute(textBox, "name"));
+			}
 		}
 
 		/// <summary>

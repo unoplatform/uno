@@ -800,6 +800,7 @@ namespace Uno.UI.Runtime {
 			selectionIsBackward: boolean,
 			isSpellCheckEnabled: boolean,
 			isTextPredictionEnabled: boolean,
+			autofillToken: string,
 			isFocusable: boolean
 		): void {
 			let element: HTMLInputElement | HTMLTextAreaElement;
@@ -810,11 +811,10 @@ namespace Uno.UI.Runtime {
 				element = document.createElement('input');
 				element.type = password ? 'password' : 'text';
 			}
-			if (!password) {
-				BrowserInputHelper.disableFormHistory(element, isTextPredictionEnabled);
-			}
-
 			this.applyCommonStyles(element, x, y, width, height, handle);
+			if (!password) {
+				BrowserInputHelper.disableFormHistory(element, isTextPredictionEnabled, autofillToken);
+			}
 
 			Accessibility.updateElementFocusability(element, isFocusable);
 
@@ -1108,6 +1108,16 @@ namespace Uno.UI.Runtime {
 				const spellcheck = isSpellCheckEnabled && element.getAttribute('type') !== 'password';
 				element.spellcheck = spellcheck;
 				element.setAttribute('spellcheck', String(spellcheck));
+			}
+		}
+
+		/**
+		 * Updates the browser's autofill and keyboard suggestions for a text input element.
+		 */
+		public static updateTextBoxAutofill(handle: number, isTextPredictionEnabled: boolean, autofillToken: string): void {
+			const element = document.getElementById(`uno-semantics-${handle}`) as HTMLInputElement | HTMLTextAreaElement;
+			if (element && (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') && element.type !== 'password') {
+				BrowserInputHelper.disableFormHistory(element, isTextPredictionEnabled, autofillToken);
 			}
 		}
 

@@ -25,6 +25,7 @@ using Uno.Foundation.Logging;
 using Uno.Helpers;
 using Uno.UI.Dispatching;
 using Uno.UI.Extensions;
+using static Uno.UI.Xaml.Controls.InputScopeExtensions;
 
 namespace Uno.UI.Runtime;
 
@@ -4116,12 +4117,22 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 	protected override void OnTextControlStateChanged(UIElement element)
 	{
-		if (element is RichEditBox richEditBox && HasSemanticElement(element.Visual.Handle))
+		if (!HasSemanticElement(element.Visual.Handle))
+		{
+			return;
+		}
+
+		if (element is RichEditBox richEditBox)
 		{
 			UpdateRichEditBoxValueAndSelection(richEditBox);
 			NativeMethods.UpdateTextBoxReadOnly(element.Visual.Handle, richEditBox.IsReadOnly);
 			NativeMethods.UpdateTextBoxPlaceholder(element.Visual.Handle, richEditBox.PlaceholderText ?? string.Empty);
 			NativeMethods.UpdateTextBoxSpellCheck(element.Visual.Handle, richEditBox.IsSpellCheckEnabled);
+			NativeMethods.UpdateTextBoxAutofill(element.Visual.Handle, richEditBox.IsTextPredictionEnabled, string.Empty);
+		}
+		else if (element is TextBox textBox)
+		{
+			NativeMethods.UpdateTextBoxAutofill(element.Visual.Handle, textBox.IsTextPredictionEnabled, textBox.InputScope.ToAutofillToken());
 		}
 	}
 
@@ -4244,6 +4255,9 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateTextBoxSpellCheck")]
 		internal static partial void UpdateTextBoxSpellCheck(IntPtr handle, bool isSpellCheckEnabled);
+
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateTextBoxAutofill")]
+		internal static partial void UpdateTextBoxAutofill(IntPtr handle, bool isTextPredictionEnabled, string autofillToken);
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateTextBoxPlaceholder")]
 		internal static partial void UpdateTextBoxPlaceholder(IntPtr handle, string placeholder);

@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using static Uno.UI.Xaml.Controls.InputScopeExtensions;
 
 namespace Uno.UI.Runtime;
 
@@ -392,6 +393,7 @@ internal static partial class SemanticElementFactory
 		var selectionIsBackward = false;
 		var isSpellCheckEnabled = false;
 		var isTextPredictionEnabled = true;
+		var autofillToken = "";
 
 		if (peer.GetPattern(PatternInterface.Value) is IValueProvider valueProvider)
 		{
@@ -409,6 +411,7 @@ internal static partial class SemanticElementFactory
 				selectionEnd = Math.Max(selectionStart, Math.Min(textBox.SelectionStart + textBox.SelectionLength, value.Length));
 				isSpellCheckEnabled = textBox.IsSpellCheckEnabled;
 				isTextPredictionEnabled = host.IsTextPredictionEnabled;
+				autofillToken = host.InputScope.ToAutofillToken();
 			}
 			else if (feap.Owner is RichEditBox richEditBox)
 			{
@@ -442,6 +445,7 @@ internal static partial class SemanticElementFactory
 			selectionIsBackward,
 			isSpellCheckEnabled,
 			isTextPredictionEnabled,
+			autofillToken,
 			isFocusable);
 
 		// Set native placeholder on the input element
@@ -1619,7 +1623,7 @@ internal static partial class SemanticElementFactory
 		internal static partial void CreateRadioElement(IntPtr parentHandle, IntPtr handle, int? index, float x, float y, float width, float height, bool isChecked, string? label, string? groupName, bool isFocusable);
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.createTextBoxElement")]
-		internal static partial void CreateTextBoxElement(IntPtr parentHandle, IntPtr handle, int? index, float x, float y, float width, float height, string value, bool multiline, bool password, bool isReadOnly, int selectionStart, int selectionEnd, bool selectionIsBackward, bool isSpellCheckEnabled, bool isTextPredictionEnabled, bool isFocusable);
+		internal static partial void CreateTextBoxElement(IntPtr parentHandle, IntPtr handle, int? index, float x, float y, float width, float height, string value, bool multiline, bool password, bool isReadOnly, int selectionStart, int selectionEnd, bool selectionIsBackward, bool isSpellCheckEnabled, bool isTextPredictionEnabled, string autofillToken, bool isFocusable);
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.createComboBoxElement")]
 		internal static partial void CreateComboBoxElement(IntPtr parentHandle, IntPtr handle, int? index, float x, float y, float width, float height, bool expanded, string? selectedValue, bool isFocusable);

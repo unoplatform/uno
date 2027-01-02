@@ -107,6 +107,7 @@ partial class RichEditBox
 		var owner = (RichEditBox)sender;
 		owner._textBoxView?.UpdateProperties();
 		ImeSessionCoordinator.UpdateSession(owner, ImeSessionUpdate.TextPrediction);
+		Uno.Helpers.UIElementAccessibilityHelper.NotifyTextControlStateChanged(owner);
 	}
 
 	private static void OnInputScopeChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)

@@ -42,4 +42,15 @@ internal static class InputScopeExtensions
 
 		return inputModeValue;
 	}
+
+	/// <summary>
+	/// Returns the HTML autofill token for the scopes where browsers offer the user's saved address, or an empty string.
+	/// </summary>
+	internal static string ToAutofillToken(this InputScope? scope)
+		=> scope?.GetFirstInputScopeNameValue() switch
+		{
+			InputScopeNameValue.EmailSmtpAddress => "email",
+			InputScopeNameValue.TelephoneNumber => "tel",
+			_ => "",
+		};
 }
