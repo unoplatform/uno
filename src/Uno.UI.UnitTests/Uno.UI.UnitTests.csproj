@@ -101,6 +101,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<None Include="..\SamplesApp\SamplesApp.Samples\Assets\Fonts\OpenSans\OpenSans.ttf" Link="Assets\OpenSans.ttf" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<PRIResource Include="**\*.resw" />
 	</ItemGroup>
 	<ItemGroup>

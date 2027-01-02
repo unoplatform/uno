@@ -33,6 +33,7 @@
 
 	<ItemGroup>
 		<Compile Include="..\Uno.UI.Composition.Managed\HarfBuzzShapingOptions.cs" Link="Composition\Uno\Drawing\HarfBuzzShapingOptions.cs" />
+		<Compile Include="..\Uno.UI.Composition.Managed\VariableFontAxes.cs" Link="Composition\Uno\Drawing\VariableFontAxes.cs" />
 	</ItemGroup>
 
 	<ItemGroup>
