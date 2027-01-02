@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -28,6 +29,7 @@ public class Given_BrowserPointerInputSource
 	private const int PointerDown = 1 << 2;
 	private const int PointerUp = 1 << 3;
 	private const int ButtonsLeft = 1; // left button or touch contact
+	private const int Wheel = 1 << 7;
 	private const int ButtonsX1 = 8; // back button held
 	private const int ButtonsX2 = 16; // forward button held
 	private const int UpdateLeft = 0; // left button or touch contact updated
@@ -112,7 +114,145 @@ public class Given_BrowserPointerInputSource
 #endif
 	}
 
-	private static PointerEventArgs RaiseNativePointerEvent(byte @event, int buttons, int buttonUpdate, Windows.Devices.Input.PointerDeviceType deviceType, double pointerId)
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24703")]
+	public void When_WheelDeltaIsFractional_Then_AccumulatesAcrossEvents()
+	{
+		// Four consecutive trackpad ticks of 0.4 CSS px each (deltaMode=PIXEL). Each event reports the
+		// raw fractional delta as-is (unlike Win32/X11, where the OS already accumulates fractional
+		// notches into an int before delivering the message), so the source must carry the remainder
+		// across events instead of truncating every event to 0.
+		var deltas = RaiseWheelEvents(wheelDeltaX: 0, wheelDeltaY: -0.4, count: 4);
+
+		// 0.4+0.4+0.4+0.4 = 1.6px total: the third tick is the first to cross a whole unit (1), and the
+		// leftover 0.6 remainder isn't enough to cross another one, so only one event carries a delta.
+		CollectionAssert.AreEqual(new[] { 1 }, deltas);
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24703")]
+	public void When_HorizontalWheelDeltaIsFractional_Then_AccumulatesAcrossEvents()
+	{
+		var deltas = RaiseWheelEvents(wheelDeltaX: 0.4, wheelDeltaY: 0, count: 4);
+
+		CollectionAssert.AreEqual(new[] { 1 }, deltas);
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24703")]
+	[DataRow(true)]
+	[DataRow(false)]
+	public void When_WheelDelta_Held_Back_Then_Result_Follows_Last_Raised_Event(bool handled)
+	{
+		// The third tick is the first one raised, and the ones after it only add to the remainder.
+		var results = new List<int>();
+		RaiseWheelEvents(wheelDeltaX: 0, wheelDeltaY: -0.4, count: 4, handled, results);
+		RaiseWheelEvents(wheelDeltaX: 0.4, wheelDeltaY: 0, count: 4, handled, results);
+
+		const int Ok = 0;
+		const int PreventDefault = 2;
+		var raised = handled ? PreventDefault : Ok;
+
+		// Until the app has seen a wheel event, the browser must not act on the input it has not received yet.
+		CollectionAssert.AreEqual(
+			new[] { PreventDefault, PreventDefault, raised, raised, PreventDefault, PreventDefault, raised, raised },
+			results);
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24703")]
+	public void When_Modifiers_Change_Then_Held_Back_WheelDelta_Ignores_Last_Result()
+	{
+		// An app that only handles Ctrl+wheel. Its ticks must not zoom the page while they are held back.
+		var type = ResolveBrowserPointerInputSourceType();
+		var source = CreateUninitializedSource(type);
+		TypedEventHandler<object, PointerEventArgs> handler = (_, e) => e.Handled = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control);
+
+		var wheelChanged = type.GetEvent("PointerWheelChanged")!;
+		wheelChanged.AddEventHandler(source, handler);
+
+		var results = new List<int>();
+		try
+		{
+			results.Add(RaiseWheelEvent(type, source, wheelDeltaX: 0, wheelDeltaY: -1));
+			for (var i = 0; i < 3; i++)
+			{
+				results.Add(RaiseWheelEvent(type, source, wheelDeltaX: 0, wheelDeltaY: -0.4, ctrl: true));
+			}
+		}
+		finally
+		{
+			// Without Ctrl, so the modifier state synced from the events does not leak to other tests.
+			results.Add(RaiseWheelEvent(type, source, wheelDeltaX: 0, wheelDeltaY: -0.4));
+			wheelChanged.RemoveEventHandler(source, handler);
+		}
+
+		const int Ok = 0;
+		const int PreventDefault = 2;
+		CollectionAssert.AreEqual(new[] { Ok, PreventDefault, PreventDefault, PreventDefault, PreventDefault }, results);
+	}
+
+	private static List<int> RaiseWheelEvents(double wheelDeltaX, double wheelDeltaY, int count, bool handled = false, List<int>? results = null)
+	{
+		var type = ResolveBrowserPointerInputSourceType();
+		var source = CreateUninitializedSource(type);
+
+		var deltas = new List<int>();
+		TypedEventHandler<object, PointerEventArgs> handler = (_, e) =>
+		{
+			deltas.Add(e.CurrentPoint.Properties.MouseWheelDelta);
+			e.Handled = handled;
+		};
+
+		var wheelChanged = type.GetEvent("PointerWheelChanged")!;
+		wheelChanged.AddEventHandler(source, handler);
+
+		try
+		{
+			for (var i = 0; i < count; i++)
+			{
+				var result = RaiseWheelEvent(type, source, wheelDeltaX, wheelDeltaY);
+				results?.Add(result);
+			}
+		}
+		finally
+		{
+			wheelChanged.RemoveEventHandler(source, handler);
+		}
+
+		return deltas;
+	}
+
+	private static int RaiseWheelEvent(Type type, object source, double wheelDeltaX, double wheelDeltaY, bool ctrl = false)
+	{
+		var onNativeEvent = type.GetMethod("OnNativeEvent", BindingFlags.NonPublic | BindingFlags.Static)!;
+		return (int)onNativeEvent.Invoke(null, new object[]
+		{
+			source,
+			(byte)Wheel,
+			/* timestamp */ 0d,
+			/* deviceType */ (int)Windows.Devices.Input.PointerDeviceType.Mouse,
+			/* pointerId */ 1d,
+			/* x */ 0d,
+			/* y */ 0d,
+			ctrl,
+			/* shift */ false,
+			/* alt */ false,
+			/* meta */ false,
+			/* buttons */ 0,
+			/* buttonUpdate */ 0,
+			/* pressure */ 0.5d,
+			wheelDeltaX,
+			wheelDeltaY,
+			/* hasRelatedTarget */ false,
+		})!;
+	}
+
+	private static Type ResolveBrowserPointerInputSourceType()
 	{
 		var type =
 			Type.GetType("Uno.UI.Runtime.BrowserPointerInputSource, Uno.UI")
@@ -120,8 +260,16 @@ public class Given_BrowserPointerInputSource
 
 		Assert.IsNotNull(type, "BrowserPointerInputSource type was not found in the loaded WASM assemblies.");
 
-		// Bypass the constructor: it calls into JS to register the source, which we don't want from a test.
-		var source = RuntimeHelpers.GetUninitializedObject(type);
+		return type!;
+	}
+
+	// Bypass the constructor: it calls into JS to register the source, which we don't want from a test.
+	private static object CreateUninitializedSource(Type type) => RuntimeHelpers.GetUninitializedObject(type);
+
+	private static PointerEventArgs RaiseNativePointerEvent(byte @event, int buttons, int buttonUpdate, Windows.Devices.Input.PointerDeviceType deviceType, double pointerId)
+	{
+		var type = ResolveBrowserPointerInputSourceType();
+		var source = CreateUninitializedSource(type);
 
 		PointerEventArgs? captured = null;
 		TypedEventHandler<object, PointerEventArgs> handler = (_, e) => captured = e;

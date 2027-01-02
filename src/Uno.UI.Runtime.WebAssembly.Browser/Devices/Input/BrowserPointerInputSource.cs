@@ -29,6 +29,16 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 	private ulong _bootTime;
 	private PointerPoint? _lastPoint;
 
+	// The browser reports raw fractional CSS-pixel wheel deltas on every event (unlike Win32/X11, where
+	// the OS already accumulates fractional notches into an int before delivering the message), so a
+	// per-axis accumulator is needed to avoid dropping sub-unit deltas. See WheelDeltaAccumulator.
+	private WheelDeltaAccumulator _verticalWheelAccumulator;
+	private WheelDeltaAccumulator _horizontalWheelAccumulator;
+
+	// Whether the last raised wheel event came back unhandled, which also decides for the ticks that are held back.
+	private bool _isLastWheelUnhandled;
+	private VirtualKeyModifiers _lastWheelModifiers;
+
 #pragma warning disable CS0067 // Some event are not raised on skia browser ... yet!
 	public event TypedEventHandler<object, Windows.UI.Core.PointerEventArgs>? PointerCaptureLost;
 #pragma warning restore CS0067 // Some event are not raised on skia browser ... yet!
@@ -117,7 +127,9 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 			KeyboardStateTracker.SyncModifierState(VirtualKey.Control, ctrl);
 			KeyboardStateTracker.SyncModifierState(VirtualKey.Shift, shift);
 
-			var properties = GetProperties(pointerType, isInRange, (HtmlPointerButtonsState)buttons, (HtmlPointerButtonUpdate)buttonUpdate, wheel: (false, -wheelDeltaY), pressure);
+			// Needed here for the properties below; 0 for anything but a wheel event, which leaves the remainder as it is.
+			var verticalWheelDelta = that._verticalWheelAccumulator.Accumulate(-wheelDeltaY);
+			var properties = GetProperties(pointerType, isInRange, (HtmlPointerButtonsState)buttons, (HtmlPointerButtonUpdate)buttonUpdate, wheel: (false, verticalWheelDelta), pressure);
 
 			var point = new PointerPoint(frameId, ts, pointerDevice, pointerIdentifier.Id, position, position, isInContact, properties);
 			var args = new PointerEventArgs(point, keyModifiers);
@@ -148,21 +160,35 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 					break;
 
 				case HtmlPointerEvent.wheel:
-					if (wheelDeltaY is not 0)
+					if (that._lastWheelModifiers != keyModifiers)
+					{
+						// The app may handle the wheel only with some modifiers (e.g. zoom on Ctrl+wheel), so the last result no longer applies.
+						that._lastWheelModifiers = keyModifiers;
+						that._isLastWheelUnhandled = false;
+					}
+
+					if (verticalWheelDelta is not 0)
 					{
 						that.PointerWheelChanged?.Invoke(that, args);
+						that._isLastWheelUnhandled = !args.Handled;
 					}
 
 					if (wheelDeltaX is not 0)
 					{
-						properties = GetProperties(pointerType, isInRange, (HtmlPointerButtonsState)buttons, (HtmlPointerButtonUpdate)buttonUpdate, wheel: (true, wheelDeltaX), pressure);
-						point = new PointerPoint(frameId, ts, pointerDevice, pointerIdentifier.Id, position, position, isInContact, properties);
-						args = new PointerEventArgs(point, keyModifiers);
+						var horizontalWheelDelta = that._horizontalWheelAccumulator.Accumulate(wheelDeltaX);
+						if (horizontalWheelDelta is not 0)
+						{
+							properties = GetProperties(pointerType, isInRange, (HtmlPointerButtonsState)buttons, (HtmlPointerButtonUpdate)buttonUpdate, wheel: (true, horizontalWheelDelta), pressure);
+							point = new PointerPoint(frameId, ts, pointerDevice, pointerIdentifier.Id, position, position, isInContact, properties);
+							args = new PointerEventArgs(point, keyModifiers);
 
-						that.PointerWheelChanged?.Invoke(that, args);
+							that.PointerWheelChanged?.Invoke(that, args);
+							that._isLastWheelUnhandled = !args.Handled;
+						}
 					}
 
-					break;
+					// A tick too small to be raised must not reach the browser (e.g. zoom on Ctrl+wheel) if the app handles the wheel.
+					return (int)(that._isLastWheelUnhandled ? HtmlEventDispatchResult.Ok : HtmlEventDispatchResult.PreventDefault);
 
 				case HtmlPointerEvent.pointercancel:
 					that.PointerCancelled?.Invoke(that, args);
@@ -380,7 +406,7 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 		bool isInRange,
 		HtmlPointerButtonsState buttons,
 		HtmlPointerButtonUpdate buttonUpdate,
-		(bool isHorizontalWheel, double delta) wheel,
+		(bool isHorizontalWheel, int delta) wheel,
 		double pressure)
 	{
 		var props = new PointerPointProperties
@@ -394,7 +420,7 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 			IsXButton2Pressed = buttons.HasFlag(HtmlPointerButtonsState.X2),
 			IsEraser = buttons.HasFlag(HtmlPointerButtonsState.Eraser),
 			IsHorizontalMouseWheel = wheel.isHorizontalWheel,
-			MouseWheelDelta = (int)wheel.delta
+			MouseWheelDelta = wheel.delta
 		};
 
 		switch (deviceType)
