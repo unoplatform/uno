@@ -451,8 +451,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			if (!cancel && canCancel)
 			{
-				var flyout = _openFlyouts.SkipWhile(f => f != this).Skip(1).FirstOrDefault();
-				flyout?.Hide(true);
+				HideChildFlyouts();
 			}
 
 			if (!cancel)
@@ -510,12 +509,44 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 					Closed?.Invoke(this, EventArgs.Empty);
 					_isClosedPending = false;
 
-					if (_openFlyouts.Count > 0)
-					{
-						_openFlyouts[0].Hide();
-					}
+					HideChildFlyouts();
 				});
 			}
+		}
+
+		private void HideChildFlyouts()
+		{
+			if (_openFlyouts.Count == 0 || (_openFlyouts.Count == 1 && _openFlyouts[0] == this))
+			{
+				return;
+			}
+
+			// Hide changes _openFlyouts, and this flyout is already out of it when called from the Closed callback
+			foreach (var flyout in _openFlyouts.ToArray())
+			{
+				if (flyout != this && flyout.IsPlacedInside(this))
+				{
+					flyout.Hide(canCancel: true);
+				}
+			}
+		}
+
+		private bool IsPlacedInside(FlyoutBase other)
+		{
+			if (other._popup?.Child is not { } presenter)
+			{
+				return false;
+			}
+
+			for (DependencyObject node = Target; node is not null; node = VisualTreeHelper.GetParent(node))
+			{
+				if (node == presenter)
+				{
+					return true;
+				}
+			}
+
+			return false;
 		}
 
 		public void ShowAt(FrameworkElement placementTarget)
