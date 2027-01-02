@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -58,15 +59,16 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				checkBox.IsChecked = true;
 
+				// Layout rounding gives 100.19 at a scale of 2.625, for example.
 				await WindowHelper.WaitFor(
-					() => expandableContent.ActualHeight == 100 && firstContainer.ActualHeight > heightBefore,
+					() => Math.Abs(expandableContent.ActualHeight - 100) < 1 && firstContainer.ActualHeight > heightBefore,
 					message: "The first item should expand to show its content");
 				await WindowHelper.WaitForIdle();
 
 				Assert.AreEqual(Visibility.Visible, expandableContent.Visibility);
 				Assert.AreEqual(0, secondUnloadedCount, "The other items should stay attached.");
 
-				// One pass is enough on Skia Desktop. The second one is slack, for example for a scroll bar appearing.
+				// WinUI guarantees no measure count, so this only guards Uno. One pass is enough on Skia Desktop. The second one is slack, for example for a scroll bar appearing.
 				Assert.IsTrue(
 					SUT.MeasureCount <= 2,
 					$"Expanding an item should not re-measure the ListView over and over, but MeasureCount={SUT.MeasureCount}.");
