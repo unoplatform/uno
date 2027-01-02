@@ -1570,7 +1570,8 @@ NSOperatingSystemVersion _osVersion;
     }
 
     // The frame view has no superview, so it hit-tests in window coordinates.
-    NSView *hit = [self isContentUnderTitleBar] ? [self.contentView.superview hitTest:event.locationInWindow] : nil;
+    NSView *frameView = self.contentView.superview;
+    NSView *hit = [self isContentUnderTitleBar] ? [frameView hitTest:event.locationInWindow] : nil;
     if (hit != nil && ![hit isDescendantOf:self.contentView]) {
         for (NSButton *button in uno_window_get_caption_buttons(self)) {
             if (!button.hidden && [hit isDescendantOf:button]) {
@@ -1583,6 +1584,11 @@ NSOperatingSystemVersion _osVersion;
     if (type == NSEventTypeLeftMouseDown && window_non_client_hit_test) {
         CGFloat x = 0, y = 0;
         if ([self getPositionFrom:event x:&x y:&y] && window_non_client_hit_test(self, x, y) == NonClientPointerActionDrag) {
+            // Over the content, the frame view only claims the resize border of a resizable window (its edges and
+            // rounded corners): like Win32's top border over an extended title bar, resizing wins over the caption.
+            if (hit == frameView) {
+                return TitleBarEventRouteAppKit;
+            }
             [self activateForMouseDown];
             if (event.clickCount == 2) {
                 [self performTitleBarDoubleClickAction];
