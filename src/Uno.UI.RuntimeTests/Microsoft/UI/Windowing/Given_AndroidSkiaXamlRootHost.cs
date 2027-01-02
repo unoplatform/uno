@@ -250,6 +250,38 @@ public class Given_AndroidSkiaXamlRootHost
 		Assert.IsNull(XamlRootMap.GetHostForRoot(xamlRoot));
 	}
 
+	[TestMethod]
+#if RUNTIME_NATIVE_AOT
+	// Reads internal host members through reflection, which NativeAOT trims away.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)]
+#endif
+	public void When_Secondary_Window_Launch_Fails_Then_Next_Show_Launches_Again()
+	{
+		var currentActivity = FindType("Uno.UI.BaseActivity")?.GetField("_current", BindingFlags.Static | BindingFlags.NonPublic);
+		var currentContext = FindType("Uno.UI.ContextHelper")?.GetField("_current", BindingFlags.Static | BindingFlags.NonPublic);
+		Assert.IsNotNull(currentActivity);
+		Assert.IsNotNull(currentContext);
+
+		var savedActivity = currentActivity.GetValue(null);
+		var savedContext = currentContext.GetValue(null);
+		var secondary = new Window();
+		try
+		{
+			// No activity is left to start the window's own from.
+			currentActivity.SetValue(null, null);
+			currentContext.SetValue(null, null);
+
+			Assert.ThrowsExactly<InvalidOperationException>(() => secondary.NativeWrapper!.Show(true));
+			Assert.ThrowsExactly<InvalidOperationException>(() => secondary.NativeWrapper!.Show(true), "A failed launch must not count as pending.");
+		}
+		finally
+		{
+			currentActivity.SetValue(null, savedActivity);
+			currentContext.SetValue(null, savedContext);
+			secondary.Close();
+		}
+	}
+
 	private static object? GetHostForCurrentWindow()
 	{
 		var xamlRoot = TestServices.WindowHelper.CurrentTestWindow.Content?.XamlRoot;
