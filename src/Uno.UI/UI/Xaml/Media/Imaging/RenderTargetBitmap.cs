@@ -213,7 +213,7 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 
 		#region Misc static helpers
 #if HAS_RENDER_TARGET_BITMAP
-		private static void EnsureBuffer(ref UnmanagedArrayOfBytes? buffer, int length)
+		private static void EnsureBuffer([NotNull] ref UnmanagedArrayOfBytes? buffer, int length)
 		{
 			if (buffer is null || buffer.Length < length)
 			{
@@ -253,9 +253,15 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 			await _renderGate.WaitAsync();
 			try
 			{
-				return PrepareRender(element, scaledSize) is { } render
-					? await RenderToBufferAsync(element.Visual, render)
-					: (0, 0, 0);
+				return PrepareRender(element, scaledSize) switch
+				{
+					{ ByteCount: > 0 } render => await RenderToBufferAsync(element.Visual, render),
+					// No whole pixel to draw: WinUI completes such a render without error and keeps its pixel size
+					// (CRenderTargetBitmap::PreCommit, CRenderTargetElementData::UpdateMetrics). The old buffer is kept:
+					// pixels that GetPixelsAsync handed out still point into it.
+					{ } empty => (0, empty.TargetWidth, empty.TargetHeight),
+					null => (0, 0, 0),
+				};
 			}
 			finally
 			{
@@ -264,10 +270,10 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 		}
 
 		/// <summary>
-		/// Computes the render dimensions and sizes the pixel buffer accordingly; null when the element has
-		/// nothing to render.
+		/// Computes the render dimensions; null when the element has nothing to render, and a byte count of 0 when
+		/// the target has no whole pixel.
 		/// </summary>
-		private (double Dpi, int Width, int Height, int TargetWidth, int TargetHeight, int ByteCount, UnmanagedArrayOfBytes Buffer)? PrepareRender(UIElement element, Size? scaledSize)
+		private static (double Dpi, int Width, int Height, int TargetWidth, int TargetHeight, int ByteCount)? PrepareRender(UIElement element, Size? scaledSize)
 		{
 			var renderSize = element.RenderSize;
 
@@ -279,16 +285,39 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 			// RenderTargetBitmap returns images at the current DPI (a 50x50 Border on WinUI returns 75x75 at 1.5x).
 			var dpi = element.XamlRoot?.VisualTree.RootScale.GetEffectiveRasterizationScale() ?? DisplayInformation.GetForCurrentView()?.RawPixelsPerViewPixel ?? 1;
 			var (width, height) = ((int)(renderSize.Width * dpi), (int)(renderSize.Height * dpi));
-			var (targetWidth, targetHeight) = scaledSize is { } size ? ((int)size.Width, (int)size.Height) : (width, height);
-			var byteCount = targetWidth * targetHeight * _bytesPerPixel;
-			EnsureBuffer(ref _buffer, byteCount);
+			var (targetWidth, targetHeight) = scaledSize is { } size ? GetScaledTargetSize(renderSize, size, width, height) : (width, height);
 
-			return (dpi, width, height, targetWidth, targetHeight, byteCount, _buffer!);
+			return (dpi, width, height, targetWidth, targetHeight, GetByteCount(targetWidth, targetHeight));
+		}
+
+		// Only a positive scaled size on an axis the element has sets a scale, and the other axis follows it, so an axis
+		// of 0 stays 0. With no scale set, the element keeps its own size (CRenderTargetElementData::UpdateMetrics).
+		private static (int Width, int Height) GetScaledTargetSize(Size renderSize, Size scaledSize, int width, int height)
+		{
+			var (scaledWidth, scaledHeight) = ((int)scaledSize.Width, (int)scaledSize.Height);
+
+			return (scaledWidth > 0 && renderSize.Width > 0, scaledHeight > 0 && renderSize.Height > 0) switch
+			{
+				(true, true) => (scaledWidth, scaledHeight),
+				(true, false) => (scaledWidth, (int)(renderSize.Height * scaledWidth / renderSize.Width)),
+				(false, true) => ((int)(renderSize.Width * scaledHeight / renderSize.Height), scaledHeight),
+				_ => (width, height),
+			};
+		}
+
+		internal static int GetByteCount(int width, int height)
+		{
+			if ((long)width * height > int.MaxValue / _bytesPerPixel)
+			{
+				throw new OverflowException($"A {width}x{height} render doesn't fit in a pixel buffer.");
+			}
+
+			return width * height * _bytesPerPixel;
 		}
 
 		// Renders the element into an offscreen backend texture at the target pixel size. The caller owns the
 		// returned texture and reads it back asynchronously (RenderToBufferAsync / IDrawingFactory.SnapshotAsync).
-		private static ITexture RenderToTexture(IDrawingFactory factory, ContainerVisual visual, (double Dpi, int Width, int Height, int TargetWidth, int TargetHeight, int ByteCount, UnmanagedArrayOfBytes Buffer) render)
+		private static ITexture RenderToTexture(IDrawingFactory factory, ContainerVisual visual, (double Dpi, int Width, int Height, int TargetWidth, int TargetHeight, int ByteCount) render)
 		{
 			var compositor = Compositor.GetSharedCompositor();
 			var previousCompMode = compositor.IsSoftwareRenderer;
@@ -321,7 +350,7 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 
 		// Async readback (SnapshotAsync) — the general path. Completes synchronously on CPU/desktop backends and
 		// truly asynchronously on WASM WebGPU (where a blocking GPU→CPU map would hang the single JS thread).
-		private static async Task<(int ByteCount, int Width, int Height)> RenderToBufferAsync(ContainerVisual visual, (double Dpi, int Width, int Height, int TargetWidth, int TargetHeight, int ByteCount, UnmanagedArrayOfBytes Buffer) render)
+		private async Task<(int ByteCount, int Width, int Height)> RenderToBufferAsync(ContainerVisual visual, (double Dpi, int Width, int Height, int TargetWidth, int TargetHeight, int ByteCount) render)
 		{
 			// Capture the factory once — the texture and its snapshot must come from the same backend even if the
 			// active backend were swapped across the await.
@@ -331,7 +360,9 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 				?? throw new InvalidOperationException("Cannot render a visual that is not attached to a window's composition target.");
 			using var texture = RenderToTexture(factory, visual, render);
 			using var image = await factory.SnapshotAsync(texture);
-			CopyPixelsTo(image, render.Buffer.Pointer, render.ByteCount);
+			// Sized only once there are pixels to copy: a failed render keeps the previous buffer.
+			EnsureBuffer(ref _buffer, render.ByteCount);
+			CopyPixelsTo(image, _buffer.Pointer, render.ByteCount);
 			return (render.ByteCount, render.TargetWidth, render.TargetHeight);
 		}
 
