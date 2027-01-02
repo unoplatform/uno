@@ -144,8 +144,7 @@ public class Given_TextBlock_ShapingCache
 	[TestMethod]
 	public async Task When_Parent_Width_Changes_Text_Is_Not_Shaped_Again()
 	{
-		// A Left-aligned TextBlock is measured with its parent's width: each new width lays it out again, from the same
-		// shaping.
+		// A Left-aligned TextBlock is measured with its parent's width, which doesn't change its text.
 		var SUT = new TextBlock { Text = "Short", HorizontalAlignment = HorizontalAlignment.Left };
 		var host = new Border { Width = 300, Child = SUT };
 		WindowHelper.WindowContent = host;
@@ -372,6 +371,93 @@ public class Given_TextBlock_ShapingCache
 
 			Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
 			AssertSameCharacterRects(fresh, SUT, "after hiding a run");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_A_Run_Format_Changes_Without_Invalidation_A_New_Constraint_Notices_It()
+	{
+		// Only the parent is resized: the measure that follows must not keep the layout with the words that are now hidden.
+		var hiddenRun = new Run { Text = "hidden words" };
+		var SUT = new TextBlock { HorizontalAlignment = HorizontalAlignment.Left };
+		SUT.Inlines.Add(new Run { Text = "Visible " });
+		SUT.Inlines.Add(hiddenRun);
+		var fresh = new TextBlock { HorizontalAlignment = HorizontalAlignment.Left };
+		fresh.Inlines.Add(new Run { Text = "Visible " });
+		fresh.Inlines.Add(new Run { Text = "hidden words", IsHidden = true });
+		try
+		{
+			var host = new StackPanel { Width = 300, Children = { SUT, fresh } };
+			WindowHelper.WindowContent = host;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WaitForFontsLoaded(SUT);
+
+			hiddenRun.IsHidden = true;
+			host.Width = 250;
+			host.UpdateLayout();
+
+			Assert.AreEqual(fresh.DesiredSize, SUT.DesiredSize);
+			AssertSameCharacterRects(fresh, SUT, "after hiding a run and resizing the parent");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Invalidated_During_Its_Layout_A_New_Constraint_Lays_Text_Out_Again()
+	{
+		// A font that loads while the text is laid out invalidates the block, and layout ignores that while it measures.
+		var SUT = new TextBlock { Text = "Short", HorizontalAlignment = HorizontalAlignment.Left };
+		var host = new Border { Width = 300, Child = SUT };
+		try
+		{
+			WindowHelper.WindowContent = host;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WaitForFontsLoaded(SUT);
+
+			SUT.Text = "Other";
+			UnicodeText.ParagraphBidiResolvedForTests = _ => SUT.InvalidateMeasure();
+			SUT.UpdateLayout();
+			UnicodeText.ParagraphBidiResolvedForTests = null;
+			var parsed = SUT.ParsedText;
+
+			host.Width = 250;
+			host.UpdateLayout();
+
+			Assert.AreNotSame(parsed, SUT.ParsedText);
+		}
+		finally
+		{
+			UnicodeText.ParagraphBidiResolvedForTests = null;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Wrapped_Text_Still_Fits_A_New_Constraint_It_Is_Not_Laid_Out_Again()
+	{
+		var SUT = new TextBlock { Text = "Short text", TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Left };
+		var host = new Border { Width = 300, Child = SUT };
+		try
+		{
+			WindowHelper.WindowContent = host;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WaitForFontsLoaded(SUT);
+			var parsed = SUT.ParsedText;
+
+			host.Width = 250;
+			host.UpdateLayout();
+			Assert.AreSame(parsed, SUT.ParsedText, "The text still fits on one line.");
+
+			host.Width = SUT.ActualWidth - 5;
+			host.UpdateLayout();
+			Assert.AreNotSame(parsed, SUT.ParsedText, "The text has to wrap.");
 		}
 		finally
 		{
