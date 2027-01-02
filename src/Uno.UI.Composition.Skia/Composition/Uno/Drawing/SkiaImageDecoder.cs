@@ -41,7 +41,9 @@ internal static class SkiaImageDecoder
 		{
 			// FrameInfo can be zero for single-frame images.
 			var result = codec.GetPixels(imageInfo, bitmap.GetPixels());
-			if (result is not SKCodecResult.Success and not SKCodecResult.IncompleteInput)
+
+			// A cut-off or damaged image keeps the rows before the error; Skia makes the missing ones transparent.
+			if (result is not SKCodecResult.Success and not SKCodecResult.IncompleteInput and not SKCodecResult.ErrorInInput)
 			{
 				frames = null;
 				return false;
@@ -78,7 +80,7 @@ internal static class SkiaImageDecoder
 
 			var options = new SKCodecOptions(i, requiredFrame);
 			var result = codec.GetPixels(imageInfo, bitmap.GetPixels(), options);
-			if (result is not SKCodecResult.Success and not SKCodecResult.IncompleteInput)
+			if (result is not SKCodecResult.Success and not SKCodecResult.IncompleteInput and not SKCodecResult.ErrorInInput)
 			{
 				DisposeDecodedFrames(images, i);
 				frames = null;
