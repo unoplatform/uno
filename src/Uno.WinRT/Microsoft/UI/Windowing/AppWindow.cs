@@ -30,6 +30,7 @@ partial class AppWindow
 	private INativeAppWindow _nativeAppWindow;
 
 	private AppWindowPresenter _presenter;
+	private OverlappedPresenter _defaultPresenter;
 	private string _titleCache; // only use this until the _nativeAppWindow is set
 
 	internal AppWindow()
@@ -193,13 +194,19 @@ partial class AppWindow
 			return;
 		}
 
-		if (_presenter is not null)
+		ApplyPresenter(appWindowPresenter);
+	}
+
+	private void ApplyPresenter(AppWindowPresenter appWindowPresenter)
+	{
+		if (_presenter != appWindowPresenter)
 		{
-			_presenter.SetOwner(null);
+			// Throws when another window uses the presenter, so it must come before the current one is released.
+			appWindowPresenter.SetOwner(this);
+			_presenter?.SetOwner(null);
+			_presenter = appWindowPresenter;
 		}
 
-		appWindowPresenter.SetOwner(this);
-		_presenter = appWindowPresenter;
 		_nativeAppWindow.SetPresenter(_presenter);
 		Changed?.Invoke(this, new AppWindowChangedEventArgs() { DidPresenterChange = true });
 	}
@@ -221,12 +228,15 @@ partial class AppWindow
 				break;
 			case AppWindowPresenterKind.Overlapped:
 			case AppWindowPresenterKind.Default:
-				SetPresenter(OverlappedPresenter.Create());
+				SetPresenter(GetDefaultPresenter());
 				break;
 			default:
 				throw new InvalidOperationException("Invalid presenter kind");
 		}
 	}
+
+	// Kept for the lifetime of the window, so its settings are still there when the window returns to it, e.g. from full screen.
+	private OverlappedPresenter GetDefaultPresenter() => _defaultPresenter ??= OverlappedPresenter.Create();
 
 	internal void RaiseClosing(AppWindowClosingEventArgs args) => Closing?.Invoke(this, args);
 
@@ -250,6 +260,7 @@ partial class AppWindow
 			_titleCache = _nativeAppWindow.Title;
 		}
 
-		SetPresenter(AppWindowPresenterKind.Default);
+		// This can run more than once per window, so apply the presenter even when it is already the current one.
+		ApplyPresenter(GetDefaultPresenter());
 	}
 }

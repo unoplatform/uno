@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Combinatorial.MSTest;
@@ -657,6 +658,108 @@ public class Given_AppWindow
 		overlapped.PreferredMinimumWidth = 100;
 
 		Assert.AreEqual(OverlappedPresenterState.Restored, overlapped.State);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28176")]
+	[DataRow(AppWindowPresenterKind.Overlapped, false)]
+	[DataRow(AppWindowPresenterKind.Overlapped, true)]
+	[DataRow(AppWindowPresenterKind.Default, false)]
+	[DataRow(AppWindowPresenterKind.Default, true)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
+	public async Task When_Presenter_Is_Set_By_Kind(AppWindowPresenterKind kind, bool fullScreen)
+	{
+		var content = new Border();
+		var window = new Window { Content = content };
+		try
+		{
+			window.Activate();
+			await TestServices.WindowHelper.WaitForLoaded(content);
+
+			var appWindow = window.AppWindow;
+			var presenter = (OverlappedPresenter)appWindow.Presenter;
+			presenter.IsResizable = false;
+
+			if (fullScreen)
+			{
+				appWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+			}
+
+			appWindow.SetPresenter(kind);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.IsFalse(((OverlappedPresenter)appWindow.Presenter).IsResizable);
+			Assert.IsFalse(HasResizeBorder(window), "The native window must not be resizable either.");
+			Assert.AreSame(presenter, appWindow.Presenter);
+
+			// The window's own presenter also comes back after a custom one.
+			appWindow.SetPresenter(OverlappedPresenter.CreateForDialog());
+			appWindow.SetPresenter(kind);
+			Assert.AreSame(presenter, appWindow.Presenter);
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
+	private static bool HasResizeBorder(Window window)
+	{
+		const int GWL_STYLE = -16;
+		const int WS_SIZEBOX = 0x00040000;
+
+#if __SKIA__
+		var hwnd = ((Uno.UI.NativeElementHosting.Win32NativeWindow)window.NativeWindow).Hwnd;
+#else
+		var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+#endif
+		return (GetWindowLong(hwnd, GWL_STYLE) & WS_SIZEBOX) != 0;
+	}
+
+	[DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+	private static extern int GetWindowLong(nint hWnd, int nIndex);
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28176")]
+	// Only the platforms that support several windows.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.Wayland | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_Presenter_Of_Another_Window_Is_Rejected_Then_Current_One_Stays_In_Use()
+	{
+		var firstContent = new Border();
+		var secondContent = new Border();
+		var first = new Window { Content = firstContent };
+		var second = new Window { Content = secondContent };
+		try
+		{
+			first.Activate();
+			await TestServices.WindowHelper.WaitForLoaded(firstContent);
+			second.Activate();
+			await TestServices.WindowHelper.WaitForLoaded(secondContent);
+
+			var presenter = OverlappedPresenter.Create();
+			first.AppWindow.SetPresenter(presenter);
+
+			AssertRejected(() => first.AppWindow.SetPresenter(second.AppWindow.Presenter));
+			Assert.AreSame(presenter, first.AppWindow.Presenter);
+
+			// The first window still uses its presenter, so the second one can't take it.
+			AssertRejected(() => second.AppWindow.SetPresenter(presenter));
+		}
+		finally
+		{
+			second.Close();
+			first.Close();
+		}
+
+		static void AssertRejected(Action setPresenter)
+		{
+#if WINAPPSDK
+			// WinUI refuses the presenter too, but with a different exception type.
+			Assert.ThrowsExactly<ArgumentException>(setPresenter);
+#else
+			Assert.ThrowsExactly<InvalidOperationException>(setPresenter);
+#endif
+		}
 	}
 
 	[TestMethod]
