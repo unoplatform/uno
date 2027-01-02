@@ -266,6 +266,7 @@ public class Given_UIElement_DoubleTapAncestor
 
 	// Quick presses on the first child (F), the other child (O) or the ancestor's background (B). Two presses on two different elements are paired as before,
 	// and the elements that process such a press keep their own gestures. A press that is part of a double-tap on one element ends the run of taps of the others.
+	// In "FOO" the last two presses hit the other child, which pairs them itself (IsDoubleTapEnabled), so its DoubleTapped bubbles through every ancestor.
 	[TestMethod]
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27502")]
@@ -280,11 +281,11 @@ public class Given_UIElement_DoubleTapAncestor
 	[DataRow(PointerDeviceType.Mouse, "FFO", Setup.FirstHandlesBoth | Setup.AncestorRightTapped, "first.Tapped first.DoubleTapped other.Tapped ancestor.Tapped above.Tapped")]
 	[DataRow(PointerDeviceType.Mouse, "FFO", Setup.FirstHandlesBoth | Setup.AncestorContextFlyout, "first.Tapped first.DoubleTapped other.Tapped ancestor.Tapped above.Tapped")]
 	[DataRow(PointerDeviceType.Mouse, "FOF", Setup.FirstHandlesBoth | Setup.AncestorRightTapped, "first.Tapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped first.DoubleTapped")]
-	[DataRow(PointerDeviceType.Mouse, "FOO", Setup.FirstHandlesBoth | Setup.AncestorRightTapped, "first.Tapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped above.DoubleTapped")]
+	[DataRow(PointerDeviceType.Mouse, "FOO", Setup.FirstHandlesBoth | Setup.AncestorRightTapped, "first.Tapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped ancestor.DoubleTapped above.DoubleTapped")]
 	[DataRow(PointerDeviceType.Mouse, "FFFF", Setup.FirstHandlesBoth | Setup.AncestorRightTapped, "first.Tapped first.DoubleTapped first.Tapped first.DoubleTapped")]
 	[DataRow(PointerDeviceType.Mouse, "FFO", Setup.ContainerDoubleTappedOnly, "ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped")]
 	[DataRow(PointerDeviceType.Mouse, "FOF", Setup.ContainerDoubleTappedOnly, "ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped ancestor.DoubleTapped above.DoubleTapped ancestor.Tapped above.Tapped")]
-	[DataRow(PointerDeviceType.Mouse, "FOO", Setup.ContainerDoubleTappedOnly, "ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped ancestor.DoubleTapped above.DoubleTapped")]
+	[DataRow(PointerDeviceType.Mouse, "FOO", Setup.ContainerDoubleTappedOnly, "ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped")]
 	[DataRow(PointerDeviceType.Mouse, "FFFF", Setup.ContainerDoubleTappedOnly, "ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped")]
 	[DataRow(PointerDeviceType.Touch, "FO", Setup.None, "ancestor.Tapped above.Tapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped")]
 	[DataRow(PointerDeviceType.Touch, "FO", Setup.FirstHandlesTapped, "first.Tapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped")]
@@ -297,11 +298,11 @@ public class Given_UIElement_DoubleTapAncestor
 	[DataRow(PointerDeviceType.Touch, "FFO", Setup.FirstHandlesBoth | Setup.AncestorRightTapped, "first.Tapped first.DoubleTapped other.Tapped ancestor.Tapped above.Tapped")]
 	[DataRow(PointerDeviceType.Touch, "FFO", Setup.FirstHandlesBoth | Setup.AncestorContextFlyout, "first.Tapped first.DoubleTapped other.Tapped ancestor.Tapped above.Tapped")]
 	[DataRow(PointerDeviceType.Touch, "FOF", Setup.FirstHandlesBoth | Setup.AncestorRightTapped, "first.Tapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped first.DoubleTapped")]
-	[DataRow(PointerDeviceType.Touch, "FOO", Setup.FirstHandlesBoth | Setup.AncestorRightTapped, "first.Tapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped above.DoubleTapped")]
+	[DataRow(PointerDeviceType.Touch, "FOO", Setup.FirstHandlesBoth | Setup.AncestorRightTapped, "first.Tapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped ancestor.DoubleTapped above.DoubleTapped")]
 	[DataRow(PointerDeviceType.Touch, "FFFF", Setup.FirstHandlesBoth | Setup.AncestorRightTapped, "first.Tapped first.DoubleTapped first.Tapped first.DoubleTapped")]
 	[DataRow(PointerDeviceType.Touch, "FFO", Setup.ContainerDoubleTappedOnly, "ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped")]
 	[DataRow(PointerDeviceType.Touch, "FOF", Setup.ContainerDoubleTappedOnly, "ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped ancestor.DoubleTapped above.DoubleTapped ancestor.Tapped above.Tapped")]
-	[DataRow(PointerDeviceType.Touch, "FOO", Setup.ContainerDoubleTappedOnly, "ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped ancestor.DoubleTapped above.DoubleTapped")]
+	[DataRow(PointerDeviceType.Touch, "FOO", Setup.ContainerDoubleTappedOnly, "ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped other.Tapped ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped")]
 	[DataRow(PointerDeviceType.Touch, "FFFF", Setup.ContainerDoubleTappedOnly, "ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped ancestor.Tapped above.Tapped container.DoubleTapped ancestor.DoubleTapped above.DoubleTapped")]
 	public async Task When_Taps_Across_Elements_Then_Each_Gets_Its_Events(PointerDeviceType type, string presses, Setup setup, string expected)
 	{
