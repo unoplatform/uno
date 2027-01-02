@@ -37,6 +37,7 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 
 	// Whether the last raised wheel event came back unhandled, which also decides for the ticks that are held back.
 	private bool _isLastWheelUnhandled;
+	private VirtualKeyModifiers _lastWheelModifiers;
 
 #pragma warning disable CS0067 // Some event are not raised on skia browser ... yet!
 	public event TypedEventHandler<object, Windows.UI.Core.PointerEventArgs>? PointerCaptureLost;
@@ -159,6 +160,13 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 					break;
 
 				case HtmlPointerEvent.wheel:
+					if (that._lastWheelModifiers != keyModifiers)
+					{
+						// The app may handle the wheel only with some modifiers (e.g. zoom on Ctrl+wheel), so the last result no longer applies.
+						that._lastWheelModifiers = keyModifiers;
+						that._isLastWheelUnhandled = false;
+					}
+
 					if (verticalWheelDelta is not 0)
 					{
 						that.PointerWheelChanged?.Invoke(that, args);
