@@ -879,6 +879,7 @@ public class Given_ItemsRepeater_FastScroll
 	public async Task When_ScrollBarThumbDragged_Then_ViewChangedIsIntermediateUntilRelease(Orientation orientation)
 	{
 #if HAS_UNO
+		using var cleanup = UITestHelper.ResetWindowContent();
 		var scroller = await LoadThumbDragSutAsync(new Border { Width = 2000, Height = 2000 });
 		var intermediateFlags = new List<bool>();
 		scroller.ViewChanged += (_, e) => intermediateFlags.Add(e.IsIntermediate);
@@ -912,6 +913,7 @@ public class Given_ItemsRepeater_FastScroll
 	public async Task When_ScrollBarThumbDragged_With_SnapPoints_Then_SnapsOnce_On_Release(Orientation orientation)
 	{
 #if HAS_UNO
+		using var cleanup = UITestHelper.ResetWindowContent();
 		var panel = new StackPanel { Orientation = orientation };
 		for (var i = 0; i < 20; i++)
 		{
@@ -955,6 +957,7 @@ public class Given_ItemsRepeater_FastScroll
 	public async Task When_ScrollBar_Detached_During_ThumbDrag_Then_Later_ViewChanged_Is_Not_Intermediate(bool swapTemplate)
 	{
 #if HAS_UNO
+		using var cleanup = UITestHelper.ResetWindowContent();
 		var scroller = await LoadThumbDragSutAsync(new Border { Width = 2000, Height = 2000 });
 		RaiseScroll(scroller, Orientation.Vertical, ScrollEventType.ThumbTrack, 20.0);
 		await TestServices.WindowHelper.WaitForIdle();
@@ -992,6 +995,7 @@ public class Given_ItemsRepeater_FastScroll
 	public async Task When_ScrollBarThumbDragged_Before_Delayed_Snap_Then_Content_Stays_Under_Thumb()
 	{
 #if HAS_UNO
+		using var cleanup = UITestHelper.ResetWindowContent();
 		var panel = new StackPanel();
 		for (var i = 0; i < 20; i++)
 		{
@@ -1053,6 +1057,7 @@ public class Given_ItemsRepeater_FastScroll
 	public async Task When_EffectiveViewportShiftIsSubPixel_Then_MeasureIsSkipped()
 	{
 #if HAS_UNO
+		using var cleanup = UITestHelper.ResetWindowContent();
 		// Parity guard: the repeater port on master already has this tolerance.
 		// WinUI tolerates viewport jitter below 0.01px (ViewportManager.cpp,
 		// UpdateViewport's roundingTolerance) so a fractional scroll tick doesn't re-measure the
