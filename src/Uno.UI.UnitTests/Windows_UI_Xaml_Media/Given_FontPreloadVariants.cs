@@ -1,3 +1,4 @@
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI;
@@ -6,7 +7,7 @@ using Windows.UI.Text;
 
 namespace Uno.UI.Tests.Windows_UI_Xaml_Media;
 
-[TestClass]
+[UITestClass]
 public class Given_FontPreloadVariants
 {
 	private const FontPreloadVariants Default =
@@ -16,6 +17,7 @@ public class Given_FontPreloadVariants
 		=> new() { FamilyName = "ms-appx:///test.ttf", FontWeight = weight, FontStretch = stretch, FontStyle = style };
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24079")]
 	public void When_Default_Then_Upright_Regular_Semibold_Bold_Selected()
 	{
 		Assert.IsTrue(FontFamilyHelper.IsVariantSelected(Font(FontWeights.Normal.Weight), Default));
@@ -34,12 +36,14 @@ public class Given_FontPreloadVariants
 	}
 
 	[TestMethod]
-	public void When_Italic_Not_Requested_Then_Italic_Excluded()
+	[DataRow(FontStyle.Italic)]
+	[DataRow(FontStyle.Oblique)]
+	public void When_Italic_Not_Requested_Then_Slanted_Styles_Excluded(FontStyle style)
 	{
-		var italicRegular = Font(FontWeights.Normal.Weight, style: FontStyle.Italic);
+		var slantedRegular = Font(FontWeights.Normal.Weight, style: style);
 
-		Assert.IsFalse(FontFamilyHelper.IsVariantSelected(italicRegular, Default));
-		Assert.IsTrue(FontFamilyHelper.IsVariantSelected(italicRegular, Default | FontPreloadVariants.Italic));
+		Assert.IsFalse(FontFamilyHelper.IsVariantSelected(slantedRegular, Default));
+		Assert.IsTrue(FontFamilyHelper.IsVariantSelected(slantedRegular, Default | FontPreloadVariants.Italic));
 	}
 
 	[TestMethod]
