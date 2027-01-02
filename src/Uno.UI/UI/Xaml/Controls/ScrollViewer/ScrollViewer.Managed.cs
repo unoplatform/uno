@@ -180,11 +180,11 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (orientation == Orientation.Vertical)
 			{
-				ChangeView(null, CurrentPresenterVerticalOffset + scrollAdjustment, null, disableAnimation: true);
+				ChangeViewInternal(null, CurrentPresenterVerticalOffset + scrollAdjustment);
 			}
 			else
 			{
-				ChangeView(CurrentPresenterHorizontalOffset + scrollAdjustment, null, null, disableAnimation: true);
+				ChangeViewInternal(CurrentPresenterHorizontalOffset + scrollAdjustment, null);
 			}
 		}
 
