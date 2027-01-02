@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -101,27 +102,53 @@ public class Given_OnDemandTransitions
 	[TestMethod]
 	public void When_Cleared_Then_Created_Again()
 	{
-		var grid = new Grid { Transitions = new TransitionCollection() };
+		foreach (var (owner, property) in GetProperties())
+		{
+			var name = owner.GetType().Name;
+			var local = new TransitionCollection();
+			owner.SetValue(property, local);
+			Assert.AreSame(local, owner.GetValue(property), name);
+
+			owner.ClearValue(property);
+
+			Assert.AreEqual(DependencyProperty.UnsetValue, owner.ReadLocalValue(property), name);
+			var created = owner.GetValue(property);
+			Assert.IsInstanceOfType<TransitionCollection>(created, name);
+			Assert.AreNotSame(local, created, name);
+		}
+	}
+
+	[TestMethod]
+	public void When_Cleared_Then_Property_Getter_Is_Not_Stale()
+	{
+		// The CLR getters, which could return a locally cached value.
+		var local = new TransitionCollection();
+		var grid = new Grid { Transitions = local };
+		Assert.AreSame(local, grid.Transitions);
 		grid.ClearValue(UIElement.TransitionsProperty);
 		Assert.IsNotNull(grid.Transitions);
+		Assert.AreNotSame(local, grid.Transitions);
 
-		var presenter = new ItemsPresenter
-		{
-			HeaderTransitions = new TransitionCollection(),
-			FooterTransitions = new TransitionCollection(),
-		};
+		var header = new TransitionCollection();
+		var footer = new TransitionCollection();
+		var presenter = new ItemsPresenter { HeaderTransitions = header, FooterTransitions = footer };
+		Assert.AreSame(header, presenter.HeaderTransitions);
+		Assert.AreSame(footer, presenter.FooterTransitions);
 		presenter.ClearValue(ItemsPresenter.HeaderTransitionsProperty);
 		presenter.ClearValue(ItemsPresenter.FooterTransitionsProperty);
 		Assert.IsNotNull(presenter.HeaderTransitions);
 		Assert.IsNotNull(presenter.FooterTransitions);
+		Assert.AreNotSame(header, presenter.HeaderTransitions);
+		Assert.AreNotSame(footer, presenter.FooterTransitions);
 	}
 
 	[TestMethod]
 	public void When_Custom_Property_Has_Same_Owner_Then_Keeps_Its_Default()
 	{
 		var defaultValue = new TransitionCollection();
+		// A property can only be registered once per process, and the tests can run again in the same one.
 		var property = DependencyProperty.RegisterAttached(
-			"CustomTransitions",
+			$"CustomTransitions{Guid.NewGuid():N}",
 			typeof(TransitionCollection),
 			typeof(Panel),
 			new PropertyMetadata(defaultValue));
