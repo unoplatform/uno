@@ -51,6 +51,18 @@ Note that for WebAssembly in particular, the `await localFolder.CreateFolderAsyn
 
 Note that you can view the content of the **IndexedDB** in the Application tab of your browser, in the **Storage / IndexedDB** section.
 
+### Several tabs
+
+Each browser tab loads the persisted folders once, when the app starts, and then works with its own copy in memory. Every 10 seconds, it saves the files that it created, changed, or deleted itself. It also does so when the page is closed, but a browser may not let that finish:
+
+- Changes that different tabs make to different files are all kept.
+- When two tabs change the same file, the last save wins.
+- A running tab doesn't see what other tabs saved until it's reloaded.
+
+A SQLite database counts as one file, together with its `-journal` and `-wal` files. Other formats that spread their data over several files can end up with files from different tabs. If that's a problem for your app, allow only one tab at a time, for example with the [Web Locks API](https://developer.mozilla.org/docs/Web/API/Web_Locks_API).
+
+Apps on the same origin, such as `https://contoso.com/one/` and `https://contoso.com/two/`, share these folders in the same way, so give their files different names.
+
 ## Support for `StorageFile.GetFileFromApplicationUriAsync`
 
 Uno Platform supports the ability to get package files using the [`StorageFile.GetFileFromApplicationUriAsync(Uri)`](https://learn.microsoft.com/uwp/api/windows.storage.storagefile.getfilefromapplicationuriasync) method.

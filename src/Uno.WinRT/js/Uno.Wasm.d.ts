@@ -460,6 +460,32 @@ declare namespace Uno.Storage {
     }
 }
 declare namespace Windows.Storage {
+    /**
+     * Makes IDBFS safe when several tabs, or several apps on one origin, use the same IndexedDB.
+     * On its own, IDBFS makes IndexedDB equal to this tab's memory, which undoes what the others saved.
+     * */
+    class SharedIdbfs {
+        /** What this tab last loaded or saved, per mounted folder. Only differences from it are saved. */
+        private static readonly _synced;
+        static install(): void;
+        private static load;
+        private static save;
+        private static isSame;
+        /** One tab may have deleted a folder while another one added a file to it. */
+        private static ensureParent;
+        /**
+         * The files of a SQLite database only fit together if they come from the same tab, a mix corrupts it.
+         * So when one of them changed, all of them are saved, and those this tab doesn't have are deleted.
+         * */
+        private static includeWholeDatabase;
+        /** Just opening a SQLite database creates a -shm and an empty -wal file, and it doesn't need them the next time. */
+        private static withoutRebuiltFiles;
+        private static isSqliteDatabase;
+        /** The bytes of a file, without copying them. Empty if there's no such file. */
+        private static getContents;
+    }
+}
+declare namespace Windows.Storage {
     class StorageFolder {
         private static _isInitialized;
         private static _isSynchronizing;

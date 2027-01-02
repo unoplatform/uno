@@ -8,6 +8,38 @@
 declare namespace Emscripten {
 	interface FileSystemType {
 	}
+
+	interface Mount {
+		mountpoint: string;
+	}
+
+	interface IdbfsEntry {
+		timestamp: Date;
+		mode?: number;
+	}
+
+	interface IdbfsEntries {
+		[path: string]: IdbfsEntry;
+	}
+
+	interface IdbfsSet {
+		type: "local" | "remote";
+		db?: IDBDatabase;
+		entries: IdbfsEntries;
+	}
+
+	type IdbfsCallback = (error?: any) => void;
+
+	// Not documented, see libidbfs.js in Emscripten.
+	interface IdbFileSystemType extends FileSystemType {
+		DB_STORE_NAME: string;
+		syncfs: (mount: Mount, populate: boolean, callback: IdbfsCallback) => void;
+		getDB(name: string, callback: (error: any, db?: IDBDatabase) => void): void;
+		getLocalSet(mount: Mount, callback: (error: any, set?: IdbfsSet) => void): void;
+		storeLocalEntry(path: string, entry: IdbfsEntry, callback: IdbfsCallback): void;
+		removeLocalEntry(path: string, callback: IdbfsCallback): void;
+		reconcile(source: IdbfsSet, destination: IdbfsSet, callback: IdbfsCallback): void;
+	}
 }
 
 declare namespace Module {
@@ -110,7 +142,10 @@ declare namespace FS {
 	}
 
 	interface FSStream { }
-	interface FSNode { }
+	interface FSNode {
+		contents: any;
+		usedBytes: number;
+	}
 	interface ErrnoError { }
 
 	var ignorePermissions: boolean;
@@ -152,6 +187,7 @@ declare namespace FS {
 	function unmount(mountpoint: string): void;
 
 	function mkdir(path: string, mode?: number): any;
+	function mkdirTree(path: string, mode?: number): void;
 	function mkdev(path: string, mode?: number, dev?: number): any;
 	function symlink(oldpath: string, newpath: string): any;
 	function rename(old_path: string, new_path: string): void;
@@ -201,7 +237,7 @@ declare function stringToUTF8(str: string, outPtr: number, maxBytesToWrite: numb
 
 declare var MEMFS: Emscripten.FileSystemType;
 declare var NODEFS: Emscripten.FileSystemType;
-declare var IDBFS: Emscripten.FileSystemType;
+declare var IDBFS: Emscripten.IdbFileSystemType;
 
 interface Math {
 	imul(a: number, b: number): number;
