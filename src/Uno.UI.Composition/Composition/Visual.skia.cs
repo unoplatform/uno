@@ -844,11 +844,13 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 				// The recording is local-space, so it survives ancestor moves (scroll) — re-recorded only when the
 				// subtree or this visual's own paint changed (a static card costs two replays, not a re-record).
 				var renderData = _shadowFallbackContent;
+				var rerecorded = false;
 				if (renderData is null || _subtreeChangedThisFrame
 					|| (_flags & VisualFlags.PaintDirty) != 0
 					|| RequiresRepaintOnEveryFrame
 					|| _shadowFallbackOpacity != session.Opacity)
 				{
+					rerecorded = true;
 					var recording = CreateRecording(parentSession.Session.Factory);
 					_factory.CreateInstance(this, recording, session.Opacity, session.Damage, out var childSession);
 					using (childSession)
@@ -877,8 +879,8 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 				// Replaying under a changed matrix (an ancestor moved, e.g. scrolling): nothing inside the record
 				// contributes its move damage, so damage what this subtree and its shadow cover at its previous and
-				// current placements instead.
-				if (session.Damage is { } shadowDamage && TotalMatrix != _shadowFallbackMatrix)
+				// current placements instead. A new record can cover another area, so the saved one is refreshed too.
+				if (session.Damage is { } shadowDamage && (rerecorded || TotalMatrix != _shadowFallbackMatrix))
 				{
 					if (_hasShadowFallbackDamageRect)
 					{
