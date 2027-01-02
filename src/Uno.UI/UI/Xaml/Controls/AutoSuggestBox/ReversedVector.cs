@@ -85,6 +85,14 @@ internal sealed class ReversedVector : IList<object>, IObservableVector<object>
 
 	private void OnSourceVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs args)
 	{
+		// Uno specific: a change can cover several items, and the reversed index below is for one.
+		if (args is VectorChangedEventArgs { NotifyCollectionChanged: { } change } &&
+			(change.NewItems?.Count > 1 || change.OldItems?.Count > 1))
+		{
+			VectorChanged?.Invoke(this, new VectorChangedEventArgs(CollectionChange.Reset, 0));
+			return;
+		}
+
 		var size = (uint)_source.Count;
 		var index = args.CollectionChange switch
 		{

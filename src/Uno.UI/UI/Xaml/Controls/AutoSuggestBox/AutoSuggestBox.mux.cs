@@ -1534,6 +1534,7 @@ partial class AutoSuggestBox
 		// Scroll all ScrollViewers back if we changed.
 		ApplyScrollActions(hasNewScrollActions: false);
 
+#if !HAS_UNO // WinUI resets its own RootScrollViewer. Here the outermost one is the app's, so its offset must stay.
 		// Reset root scroll viewer vertical offset
 		if (m_wkRootScrollViewer is not null && m_wkRootScrollViewer.TryGetTarget(out var rootScrollViewer))
 		{
@@ -1543,6 +1544,7 @@ partial class AutoSuggestBox
 				rootScrollViewer.ScrollToVerticalOffset(0);
 			}
 		}
+#endif
 	}
 
 	/// <summary>
@@ -1704,7 +1706,8 @@ partial class AutoSuggestBox
 			// Distance from top of ASB to bottom of system chrome
 			var deltaTop = topY + (candidateWindowYOffset < 0 ? candidateWindowYOffset : 0) - layoutBounds.Y;
 			// Uno specific: the input pane can be up while m_isSipVisible is false, for example without any ScrollViewer.
-			var layoutBottom = layoutBounds.Height;
+			// The bounds can start below the top of the window, so their height is not their bottom.
+			var layoutBottom = layoutBounds.Bottom;
 			if (m_tpInputPane?.OccludedRect is { Height: > 0, Y: > 0 } occludedRect)
 			{
 				layoutBottom = Math.Min(layoutBottom, occludedRect.Y);
