@@ -211,8 +211,8 @@ public class UnoPlatformHostBuilder : IUnoPlatformHostBuilder
 			return;
 		}
 
-		// The managed engine is the fallback for a SkiaSharp-free head. It reads the system fonts, so it needs a
-		// bundled default passed in where those cannot be enumerated (iOS, WASM) - such a head registers its own.
+		// The managed engine is the fallback for a SkiaSharp-free head. It reads the system fonts; where those
+		// cannot be enumerated (iOS, WASM), text stays blank until the app's default font loads.
 		var fontProvider = InvokeFactory<Drawing.IFontProvider>(static () => Type.GetType(SkiaBackendTypeName, throwOnError: false)
 				?.GetMethod("CreateFontProvider", FactoryFlags, Type.EmptyTypes))
 			?? InvokeFactory<Drawing.IFontProvider>(static () => Type.GetType(ManagedBackendTypeName, throwOnError: false)
@@ -292,7 +292,7 @@ public class UnoPlatformHostBuilder : IUnoPlatformHostBuilder
 	}
 
 	/// <summary>Invokes a parameterless static factory or constructor, cast to the neutral seam <typeparamref name="T"/>.
-	/// Null if the type/assembly isn't present or the call fails.</summary>
+	/// Null if the type/assembly isn't present or the call fails, as SkiaBackend's do without its native library.</summary>
 	private static T? InvokeFactory<T>(Func<MethodBase?> resolveFactory) where T : class
 	{
 		MethodBase? factory = null;

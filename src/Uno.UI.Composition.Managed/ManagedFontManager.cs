@@ -35,6 +35,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 	private readonly byte[]? _bundledDefaultFont;
 	private readonly Dictionary<float, IFont?> _bundledDefaultBySize = new();
 	private readonly bool _enableFallback;
+	private readonly IEnumerable<string>? _fontDirectories;
 
 	/// <summary>Creates a system-font provider.</summary>
 	/// <param name="bundledDefaultFont">
@@ -42,8 +43,10 @@ internal sealed class ManagedFontProvider : IFontProvider
 	/// bundled font (e.g. Open Sans) on those platforms; leave <c>null</c> where system fonts are enumerable.
 	/// </param>
 	/// <param name="enableFallback">Whether codepoints the requested font lacks are resolved from other fonts.</param>
-	public ManagedFontProvider(byte[]? bundledDefaultFont = null, bool enableFallback = true)
+	/// <param name="fontDirectories">Where to look for fonts instead of the platform's directories, for tests.</param>
+	public ManagedFontProvider(byte[]? bundledDefaultFont = null, bool enableFallback = true, IEnumerable<string>? fontDirectories = null)
 	{
+		_fontDirectories = fontDirectories;
 		_bundledDefaultFont = bundledDefaultFont;
 		_enableFallback = enableFallback;
 	}
@@ -169,7 +172,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 			return bundled;
 		}
 
-		throw new InvalidOperationException("No usable system font was found and no bundled default font was provided to the managed font provider.");
+		return new ManagedPlaceholderFont(fontSize);
 	}
 
 	private IFont? GetBundledDefault(float fontSize)
@@ -292,7 +295,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 			var byFamily = new Dictionary<string, List<FaceEntry>>();
 			var allFaces = new List<FaceEntry>();
 
-			foreach (var dir in GetFontDirectories())
+			foreach (var dir in _fontDirectories ?? GetFontDirectories())
 			{
 				IEnumerable<string> files;
 				try
