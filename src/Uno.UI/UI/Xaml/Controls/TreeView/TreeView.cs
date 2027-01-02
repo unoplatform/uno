@@ -89,6 +89,40 @@ public partial class TreeView : Control
 	public DependencyObject ContainerFromNode(TreeViewNode node) =>
 		ListControl?.ContainerFromNode(node);
 
+	internal TreeViewNode GetAssociatedNode(object item)
+	{
+		// Uno-specific: fall back to Equals, since separately boxed value types never match by reference.
+		// The single scan records the first Equals match while looking for a reference match.
+		TreeViewNode equalsMatch = null;
+		return GetAssociatedNodeImpl(item, m_rootNode, ref equalsMatch) ?? equalsMatch;
+	}
+
+	private TreeViewNode GetAssociatedNodeImpl(object item, TreeViewNode node, ref TreeViewNode equalsMatch)
+	{
+		if (node.Content is { } content)
+		{
+			if (ReferenceEquals(content, item))
+			{
+				return node;
+			}
+
+			if (equalsMatch is null && object.Equals(content, item))
+			{
+				equalsMatch = node;
+			}
+		}
+
+		foreach (var childNode in node.Children)
+		{
+			if (GetAssociatedNodeImpl(item, childNode, ref equalsMatch) is { } result)
+			{
+				return result;
+			}
+		}
+
+		return null;
+	}
+
 	/// <summary>
 	/// Gets or sets the node that is selected in the tree.
 	/// </summary>
@@ -322,7 +356,9 @@ public partial class TreeView : Control
 		{
 			if (listControl != null && items != null && items.Count > 0)
 			{
-				var draggedNode = listControl.NodeFromItem(items[0]);
+				var item = items[0];
+				// WinUI uses the whole-tree search here, not the visible-rows-first lookup.
+				var draggedNode = listControl.IsContentMode ? GetAssociatedNode(item) : item as TreeViewNode;
 				if (draggedNode != null)
 				{
 					var parentNode = draggedNode.Parent;
@@ -478,24 +514,4 @@ public partial class TreeView : Control
 		}
 	}
 
-	internal TreeViewNode GetAssociatedNode(object item) => GetAssociatedNodeImpl(item, m_rootNode);
-
-	private TreeViewNode GetAssociatedNodeImpl(object item, TreeViewNode node)
-	{
-		// Uno specific: WinUI compares identities. A boxed value or a string is not the same instance in .NET,
-		// so items are compared with Equals.
-		if (node.Content is { } content && Equals(content, item))
-		{
-			return node;
-		}
-
-		foreach (var childNode in node.Children)
-		{
-			if (GetAssociatedNodeImpl(item, childNode) is { } result)
-			{
-				return result;
-			}
-		}
-		return null;
-	}
 }
