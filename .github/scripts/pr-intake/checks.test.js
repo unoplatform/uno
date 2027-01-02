@@ -48,6 +48,10 @@ test('issue-linked: accepts #N, owner/repo#N and issue URLs', () => {
 	}
 });
 
+test('issue-linked: a pull request URL is not an issue', () => {
+	assert.equal(issueLinked.evaluate(ctx({ body: 'Follow-up of https://github.com/unoplatform/uno/pull/42', files: ['src/a.cs'] })).status, 'fail');
+});
+
 test('issue-linked: fails for the empty template line and refs inside comments', () => {
 	assert.equal(issueLinked.evaluate(ctx({ body: '**GitHub Issue:** closes #\n<!-- e.g. closes #123 -->', files: ['src/a.cs'] })).status, 'fail');
 	assert.equal(issueLinked.evaluate(ctx({ body: 'Color is &#35;fff and C# rocks', files: ['src/a.cs'] })).status, 'fail');
@@ -212,6 +216,12 @@ test('public-api-docs: Uno namespace without docs fails, WinUI namespace passes'
 	assert.equal(winui.status, 'pass');
 });
 
+test('public-api-docs: a file that cannot be read is not reported as documented', async () => {
+	const files = [{ filename: 'src/Uno.UI/FeatureConfiguration.cs', patch: '+	public static bool NewFlag { get; set; }' }];
+	const unreadable = { ...ctx({ files }), getFileContent: async () => null };
+	assert.equal((await publicApiDocs.evaluate(unreadable)).status, 'pending');
+});
+
 test('public-api-docs: docs change or excluded paths', async () => {
 	const patch = '+public class X { }';
 	const withDocs = await publicApiDocs.evaluate(ctx({ files: [{ filename: 'src/Uno.UI/X.cs', patch }, 'doc/articles/x.md'] }));
@@ -227,10 +237,12 @@ test('public-api-docs: docs change or excluded paths', async () => {
 test('ci: folds the configured check runs', () => {
 	const names = config.ciCheckNames;
 	const run = (name, status, conclusion) => ({ name, status, conclusion, url: `https://ci/${name}` });
-	assert.equal(ci.summarizeCi([run('Uno.UI - CI', 'completed', 'success')], names).state, 'success');
+	assert.equal(ci.summarizeCi([run('Uno.UI - docs', 'completed', 'neutral')], names).state, 'missing', 'CI did not start, only docs reported');
+	assert.deepEqual(ci.summarizeCi([run('Uno.UI - docs', 'completed', 'neutral')], names).missing, ['Uno.UI - CI']);
 	assert.equal(ci.summarizeCi([run('Uno.UI - CI', 'completed', 'neutral'), run('Uno.UI - docs', 'completed', 'success')], names).state, 'success');
-	assert.equal(ci.summarizeCi([run('Uno.UI - CI', 'in_progress', null)], names).state, 'pending');
-	assert.equal(ci.summarizeCi([run('Uno.UI - CI', 'completed', 'cancelled')], names).state, 'pending');
+	const docs = run('Uno.UI - docs', 'completed', 'neutral');
+	assert.equal(ci.summarizeCi([docs, run('Uno.UI - CI', 'in_progress', null)], names).state, 'pending');
+	assert.equal(ci.summarizeCi([docs, run('Uno.UI - CI', 'completed', 'cancelled')], names).state, 'pending');
 	assert.equal(ci.summarizeCi([run('Other', 'completed', 'failure')], names).state, 'missing');
 	const failed = ci.summarizeCi([run('Uno.UI - CI', 'completed', 'failure'), run('Uno.UI - docs', 'in_progress', null)], names);
 	assert.equal(failed.state, 'failure');
@@ -238,7 +250,7 @@ test('ci: folds the configured check runs', () => {
 
 	assert.equal(ci.evaluate(ctx({ ciState: failed })).status, 'fail');
 	assert.match(ci.evaluate(ctx({ ciState: failed })).summary, /\[Uno\.UI - CI\]\(https:\/\/ci/);
-	assert.equal(ci.evaluate(ctx({ ciState: { state: 'missing', failed: [] } })).status, 'pending');
+	assert.equal(ci.evaluate(ctx({ ciState: { state: 'missing', failed: [], missing: ['Uno.UI - CI'] } })).status, 'pending');
 	assert.equal(ci.waivable, false);
 	assert.equal(ci.draftOnFail, false);
 });

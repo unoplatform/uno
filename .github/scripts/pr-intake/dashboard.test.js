@@ -26,8 +26,16 @@ function makePr(overrides = {}) {
 	};
 }
 
+const AZURE = { slug: 'azure-pipelines' };
+const DOCS_RUN = { name: 'Uno.UI - docs', app: AZURE, status: 'completed', conclusion: 'neutral' };
+
+/** The check runs Azure Pipelines reports: CI as given, and docs filtered out by its paths. */
+function ciRuns(ci) {
+	return [{ name: 'Uno.UI - CI', app: AZURE, ...ci }, DOCS_RUN];
+}
+
 /** Minimal Octokit stand-in that records writes. */
-function fakeGitHub({ pr = makePr(), files = ['src/a.cs', 'src/Uno.UI.RuntimeTests/T.cs'], checkRuns = [{ name: 'Uno.UI - CI', status: 'completed', conclusion: 'success' }], comments = [], permission = 'read', openPulls = [], searchItems = [], graphqlError = null } = {}) {
+function fakeGitHub({ pr = makePr(), files = ['src/a.cs', 'src/Uno.UI.RuntimeTests/T.cs'], checkRuns = ciRuns({ status: 'completed', conclusion: 'success' }), comments = [], permission = 'read', openPulls = [], searchItems = [], graphqlError = null } = {}) {
 	const calls = { statuses: [], created: [], updated: [], reactions: [], graphql: [] };
 	let nextId = 100;
 	const commentList = comments.map(c => ({ ...c }));
@@ -133,15 +141,33 @@ test('enforced: failing PR is converted to draft with an explanation', async () 
 });
 
 test('enforced: CI failure alone does not draft, pending CI does not fail', async () => {
-	const red = fakeGitHub({ checkRuns: [{ name: 'Uno.UI - CI', status: 'completed', conclusion: 'failure' }] });
+	const red = fakeGitHub({ checkRuns: ciRuns({ status: 'completed', conclusion: 'failure' }) });
 	await runWith(red, prEvent(makePr()), { PR_INTAKE_ENFORCE: 'true' });
 	assert.equal(red.calls.graphql.length, 0);
 	assert.equal(red.calls.statuses.at(-1).state, 'failure');
 
-	const running = fakeGitHub({ checkRuns: [{ name: 'Uno.UI - CI', status: 'in_progress', conclusion: null }] });
+	const running = fakeGitHub({ checkRuns: ciRuns({ status: 'in_progress', conclusion: null }) });
 	await runWith(running, prEvent(makePr()), { PR_INTAKE_ENFORCE: 'true' });
 	assert.equal(running.calls.graphql.length, 0);
 	assert.equal(running.calls.statuses.at(-1).state, 'pending');
+});
+
+test('a check run with the CI name from another app does not count as CI', async () => {
+	const forged = { name: 'Uno.UI - CI', app: { slug: 'github-actions' }, status: 'completed', conclusion: 'success', started_at: '2026-12-02T00:00:00Z' };
+	const notStarted = fakeGitHub({ checkRuns: [forged, DOCS_RUN] });
+	await runWith(notStarted, prEvent(makePr()));
+	assert.equal(notStarted.calls.statuses.at(-1).state, 'pending');
+
+	const red = fakeGitHub({ checkRuns: [forged, ...ciRuns({ status: 'completed', conclusion: 'failure' })] });
+	await runWith(red, prEvent(makePr()));
+	assert.equal(red.calls.statuses.at(-1).state, 'failure');
+});
+
+test('public API in a file that cannot be read keeps the docs check pending', async () => {
+	const files = [{ filename: 'src/Uno.UI/Api.cs', status: 'modified', patch: '+	public static bool NewFlag { get; set; }' }, 'src/Uno.UI.RuntimeTests/T.cs'];
+	const github = fakeGitHub({ files });
+	const [outcome] = await runWith(github, prEvent(makePr()));
+	assert.equal(outcome.results.find(r => r.id === 'public-api-docs').status, 'pending');
 });
 
 test('enforced: drafts are not converted again', async () => {
@@ -230,10 +256,10 @@ test('check_run: refreshes an existing dashboard, never creates one', async () =
 	assert.equal(fresh.calls.created.length, 0);
 	assert.equal(fresh.calls.statuses.length, 0);
 
-	const github = fakeGitHub({ pr, checkRuns: [{ name: 'Uno.UI - CI', status: 'in_progress', conclusion: null }] });
+	const github = fakeGitHub({ pr, checkRuns: ciRuns({ status: 'in_progress', conclusion: null }) });
 	await runWith(github, prEvent(pr));
 	assert.equal(github.calls.statuses.at(-1).state, 'pending');
-	github.rest.checks.listForRef = () => [{ name: 'Uno.UI - CI', status: 'completed', conclusion: 'success' }];
+	github.rest.checks.listForRef = () => ciRuns({ status: 'completed', conclusion: 'success' });
 	await runWith(github, event);
 	assert.equal(github.calls.statuses.at(-1).state, 'success');
 });
