@@ -80,6 +80,8 @@ namespace Microsoft.UI.Xaml.Controls
 			base.OnApplyTemplate();
 
 			_core.ApplyTemplate();
+
+			(GetTemplateChild(RevealButtonPartName) as ButtonBase)?.SetCursor(Microsoft.UI.Input.InputSystemCursorShape.Arrow);
 		}
 
 		private void RegisterSetPasswordScope()

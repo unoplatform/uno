@@ -853,6 +853,46 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Mobile)] // The mobile pointer sources don't keep the cursor.
+		[PlatformSensitive]
+		public async Task When_Mouse_Drag_Selection_Then_Cursor_Stays_IBeam()
+		{
+			var SUT = new RichEditBox
+			{
+				Width = 300,
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center,
+			};
+			try
+			{
+				WindowHelper.WindowContent = new Grid { Width = 500, Height = 200, Children = { SUT } };
+				await WindowHelper.WaitForLoaded(SUT);
+				SUT.Document.SetText(TextSetOptions.None, "The quick brown fox jumps over the lazy dog");
+				await WindowHelper.WaitForIdle();
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				var start = GetTextPoint(SUT, 20);
+				mouse.MoveTo(start);
+				mouse.Press();
+
+				// The RichEditBox holds the pointer capture, so the cursor stays its own wherever the pointer goes.
+				mouse.MoveTo(new Windows.Foundation.Point(SUT.GetAbsoluteBounds().Left - 30, start.Y));
+				await WindowHelper.WaitForIdle();
+
+				var cursor = UITestHelper.GetPointerCursorType();
+				mouse.Release();
+
+				Assert.AreNotEqual(SUT.Document.Selection.StartPosition, SUT.Document.Selection.EndPosition);
+				Assert.AreEqual(Windows.UI.Core.CoreCursorType.IBeam, cursor);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
 		public async Task When_Mouse_Double_Click_Drag_Extends_By_Word()
 		{
 			var SUT = new RichEditBox { Width = 400 };

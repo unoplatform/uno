@@ -2,6 +2,7 @@
 
 using System;
 using Windows.System;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Documents;
 using Uno.Extensions;
 using Uno.Foundation.Extensibility;
@@ -29,6 +30,10 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			_host = WeakReferencePool.RentWeakReference(this, host);
 			IsPasswordBox = host is TextBoxCore { IsPassword: true };
+
+			// The control always uses the cursor of its text view (CTextBoxView::SetOwnerTextControl),
+			// so the cursor stays an I-beam while the control holds the pointer capture of a selection drag.
+			host.Owner.SetCursor(InputSystemCursorShape.IBeam);
 
 			DisplayBlock = new TextBlock
 			{

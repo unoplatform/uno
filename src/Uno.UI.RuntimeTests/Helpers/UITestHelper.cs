@@ -310,6 +310,15 @@ public static class UITestHelper
 		}
 	}
 #endif
+
+#if HAS_UNO
+	/// <summary>
+	/// Gets the cursor that the pointer input source of the window was last asked to show.
+	/// </summary>
+	/// <remarks>The pointer sources of the mobile hosts ignore the cursor and always report an arrow.</remarks>
+	public static Windows.UI.Core.CoreCursorType? GetPointerCursorType()
+		=> TestServices.WindowHelper.XamlRoot.VisualTree.ContentRoot.InputManager.Pointers.PointerInputSourceForTestingOnly?.PointerCursor?.Type;
+#endif
 }
 
 public class DynamicDataTemplate : IDisposable

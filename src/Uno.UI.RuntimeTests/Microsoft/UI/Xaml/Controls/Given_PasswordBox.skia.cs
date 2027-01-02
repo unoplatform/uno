@@ -1,11 +1,13 @@
 using System;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.Extensions;
+using Uno.UI.Extensions;
 using Uno.UI.Xaml.Core;
 using Private.Infrastructure;
 using Uno.UI.DevTools.Input;
@@ -60,6 +62,19 @@ public partial class Given_PasswordBox
 		await TestServices.WindowHelper.WaitForIdle();
 
 		Assert.AreEqual(expected, displayBlock.Selection, "a display-text update must not clear the engine's selection");
+	}
+
+	[TestMethod]
+	public async Task When_Template_Applied_Then_RevealButton_Has_Arrow_Cursor()
+	{
+		var SUT = new PasswordBox { Password = "0123456789", Width = 200 };
+		await UITestHelper.Load(SUT);
+
+		var revealButton = SUT.FindFirstDescendant<FrameworkElement>("RevealButton");
+		Assert.IsNotNull(revealButton);
+
+		Assert.AreEqual(InputSystemCursorShape.IBeam, SUT.CalculatedFinalCursor);
+		Assert.AreEqual(InputSystemCursorShape.Arrow, revealButton.CalculatedFinalCursor);
 	}
 
 	// Like TextBox, a PasswordBox acts on a touch hold when the hold starts (taking the focus, which touch otherwise defers to

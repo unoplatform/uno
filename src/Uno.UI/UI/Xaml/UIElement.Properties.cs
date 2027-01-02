@@ -75,10 +75,10 @@ namespace Microsoft.UI.Xaml
 		public partial TransitionCollection Transitions { get; set; }
 
 		/// <summary>
-		/// Represents the final cursor shape of the element that is set using ProtectedCursor.
+		/// Represents the final cursor shape of the element, set using ProtectedCursor or SetCursor and inherited by its descendants.
 		/// </summary>
 		/// <remarks>
-		/// This property should never be directly set except from ProtectedCursor's ChangedCallback, and its value should always be calculated through the dependency property system.
+		/// This property should never be directly set except from ProtectedCursor and SetCursor, and its value should always be calculated through the dependency property system.
 		/// </remarks>
 		/// <remarks>
 		/// The type is nullable because we need a state that indicates that the cursor should be hidden. We choose that state to be null.
