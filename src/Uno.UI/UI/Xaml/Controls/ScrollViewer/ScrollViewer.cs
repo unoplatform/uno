@@ -1191,24 +1191,7 @@ namespace Microsoft.UI.Xaml.Controls
 			// recompute coerces toward this offset instead of snapping back to a stale programmatic one.
 			_verticalOffsetIntent = ValidateVerticalOffsetIntent(offset);
 
-			var isThumbTrack = e.ScrollEventType == ScrollEventType.ThumbTrack;
-			if (isThumbTrack)
-			{
-				EnterIntermediateViewChangedMode();
-			}
-
-			// Snapping is deferred to EndScroll so it doesn't fight the thumb on every drag tick.
-			ChangeViewCore(
-				horizontalOffset: null,
-				verticalOffset: offset,
-				zoomFactor: null,
-				disableAnimation: immediate,
-				shouldSnap: !isThumbTrack);
-
-			if (e.ScrollEventType == ScrollEventType.EndScroll)
-			{
-				LeaveIntermediateViewChangedMode(raiseFinalViewChanged: true);
-			}
+			ChangeViewFromScrollBar(horizontalOffset: null, verticalOffset: offset, e.ScrollEventType, disableAnimation: immediate);
 		}
 
 		internal void OnHorizontalScrollBarScrolled(object sender, ScrollEventArgs e)
@@ -1231,20 +1214,26 @@ namespace Microsoft.UI.Xaml.Controls
 			// Arm the intent — see OnVerticalScrollBarScrolled.
 			_horizontalOffsetIntent = ValidateHorizontalOffsetIntent(offset);
 
-			var isThumbTrack = e.ScrollEventType == ScrollEventType.ThumbTrack;
+			ChangeViewFromScrollBar(horizontalOffset: offset, verticalOffset: null, e.ScrollEventType, disableAnimation: immediate);
+		}
+
+		private void ChangeViewFromScrollBar(double? horizontalOffset, double? verticalOffset, ScrollEventType scrollEventType, bool disableAnimation)
+		{
+			var isThumbTrack = scrollEventType == ScrollEventType.ThumbTrack;
 			if (isThumbTrack)
 			{
 				EnterIntermediateViewChangedMode();
 			}
 
+			// Snapping is deferred to EndScroll so it doesn't fight the thumb on every drag tick.
 			ChangeViewCore(
-				horizontalOffset: offset,
-				verticalOffset: null,
+				horizontalOffset,
+				verticalOffset,
 				zoomFactor: null,
-				disableAnimation: immediate,
+				disableAnimation,
 				shouldSnap: !isThumbTrack);
 
-			if (e.ScrollEventType == ScrollEventType.EndScroll)
+			if (scrollEventType == ScrollEventType.EndScroll)
 			{
 				LeaveIntermediateViewChangedMode(raiseFinalViewChanged: true);
 			}
