@@ -1,0 +1,29 @@
+<Project>
+
+	<!--
+	Works around https://github.com/dotnet/runtime/issues/139435: profile-guided AOT compiles the native-to-managed
+	wrapper of an [UnmanagedCallersOnly] method the profile lacks, but never initializes it, so the first native call
+	through it traps with "null function". Adding those methods to the profile avoids the uninitialized path.
+	Remove this, and the task, once every supported .NET version has the fix.
+	-->
+
+	<UsingTask TaskName="Uno.Sdk.Tasks.AddNativeCallbacksToAotProfile_v0"
+			   AssemblyFile="$(MSBuildThisFileDirectory)netstandard2.0\Uno.Sdk_v0.dll" />
+
+	<!-- Right before the AOT compilation, when the bootstrapper has filtered the profile and the assemblies are trimmed. -->
+	<Target Name="_UnoAddNativeCallbacksToAotProfile"
+			BeforeTargets="_WasmAotCompileApp"
+			Condition=" '$(RunAOTCompilation)' == 'true' AND '$(WasmAotProfilePath)' != '' AND '$(UnoDisableAotProfileNativeCallbacks)' != 'true' ">
+		<Uno.Sdk.Tasks.AddNativeCallbacksToAotProfile_v0
+			ProfilePath="$(WasmAotProfilePath)"
+			Assemblies="@(_WasmAssembliesInternal)"
+			OutputPath="$(IntermediateOutputPath)aot-callbacks.profile">
+			<Output TaskParameter="ResultPath" PropertyName="WasmAotProfilePath" />
+		</Uno.Sdk.Tasks.AddNativeCallbacksToAotProfile_v0>
+
+		<ItemGroup>
+			<FileWrites Include="$(IntermediateOutputPath)aot-callbacks.profile" Condition="Exists('$(IntermediateOutputPath)aot-callbacks.profile')" />
+		</ItemGroup>
+	</Target>
+
+</Project>

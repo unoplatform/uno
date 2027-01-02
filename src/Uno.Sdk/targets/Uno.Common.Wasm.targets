@@ -168,6 +168,8 @@
 	</Target>
 
 
+	<Import Project="$(MSBuildThisFileDirectory)..\targets\Uno.Wasm.AotProfile.targets" />
+
 	<Import Project="$(MSBuildThisFileDirectory)..\targets\Uno.SingleProject.Wasm.targets"
 			Condition=" $(_IsUnoSingleProject) == 'true' " />
 </Project>
