@@ -60,8 +60,8 @@ internal class ApplicationBarService
 	// list of registered appbars (weak references)
 	private readonly List<WeakReference<AppBar>> m_applicationBars = new();
 
-	// map of unloading appbars to track unload transitions
-	private readonly Dictionary<FrameworkElement, Action> m_unloadingAppbars = new();
+	// the appbars we listen to the unloading of, to track their unload transitions
+	private readonly HashSet<FrameworkElement> m_unloadingAppbars = new();
 
 	// cache the previous bounds
 	private Rect m_bounds;
@@ -101,6 +101,10 @@ internal class ApplicationBarService
 	internal void SetXamlRoot(XamlRoot xamlRoot)
 	{
 		_weakXamlRoot = new WeakReference<XamlRoot>(xamlRoot);
+
+		// MUX Reference LayoutBoundsChangedHelper.cpp, OnXamlRootChanged/UpdateApplicationBarServiceBounds.
+		// Uno has no LayoutBoundsChangedHelper. The XamlRoot owns this service, so there is nothing to detach.
+		xamlRoot.Changed += (_, _) => OnBoundsChanged();
 
 		// Uno-specific: the popup host is created in code, so it never enters a visual tree on its
 		// own. Without an explicit XamlRoot it can never be shown, and every bounds lookup - which
@@ -766,15 +770,10 @@ internal class ApplicationBarService
 				if (currentChild is FrameworkElement appBarFE)
 				{
 					// Listen for unloaded to track unloading transition
-					void onUnloaded(object sender, RoutedEventArgs e)
+					if (m_unloadingAppbars.Add(appBarFE))
 					{
-						appBarFE.Unloaded -= onUnloaded;
-						m_unloadingAppbars.Remove(appBarFE);
-						EvaluatePopupState();
+						appBarFE.Unloaded += OnAppBarUnloaded;
 					}
-
-					appBarFE.Unloaded += onUnloaded;
-					m_unloadingAppbars[appBarFE] = () => appBarFE.Unloaded -= onUnloaded;
 
 					// Lock host height so unload transition is visible
 					host.Height = host.ActualHeight;
@@ -786,6 +785,16 @@ internal class ApplicationBarService
 			UpdateDismissLayer();
 			EvaluatePopupState();
 		}
+	}
+
+	private void OnAppBarUnloaded(object sender, RoutedEventArgs args)
+	{
+		if (sender is FrameworkElement appBarFE && m_unloadingAppbars.Remove(appBarFE))
+		{
+			appBarFE.Unloaded -= OnAppBarUnloaded;
+		}
+
+		EvaluatePopupState();
 	}
 
 	// Dismiss layer handlers
@@ -844,7 +853,6 @@ internal class ApplicationBarService
 		}
 	}
 
-	// Propagate owner's FlowDirection and Language to host
 	internal void ProcessToggleApplicationBarsFromMouseRightTapped()
 	{
 		SetFocusReturnState(FocusState.Pointer);
@@ -1206,8 +1214,8 @@ internal class ApplicationBarService
 
 	private static void CloseOpenFlyouts()
 	{
-		// TODO Uno: FlyoutBase.CloseOpenFlyout and FlyoutMetadata are not ported, so this hides every open
-		// flyout rather than only the one open in this XamlRoot.
+		// TODO Uno: FlyoutBase.CloseOpenFlyout is not ported. Like WinUI's FlyoutMetadata, which DXamlCore keeps
+		// per thread, this is not limited to one XamlRoot.
 		var openFlyouts = FlyoutBase.OpenFlyouts;
 		for (int i = openFlyouts.Count - 1; i >= 0; i--)
 		{
