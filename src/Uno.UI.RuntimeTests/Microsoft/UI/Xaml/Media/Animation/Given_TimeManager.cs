@@ -46,6 +46,88 @@ public class Given_TimeManager
 		}
 	}
 
+	[TestMethod]
+	public async Task When_Storyboard_Cuts_Off_Endless_Child_Then_Ticks_Without_Frames()
+	{
+		TranslateTransform transform = new();
+		Border border = new() { Width = 50, Height = 50, RenderTransform = transform };
+		await UITestHelper.Load(border);
+
+		var storyboard = CreateStoryboard(transform, RepeatBehavior.Forever);
+		storyboard.Duration = TimeSpan.FromSeconds(20);
+		try
+		{
+			// Storyboards left behind by other tests have to end first.
+			await TestServices.WindowHelper.WaitFor(() => !TimeManager.Instance.NeedsTickWithoutFrames(), timeoutMS: 45_000, message: "Nothing should need a tick yet");
+
+			storyboard.Begin();
+			Assert.IsTrue(TimeManager.Instance.NeedsTickWithoutFrames(), "The storyboard ends, although its child never does");
+		}
+		finally
+		{
+			storyboard.Stop();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Completed_Handler_Added_Twice_Then_Last_One_Is_Removed()
+	{
+		TranslateTransform transform = new();
+		Border border = new() { Width = 50, Height = 50, RenderTransform = transform };
+		await UITestHelper.Load(border);
+
+		var calls = "";
+		void First(object sender, object e) => calls += "A";
+		void Second(object sender, object e) => calls += "B";
+
+		var storyboard = CreateStoryboard(transform, new RepeatBehavior(1));
+		storyboard.Completed += First;
+		storyboard.Completed += Second;
+		storyboard.Completed += First;
+		storyboard.Completed -= First;
+		try
+		{
+			storyboard.Begin();
+			storyboard.SkipToFill();
+			await AnimationTestHelper.WaitForFrame(() => calls.Length == 2, "both handlers should run");
+
+			Assert.AreEqual("AB", calls);
+		}
+		finally
+		{
+			storyboard.Stop();
+		}
+	}
+
+	// Nothing is raised for an event without handlers, as in CEventManager::Raise.
+	[TestMethod]
+	public async Task When_Completed_Without_Handlers_Then_Later_Handler_Is_Not_Called()
+	{
+		TranslateTransform transform = new();
+		Border border = new() { Width = 50, Height = 50, RenderTransform = transform };
+		await UITestHelper.Load(border);
+
+		var calls = 0;
+		void Removed(object sender, object e) => Assert.Fail("The handler was removed");
+
+		var storyboard = CreateStoryboard(transform, new RepeatBehavior(1));
+		storyboard.Completed += Removed;
+		storyboard.Completed -= Removed;
+		try
+		{
+			storyboard.Begin();
+			storyboard.SkipToFill();
+			storyboard.Completed += (_, _) => calls++;
+			await AnimationTestHelper.WaitForFrames();
+
+			Assert.AreEqual(0, calls);
+		}
+		finally
+		{
+			storyboard.Stop();
+		}
+	}
+
 	// The tick that follows layout also runs when no frame tick preceded it, so a storyboard begun from layout (Loaded,
 	// a visual state change) applies its first values in the frame being rendered.
 	[TestMethod]

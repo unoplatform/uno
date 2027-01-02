@@ -218,6 +218,110 @@ public partial class Given_VisualStateManager
 		}
 	}
 
+	[TestMethod]
+	public async Task When_Setters_Target_Nested_Theme_Colors_Then_Each_Follows_The_Theme()
+	{
+		var (control, target) = await LoadSetterStates();
+
+		VisualStateManager.GoToState(control, "On", false);
+		await UITestHelper.WaitForIdle();
+		AssertColors(0xFF000001, 0xFF000002, "light");
+
+		control.RequestedTheme = ElementTheme.Dark;
+		await UITestHelper.WaitForIdle();
+		AssertColors(0xFF000003, 0xFF000004, "dark");
+
+		VisualStateManager.GoToState(control, "Off", false);
+		await UITestHelper.WaitForIdle();
+		AssertColors(0xFFFF0000, 0xFF0000FF, "state left");
+
+		control.RequestedTheme = ElementTheme.Light;
+		await UITestHelper.WaitForIdle();
+		AssertColors(0xFFFF0000, 0xFF0000FF, "theme changed after the state was left");
+
+		void AssertColors(uint fill, uint stroke, string step)
+			=> Assert.AreEqual(
+				$"#{fill:X8} #{stroke:X8}",
+				$"{((SolidColorBrush)target.Fill).Color} {((SolidColorBrush)target.Stroke).Color}".ToUpperInvariant(),
+				step);
+	}
+
+	[TestMethod]
+	public async Task When_Setter_Value_Is_Unset_And_State_Is_Reentered_Then_Nothing_Is_Set()
+	{
+		var (control, target) = await LoadSetterStates();
+		target.Tag = "local";
+		var group = VisualStateManager.GetVisualStateGroups((FrameworkElement)VisualTreeHelper.GetChild(control, 0))[0];
+		group.States[2].Setters.Add(new Setter
+		{
+			Target = new TargetPropertyPath { Target = target, Path = new PropertyPath("Tag") },
+			Value = DependencyProperty.UnsetValue,
+		});
+
+		VisualStateManager.GoToState(control, "Unset", false);
+		await AnimationTestHelper.WaitForFrames();
+		Assert.AreEqual("local", target.Tag);
+
+		VisualStateManager.GoToState(control, "Unset", false);
+		await AnimationTestHelper.WaitForFrames();
+		Assert.AreEqual("local", target.Tag);
+	}
+
+	private static async Task<(ContentControl Control, Rectangle Target)> LoadSetterStates()
+	{
+		var control = (ContentControl)XamlReader.Load(
+			"""
+			<ContentControl
+				xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+				xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+				<ContentControl.Resources>
+					<ResourceDictionary>
+						<ResourceDictionary.ThemeDictionaries>
+							<ResourceDictionary x:Key="Light">
+								<Color x:Key="TestFill">#FF000001</Color>
+								<Color x:Key="TestStroke">#FF000002</Color>
+							</ResourceDictionary>
+							<ResourceDictionary x:Key="Dark">
+								<Color x:Key="TestFill">#FF000003</Color>
+								<Color x:Key="TestStroke">#FF000004</Color>
+							</ResourceDictionary>
+						</ResourceDictionary.ThemeDictionaries>
+					</ResourceDictionary>
+				</ContentControl.Resources>
+				<ContentControl.Template>
+					<ControlTemplate TargetType="ContentControl">
+						<Grid>
+							<VisualStateManager.VisualStateGroups>
+								<VisualStateGroup x:Name="TestStates">
+									<VisualState x:Name="Off" />
+									<VisualState x:Name="On">
+										<VisualState.Setters>
+											<Setter Target="Target.(Shape.Fill).(SolidColorBrush.Color)" Value="{ThemeResource TestFill}" />
+											<Setter Target="Target.(Shape.Stroke).(SolidColorBrush.Color)" Value="{ThemeResource TestStroke}" />
+										</VisualState.Setters>
+									</VisualState>
+									<VisualState x:Name="Unset" />
+								</VisualStateGroup>
+							</VisualStateManager.VisualStateGroups>
+							<Rectangle x:Name="Target" Width="50" Height="50">
+								<Rectangle.Fill>
+									<SolidColorBrush Color="Red" />
+								</Rectangle.Fill>
+								<Rectangle.Stroke>
+									<SolidColorBrush Color="Blue" />
+								</Rectangle.Stroke>
+							</Rectangle>
+						</Grid>
+					</ControlTemplate>
+				</ContentControl.Template>
+			</ContentControl>
+			""");
+		control.RequestedTheme = ElementTheme.Light;
+		await UITestHelper.Load(control);
+
+		return (control, control.FindFirstDescendant<Rectangle>());
+	}
+
 	private static async Task<(Control control, FrameworkElement bar)> LoadStatesControl()
 	{
 		var root = new When_GoToState_Current_State();
