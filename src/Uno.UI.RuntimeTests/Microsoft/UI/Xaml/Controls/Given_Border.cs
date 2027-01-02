@@ -1500,5 +1500,51 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 			Assert.IsTrue(shadowFound, "Expected a drop shadow to be cast below the elevated element.");
 		}
+
+		[TestMethod]
+		[PlatformSensitive]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28287")]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Rounded_Border_With_BorderBrush_Casts_Shadow(bool useGradientBorderBrush)
+		{
+			// A gradient border brush takes the non-analytic shadow fallback.
+			Brush borderBrush = new SolidColorBrush(Microsoft.UI.Colors.LightGray);
+			if (useGradientBorderBrush)
+			{
+				var gradient = new LinearGradientBrush();
+				gradient.GradientStops.Add(new GradientStop { Color = Microsoft.UI.Colors.LightGray, Offset = 0 });
+				gradient.GradientStops.Add(new GradientStop { Color = Microsoft.UI.Colors.LightGray, Offset = 1 });
+				borderBrush = gradient;
+			}
+
+			var element = new Border
+			{
+				Width = 200,
+				Height = 80,
+				CornerRadius = new CornerRadius(8),
+				Background = new SolidColorBrush(Microsoft.UI.Colors.White),
+				BorderBrush = borderBrush,
+				BorderThickness = new Thickness(1),
+				Shadow = new ThemeShadow(),
+				Translation = new Vector3(0, 0, 32),
+			};
+			var host = new Grid
+			{
+				Width = 280,
+				Height = 160,
+				Background = new SolidColorBrush(Microsoft.UI.Colors.White),
+			};
+			host.Children.Add(element);
+
+			await UITestHelper.Load(host);
+			var screenshot = await UITestHelper.ScreenShot(host);
+
+			var below = element.TransformToVisual(screenshot.RenderedElement).TransformPoint(new Point(100, 86));
+			var pixel = screenshot.GetPixel((int)below.X, (int)below.Y);
+			Assert.IsTrue(pixel.R < 245, $"Expected a drop shadow below the rounded border, got {pixel}.");
+		}
 	}
 }
