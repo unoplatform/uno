@@ -106,7 +106,7 @@ namespace DirectUI
 
 		internal static bool IsWinRTDndOperationInProgress() => false; // TODO Uno: Not implemented for now
 
-		internal Rect GetContentBoundsForElement(Microsoft.UI.Xaml.UIElement element)
+		internal Rect GetContentBoundsForElement(Microsoft.UI.Xaml.UIElement? element)
 		{
 			// Returns the window/content bounds in which the element resides.
 			// The UIElement.XamlRoot getter would create a XamlRoot for a detached element;
@@ -122,7 +122,7 @@ namespace DirectUI
 			return Rect.Empty;
 		}
 
-		internal Rect GetContentLayoutBoundsForElement(Microsoft.UI.Xaml.UIElement element)
+		internal Rect GetContentLayoutBoundsForElement(Microsoft.UI.Xaml.UIElement? element)
 		{
 			// TODO Uno: WinUI returns the layout bounds here (window bounds shrunk by the input
 			// host / status bar via GetLayoutBounds), which is what makes AppBar decide to open up
