@@ -46,7 +46,12 @@ Fold into the A3-2 fix.
 
 ## B. CDependencyObject lifecycle & slot writers (A1, A2)
 
-### A2-4 / A8-1 — Modifier-being-set gate unported; the counter-based suppress is a band-aid · **Medium · FU · confirmed**
+### A2-4 / A8-1 — Modifier-being-set gate unported; the counter-based suppress is a band-aid · **Medium · gate ✅ done, cleanup FU · confirmed**
+- **Status:** the gate is ported. `ModifierValueBeingSetScope` (`DependencyObject.Theming.cs`) arms
+  `ModifiedValue.IsModifierValueBeingSet` in `UpdateThemeReference` and `SetResourceBindingValue`, which covers the
+  Enter walk of A8-1. A8-2 stays by design: Uno keeps the resolved value and not the live theme reference, so the base
+  value must still be refreshed. **Left:** the suppress counter still has three users (`Application.cs`,
+  `CoreServices.Theming.cs`, `BindingExpression.cs`). The rest of this entry describes the state before the port.
 - **WinUI:** `SetThemeResourceBinding` arms `pModifiedValue->SetModifierValueBeingSet(true)` when `HasModifiers`
   (`Theming.cpp:357-362`); `SetValue`'s `if (modifiedValue && !modifiedValue->IsModifierValueBeingSet())
   SetBaseValue(.., BaseValueSourceLocal)` (`PropertySystem.cpp:1649-1651`) then **skips the Local re-stamp

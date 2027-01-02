@@ -76,7 +76,7 @@ This is the top priority. See [`plan.md`](./plan.md) Phase 1.
 
 | Item | Severity | What |
 |---|---|---|
-| **Modifier-being-set gate** (A2-4/A8-1/A8-2) | Medium | Port WinUI's per-property gate that *skips* the `SetValue(Local)` re-stamp under a held animation (`PropertySystem.cpp:1649-1651`); retire the counter-based `SuppressLocalCanDefeatAnimations` band-aid. Also covers the unguarded Enter-walk branch the band-aid misses (`mux.cs:280`). |
+| **Modifier-being-set cleanup** (A2-4/A8-1/A8-2) | Low | The per-property gate (`PropertySystem.cpp:1649-1651`) is **✅ ported** on this branch and covers the Enter walk. Left: retire the remaining uses of the counter-based `SuppressLocalCanDefeatAnimations` (see [`plan.md`](./plan.md) Phase 3). |
 | **OS high-contrast variant** (A3-3/A5-6/A3-4) | Medium | White/Black/Custom collapsed to one bool; **no `HighContrastCustom` key exists**. Needs real OS system-color reading first. |
 | **Slot ↔ walk-cache coupling** (A9-3) | Low | Port `SetSubTreeTheme` coupling (behavior-neutral today; completes the 1:1 port). |
 | **Retire `ResolveOwnerTheme` / the owner-theme parameter** (A1-1/A1-2/A2-1/A5-4/A9-1) | Low | Blocked on per-DP InheritanceContext (#22949) so non-FE/standalone DOs establish `_theme` at Enter; then gate the slot push on `_theme != None` and delete the helper — **or** amend the DoD to sanction it. |

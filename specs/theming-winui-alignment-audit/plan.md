@@ -78,7 +78,13 @@ ALC hosting is ever added, restore the `#else` apply path at that time.
 
 ---
 
-## Phase 3 — Port the modifier-being-set gate (follow-up, Medium) · A2-4 / A8-1 / A8-2
+## Phase 3 — Port the modifier-being-set gate (✅ gate done, cleanup is follow-up) · A2-4 / A8-1 / A8-2
+
+**Status.** Steps 1 and 2 are done: `ModifiedValue.IsModifierValueBeingSet`, armed by `ModifierValueBeingSetScope` in
+`UpdateThemeReference` and `SetResourceBindingValue`, so the Enter walk is covered too. Step 3 differs from WinUI: the
+local-newer bit is kept, but `_baseValue` is still refreshed, because Uno stores the resolved value there. Step 4 is
+partly done: the per-element wrapper is gone. The counter is still used by `Application.cs`, `CoreServices.Theming.cs`
+and `BindingExpression.cs`, and removing those uses is the remaining follow-up.
 
 **Goal.** Replace the counter-based `SuppressLocalCanDefeatAnimations` band-aid with WinUI's per-property gate, so
 a `{ThemeResource}` re-resolution under a held animation **skips** the `SetValue(Local)` base re-stamp instead of
@@ -98,9 +104,6 @@ branch (`mux.cs:280`) the current suppress misses.
    under a held animation).
 4. Remove the `SuppressLocalCanDefeatAnimations`/`ContinueLocalCanDefeatAnimations` wrappers
    (`DependencyObjectStore.Theming.cs:779-787` and the global one in `CoreServices.Theming.cs:186-253`).
-
-**Interim (if Phase 3 is deferred):** wrap the `mux.cs:280` `UpdateAllThemeReferences` call in the same
-`Suppress/Continue` try/finally so the current patch is not silently incomplete on the Enter-walk path.
 
 **Tests.** Keep `When_ThemeResource_Reresolution_Does_Not_Defeat_Active_Animation` (5e14bb64ad) green; add a
 variant that triggers the Enter-walk path (a templated child re-entering the live tree with a held animation on a
