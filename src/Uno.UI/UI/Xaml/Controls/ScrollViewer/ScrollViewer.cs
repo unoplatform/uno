@@ -117,6 +117,8 @@ namespace Microsoft.UI.Xaml.Controls
 			base.OnUnloaded();
 
 			DetachScrollBars();
+			// A detached ScrollBar can't deliver the EndScroll of a thumb drag in progress.
+			LeaveIntermediateViewChangedMode(raiseFinalViewChanged: true);
 			ResetScrollIndicator();
 
 			OnUnloadedPartial();
@@ -940,6 +942,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			// Cleanup previous template
 			DetachScrollBars();
+			LeaveIntermediateViewChangedMode(raiseFinalViewChanged: true);
 
 			base.OnApplyTemplate();
 
