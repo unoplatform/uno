@@ -100,9 +100,8 @@ public static partial class ApplicationLanguages
 		static void setCulture(string cultureId)
 		{
 			var culture = CreateCulture(cultureId);
-			CultureInfo.CurrentCulture = culture;
+			// Only the defaults, as on WinUI: an explicit thread culture is async-local.
 			CultureInfo.DefaultThreadCurrentCulture = culture;
-			CultureInfo.CurrentUICulture = culture;
 			CultureInfo.DefaultThreadCurrentUICulture = culture;
 		}
 	}

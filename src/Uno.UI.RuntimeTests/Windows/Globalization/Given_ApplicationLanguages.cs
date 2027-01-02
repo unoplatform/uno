@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
 using Windows.Globalization;
 using Windows.Storage;
 
@@ -65,4 +67,76 @@ public class Given_ApplicationLanguages
 			CultureInfo.DefaultThreadCurrentUICulture = threadUICulture;
 		}
 	}
+
+#if HAS_UNO
+	// Wasm is excluded because this test starts a Thread, which Wasm does not support.
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28178")]
+	public void When_Culture_Picked_In_Async_Method_Then_It_Stays()
+	{
+		var previousOverride = ApplicationLanguages.PrimaryLanguageOverride;
+		var threadCulture = CultureInfo.DefaultThreadCurrentCulture;
+		var threadUICulture = CultureInfo.DefaultThreadCurrentUICulture;
+		var language = CultureInfo.CurrentCulture.Name.StartsWith("fr", StringComparison.OrdinalIgnoreCase) ? "de-DE" : "fr-CA";
+		var picked = language == "fr-CA" ? "de-DE" : "fr-CA";
+		string cultureAfterAsync = null;
+		string uiCultureAfterAsync = null;
+		Exception failure = null;
+
+		try
+		{
+			ApplicationLanguages.PrimaryLanguageOverride = language;
+
+			// A fresh thread has no explicit culture, like the UI thread at app start.
+			var thread = new Thread(() =>
+			{
+				try
+				{
+					// What Application does at app start.
+					ApplicationLanguages.ApplyCulture();
+
+					async Task PickCultureAsync()
+					{
+						// What an app (or Uno.Extensions.Localization) does while building
+						// its host in an async launch method.
+						var culture = new CultureInfo(picked);
+						CultureInfo.CurrentCulture = culture;
+						CultureInfo.CurrentUICulture = culture;
+						CultureInfo.DefaultThreadCurrentCulture = culture;
+						CultureInfo.DefaultThreadCurrentUICulture = culture;
+						await Task.Yield();
+					}
+
+					PickCultureAsync().GetAwaiter().GetResult();
+					cultureAfterAsync = CultureInfo.CurrentCulture.Name;
+					uiCultureAfterAsync = CultureInfo.CurrentUICulture.Name;
+				}
+				catch (Exception e)
+				{
+					failure = e;
+				}
+			});
+			using (ExecutionContext.SuppressFlow())
+			{
+				thread.Start();
+			}
+
+			thread.Join();
+
+			failure.Should().BeNull();
+			// As on WinUI, which does not set a culture on the UI thread, the picked
+			// culture stays. Setting the explicit culture in ApplyCulture would
+			// bring the override back here instead.
+			cultureAfterAsync.Should().Be(picked);
+			uiCultureAfterAsync.Should().Be(picked);
+		}
+		finally
+		{
+			ApplicationLanguages.PrimaryLanguageOverride = previousOverride;
+			CultureInfo.DefaultThreadCurrentCulture = threadCulture;
+			CultureInfo.DefaultThreadCurrentUICulture = threadUICulture;
+		}
+	}
+#endif
 }
