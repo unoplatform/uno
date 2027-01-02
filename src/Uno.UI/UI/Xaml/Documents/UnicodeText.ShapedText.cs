@@ -263,10 +263,40 @@ internal readonly partial struct UnicodeText
 
 				var currentFontDetails = state.FontInfo;
 				int currentScript = 0;
+				// The grapheme cluster looked at for emoji: where it ends, and the one font it takes if it has one.
+				var emojiClusterEnd = 0;
+				FontDetails? emojiClusterFont = null;
+				FontDetails? probedEmojiFont = null;
+				var followsEmojiCluster = false;
 				for (int i = 0, codepointLength; i < inlineText.Length; i += codepointLength)
 				{
 					FontDetails newFontDetails;
 					var codepoint = ReadCodepoint(inlineText, i, out codepointLength);
+
+					// An emoji such as a keycap or a flag is made of several code points, which must all get the same font.
+					// The font is picked once, at the first code point, and the following ones reuse it.
+					var insideEmojiCluster = false;
+					if (i < emojiClusterEnd)
+					{
+						// Still in the cluster found earlier. It may not be an emoji, and then has no font of its own.
+						insideEmojiCluster = emojiClusterFont is not null;
+					}
+					else
+					{
+						// Past that cluster: see whether another one starts here. The next code unit is checked first, to
+						// skip the costlier grapheme cluster lookup for ordinary text.
+						emojiClusterFont = null;
+						if (MayStartEmojiCluster(inlineText, i + codepointLength))
+						{
+							var cluster = inlineText.AsSpan(i, StringInfo.GetNextTextElementLength(inlineText.AsSpan(i)));
+							emojiClusterEnd = i + cluster.Length;
+							if (IsEmojiPresentationCluster(cluster))
+							{
+								// Null when no single font can draw it: each code point then gets its own, as other text does.
+								emojiClusterFont = GetEmojiClusterFont(cluster, state.FontInfo, (float)state.FontSize, state.FontWeight, state.FontStretch, state.FontStyle, fontListener, ref probedEmojiFont, ref fontPending);
+							}
+						}
+					}
 
 					// ASCII shortcut: the whole ASCII range is Latin letters (USCRIPT_LATIN=25) or Script=Common (0),
 					// so the per-character ICU P/Invoke — a dominant cost of re-laying-out short labels — is skippable.
@@ -282,7 +312,8 @@ internal readonly partial struct UnicodeText
 						ICU.CheckErrorCode<ICU.uscript_getScript>(errorCode);
 					}
 
-					if (newScript != currentScript)
+					// The scripts of an emoji sequence differ (Common, Inherited), and HarfBuzz joins it only within one run.
+					if (newScript != currentScript && !insideEmojiCluster)
 					{
 						currentScript = newScript;
 						if (i != 0)
@@ -291,13 +322,19 @@ internal readonly partial struct UnicodeText
 						}
 					}
 
-					if (!state.FontInfo.FontHandle.ContainsGlyph(codepoint))
+					if (emojiClusterFont is not null)
+					{
+						newFontDetails = emojiClusterFont;
+					}
+					else if (!state.FontInfo.FontHandle.ContainsGlyph(codepoint))
 					{
 						// A character several scripts share (Common or Inherited, e.g. tatweel, the Arabic comma, combining
 						// marks) stays in the run's fallback font: a font change mid-word splits the shaping run and breaks
 						// joining. A letter of its own script still gets the fallback for that script.
+						// Not from an emoji cluster: the symbol after it didn't ask for the color font.
 						if (IsDefaultIgnorable(codepoint)
 							|| (newScript is UScriptCommon or UScriptInherited
+								&& !followsEmojiCluster
 								&& currentFontDetails != state.FontInfo
 								&& currentFontDetails.FontHandle.ContainsGlyph(codepoint)))
 						{
@@ -313,6 +350,9 @@ internal readonly partial struct UnicodeText
 					{
 						newFontDetails = state.FontInfo;
 					}
+
+					// An ignorable stays in the emoji font, so what follows it still counts as following the cluster.
+					followsEmojiCluster = emojiClusterFont is not null || (followsEmojiCluster && IsDefaultIgnorable(codepoint));
 
 					if (newFontDetails != currentFontDetails)
 					{

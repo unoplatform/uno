@@ -110,6 +110,14 @@ public interface IFont
 
 	/// <summary>The font's family name (used to group fallback runs); empty if unknown.</summary>
 	string FamilyName { get; }
+
+	/// <summary>
+	/// Whether <paramref name="glyph"/> draws in its own colors, as an emoji does, rather than in the text's color. A font
+	/// can have both kinds. Text layout draws emoji with a font that has them in color; a backend that doesn't implement
+	/// this reports false, and its emoji get a font per code point. Called from layout, so it can run while another
+	/// thread draws with this font.
+	/// </summary>
+	bool IsColorGlyph(ushort glyph) => false;
 }
 
 /// <summary>

@@ -532,6 +532,8 @@ internal sealed class ManagedFont : IFont
 
 	public bool HasColorGlyphs => _colr is not null && _palette is not null;
 
+	public bool IsColorGlyph(ushort glyph) => HasColorGlyphs && _colr!.HasBaseGlyph(glyph);
+
 	/// <summary>Whether this font's outlines come from a CFF/Type2 table (rather than TrueType <c>glyf</c>). For diagnostics/tests.</summary>
 	internal bool IsCffFont() => _cff is not null;
 
@@ -575,7 +577,7 @@ internal sealed class ManagedFont : IFont
 		var scale = _pixelSize / _unitsPerEm;
 		for (var i = 0; i < glyphs.Length; i++)
 		{
-			if (HasColorGlyphs && _colr!.HasBaseGlyph(glyphs[i]))
+			if (IsColorGlyph(glyphs[i]))
 			{
 				// Colour glyph — emitted as vector layers (no rasterization, no render backend), excluded from the outline.
 				if (TryBuildColorLayers(geometry, glyphs[i], positions[i].X, positions[i].Y + baselineY, scale, out var layers))

@@ -3504,36 +3504,51 @@ internal readonly partial struct UnicodeText : IParsedText
 	/// </param>
 	private static FontDetails? GetFallbackFont(int codepoint, float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener, out bool fontPending)
 	{
+		if (GetSymbolsFont(fontSize, fontWeight, fontStretch, fontStyle, fontListener, out fontPending) is { } symbolsFont
+			&& symbolsFont.FontHandle.ContainsGlyph(codepoint))
+		{
+			return symbolsFont;
+		}
+
+		var fallbackFont = GetProviderFallbackFont(codepoint, fontSize, fontWeight, fontStretch, fontStyle, fontListener, out var providerPending);
+		fontPending |= providerPending;
+		return fallbackFont;
+	}
+
+	/// <returns>The symbols font, as a fallback font, or the font standing in for it if it failed to load; null while it is loading.</returns>
+	private static FontDetails? GetSymbolsFont(float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener, out bool fontPending)
+	{
 		fontPending = false;
 		var symbolsFontTask = FontDetailsCache.GetFont(FeatureConfiguration.Font.SymbolsFont, fontSize, fontWeight, fontStretch, fontStyle);
 		if (symbolsFontTask.loadedTask.IsCompleted)
 		{
-			if (symbolsFontTask.loadedTask.IsCompletedSuccessfully
-				&& symbolsFontTask.loadedTask.Result is { } symbolsFont
-				&& symbolsFont.FontHandle.ContainsGlyph(codepoint))
-			{
-				return _symbolsFallbacks.GetValue(symbolsFont, static font => font with { IsFallback = true });
-			}
-		}
-		else
-		{
-			// Once loaded, the symbols font takes the codepoints it has, even from a fallback returned below.
-			fontPending = true;
-			if (!_fontFamilyToListeners.TryGetValue(FeatureConfiguration.Font.SymbolsFont, out var fontFamilyListeners))
-			{
-				fontFamilyListeners = new();
-				_fontFamilyToListeners[FeatureConfiguration.Font.SymbolsFont] = fontFamilyListeners;
-			}
-			if (fontFamilyListeners.Add(fontListener))
-			{
-				symbolsFontTask.loadedTask.ContinueWith(_ => NativeDispatcher.Main.Enqueue(() =>
-				{
-					fontFamilyListeners.Remove(fontListener);
-					fontListener.Invalidate();
-				}));
-			}
+			return symbolsFontTask.loadedTask.IsCompletedSuccessfully && symbolsFontTask.loadedTask.Result is { } symbolsFont
+				? _symbolsFallbacks.GetValue(symbolsFont, static font => font with { IsFallback = true })
+				: null;
 		}
 
+		// Once loaded, the symbols font takes the codepoints it has, even from a fallback returned meanwhile.
+		fontPending = true;
+		if (!_fontFamilyToListeners.TryGetValue(FeatureConfiguration.Font.SymbolsFont, out var fontFamilyListeners))
+		{
+			fontFamilyListeners = new();
+			_fontFamilyToListeners[FeatureConfiguration.Font.SymbolsFont] = fontFamilyListeners;
+		}
+		if (fontFamilyListeners.Add(fontListener))
+		{
+			symbolsFontTask.loadedTask.ContinueWith(_ => NativeDispatcher.Main.Enqueue(() =>
+			{
+				fontFamilyListeners.Remove(fontListener);
+				fontListener.Invalidate();
+			}));
+		}
+
+		return null;
+	}
+
+	private static FontDetails? GetProviderFallbackFont(int codepoint, float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener, out bool fontPending)
+	{
+		fontPending = false;
 		// The provider resolves installed fonts synchronously and defers only when a fallback must be fetched (browser
 		// Noto). A synchronously-resolved font is returned immediately; a deferred one registers a listener that
 		// re-invalidates the text once it arrives.

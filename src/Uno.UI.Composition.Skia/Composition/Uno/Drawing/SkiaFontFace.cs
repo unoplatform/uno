@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System;
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Threading;
 using SkiaSharp;
@@ -31,7 +32,7 @@ internal sealed class SkiaFontFace
 	private readonly bool _needsColrOutlineSource;
 	private bool _colrOutlineSourceCreated;
 	private SkiaColrOutlineSource? _colrOutlineSource;
-
+	private readonly ConcurrentDictionary<ushort, bool> _colorGlyphs = new();
 	public SkiaFontFace(SKTypeface typeface)
 	{
 		Typeface = typeface;
@@ -44,6 +45,32 @@ internal sealed class SkiaFontFace
 	public SKTypeface Typeface { get; }
 
 	public bool HasColorGlyphs { get; }
+
+	/// <summary>Whether <paramref name="glyph"/> draws as a colour glyph: the ones <see cref="SkiaFont.BuildGlyphRun"/> has no outline for, but that have ink.</summary>
+	/// <remarks>Layout asks this while the render thread draws, so it shares no cache with the drawing path. On CoreText, which gives no
+	/// outline for any glyph of a colour font, only a font whose colours come from COLR alone tells its plain glyphs apart.</remarks>
+	public bool IsColorGlyph(ushort glyph)
+		=> HasColorGlyphs && _colorGlyphs.GetOrAdd(glyph, static (glyph, face) => face.ReadIsColorGlyph(glyph), this);
+
+	private bool ReadIsColorGlyph(ushort glyph)
+	{
+		if (ColrOutlineSource is { } source)
+		{
+			return source.IsColorGlyph(glyph);
+		}
+
+		// Any size tells: a glyph has colours at all of them or at none.
+		using var font = SkiaFontProvider.CreateSKFont(Typeface, 64);
+		using var path = font.GetGlyphPath(glyph);
+		if (path is { IsEmpty: false })
+		{
+			return false;
+		}
+
+		Span<SKRect> bounds = stackalloc SKRect[1];
+		font.GetGlyphWidths([glyph], default, bounds);
+		return bounds[0] is { Width: > 0, Height: > 0 };
+	}
 
 	/// <summary>The outlines of the plain glyphs of a font whose colour glyphs come from COLR alone, where <see cref="Typeface"/> gives none.</summary>
 	/// <remarks><c>null</c> where <see cref="Typeface"/> gives them itself (any scaler but CoreText's), or where the source can't be built.
