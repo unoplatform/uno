@@ -88,6 +88,9 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	private Matrix4x4 _shadowFallbackMatrix;
 	private bool _hasShadowFallbackDamageRect;
 	private Rect _shadowFallbackDamageRect;
+	// What the fallback recording and its shadow cover, in local space, and the shadow it was measured with.
+	private Rect? _shadowFallbackContentBounds;
+	private Uno.UI.Composition.Composition.ShadowState? _shadowFallbackBoundsShadow;
 	// Cached analytic-shadow silhouette walk result (regions are in this visual's local space, so ancestor moves
 	// keep them valid). The walk does per-visual geometry booleans over the whole subtree — far too expensive to
 	// redo every frame for every shadowed item in a scrolling list. Same invalidation gates as the fallback cache.
@@ -832,6 +835,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 					_shadowFallbackContent.Dispose();
 					_shadowFallbackContent = null;
 				}
+				ApplyOutlineClipping(session.Session);
 				PaintStep(this, session, clipChanged, clipBounds);
 				PostPaintingClipStep(this, in session);
 				RenderChildrenStep(this, session, applyChildOptimization, cullRect, clipChanged, clipBounds);
@@ -843,15 +847,19 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 				// The recording is local-space, so it survives ancestor moves (scroll) — re-recorded only when the
 				// subtree or this visual's own paint changed (a static card costs two replays, not a re-record).
 				var renderData = _shadowFallbackContent;
+				var rerecorded = false;
 				if (renderData is null || _subtreeChangedThisFrame
 					|| (_flags & VisualFlags.PaintDirty) != 0
 					|| RequiresRepaintOnEveryFrame
 					|| _shadowFallbackOpacity != session.Opacity)
 				{
+					rerecorded = true;
 					var recording = CreateRecording(parentSession.Session.Factory);
 					_factory.CreateInstance(this, recording, session.Opacity, session.Damage, out var childSession);
 					using (childSession)
 					{
+						// Inside the recording, so that the clip bounds what casts the shadow but not the shadow itself.
+						ApplyOutlineClipping(childSession.Session);
 						PaintStep(this, childSession, clipChanged, clipBounds);
 						PostPaintingClipStep(this, in childSession);
 						// No culling inside the recording — it survives ancestor moves, so it must be complete.
@@ -859,6 +867,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 					}
 
 					renderData = recording.Finish();
+					_shadowFallbackBoundsShadow = null;
 					_shadowFallbackContent?.Dispose();
 					// A descendant can invalidate mid-render (see RenderChildrenStep) — don't cache a stale record.
 					if ((_flags & VisualFlags.ChildrenSKPictureInvalid) == 0)
@@ -873,19 +882,23 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 				}
 
 				// Replaying under a changed matrix (an ancestor moved, e.g. scrolling): nothing inside the record
-				// contributes its move damage, so damage this subtree's effective clip at its previous and current
-				// placements instead -- the same compensation the cached children replay makes below.
-				if (session.Damage is { } shadowDamage && TotalMatrix != _shadowFallbackMatrix)
+				// contributes its move damage, so damage what this subtree and its shadow cover at its previous and
+				// current placements instead. A new record can cover another area, so the saved one is refreshed too.
+				if (session.Damage is { } shadowDamage && (rerecorded || TotalMatrix != _shadowFallbackMatrix))
 				{
 					if (_hasShadowFallbackDamageRect)
 					{
 						shadowDamage.UnionRect(_shadowFallbackDamageRect);
 					}
 
-					var shadowClip = GetTotalClipPath(skipPostPaintingClipping: false);
-					var shadowBounds = shadowClip.IsEmpty ? default : shadowClip.Bounds;
-					shadowClip.Release();
-					_hasShadowFallbackDamageRect = !IsRectEmpty(shadowBounds);
+					// Measuring walks the whole subtree, so it's only redone for a new record or shadow, not for a move.
+					if (!ReferenceEquals(_shadowFallbackBoundsShadow, ShadowState))
+					{
+						_shadowFallbackContentBounds = TryGetLocalContentBounds(out var contentBounds) ? (Rect?)contentBounds : null;
+						_shadowFallbackBoundsShadow = ShadowState;
+					}
+
+					_hasShadowFallbackDamageRect = TryMapToDamageRegion(_shadowFallbackContentBounds, clipBounds, out var shadowBounds);
 					if (_hasShadowFallbackDamageRect)
 					{
 						shadowDamage.UnionRect(shadowBounds);
@@ -1621,11 +1634,19 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		return combined;
 	}
 
-	/// <summary>Applies this visual's pre-painting clipping (its <see cref="Clip"/> and any layout/corner clip) to the drawing session.</summary>
+	/// <summary>Applies this visual's pre-painting clipping (its <see cref="Clip"/> and any layout clip) to the drawing session.</summary>
 	internal virtual void ApplyPrePaintingClipping(IDrawingSession session)
 	{
 		Clip?.ApplyClip(this, session);
 		_transitionClip?.ApplyClip(this, session);
+	}
+
+	/// <summary>
+	/// Clips this visual's content and children to its own outline (e.g. rounded corners). Kept apart from
+	/// <see cref="ApplyPrePaintingClipping"/> because the visual's shadow lies outside of that outline.
+	/// </summary>
+	private protected virtual void ApplyOutlineClipping(IDrawingSession session)
+	{
 	}
 
 	/// <summary>

@@ -132,6 +132,19 @@ public partial class Visual
 
 	private bool TryGetPaintDamageRegion(Rect clipRect, out Rect bounds)
 	{
+		// Checked before measuring, which walks a shadowed visual's whole subtree.
+		if (IsRectEmpty(clipRect))
+		{
+			bounds = default;
+			return false;
+		}
+
+		return TryMapToDamageRegion(TryGetLocalContentBounds(out var local) ? (Rect?)local : null, clipRect, out bounds);
+	}
+
+	/// <param name="localContent">What is painted, in local coordinates, or null when it can't be bounded.</param>
+	private bool TryMapToDamageRegion(Rect? localContent, Rect clipRect, out Rect bounds)
+	{
 		bounds = default;
 
 		if (IsRectEmpty(clipRect))
@@ -147,7 +160,7 @@ public partial class Visual
 		// whichever edge the content reaches, and the unbounded fallback below returns this rect as-is.
 		clipRect = OutsetForAntialiasing(clipRect);
 
-		if (TryGetLocalContentBounds(out var local))
+		if (localContent is { } local)
 		{
 			if (IsRectEmpty(local))
 			{
