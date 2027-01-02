@@ -127,6 +127,9 @@ namespace Windows.UI.ViewManagement
 			return appView;
 		}
 
+		internal static bool TryGetForWindowId(MUXWindowId windowId, out ApplicationView applicationView)
+			=> _windowIdMap.TryGetValue(windowId, out applicationView);
+
 		internal MUXWindowId WindowId => _windowId;
 
 		internal static ApplicationView GetOrCreateForWindowId(MUXWindowId windowId)

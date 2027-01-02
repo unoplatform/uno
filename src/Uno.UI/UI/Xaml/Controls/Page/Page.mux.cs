@@ -417,9 +417,13 @@ public partial class Page
 	private ApplicationViewBoundsMode QueryDesiredBoundsMode()
 	{
 		// default bounds mode is UseVisible
-		// TODO Uno: Uno has no per-window ApplicationView, and ApplicationView.GetForCurrentView is
-		// banned inside the framework, so there is no DesiredBoundsMode to read. This takes the same
-		// fallback WinUI takes when GetForCurrentView fails.
+		// Uno specific: the ApplicationView is looked up by window instead of with GetForCurrentView.
+		if (XamlRoot.GetForElement(this, createIfNotExist: false)?.HostWindow?.AppWindow is { } appWindow &&
+			ApplicationView.TryGetForWindowId(appWindow.Id, out var applicationView))
+		{
+			return applicationView.DesiredBoundsMode;
+		}
+
 		return ApplicationViewBoundsMode.UseVisible;
 	}
 
