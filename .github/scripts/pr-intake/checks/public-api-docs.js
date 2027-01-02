@@ -36,8 +36,15 @@ module.exports = {
 			return pass('Documentation changed');
 		}
 
-		const candidates = ctx.files
-			.filter(f => f.status !== 'removed' && PRODUCT_FILE.test(f.filename) && !EXCLUDED.test(f.filename))
+		const productFiles = ctx.files.filter(f => f.status !== 'removed' && PRODUCT_FILE.test(f.filename) && !EXCLUDED.test(f.filename));
+
+		// GitHub leaves out the diff of very large changes.
+		const withoutDiff = productFiles.find(f => f.additions > 0 && f.patch === undefined);
+		if (withoutDiff) {
+			return pending(`No diff available for ${code(withoutDiff.filename)}, so new public API can't be detected`);
+		}
+
+		const candidates = productFiles
 			.map(f => ({ file: f, names: addedPublicApi(f.patch) }))
 			.filter(c => c.names.length > 0);
 
