@@ -227,34 +227,37 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
-#if HAS_UNO
-		// Validates the workaround for missing support of MonochromaticOverlayPresenter in Uno
 		[TestMethod]
-		public async Task When_MonochromaticOverlayPresenter_Workaround()
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/14353")]
+		// WinUI's RenderTargetBitmap doesn't capture the SetElementChildVisual content.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_Flyout_Opened_Highlight_Shows_Selected_Value()
 		{
-			var timePicker = new DatePicker();
-			timePicker.UseNativeStyle = false;
-
-			TestServices.WindowHelper.WindowContent = timePicker;
-			await TestServices.WindowHelper.WaitForLoaded(timePicker);
-
-			await DateTimePickerHelper.OpenDateTimePicker(timePicker);
-
-			var popup = VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot).FirstOrDefault();
-			var datePickerFlyoutPresenter = popup?.Child as DatePickerFlyoutPresenter;
-			Assert.IsNotNull(datePickerFlyoutPresenter);
-
-			var presenters = VisualTreeUtils.FindVisualChildrenByType<MonochromaticOverlayPresenter>(datePickerFlyoutPresenter);
-			foreach (var presenter in presenters)
-			{
-				Assert.AreEqual(0, presenter.Opacity);
-			}
-
-			var highlightRect = VisualTreeUtils.FindVisualChildByName(datePickerFlyoutPresenter, "HighlightRect") as Grid;
-			Assert.IsNotNull(highlightRect);
-			Assert.AreEqual(0.5, highlightRect.Opacity);
-		}
+			var datePicker = new DatePicker { SelectedDate = new DateTimeOffset(2024, 6, 15, 12, 0, 0, TimeSpan.Zero) };
+#if HAS_UNO
+			datePicker.UseNativeStyle = false;
 #endif
+			TestServices.WindowHelper.WindowContent = datePicker;
+			await TestServices.WindowHelper.WaitForLoaded(datePicker);
+
+			try
+			{
+				await DateTimePickerHelper.OpenDateTimePicker(datePicker);
+				await DateTimePickerHelper.VerifyHighlightShowsSelectedValues();
+
+				// The flyout is reused, with selectors that were taken out of the tree and put back.
+				VisualTreeHelper.CloseAllPopups(TestServices.WindowHelper.XamlRoot);
+				await TestServices.WindowHelper.WaitForIdle();
+				await DateTimePickerHelper.OpenDateTimePicker(datePicker);
+				await DateTimePickerHelper.VerifyHighlightShowsSelectedValues();
+			}
+			finally
+			{
+				VisualTreeHelper.CloseAllPopups(TestServices.WindowHelper.XamlRoot);
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/15256")]

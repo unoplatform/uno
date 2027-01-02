@@ -3,6 +3,8 @@
 using System;
 using System.Numerics;
 using Windows.Foundation;
+using Windows.Graphics.Effects.Interop;
+using Uno.UI.Composition;
 using Uno.UI.Composition.Drawing;
 using Uno.UI.Composition.Effects;
 
@@ -25,7 +27,35 @@ public partial class CompositionEffectBrush : CompositionBrush
 		private set => SetProperty(ref _hasBackdropBrushInput, value);
 	}
 
-	internal override bool RequiresRepaintOnEveryFrame => HasBackdropBrushInput;
+	internal override bool RequiresRepaintOnEveryFrame => HasBackdropBrushInput || HasLiveContent;
+
+	internal override bool HasLiveContent
+	{
+		get
+		{
+			foreach (var source in _sourceParameters.Values)
+			{
+				if (source is { HasLiveContent: true })
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+	}
+
+	private bool _isGraphStale;
+
+	private protected override void OnPropertyChangedCore(string? propertyName, bool isSubPropertyChange)
+	{
+		base.OnPropertyChangedCore(propertyName, isSubPropertyChange);
+
+		if (propertyName == SourceParametersPropertyName)
+		{
+			_isGraphStale = true;
+		}
+	}
 
 	private float _backdropBlurSigma;
 
@@ -33,6 +63,13 @@ public partial class CompositionEffectBrush : CompositionBrush
 
 	internal override bool TryPaint(IDrawingSession session, float opacity, Rect bounds)
 	{
+		// The filter needs its sources as textures, which live content would have to rasterize again on every frame.
+		// A lone color effect can instead be applied to the source while it paints, at the target's own resolution.
+		if (HasLiveContent && IsSingleColorEffect && TryPaintColorRecipe(session, opacity, bounds))
+		{
+			return true;
+		}
+
 		UpdateFilter(session.Factory, bounds, GetRasterizationScale(session));
 		if (_filter is { } filter)
 		{
@@ -42,23 +79,41 @@ public partial class CompositionEffectBrush : CompositionBrush
 		// The backend couldn't realize the effect as a filter (e.g. the WebGPU backend for a per-pixel colour
 		// effect). Fall back to the neutral "recipe": reduce the graph to a single source + composed 4×5 colour
 		// matrix and paint the source with that matrix applied.
-		if (TryGetWebGpuEffectRecipe(out var source, out _, out var solidColor, out var matrix))
-		{
-			if (solidColor is { } sc)
-			{
-				session.DrawRect(bounds, ApplyColorMatrix(sc, matrix));
-			}
-			else if (source is { } src)
-			{
-				using var recipeFilter = session.Factory.CreateColorMatrixColorFilter(matrix);
-				var count = session.Save();
-				session.SaveLayer(recipeFilter);
-				src.TryPaint(session, opacity, bounds);
-				session.RestoreToCount(count);
-			}
-		}
+		TryPaintColorRecipe(session, opacity, bounds);
 		return true;
 	}
+
+	private bool TryPaintColorRecipe(IDrawingSession session, float opacity, Rect bounds)
+	{
+		if (!TryGetWebGpuEffectRecipe(out var source, out _, out var solidColor, out var matrix))
+		{
+			return false;
+		}
+
+		if (solidColor is { } sc)
+		{
+			session.DrawRect(bounds, ApplyColorMatrix(sc, matrix));
+		}
+		else if (source is { } src)
+		{
+			using var recipeFilter = session.Factory.CreateColorMatrixColorFilter(matrix);
+			var count = session.Save();
+			// Also bounds the layer, which would otherwise cover everything visible.
+			session.ClipRect(bounds);
+			session.SaveLayer(recipeFilter);
+			src.TryPaint(session, opacity, bounds);
+			session.RestoreToCount(count);
+		}
+
+		return true;
+	}
+
+	// The recipe skips blurs, and composing several matrices loses the clamping between them.
+	private bool IsSingleColorEffect
+		=> _effect is IGraphicsEffectD2D1Interop effect
+			&& effect.GetSourceCount() == 1
+			&& effect.GetSource(0) is CompositionEffectSourceParameter
+			&& EffectHelpers.GetEffectType(effect.GetEffectId()) != EffectType.GaussianBlurEffect;
 
 	// Set by PrepareForOffscreenRasterization, consumed by the very next UpdateFilter: "the graph was just parsed
 	// outside the caller's offscreen; don't re-parse (which would re-rasterize sources INSIDE that offscreen and
@@ -81,9 +136,10 @@ public partial class CompositionEffectBrush : CompositionBrush
 		_preparedThisPass = true;
 	}
 
-	// The cached graph is reusable only for the same region, at the same resolution, on the same backend device.
+	// The cached graph is reusable only for the same region, at the same resolution, on the same backend device,
+	// and as long as its sources still look the same.
 	private bool IsGraphCurrent(IDrawingFactory factory, Rect bounds, Vector2 scale)
-		=> _filter is not null && _currentBounds == bounds && _currentScale == scale && ReferenceEquals(_currentFactory, factory);
+		=> _filter is not null && !_isGraphStale && !HasLiveContent && _currentBounds == bounds && _currentScale == scale && ReferenceEquals(_currentFactory, factory);
 
 	private void UpdateFilter(IDrawingFactory factory, Rect bounds, Vector2 scale)
 	{
@@ -125,6 +181,7 @@ public partial class CompositionEffectBrush : CompositionBrush
 		_currentBounds = bounds;
 		_currentScale = scale;
 		_currentFactory = factory;
+		_isGraphStale = false;
 	}
 
 	private static float GetMaxBlurSigma(EffectNode node)

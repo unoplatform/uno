@@ -159,6 +159,74 @@ public class Given_WebGpuCommandRecorder
 		Assert.AreEqual(1, PooledStackCount);
 	}
 
+	private static readonly float[] _toBlue =
+	{
+		0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0,
+		0, 0, 0, 0, 1,
+		0, 0, 0, 1, 0,
+	};
+
+	private static readonly float[] _invert =
+	{
+		-1, 0, 0, 0, 1,
+		0, -1, 0, 0, 1,
+		0, 0, -1, 0, 1,
+		0, 0, 0, 1, 0,
+	};
+
+	[TestMethod]
+	public void When_Color_Layer_Has_Only_Fills_Then_They_Are_Recolored()
+	{
+		var recorder = new WebGpuCommandRecorder(null!);
+		recorder.SaveLayer(new WebGpuColorFilter { Matrix = _toBlue });
+		recorder.DrawRect(new(0, 0, 10, 10), Microsoft.UI.Colors.Red);
+		recorder.DrawRect(new(5, 5, 10, 10), Microsoft.UI.Colors.Green);
+		recorder.Restore();
+
+		var commands = ((WebGpuRenderRecord)recorder.Finish()).Commands;
+
+		Assert.HasCount(2, commands);
+		Assert.IsTrue(commands.TrueForAll(c => c is RectCommand rect && rect.Color == Microsoft.UI.Colors.Blue));
+	}
+
+	[TestMethod]
+	public void When_Color_Layer_Has_Nested_Recording_Then_Layer_Keeps_Matrix()
+	{
+		var nested = new WebGpuCommandRecorder(null!);
+		nested.DrawRect(new(0, 0, 10, 10), Microsoft.UI.Colors.Red);
+		var nestedRecord = nested.Finish();
+		var recorder = new WebGpuCommandRecorder(null!);
+		recorder.SaveLayer(new WebGpuColorFilter { Matrix = _toBlue });
+		recorder.DrawRect(new(5, 5, 10, 10), Microsoft.UI.Colors.Green);
+		recorder.Replay(nestedRecord);
+		recorder.Restore();
+
+		var commands = ((WebGpuRenderRecord)recorder.Finish()).Commands;
+
+		var layer = commands is [LayerCmd l] ? l : null;
+		Assert.IsNotNull(layer);
+		Assert.AreSame(_toBlue, layer.ColorMatrix);
+		// Not recolored on their own as well: the layer does it.
+		Assert.AreEqual(Microsoft.UI.Colors.Green, ((RectCommand)layer.Commands[0]).Color);
+		Assert.AreEqual(Microsoft.UI.Colors.Red, ((RectCommand)((ReplayRefCmd)layer.Commands[1]).Commands[0]).Color);
+	}
+
+	[TestMethod]
+	public void When_Color_Layers_Are_Nested_Then_Both_Apply()
+	{
+		var recorder = new WebGpuCommandRecorder(null!);
+		recorder.SaveLayer(new WebGpuColorFilter { Matrix = _invert });
+		recorder.SaveLayer(new WebGpuColorFilter { Matrix = _toBlue });
+		recorder.DrawRect(new(0, 0, 10, 10), Microsoft.UI.Colors.Red);
+		recorder.Restore();
+		recorder.Restore();
+
+		var commands = ((WebGpuRenderRecord)recorder.Finish()).Commands;
+
+		Assert.AreEqual(Microsoft.UI.Colors.Yellow, ((RectCommand)commands[0]).Color);
+	}
+
 	public class RecordingFactory : DispatchProxy
 	{
 		protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
