@@ -45,4 +45,35 @@ public class Given_FramePacer
 			await requester;
 		}
 	}
+
+	[TestMethod]
+	public async Task When_Disposed_During_Callback_Then_Waits_For_It()
+	{
+		// Hosts dispose the event the callback sets right after the pacer, so no callback may outlive Dispose.
+		using var callbackStarted = new ManualResetEventSlim();
+		using var releaseCallback = new ManualResetEventSlim();
+		var callbackCompleted = false;
+		var pacer = new FramePacer(60, () =>
+		{
+			callbackStarted.Set();
+			releaseCallback.Wait(TimeSpan.FromSeconds(10));
+			Volatile.Write(ref callbackCompleted, true);
+		});
+
+		pacer.RequestFrame();
+		Assert.IsTrue(callbackStarted.Wait(TimeSpan.FromSeconds(10)));
+
+		var completedBeforeDisposeReturned = false;
+		var dispose = Task.Run(() =>
+		{
+			pacer.Dispose();
+			completedBeforeDisposeReturned = Volatile.Read(ref callbackCompleted);
+		});
+
+		await Task.WhenAny(dispose, Task.Delay(200));
+		releaseCallback.Set();
+		await dispose;
+
+		Assert.IsTrue(completedBeforeDisposeReturned, "Dispose returned while the callback was still running.");
+	}
 }
