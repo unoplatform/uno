@@ -1126,7 +1126,11 @@ namespace Microsoft.UI.Xaml
 		{
 			if (routedEvent == BringIntoViewRequestedEvent)
 			{
-				OnBringIntoViewRequested((BringIntoViewRequestedEventArgs)args);
+				// Overrides don't see handled events, as in WinUI (CCoreServices::ShouldFireEvent).
+				if (!IsHandled(args))
+				{
+					OnBringIntoViewRequested((BringIntoViewRequestedEventArgs)args);
+				}
 			}
 			else if (routedEvent == ContextRequestedEvent)
 			{
