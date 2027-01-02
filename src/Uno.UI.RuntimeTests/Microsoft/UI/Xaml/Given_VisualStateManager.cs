@@ -224,19 +224,20 @@ public partial class Given_VisualStateManager
 		var (control, target) = await LoadSetterStates();
 
 		VisualStateManager.GoToState(control, "On", false);
-		await UITestHelper.WaitForIdle();
+		await AnimationTestHelper.WaitForFrames();
 		AssertColors(0xFF000001, 0xFF000002, "light");
 
+		// A theme change only applies the setters again on the next tick (RefreshAllAppliedPropertySetters).
 		control.RequestedTheme = ElementTheme.Dark;
-		await UITestHelper.WaitForIdle();
+		await AnimationTestHelper.WaitForFrames();
 		AssertColors(0xFF000003, 0xFF000004, "dark");
 
 		VisualStateManager.GoToState(control, "Off", false);
-		await UITestHelper.WaitForIdle();
+		await AnimationTestHelper.WaitForFrames();
 		AssertColors(0xFFFF0000, 0xFF0000FF, "state left");
 
 		control.RequestedTheme = ElementTheme.Light;
-		await UITestHelper.WaitForIdle();
+		await AnimationTestHelper.WaitForFrames();
 		AssertColors(0xFFFF0000, 0xFF0000FF, "theme changed after the state was left");
 
 		void AssertColors(uint fill, uint stroke, string step)
@@ -247,6 +248,8 @@ public partial class Given_VisualStateManager
 	}
 
 	[TestMethod]
+	// WinUI applies the UnsetValue object: Tag returns it, Width becomes 1.4E-45, and a brush property crashes the app.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Setter_Value_Is_Unset_And_State_Is_Reentered_Then_Nothing_Is_Set()
 	{
 		var (control, target) = await LoadSetterStates();

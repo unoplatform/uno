@@ -23,6 +23,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 	public class Given_Geometry
 	{
 		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI throws when two paths share a geometry.
 		[DataRow(true)]
 		[DataRow(false)]
 		public async Task When_LineGeometry_Is_Shared_Then_All_Paths_Follow_Its_Points(bool changeStartPoint)
