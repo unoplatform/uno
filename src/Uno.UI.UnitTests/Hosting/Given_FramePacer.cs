@@ -6,7 +6,7 @@ using Uno.UI.Runtime.Hosting;
 
 namespace Uno.UI.Tests.Hosting;
 
-[TestClass]
+[UITestClass]
 public class Given_FramePacer
 {
 	[TestMethod]
@@ -47,33 +47,40 @@ public class Given_FramePacer
 	}
 
 	[TestMethod]
-	public async Task When_Disposed_During_Callback_Then_Waits_For_It()
+	public void When_Disposed_During_Callback_Then_Waits_For_It()
 	{
 		// Hosts dispose the event the callback sets right after the pacer, so no callback may outlive Dispose.
 		using var callbackStarted = new ManualResetEventSlim();
 		using var releaseCallback = new ManualResetEventSlim();
-		var callbackCompleted = false;
+		using var disposeStarted = new ManualResetEventSlim();
 		var pacer = new FramePacer(60, () =>
 		{
 			callbackStarted.Set();
 			releaseCallback.Wait(TimeSpan.FromSeconds(10));
-			Volatile.Write(ref callbackCompleted, true);
 		});
 
 		pacer.RequestFrame();
 		Assert.IsTrue(callbackStarted.Wait(TimeSpan.FromSeconds(10)));
 
-		var completedBeforeDisposeReturned = false;
-		var dispose = Task.Run(() =>
+		Thread disposeThread = new(() =>
 		{
+			disposeStarted.Set();
 			pacer.Dispose();
-			completedBeforeDisposeReturned = Volatile.Read(ref callbackCompleted);
-		});
+		})
+		{ IsBackground = true };
+		disposeThread.Start();
 
-		await Task.WhenAny(dispose, Task.Delay(200));
-		releaseCallback.Set();
-		await dispose;
+		try
+		{
+			Assert.IsTrue(disposeStarted.Wait(TimeSpan.FromSeconds(10)));
+			Assert.IsFalse(disposeThread.Join(200), "Dispose returned while the callback was still running.");
+		}
+		finally
+		{
+			releaseCallback.Set();
+			disposeThread.Join(TimeSpan.FromSeconds(10));
+		}
 
-		Assert.IsTrue(completedBeforeDisposeReturned, "Dispose returned while the callback was still running.");
+		Assert.IsFalse(disposeThread.IsAlive, "Dispose did not return after the callback completed.");
 	}
 }
