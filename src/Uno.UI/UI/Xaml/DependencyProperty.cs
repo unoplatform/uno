@@ -47,6 +47,15 @@ namespace Microsoft.UI.Xaml
 
 		private readonly static FrameworkPropertiesForTypeDictionary _getInheritedPropertiesForType = new FrameworkPropertiesForTypeDictionary();
 
+		private static int _nameLookupVersion;
+		private static int _clearedNameLookupVersion;
+
+		/// <summary>
+		/// Changes when a name starts to resolve to another property. A registration can run on any thread, so it doesn't
+		/// clear the caches of name lookups itself: each cache compares this value before it is used.
+		/// </summary>
+		internal static int NameLookupVersion => Volatile.Read(ref _nameLookupVersion);
+
 		/// <summary>
 		/// Removes all entries from DependencyProperty-related static caches whose Type keys
 		/// belong to non-default (collectible) AssemblyLoadContexts.
@@ -78,13 +87,15 @@ namespace Microsoft.UI.Xaml
 			Type propertyType,
 			Type ownerType,
 			PropertyMetadata defaultMetadata,
-			bool attached)
+			bool attached,
+			bool builtIn)
 		{
 			_name = name;
 			_propertyType = propertyType;
 			_ownerType = ownerType;
 
 			_flags |= attached ? Flags.IsAttached : Flags.None;
+			_flags |= builtIn ? Flags.IsBuiltIn : Flags.None;
 			_flags |= typeof(DependencyObjectCollection).IsAssignableFrom(propertyType) ? Flags.IsDependencyObjectCollection : Flags.None;
 			_flags |= GetIsTypeNullable(propertyType) ? Flags.IsTypeNullable : Flags.None;
 			if (defaultMetadata is FrameworkPropertyMetadata frameworkMetadata)
@@ -155,33 +166,14 @@ namespace Microsoft.UI.Xaml
 		/// <param name="propertyType">The type of the property</param>
 		/// <param name="ownerType">The owner type of the property</param>
 		/// <param name="typeMetadata">The metadata to use when creating the property</param>
-		/// <returns>A dependency property instance</returns>
-		/// <exception cref="InvalidOperationException">A property with the same name has already been declared for the ownerType</exception>
+		/// <returns>A new dependency property instance</returns>
+		/// <remarks>If the ownerType already has a property with the same name, both stay independent, and the name resolves to the last one registered.</remarks>
 		public static DependencyProperty Register(
 			string name,
 			Type propertyType,
 			Type ownerType,
 			PropertyMetadata typeMetadata)
-		{
-			typeMetadata = FixMetadataIfNeeded(propertyType, typeMetadata);
-			LogNullValueTypeDefault(name, propertyType, ownerType, typeMetadata);
-
-			var newProperty = new DependencyProperty(name, propertyType, ownerType, typeMetadata, attached: false);
-
-			try
-			{
-				RegisterProperty(ownerType, name, newProperty);
-			}
-			catch (ArgumentException e)
-			{
-				throw new InvalidOperationException(
-					"The dependency property {0} already exists in type {1}".InvariantCultureFormat(name, ownerType),
-					e
-				);
-			}
-
-			return newProperty;
-		}
+			=> RegisterProperty(ownerType, name, propertyType, typeMetadata, attached: false, builtIn: false);
 
 		private static PropertyMetadata FixMetadataIfNeeded(Type propertyType, PropertyMetadata metadata)
 		{
@@ -258,8 +250,7 @@ namespace Microsoft.UI.Xaml
 		/// <param name="propertyType">The type of the property</param>
 		/// <param name="ownerType">The owner type of the property</param>
 		/// <param name="typeMetadata">The metadata to use when creating the property</param>
-		/// <returns>A dependency property instance</returns>
-		/// <exception cref="InvalidOperationException">A property with the same name has already been declared for the ownerType</exception>
+		/// <returns>A new dependency property instance</returns>
 		/// <remarks>
 		/// This method is to ensure that all uno controls defined dependency properties are using <see cref="FrameworkPropertyMetadata"/>.
 		/// This is achieved by banning the other public overload in Uno.UI directory.
@@ -269,9 +260,7 @@ namespace Microsoft.UI.Xaml
 			Type propertyType,
 			Type ownerType,
 			FrameworkPropertyMetadata typeMetadata)
-#pragma warning disable RS0030 // Do not used banned APIs
-			=> Register(name, propertyType, ownerType, (PropertyMetadata)typeMetadata);
-#pragma warning restore RS0030 // Do not used banned APIs
+			=> RegisterProperty(ownerType, name, propertyType, typeMetadata, attached: false, builtIn: true);
 
 		/// <summary>
 		/// Registers a attachable dependency property on the specified <paramref name="ownerType"/>.
@@ -280,33 +269,14 @@ namespace Microsoft.UI.Xaml
 		/// <param name="propertyType">The type of the property</param>
 		/// <param name="ownerType">The owner type of the property</param>
 		/// <param name="defaultMetadata">The metadata to use when creating the property</param>
-		/// <returns>A dependency property instance</returns>
-		/// <exception cref="InvalidOperationException">A property with the same name has already been declared for the ownerType</exception>
+		/// <returns>A new dependency property instance</returns>
+		/// <remarks>If the ownerType already has a property with the same name, both stay independent, and the name resolves to the last one registered.</remarks>
 		public static DependencyProperty RegisterAttached(
 			string name,
 			Type propertyType,
 			Type ownerType,
 			PropertyMetadata defaultMetadata)
-		{
-			defaultMetadata = FixMetadataIfNeeded(propertyType, defaultMetadata);
-			LogNullValueTypeDefault(name, propertyType, ownerType, defaultMetadata);
-
-			var newProperty = new DependencyProperty(name, propertyType, ownerType, defaultMetadata, attached: true);
-
-			try
-			{
-				RegisterProperty(ownerType, name, newProperty);
-			}
-			catch (ArgumentException e)
-			{
-				throw new InvalidOperationException(
-					"The dependency property {0} already exists in type {1}".InvariantCultureFormat(name, ownerType),
-					e
-				);
-			}
-
-			return newProperty;
-		}
+			=> RegisterProperty(ownerType, name, propertyType, defaultMetadata, attached: true, builtIn: false);
 
 		/// <summary>
 		/// Registers a attachable dependency property on the specified <paramref name="ownerType"/>.
@@ -315,16 +285,13 @@ namespace Microsoft.UI.Xaml
 		/// <param name="propertyType">The type of the property</param>
 		/// <param name="ownerType">The owner type of the property</param>
 		/// <param name="typeMetadata">The metadata to use when creating the property</param>
-		/// <returns>A dependency property instance</returns>
-		/// <exception cref="InvalidOperationException">A property with the same name has already been declared for the ownerType</exception>
+		/// <returns>A new dependency property instance</returns>
 		/// <remarks>
 		/// This method is to ensure that all uno controls defined dependency properties are using <see cref="FrameworkPropertyMetadata"/>.
 		/// This is achieved by banning the other public overload in Uno.UI directory.
 		/// </remarks>
 		internal static DependencyProperty RegisterAttached(string name, Type propertyType, Type ownerType, FrameworkPropertyMetadata typeMetadata)
-#pragma warning disable RS0030 // Do not used banned APIs
-			=> RegisterAttached(name, propertyType, ownerType, (PropertyMetadata)typeMetadata);
-#pragma warning restore RS0030 // Do not used banned APIs
+			=> RegisterProperty(ownerType, name, propertyType, typeMetadata, attached: true, builtIn: true);
 
 		/// <summary>
 		/// A cached value of the hash code, which can only be defined once
@@ -400,6 +367,12 @@ namespace Microsoft.UI.Xaml
 			=> (_flags & Flags.IsAttached) != 0;
 
 		/// <summary>
+		/// Determines if the property was registered by the framework, through the internal overloads
+		/// </summary>
+		internal bool IsBuiltIn
+			=> (_flags & Flags.IsBuiltIn) != 0;
+
+		/// <summary>
 		/// Determines if the property is an inherited property
 		/// </summary>
 		internal bool IsInherited
@@ -426,6 +399,8 @@ namespace Microsoft.UI.Xaml
 			{
 				throw new InvalidOperationException("The dependency property system should not be accessed from non UI thread.");
 			}
+
+			ClearOutdatedNameLookups();
 
 			_searchPropertyCacheEntry.Update(type, name);
 
@@ -496,6 +471,8 @@ namespace Microsoft.UI.Xaml
 		/// <returns>An array of Dependency Properties.</returns>
 		internal static DependencyProperty[] GetInheritedPropertiesForType(Type type)
 		{
+			ClearOutdatedNameLookups();
+
 			DependencyProperty[] result = null;
 
 			if (!_getInheritedPropertiesForType.TryGetValue(type, out result))
@@ -506,11 +483,42 @@ namespace Microsoft.UI.Xaml
 			return result;
 		}
 
-		private static void RegisterProperty(Type ownerType, string name, DependencyProperty newProperty)
+		private static DependencyProperty RegisterProperty(
+			Type ownerType,
+			string name,
+			Type propertyType,
+			PropertyMetadata typeMetadata,
+			bool attached,
+			bool builtIn)
 		{
-			ResetGetPropertyCache(ownerType, name);
+			typeMetadata = FixMetadataIfNeeded(propertyType, typeMetadata);
+			LogNullValueTypeDefault(name, propertyType, ownerType, typeMetadata);
 
-			_registry.Add(ownerType, name, newProperty);
+			var newProperty = new DependencyProperty(name, propertyType, ownerType, typeMetadata, attached, builtIn);
+
+			if (_registry.Register(ownerType, name, newProperty))
+			{
+				Interlocked.Increment(ref _nameLookupVersion);
+			}
+			else
+			{
+				ResetGetPropertyCache(ownerType, name);
+			}
+
+			return newProperty;
+		}
+
+		// A replaced property can be cached under derived types. Clearing here, on the thread that uses the caches,
+		// also drops an old property that a lookup cached while another thread replaced it.
+		private static void ClearOutdatedNameLookups()
+		{
+			var version = NameLookupVersion;
+			if (_clearedNameLookupVersion != version)
+			{
+				_clearedNameLookupVersion = version;
+				_getPropertyCache.Clear();
+				_getInheritedPropertiesForType.Clear();
+			}
 		}
 
 		/// <summary>
@@ -778,6 +786,11 @@ namespace Microsoft.UI.Xaml
 			IsInherited = (1 << 6),
 
 			IsPropMethodCall = (1 << 7),
+
+			/// <summary>
+			/// Set when the property is registered by the framework
+			/// </summary>
+			IsBuiltIn = (1 << 8),
 		}
 	}
 }

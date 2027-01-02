@@ -59,6 +59,13 @@ namespace Uno.UI.DataBinding
 		private static HashtableEx _getPropertyType = new HashtableEx(GetPropertyTypeKey.Comparer, usePooling: false);
 		private static GetPropertyTypeKey _getPropertyTypeKey = new();
 
+		// The DependencyProperty.NameLookupVersion each cache was filled for.
+		private static int _getValueGetterVersion;
+		private static int _getValueSetterVersion;
+		private static int _getSubstituteValueGetterVersion;
+		private static int _getValueUnsetterVersion;
+		private static int _getPropertyTypeVersion;
+
 		private static Type? _unoGetMemberBindingType;
 		private static Type? _unoSetMemberBindingType;
 
@@ -79,6 +86,18 @@ namespace Uno.UI.DataBinding
 			// Swap rather than mutate: an in-flight GetPropertyType call may hold the old
 			// instance, and Clone() relies on non-null fields.
 			_getPropertyTypeKey = new GetPropertyTypeKey();
+		}
+
+		private static bool IsOutdated(ref int cacheVersion)
+		{
+			var version = DependencyProperty.NameLookupVersion;
+			if (cacheVersion == version)
+			{
+				return false;
+			}
+
+			cacheVersion = version;
+			return true;
 		}
 
 		/// <summary>
@@ -176,6 +195,11 @@ namespace Uno.UI.DataBinding
 
 		public static Type? GetPropertyType(Type type, string property, bool allowPrivateMembers)
 		{
+			if (IsOutdated(ref _getPropertyTypeVersion))
+			{
+				_getPropertyType.Clear();
+			}
+
 			// Capture the pooled key into a local: ClearCaches() swaps the static field, and a
 			// single lookup must never mix the old and the new instance (Update on one, Clone on
 			// the other would insert a stale or seeded key into the freshly cleared table).
@@ -209,6 +233,11 @@ namespace Uno.UI.DataBinding
 
 			lock (_getValueGetter)
 			{
+				if (IsOutdated(ref _getValueGetterVersion))
+				{
+					_getValueGetter.Clear();
+				}
+
 				if (!_getValueGetter.TryGetValue(key, out result))
 				{
 					_getValueGetter.Add(key, result = InternalGetValueGetter(type, property, allowPrivateMembers));
@@ -231,6 +260,11 @@ namespace Uno.UI.DataBinding
 
 			lock (_getValueSetter)
 			{
+				if (IsOutdated(ref _getValueSetterVersion))
+				{
+					_getValueSetter.Clear();
+				}
+
 				if (!_getValueSetter.TryGetValue(key, out result))
 				{
 					_getValueSetter.Add(key, result = InternalGetValueSetter(type, property, convert, precedence));
@@ -248,6 +282,11 @@ namespace Uno.UI.DataBinding
 
 			lock (_getSubstituteValueGetter)
 			{
+				if (IsOutdated(ref _getSubstituteValueGetterVersion))
+				{
+					_getSubstituteValueGetter.Clear();
+				}
+
 				if (!_getSubstituteValueGetter.TryGetValue(key, out result))
 				{
 					_getSubstituteValueGetter.Add(key, result = InternalGetSubstituteValueGetter(type, property));
@@ -270,6 +309,11 @@ namespace Uno.UI.DataBinding
 
 			lock (_getValueUnsetter)
 			{
+				if (IsOutdated(ref _getValueUnsetterVersion))
+				{
+					_getValueUnsetter.Clear();
+				}
+
 				if (!_getValueUnsetter.TryGetValue(key, out result))
 				{
 					_getValueUnsetter.Add(key, result = InternalGetValueUnsetter(type, property, precedence));

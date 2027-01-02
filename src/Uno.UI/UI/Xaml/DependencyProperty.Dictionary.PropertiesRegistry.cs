@@ -26,6 +26,9 @@ namespace Microsoft.UI.Xaml
 			// So we don't use pooling to not cause pool exhaustion by renting without returning.
 			private readonly HashtableEx _entries = new HashtableEx(FastTypeComparer.Default, usePooling: false);
 
+			// Static constructors register from any thread, and HashtableEx only supports a single writer.
+			private readonly Lock _writeGate = new();
+
 			private DependencyPropertyRegistry()
 			{
 			}
@@ -63,15 +66,35 @@ namespace Microsoft.UI.Xaml
 				return false;
 			}
 
-			internal void Add(Type type, string name, DependencyProperty property)
+			/// <summary>
+			/// Makes the name resolve to the property. Like in WinUI, the last registration wins, except that a
+			/// custom property never hides a built-in one (MetadataAPI::AssociateDependencyProperty and TryGetDependencyPropertyByName).
+			/// </summary>
+			/// <returns>True if the name resolved to another property before.</returns>
+			internal bool Register(Type type, string name, DependencyProperty property)
 			{
-				if (!TryGetTypeTable(type, out var typeTable))
+				lock (_writeGate)
 				{
-					typeTable = new HashtableEx(usePooling: false);
-					_entries[type] = typeTable;
-				}
+					if (!TryGetTypeTable(type, out var typeTable))
+					{
+						typeTable = new HashtableEx(usePooling: false);
+						_entries[type] = typeTable;
+					}
 
-				typeTable!.Add(name, property);
+					if (!typeTable!.TryGetValue(name, out var existing))
+					{
+						typeTable.Add(name, property);
+						return false;
+					}
+
+					if (((DependencyProperty)existing!).IsBuiltIn && !property.IsBuiltIn)
+					{
+						return false;
+					}
+
+					typeTable[name] = property;
+					return true;
+				}
 			}
 
 			internal void AppendInheritedPropertiesForType(Type type, List<DependencyProperty> properties)
@@ -106,19 +129,22 @@ namespace Microsoft.UI.Xaml
 			/// </summary>
 			internal void RemoveNonDefaultAlcEntries()
 			{
-				var keysToRemove = new List<Type>();
-				foreach (Type key in _entries.Keys)
+				lock (_writeGate)
 				{
-					var alc = global::System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(key.Assembly);
-					if (alc is not null && alc != global::System.Runtime.Loader.AssemblyLoadContext.Default)
+					var keysToRemove = new List<Type>();
+					foreach (Type key in _entries.Keys)
 					{
-						keysToRemove.Add(key);
+						var alc = global::System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(key.Assembly);
+						if (alc is not null && alc != global::System.Runtime.Loader.AssemblyLoadContext.Default)
+						{
+							keysToRemove.Add(key);
+						}
 					}
-				}
 
-				foreach (var key in keysToRemove)
-				{
-					_entries.Remove(key);
+					foreach (var key in keysToRemove)
+					{
+						_entries.Remove(key);
+					}
 				}
 			}
 		}

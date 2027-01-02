@@ -1,3 +1,4 @@
+using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
@@ -48,6 +49,55 @@ public partial class Given_DependencyProperty
 		Assert.AreEqual(2, myButton.P);
 		Assert.AreEqual(3, myButton.P);
 	}
+
+	private partial class DuplicateOwner : Control { }
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+	[DataRow(false, false)]
+	[DataRow(true, true)]
+	[DataRow(false, true)]
+	[DataRow(true, false)]
+	public void When_Registered_Twice_Then_Properties_Are_Independent(bool firstAttached, bool secondAttached)
+	{
+		var name = $"Duplicate_{firstAttached}_{secondAttached}";
+		var secondChangedCount = 0;
+
+		var first = Register(name, typeof(string), new PropertyMetadata("first"), firstAttached);
+		var second = Register(name, typeof(string), new PropertyMetadata("second", new PropertyChangedCallback((_, _) => secondChangedCount++)), secondAttached);
+
+		Assert.AreNotSame(first, second);
+
+		var owner = new DuplicateOwner();
+		Assert.AreEqual("first", owner.GetValue(first));
+		Assert.AreEqual("second", owner.GetValue(second));
+
+		owner.SetValue(first, "changed");
+		Assert.AreEqual("changed", owner.GetValue(first));
+		Assert.AreEqual("second", owner.GetValue(second));
+		Assert.AreEqual(0, secondChangedCount);
+
+		owner.SetValue(second, "changed too");
+		Assert.AreEqual("changed", owner.GetValue(first));
+		Assert.AreEqual(1, secondChangedCount);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+	public void When_Registered_Twice_With_Different_Type_Then_Properties_Are_Independent()
+	{
+		var first = Register("DuplicateType", typeof(string), new PropertyMetadata("first"), attached: false);
+		var second = Register("DuplicateType", typeof(int), new PropertyMetadata(42), attached: false);
+
+		var owner = new DuplicateOwner();
+		Assert.AreEqual("first", owner.GetValue(first));
+		Assert.AreEqual(42, owner.GetValue(second));
+	}
+
+	private static DependencyProperty Register(string name, Type propertyType, PropertyMetadata metadata, bool attached)
+		=> attached
+			? DependencyProperty.RegisterAttached(name, propertyType, typeof(DuplicateOwner), metadata)
+			: DependencyProperty.Register(name, propertyType, typeof(DuplicateOwner), metadata);
 
 	private partial class CustomFE : FrameworkElement { }
 	private partial class CustomControl : Control { }

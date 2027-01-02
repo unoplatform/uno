@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using AwesomeAssertions.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.DataBinding;
@@ -397,12 +398,207 @@ namespace Uno.UI.Tests.BinderTests
 		}
 
 		[TestMethod]
-		public void When_Property_RegisterTwice_then_Fail()
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+		[DataRow(false, false)]
+		[DataRow(true, true)]
+		[DataRow(false, true)]
+		[DataRow(true, false)]
+		public void When_Property_RegisterTwice_Then_Properties_Are_Independent(bool firstAttached, bool secondAttached)
 		{
+			// WinUI allocates a new property per registration (MetadataAPI::RegisterDependencyProperty).
+			var name = $"{nameof(When_Property_RegisterTwice_Then_Properties_Are_Independent)}_{firstAttached}_{secondAttached}";
+			var secondCallbackCount = 0;
+
+			var first = RegisterProperty(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("first"), firstAttached);
+			var second = RegisterProperty(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("second", new PropertyChangedCallback((_, _) => secondCallbackCount++)), secondAttached);
+
+			Assert.AreNotSame(first, second);
+			Assert.AreEqual(firstAttached, first.IsAttached);
+			Assert.AreEqual(secondAttached, second.IsAttached);
+
 			var SUT = new MockDependencyObject();
-			var testProperty = DependencyProperty.Register(nameof(When_Property_RegisterTwice_then_Fail), typeof(string), typeof(MockDependencyObject), new PropertyMetadata("42"));
-			Assert.ThrowsExactly<InvalidOperationException>(() => DependencyProperty.Register(nameof(When_Property_RegisterTwice_then_Fail), typeof(string), typeof(MockDependencyObject), new PropertyMetadata("42")));
+			Assert.AreEqual("first", SUT.GetValue(first));
+			Assert.AreEqual("second", SUT.GetValue(second));
+
+			SUT.SetValue(first, "changed");
+			Assert.AreEqual("changed", SUT.GetValue(first));
+			Assert.AreEqual("second", SUT.GetValue(second));
+			Assert.AreEqual(0, secondCallbackCount);
+
+			SUT.SetValue(second, "changed too");
+			Assert.AreEqual("changed", SUT.GetValue(first));
+			Assert.AreEqual(1, secondCallbackCount);
 		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+		public void When_Property_RegisterTwice_With_Different_Type_Then_Properties_Are_Independent()
+		{
+			var name = nameof(When_Property_RegisterTwice_With_Different_Type_Then_Properties_Are_Independent);
+			var first = DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("first"));
+			var second = DependencyProperty.Register(name, typeof(int), typeof(MockDependencyObject), new PropertyMetadata(42));
+
+			var SUT = new MockDependencyObject();
+			Assert.AreEqual("first", SUT.GetValue(first));
+			Assert.AreEqual(42, SUT.GetValue(second));
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+		public void When_Property_RegisterTwice_Then_Name_Resolves_To_Last()
+		{
+			var name = nameof(When_Property_RegisterTwice_Then_Name_Resolves_To_Last);
+			var first = DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("first"));
+
+			// Fills the lookup caches with the first property.
+			Assert.AreSame(first, DependencyProperty.GetProperty(typeof(MockDependencyObject), name));
+			Assert.AreSame(first, DependencyProperty.GetProperty(typeof(MockDependencyObject2), name));
+			Assert.AreEqual("first", GetBoundValue());
+
+			var second = DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("second"));
+
+			Assert.AreSame(second, DependencyProperty.GetProperty(typeof(MockDependencyObject), name));
+			Assert.AreSame(second, DependencyProperty.GetProperty(typeof(MockDependencyObject2), name));
+			Assert.AreEqual("second", GetBoundValue());
+
+			object GetBoundValue()
+			{
+				var target = new MockDependencyObject();
+				target.SetBinding(FrameworkElement.TagProperty, new Binding { Path = new PropertyPath(name), Source = new MockDependencyObject() });
+				return target.Tag;
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+		public void When_BuiltIn_Property_Registered_Again_Then_Name_Resolves_To_BuiltIn()
+		{
+			// WinUI looks up the built-in properties before the custom ones (MetadataAPI::TryGetDependencyPropertyByName).
+			var name = nameof(When_BuiltIn_Property_Registered_Again_Then_Name_Resolves_To_BuiltIn);
+			var builtIn = DependencyProperty.Register(name, typeof(object), typeof(MockDependencyObject), new FrameworkPropertyMetadata("built-in"));
+			var custom = DependencyProperty.Register(name, typeof(object), typeof(MockDependencyObject), new PropertyMetadata("custom"));
+
+			Assert.AreNotSame(builtIn, custom);
+			Assert.AreSame(builtIn, DependencyProperty.GetProperty(typeof(MockDependencyObject), name));
+			Assert.AreEqual("custom", new MockDependencyObject().GetValue(custom));
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+		public void When_Same_Property_Registered_Concurrently()
+		{
+			const int threads = 8;
+			const int properties = 200;
+
+			var registered = new DependencyProperty[threads][];
+			using var barrier = new Barrier(threads);
+
+			var workers = Enumerable.Range(0, threads).Select(thread => Task.Factory.StartNew(() =>
+			{
+				registered[thread] = new DependencyProperty[properties];
+				for (var i = 0; i < properties; i++)
+				{
+					Assert.IsTrue(barrier.SignalAndWait(TimeSpan.FromSeconds(10)), "Another thread failed to register.");
+					registered[thread][i] = DependencyProperty.Register($"P{i}", typeof(string), typeof(ConcurrentRegistrationObject), new PropertyMetadata("42"));
+				}
+			}, TaskCreationOptions.LongRunning)).ToArray();
+
+			Task.WaitAll(workers);
+
+			Assert.AreEqual(threads * properties, registered.SelectMany(p => p).Distinct().Count());
+			for (var i = 0; i < properties; i++)
+			{
+				var byName = DependencyProperty.GetProperty(typeof(ConcurrentRegistrationObject), $"P{i}");
+				Assert.IsTrue(registered.Any(p => p[i] == byName), $"P{i} doesn't resolve by name.");
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+		public void When_Name_Replaced_On_Another_Thread_Then_Binding_Uses_Last()
+		{
+			var name = nameof(When_Name_Replaced_On_Another_Thread_Then_Binding_Uses_Last);
+			DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("first"));
+			Assert.AreEqual("first", GetBoundValue());
+
+			RunOnBackgroundThread(() =>
+				DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("second")));
+
+			Assert.AreEqual("second", GetBoundValue());
+
+			object GetBoundValue()
+			{
+				var target = new MockDependencyObject();
+				target.SetBinding(FrameworkElement.TagProperty, new Binding { Path = new PropertyPath(name), Source = new MockDependencyObject() });
+				return target.Tag;
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+		public void When_Registered_Twice_On_Background_Thread_Then_Name_Resolves_To_Last()
+		{
+			var name = nameof(When_Registered_Twice_On_Background_Thread_Then_Name_Resolves_To_Last);
+			DependencyProperty second = null;
+
+			RunOnBackgroundThread(() =>
+			{
+				DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("first"));
+				second = DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("second"));
+			});
+
+			Assert.AreSame(second, DependencyProperty.GetProperty(typeof(MockDependencyObject), name));
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23554")]
+		public void When_Name_Replaced_During_Lookups_Then_Resolves_To_Last()
+		{
+			const int properties = 50;
+			const int replacements = 200;
+
+			var names = Enumerable.Range(0, properties).Select(i => $"{nameof(When_Name_Replaced_During_Lookups_Then_Resolves_To_Last)}{i}").ToArray();
+			var last = names.Select(Register).ToArray();
+
+			for (var round = 0; round < replacements; round++)
+			{
+				using var start = new Barrier(2);
+				var registration = Task.Factory.StartNew(() =>
+				{
+					Assert.IsTrue(start.SignalAndWait(TimeSpan.FromSeconds(10)));
+					for (var i = 0; i < properties; i++)
+					{
+						last[i] = Register(names[i]);
+					}
+				}, TaskCreationOptions.LongRunning);
+
+				Assert.IsTrue(start.SignalAndWait(TimeSpan.FromSeconds(10)));
+				while (!registration.IsCompleted)
+				{
+					foreach (var name in names)
+					{
+						Assert.IsNotNull(DependencyProperty.GetProperty(typeof(MockDependencyObject2), name));
+					}
+				}
+
+				registration.GetAwaiter().GetResult();
+				for (var i = 0; i < properties; i++)
+				{
+					Assert.AreSame(last[i], DependencyProperty.GetProperty(typeof(MockDependencyObject2), names[i]), $"{names[i]} is stale in round {round}.");
+				}
+			}
+
+			static DependencyProperty Register(string name)
+				=> DependencyProperty.Register(name, typeof(string), typeof(MockDependencyObject), new PropertyMetadata("42"));
+		}
+
+		private static void RunOnBackgroundThread(Action action)
+			=> Task.Factory.StartNew(action, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).GetAwaiter().GetResult();
+
+		private static DependencyProperty RegisterProperty(string name, Type propertyType, Type ownerType, PropertyMetadata metadata, bool attached)
+			=> attached
+				? DependencyProperty.RegisterAttached(name, propertyType, ownerType, metadata)
+				: DependencyProperty.Register(name, propertyType, ownerType, metadata);
 
 		[TestMethod]
 		public void When_Local_Value_Cleared_Then_Default_Returned()
@@ -1993,6 +2189,10 @@ namespace Uno.UI.Tests.BinderTests
 	partial class MockDependencyObject : FrameworkElement
 	{
 
+	}
+
+	partial class ConcurrentRegistrationObject : DependencyObject
+	{
 	}
 
 	partial class MockDependencyObject2 : MockDependencyObject
