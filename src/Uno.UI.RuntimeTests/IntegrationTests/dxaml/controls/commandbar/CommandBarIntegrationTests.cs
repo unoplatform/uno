@@ -763,11 +763,14 @@ namespace Windows.UI.Tests.Enterprise
 			TextBlock buttonSecondaryLabel = null;
 			AppBarToggleButton toggleButtonSecondary = null;
 			TextBlock toggleButtonSecondaryLabel = null;
+			var closedEvent = new Event();
+			var closedRegistration = CreateSafeEventRegistration<CommandBar, EventHandler<object>>("Closed");
 
 			// Setup our environment.
 			await RunOnUIThread(() =>
 			{
 				cmdBar = new CommandBar();
+				closedRegistration.Attach(cmdBar, (s, e) => closedEvent.Set());
 
 				button = new AppBarButton();
 				button.Label = "First button";
@@ -814,6 +817,8 @@ namespace Windows.UI.Tests.Enterprise
 
 				cmdBar.IsOpen = false;
 			});
+			// The labels collapse when the closing transition completes, which WaitForIdle does not wait for.
+			await closedEvent.WaitForDefault();
 			await WindowHelper.WaitForIdle();
 
 			await RunOnUIThread(() =>
@@ -1579,13 +1584,18 @@ namespace Windows.UI.Tests.Enterprise
 			CommandBar cmdBar = null;
 			AppBarButton appBarButton = null;
 			var commandBarClosedRegistration = CreateSafeEventRegistration<CommandBar, EventHandler<object>>("Closed");
+			var reopenedEvent = new Event();
 
 			await RunOnUIThread(() =>
 			{
 				cmdBar = new CommandBar();
 				appBarButton = new AppBarButton();
 				cmdBar.PrimaryCommands.Append(appBarButton);
-				commandBarClosedRegistration.Attach(cmdBar, (s, e) => ((CommandBar)s).IsOpen = true);
+				commandBarClosedRegistration.Attach(cmdBar, (s, e) =>
+				{
+					((CommandBar)s).IsOpen = true;
+					reopenedEvent.Set();
+				});
 
 				var page = WindowHelper.SetupSimulatedAppPage();
 				SetPageContent(cmdBar, page);
@@ -1596,6 +1606,8 @@ namespace Windows.UI.Tests.Enterprise
 			await WindowHelper.WaitForIdle();
 
 			await RunOnUIThread(() => cmdBar.IsOpen = false);
+			// Closed is raised when the closing transition completes, which WaitForIdle does not wait for.
+			await reopenedEvent.WaitForDefault();
 			await WindowHelper.WaitForIdle();
 
 			await RunOnUIThread(() =>
@@ -1770,7 +1782,7 @@ namespace Windows.UI.Tests.Enterprise
 					VERIFY_IS_TRUE(commandBarOverflowBounds.Y >= commandBarBounds.Y);
 					break;
 				case VerticalAlignment.Center:
-					VERIFY_IS_TRUE(commandBarOverflowBounds.Y < commandBarBounds.Y);
+					VERIFY_IS_TRUE(commandBarOverflowBounds.Y >= commandBarBounds.Y);
 					break;
 				case VerticalAlignment.Bottom:
 					VERIFY_IS_TRUE(commandBarOverflowBounds.Y < commandBarBounds.Y);

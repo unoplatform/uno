@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference dxaml\xcp\dxaml\lib\AppBarButtonHelpers.h, tag winui3/release/1.7.1, commit 5f27a786ac96c
+// MUX Reference dxaml\xcp\dxaml\lib\AppBarButtonHelpers.h
 
 //  Abstract:
 //      Contains helper methods that centralize functionality common to both
@@ -261,7 +261,7 @@ internal static class AppBarButtonHelpers<TButton>
 		// then we'll see if we can construct it ourselves based on keyboard accelerators
 		// set on this item.  For example, if a keyboard accelerator with key "S" and modifier "Control"
 		// is set, then we'll convert that into the keyboard accelerator text "Ctrl+S".
-		if (keyboardAcceleratorText == null)
+		if (string.IsNullOrEmpty(keyboardAcceleratorText))
 		{
 			keyboardAcceleratorText = KeyboardAccelerator.GetStringRepresentationForUIElement(button);
 

@@ -58,9 +58,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			finger.Press(bounds.Bottom + 10, (bounds.Left + bounds.Right) / 2);
 			finger.Release();
 
-			await WindowHelper.WaitForIdle();
-
-			Assert.IsEmpty(VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot));
+			await WaitForOverflowClosed(SUT);
 			Assert.IsFalse(SUT.IsOpen);
 		}
 
@@ -153,8 +151,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var sb = secondary.GetAbsoluteBounds();
 			finger.Press(sb.Bottom + 10, (sb.Left + sb.Right) / 2);
 			finger.Release();
-			await WindowHelper.WaitForIdle();
-			Assert.IsEmpty(VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot));
+			await WaitForOverflowClosed(SUT);
 
 			WindowHelper.WindowContent = null;
 			await WindowHelper.WaitForIdle();
@@ -298,7 +295,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitForIdle();
 
 				Assert.IsFalse(SUT.IsOpen);
-				Assert.IsFalse(GetOverflowPopup(SUT).IsOpen);
+				await WaitForOverflowClosed(SUT);
 			}
 			finally
 			{
@@ -307,6 +304,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = null;
 			}
 		}
+
+		// The overflow popup closes together with the Closed event, once the closing transition completes.
+		private static Task WaitForOverflowClosed(CommandBar commandBar)
+			=> WindowHelper.WaitFor(
+				() => VisualTreeHelper.GetOpenPopupsForXamlRoot(commandBar.XamlRoot).Count == 0,
+				message: "The overflow popup did not close.");
 
 		private static Popup GetOverflowPopup(CommandBar commandBar)
 			=> (Popup)TreeHelper.GetVisualChildByName(commandBar, "OverflowPopup");

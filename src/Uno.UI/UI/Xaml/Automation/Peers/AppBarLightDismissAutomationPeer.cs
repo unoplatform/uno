@@ -1,6 +1,9 @@
-// MUX Reference AppBarLightDismissAutomationPeer_Partial.cpp, tag winui3/release/1.8.4
+// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference AppBarLightDismissAutomationPeer_Partial.cpp
 
 using Uno.UI.Helpers.WinUI;
+using Uno.UI.Xaml.Controls;
 
 namespace Microsoft.UI.Xaml.Automation.Peers;
 
@@ -10,7 +13,7 @@ namespace Microsoft.UI.Xaml.Automation.Peers;
 /// </summary>
 internal partial class AppBarLightDismissAutomationPeer : FrameworkElementAutomationPeer, Provider.IInvokeProvider
 {
-	public AppBarLightDismissAutomationPeer(FrameworkElement owner) : base(owner)
+	public AppBarLightDismissAutomationPeer(AppBarLightDismiss owner) : base(owner)
 	{
 	}
 
@@ -37,9 +40,5 @@ internal partial class AppBarLightDismissAutomationPeer : FrameworkElementAutoma
 	/// <summary>
 	/// Invokes the light-dismiss action (closes the AppBar).
 	/// </summary>
-	public void Invoke()
-	{
-		// TODO Uno: AppBarLightDismiss element does not exist in Uno yet.
-		// When implemented, this should call AutomationClick on the light-dismiss element.
-	}
+	public void Invoke() => ((AppBarLightDismiss)Owner).AutomationClick();
 }
