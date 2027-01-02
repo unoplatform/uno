@@ -860,7 +860,7 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		// Focus a ListViewBaseItem.
-		private void FocusItem(
+		internal void FocusItem(
 			FocusState focusState,
 			ListViewBaseItem pItem)
 		{
