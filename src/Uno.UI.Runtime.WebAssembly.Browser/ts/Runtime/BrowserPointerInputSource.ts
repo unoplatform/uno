@@ -488,11 +488,14 @@ namespace Uno.UI.Runtime {
 				// A wheel burst is not a touch gesture, but it still supersedes a fling that is still running.
 				this.cancelNativeScrollInertia();
 
+				const scrollTarget = this.findScrollableElement(evt.target, root);
+				const delta = BrowserPointerInputSource.getWheelDeltaInPixels(evt, scrollTarget ?? root);
+
 				const gesture: NativeScrollGesture = {
 					pointerId: 0,
 					root,
 					unoElementId: host.unoElementId,
-					scrollTarget: this.findScrollableElement(evt.target, root),
+					scrollTarget,
 					startX: evt.clientX,
 					startY: evt.clientY,
 					lastX: evt.clientX,
@@ -501,11 +504,11 @@ namespace Uno.UI.Runtime {
 					velocityX: 0,
 					velocityY: 0,
 					started: true,
-					primaryAxis: Math.abs(evt.deltaX) > Math.abs(evt.deltaY) ? "horizontal" : "vertical",
+					primaryAxis: Math.abs(delta.x) > Math.abs(delta.y) ? "horizontal" : "vertical",
 					unoOwnsGesture: false,
 				};
 
-				const didScroll = this.applyNativeScrollDelta(gesture, evt.deltaX, evt.deltaY);
+				const didScroll = this.applyNativeScrollDelta(gesture, delta.x, delta.y);
 				if (didScroll) {
 					evt.preventDefault();
 				}
@@ -629,20 +632,9 @@ namespace Uno.UI.Runtime {
 				pointerId = (evt as any).mozInputSource ? 0 : 1; // Try to match the mouse pointer ID 0 for FF, 1 for others
 				pointerType = PointerDeviceType.Mouse;
 				pressure = 0.5; // like WinUI
-				wheelDeltaX = evt.deltaX;
-				wheelDeltaY = evt.deltaY;
-
-				switch (evt.deltaMode) {
-					case WheelEvent.DOM_DELTA_LINE: // Actually this is supported only by FF
-						const lineSize = BrowserPointerInputSource.wheelLineSize;
-						wheelDeltaX *= lineSize;
-						wheelDeltaY *= lineSize;
-						break;
-					case WheelEvent.DOM_DELTA_PAGE:
-						wheelDeltaX *= document.documentElement.clientWidth;
-						wheelDeltaY *= document.documentElement.clientHeight;
-						break;
-				}
+				const delta = BrowserPointerInputSource.getWheelDeltaInPixels(evt);
+				wheelDeltaX = delta.x;
+				wheelDeltaY = delta.y;
 			} else {
 				pointerId = evt.pointerId;
 				pointerType = BrowserPointerInputSource.toPointerDeviceType(evt.pointerType);
@@ -698,6 +690,20 @@ namespace Uno.UI.Runtime {
 			if (result == HtmlEventDispatchResult.PreventDefault ||
 				!isZooming) {
 				evt.preventDefault();
+			}
+		}
+
+		// WinUI works only with pixels, so line and page deltas are converted. A page is the size of the element that scrolls.
+		private static getWheelDeltaInPixels(evt: WheelEvent, page: Element = document.documentElement): { x: number, y: number } {
+			switch (evt.deltaMode) {
+				case WheelEvent.DOM_DELTA_LINE: { // Actually this is supported only by FF
+					const lineSize = BrowserPointerInputSource.wheelLineSize;
+					return { x: evt.deltaX * lineSize, y: evt.deltaY * lineSize };
+				}
+				case WheelEvent.DOM_DELTA_PAGE:
+					return { x: evt.deltaX * page.clientWidth, y: evt.deltaY * page.clientHeight };
+				default:
+					return { x: evt.deltaX, y: evt.deltaY };
 			}
 		}
 
