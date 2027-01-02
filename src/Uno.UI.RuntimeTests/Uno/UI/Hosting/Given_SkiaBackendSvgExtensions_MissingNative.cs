@@ -6,6 +6,7 @@ using System;
 using System.IO;
 using System.Reflection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Uno.UI.RuntimeTests.Helpers;
 
 namespace Uno.UI.RuntimeTests.Tests.Uno_UI_Hosting;
 
@@ -13,15 +14,12 @@ namespace Uno.UI.RuntimeTests.Tests.Uno_UI_Hosting;
 [TestClass]
 public class Given_SkiaBackendSvgExtensions_MissingNative
 {
+	// Only desktop can load the add-in a second time and run it: on iOS the copy fails with InvalidProgramException
+	// before it looks for the native library.
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	public void When_Native_Library_Is_Missing_Then_Factory_Throws()
 	{
-		if (!File.Exists(GetAssemblyPath("Uno.UI.Svg")))
-		{
-			Assert.Inconclusive("Only desktop heads ship the add-in as a file that can be loaded again.");
-			return;
-		}
-
 		var context = new NoNativeLibrariesContext();
 		try
 		{
