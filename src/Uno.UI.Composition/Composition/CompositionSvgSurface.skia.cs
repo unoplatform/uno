@@ -29,7 +29,7 @@ internal sealed class CompositionSvgSurface : CompositionObject, ICompositionSur
 		}
 	}
 
-	void IPaintableSurface.Paint(IDrawingSession session, float opacity, Rect bounds)
+	void IPaintableSurface.Paint(IDrawingSession session, Rect bounds)
 		=> _document.Render(session, new Size(bounds.Width, bounds.Height));
 
 	private protected override void DisposeInternal()
