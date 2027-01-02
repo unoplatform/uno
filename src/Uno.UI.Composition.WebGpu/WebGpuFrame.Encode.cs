@@ -121,6 +121,11 @@ internal sealed unsafe partial class WebGpuFrame
 				pst.Pass = EncodeBackdropSegment(pst.Backdrops[(int)op.Count], ref pst);
 				continue;
 			}
+			// Its vertices were refused (past the device's buffer limit).
+			if (op.Count == 0)
+			{
+				continue;
+			}
 			// An op placed by a site scissors to that site's box: its own would have to be rewritten every time
 			// the recording moved, which is the cost this avoids.
 			var scissorBox = op.SiteSlot != 0 ? SiteScissor(op.SiteSlot) : op.Clip.Aabb;
@@ -172,6 +177,8 @@ internal sealed unsafe partial class WebGpuFrame
 			nuint bytes;
 			if (op.SharesBuffer) { buf = SharedBuffer(op.Kind, ref pst, out bytes); }
 			else { buf = (Buffer*)op.Verts; bytes = (nuint)((op.FirstVertex + count) * stride * sizeof(float)); }
+			// The pass's shared buffer of this kind was refused (past the device's limit).
+			if (buf == null) { continue; }
 			pst.Enc.Pipe(pipe);
 			pst.Enc.Bg(0, pst.PassBg);
 			if (op.Group1 != null) { pst.Enc.Bg(1, op.Group1); pst.Enc.ClipBg(2, op.ClipBg); }
