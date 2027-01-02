@@ -47,6 +47,12 @@ namespace Uno.UI
 			Uno.UI.GlobalStaticResources.MasterDictionary;
 
 		private static readonly Dictionary<string, Func<ResourceDictionary>> _registeredDictionariesByUri = new(StringComparer.OrdinalIgnoreCase);
+
+		/// <summary>
+		/// Initializers of library assemblies whose XAML resources (default styles and ms-appx dictionaries) are
+		/// registered on first use instead of at startup, keyed by assembly name. See <see cref="RegisterLazyAssemblyInitializer"/>.
+		/// </summary>
+		private static readonly Dictionary<string, Action> _pendingAssemblyInitializers = new(StringComparer.Ordinal);
 		private static readonly Dictionary<string, ResourceDictionary> _registeredDictionariesByAssembly = new(StringComparer.Ordinal);
 		/// <summary>
 		/// This is used by hot reload (since converting the file path to a Source is impractical at runtime).
@@ -1134,12 +1140,14 @@ namespace Uno.UI
 		{
 			RemoveNonDefaultAlcEntries(_registeredDictionariesByUri);
 			RemoveNonDefaultAlcEntries(_registeredDictionariesByFilepath);
+			RemoveNonDefaultAlcEntries(_pendingAssemblyInitializers);
 			// ALC-scoped registrations are removed via the AssemblyLoadContext.Unloading subscription
 			// set up in ScheduleAlcScopedRegistrationCleanup — this cleanup runs before Unload() is
 			// initiated, so it cannot rely on unload state here.
 		}
 
-		private static void RemoveNonDefaultAlcEntries(Dictionary<string, Func<ResourceDictionary>> dictionary)
+		private static void RemoveNonDefaultAlcEntries<TDelegate>(Dictionary<string, TDelegate> dictionary)
+			where TDelegate : Delegate
 		{
 			var keysToRemove = new List<string>();
 			foreach (var kvp in dictionary)
@@ -1273,7 +1281,7 @@ namespace Uno.UI
 				}
 			}
 
-			if (_registeredDictionariesByUri.TryGetValue(source, out var factory))
+			if (TryGetDictionaryFactoryByUri(source, out var factory))
 			{
 				return factory();
 			}
@@ -1335,7 +1343,7 @@ namespace Uno.UI
 			}
 
 			// Fall back to global (default ALC) registry
-			if (_registeredDictionariesByUri.TryGetValue(source, out var factory))
+			if (TryGetDictionaryFactoryByUri(source, out var factory))
 			{
 				return factory();
 			}
@@ -1360,6 +1368,53 @@ namespace Uno.UI
 			throw new InvalidOperationException($"Cannot locate resource from '{source}'");
 		}
 
+		/// <summary>
+		/// Registers the initializer of a library assembly's XAML resources, to run the first time one of them is needed
+		/// (a default style for one of its types, or one of its dictionaries by ms-appx URI) instead of at startup, so
+		/// that an application doesn't load every library assembly it references just to register their resources.
+		/// </summary>
+		/// <remarks>Called by XAML-generated code. A library's default styles only target its own types.</remarks>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static void RegisterLazyAssemblyInitializer(string assemblyName, Action initializer)
+			=> _pendingAssemblyInitializers[assemblyName] = initializer;
+
+		internal static bool HasPendingAssemblyInitializers => _pendingAssemblyInitializers.Count != 0;
+
+		/// <summary>
+		/// Runs the pending initializer of the given assembly's XAML resources, if any.
+		/// </summary>
+		/// <returns>Whether an initializer ran.</returns>
+		internal static bool RunLazyAssemblyInitializer(string assemblyName)
+		{
+			if (assemblyName is null || !_pendingAssemblyInitializers.Remove(assemblyName, out var initializer))
+			{
+				return false;
+			}
+
+			initializer();
+			return true;
+		}
+
+		private static bool TryGetDictionaryFactoryByUri(string uri, out Func<ResourceDictionary> factory)
+			=> _registeredDictionariesByUri.TryGetValue(uri, out factory)
+				|| (HasPendingAssemblyInitializers
+					&& RunLazyAssemblyInitializer(GetAssemblyNameFromUri(uri))
+					&& _registeredDictionariesByUri.TryGetValue(uri, out factory));
+
+		/// <summary>
+		/// The assembly part of an ms-appx:///assembly/path or ms-resource:///Files/assembly/path URI.
+		/// </summary>
+		private static string GetAssemblyNameFromUri(string uri)
+		{
+			var rest = uri.StartsWith(XamlFilePathHelper.AppXIdentifier, StringComparison.OrdinalIgnoreCase)
+				? uri.AsSpan(XamlFilePathHelper.AppXIdentifier.Length)
+				: uri.StartsWith(XamlFilePathHelper.MsResourceFilesPrefix, StringComparison.OrdinalIgnoreCase)
+					? uri.AsSpan(XamlFilePathHelper.MsResourceFilesPrefix.Length)
+					: default;
+			var slash = rest.IndexOf('/');
+			return slash > 0 ? rest.Slice(0, slash).ToString() : null;
+		}
+
 		internal static bool TryRetrieveDictionaryForSource(Uri source, out ResourceDictionary resourceDictionary)
 			=> TryRetrieveDictionaryForSource(source?.AbsoluteUri, out resourceDictionary);
 
@@ -1371,7 +1426,7 @@ namespace Uno.UI
 				return false;
 			}
 
-			if (_registeredDictionariesByUri.TryGetValue(absoluteUri, out var factory))
+			if (TryGetDictionaryFactoryByUri(absoluteUri, out var factory))
 			{
 				resourceDictionary = factory();
 				return true;

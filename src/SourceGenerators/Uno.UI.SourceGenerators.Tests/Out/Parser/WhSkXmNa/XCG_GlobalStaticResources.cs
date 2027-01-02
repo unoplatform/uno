@@ -32,13 +32,11 @@ namespace MyProject
 			if (!_initialized)
 			{
 				_initialized = true;
-				global::SkiaSharp.Views.Windows.GlobalStaticResources.Initialize();
+				global::Uno.UI.ResourceResolver.RegisterLazyAssemblyInitializer("SkiaSharp.Views.Windows", static () => { global::SkiaSharp.Views.Windows.GlobalStaticResources.Initialize(); global::SkiaSharp.Views.Windows.GlobalStaticResources.RegisterDefaultStyles(); global::SkiaSharp.Views.Windows.GlobalStaticResources.RegisterResourceDictionariesBySource(); });
 				global::Uno.UI.GlobalStaticResources.Initialize();
 				global::Uno.UI.Extras.GlobalStaticResources.Initialize();
-				global::SkiaSharp.Views.Windows.GlobalStaticResources.RegisterDefaultStyles();
 				global::Uno.UI.GlobalStaticResources.RegisterDefaultStyles();
 				global::Uno.UI.Extras.GlobalStaticResources.RegisterDefaultStyles();
-				global::SkiaSharp.Views.Windows.GlobalStaticResources.RegisterResourceDictionariesBySource();
 				global::Uno.UI.GlobalStaticResources.RegisterResourceDictionariesBySource();
 				global::Uno.UI.Extras.GlobalStaticResources.RegisterResourceDictionariesBySource();
 			}
