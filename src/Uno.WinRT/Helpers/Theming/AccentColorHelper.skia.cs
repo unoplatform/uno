@@ -22,6 +22,12 @@ internal static partial class AccentColorHelper
 			return;
 		}
 
+		if (!_extensionQueried && !ApiExtensibility.IsRegistered<IAccentColorExtension>())
+		{
+			// The host hasn't registered its extension yet: don't cache the miss, a later subscription retries.
+			return;
+		}
+
 		if (GetExtension() is { } extension)
 		{
 			extension.AccentColorChanged += OnPlatformAccentColorChanged;

@@ -2,6 +2,7 @@
 
 using System;
 using Windows.UI;
+using Windows.UI.ViewManagement;
 
 namespace Uno.Helpers.Theming;
 
@@ -149,8 +150,23 @@ internal static partial class AccentColorHelper
 	/// </summary>
 	private static partial AccentColorPalette? GetPlatformAccentColorPalette();
 
+	/// <summary>
+	/// Starts observing platform accent color changes without adding a handler.
+	/// </summary>
+	internal static void ObserveChanges() => ObserveAccentColorChanges();
+
 	static partial void ObserveAccentColorChanges();
 
-	private static void RaiseAccentColorChanged() =>
-		_accentColorChanged?.Invoke(null, EventArgs.Empty);
+	private static void RaiseAccentColorChanged()
+	{
+		if (_accentColorChanged is { } handler)
+		{
+			// Application.OnAccentColorChanged updates the theme resources, then raises UISettings.ColorValuesChanged.
+			handler.Invoke(null, EventArgs.Empty);
+		}
+		else
+		{
+			UISettings.OnColorValuesChanged();
+		}
+	}
 }

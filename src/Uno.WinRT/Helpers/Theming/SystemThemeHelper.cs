@@ -230,6 +230,19 @@ internal static partial class SystemThemeHelper
 	/// </summary>
 	internal static void ObserveThemeChanges()
 	{
+		if (Volatile.Read(ref _changesObserved) != 0)
+		{
+			return;
+		}
+
+		var canObserve = true;
+		CanObserveThemeChangesPlatform(ref canObserve);
+		if (!canObserve)
+		{
+			// Don't latch: the next subscription (at the latest Application.InitializationCompleted) retries.
+			return;
+		}
+
 		if (Interlocked.Exchange(ref _changesObserved, 1) != 0)
 		{
 			return;
@@ -313,6 +326,12 @@ internal static partial class SystemThemeHelper
 	/// </summary>
 	static partial void ObserveThemeChangesPlatform();
 
+	/// <summary>
+	/// Lets a platform report that its theme notifications can't be subscribed to yet
+	/// (e.g. Skia before the host registered its <c>ISystemThemeHelperExtension</c>).
+	/// </summary>
+	static partial void CanObserveThemeChangesPlatform(ref bool result);
+
 	static partial void GetIsHighContrastEnabledPlatform(ref bool result);
 
 	static partial void GetHighContrastSchemeNamePlatform(ref string result);
@@ -387,5 +406,18 @@ internal static partial class SystemThemeHelper
 			: _mobileHighContrastWhiteSystemColors;
 #endif
 
-	private static void RaiseSystemThemeChanged() => _systemThemeChanged?.Invoke(null, EventArgs.Empty);
+	private static void RaiseSystemThemeChanged()
+	{
+		if (_systemThemeChanged is { } handler)
+		{
+			// Application.OnSystemThemeChanged updates the app theme, then raises UISettings.ColorValuesChanged.
+			handler.Invoke(null, EventArgs.Empty);
+		}
+		else if (!AccentColorHelper.RefreshAccentColor())
+		{
+			// No Application is listening: raise ColorValuesChanged ourselves, like Application does.
+			// When the accent changed too, AccentColorHelper has already raised it.
+			UISettings.OnColorValuesChanged();
+		}
+	}
 }
