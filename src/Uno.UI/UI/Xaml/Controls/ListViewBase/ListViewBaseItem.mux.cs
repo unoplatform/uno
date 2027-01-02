@@ -41,9 +41,9 @@ partial class ListViewBaseItem
 	}
 
 	// Called when the element leaves the tree.
-	internal override void LeaveImpl(LeaveParams @params)
+	internal override void LeaveImpl(DependencyObject? namescopeOwner, LeaveParams @params)
 	{
-		base.LeaveImpl(@params);
+		base.LeaveImpl(namescopeOwner, @params);
 
 		StopTouchTimer();
 	}

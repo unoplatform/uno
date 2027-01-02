@@ -104,9 +104,9 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		// Called when the element enters the tree. Ensures multiple radio buttons in a group are not checked
-		private protected override void EnterImpl(bool live)
+		private protected override void EnterManagedPeerImpl(bool live)
 		{
-			base.EnterImpl(live);
+			base.EnterManagedPeerImpl(live);
 			if (live)
 			{
 				UpdateRadioButtonGroup();

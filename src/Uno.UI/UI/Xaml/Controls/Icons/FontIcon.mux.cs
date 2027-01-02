@@ -14,9 +14,9 @@ namespace Microsoft.UI.Xaml.Controls;
 
 partial class FontIcon
 {
-	internal override void EnterImpl(EnterParams @params, int depth)
+	internal override void EnterImpl(DependencyObject? namescopeOwner, EnterParams @params)
 	{
-		base.EnterImpl(@params, depth);
+		base.EnterImpl(namescopeOwner, @params);
 
 		if (@params.IsLive)
 		{

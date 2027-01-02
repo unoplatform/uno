@@ -40,7 +40,7 @@ partial class InputManager
 			// the drag layer must be entered explicitly, or the drag visual is never loaded and its image never shows.
 			if (!_dragRoot.IsActiveInVisualTree)
 			{
-				_dragRoot.Enter(new EnterParams(isLive: true), 0);
+				_dragRoot.EnterTree(null, new EnterParams(isLive: true) { Depth = 0 });
 			}
 		}
 
@@ -57,7 +57,7 @@ partial class InputManager
 				// As WinUI's VisualTree::RemoveRoot does, leave the live tree before the layer is removed.
 				if (_dragRoot.IsActiveInVisualTree)
 				{
-					_dragRoot.Leave(new LeaveParams(isLive: true));
+					_dragRoot.LeaveTree(null, new LeaveParams(isLive: true));
 				}
 				rootElement.Children.Remove(_dragRoot);
 				_dragRoot = null;

@@ -10,7 +10,7 @@ namespace Microsoft.UI.Xaml.Controls;
 
 partial class SemanticZoom
 {
-	internal override void EnterImpl(EnterParams @params, int depth)
+	internal override void EnterImpl(DependencyObject? namescopeOwner, EnterParams @params)
 	{
 #if !HAS_UNO
 		// TODO Uno: The views are not children of the SemanticZoom; WinUI enters them (non-live) so that their names
@@ -36,10 +36,10 @@ partial class SemanticZoom
 		// }
 #endif
 
-		base.EnterImpl(@params, depth);
+		base.EnterImpl(namescopeOwner, @params);
 	}
 
-	internal override void LeaveImpl(LeaveParams @params)
+	internal override void LeaveImpl(DependencyObject? namescopeOwner, LeaveParams @params)
 	{
 #if !HAS_UNO
 		// TODO Uno: See EnterImpl; the non-live Leave of the views only undoes the namescope registration.
@@ -62,6 +62,6 @@ partial class SemanticZoom
 		// }
 #endif
 
-		base.LeaveImpl(@params);
+		base.LeaveImpl(namescopeOwner, @params);
 	}
 }
