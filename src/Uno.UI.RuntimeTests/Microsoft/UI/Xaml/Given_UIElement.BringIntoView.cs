@@ -1,8 +1,11 @@
-﻿using System.Threading.Tasks;
+﻿using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
+using Windows.Foundation;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 {
@@ -39,6 +42,47 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			finally
 			{
 				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(false, "override; handler; handledEventsToo handler")]
+		[DataRow(true, "handledEventsToo handler")]
+		public async Task When_BringIntoViewRequested_Then_Override_Runs_First_Unless_Handled(bool handled, string expected)
+		{
+			try
+			{
+				var calls = new List<string>();
+				var target = new Border { Width = 50, Height = 50 };
+				var sut = new BringIntoViewOverrideGrid { Children = { target } };
+				await UITestHelper.Load(sut);
+
+				target.BringIntoViewRequested += (_, e) => e.Handled = handled;
+				sut.BringIntoViewOverride = _ => calls.Add("override");
+				sut.BringIntoViewRequested += (_, _) => calls.Add("handler");
+				sut.AddHandler(UIElement.BringIntoViewRequestedEvent, new TypedEventHandler<UIElement, BringIntoViewRequestedEventArgs>((_, _) => calls.Add("handledEventsToo handler")), true);
+
+				target.StartBringIntoView();
+				await TestServices.WindowHelper.WaitFor(() => calls.Count > 0, timeoutMS: 2000, message: "The request did not reach the parent.");
+				await TestServices.WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(expected, string.Join("; ", calls));
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		private partial class BringIntoViewOverrideGrid : Grid
+		{
+			public Action<BringIntoViewRequestedEventArgs> BringIntoViewOverride { get; set; }
+
+			protected override void OnBringIntoViewRequested(BringIntoViewRequestedEventArgs e)
+			{
+				base.OnBringIntoViewRequested(e);
+				BringIntoViewOverride?.Invoke(e);
 			}
 		}
 	}
