@@ -63,6 +63,16 @@ namespace Microsoft.UI.Xaml.Controls
 #endif
 
 		/// <summary>
+		/// Occurs before text is copied to the clipboard.
+		/// </summary>
+		public event TypedEventHandler<TextBox, TextControlCopyingToClipboardEventArgs> CopyingToClipboard;
+
+		/// <summary>
+		/// Occurs before text is cut to the clipboard.
+		/// </summary>
+		public event TypedEventHandler<TextBox, TextControlCuttingToClipboardEventArgs> CuttingToClipboard;
+
+		/// <summary>
 		/// Occurs when text is pasted into the control.
 		/// </summary>
 		public

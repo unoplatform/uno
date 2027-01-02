@@ -463,28 +463,51 @@ internal sealed partial class TextBoxCore
 
 	internal void CopySelectionToClipboard()
 	{
-		if (IsPassword)
+		if (IsPassword || SelectionLength == 0)
 		{
 			return;
 		}
 
+		if (_host.RaiseCopyingToClipboard())
+		{
+			return;
+		}
+
+		// The handler may have changed the selection; copy what is selected now.
 		if (SelectionLength > 0)
 		{
-			var text = SelectedText;
-			var dataPackage = new DataPackage();
-			dataPackage.SetText(text);
-			Clipboard.SetContent(dataPackage);
+			CopySelectionToClipboardCore();
 		}
+	}
+
+	// Raw copy, without raising CopyingToClipboard: a cut raises CuttingToClipboard instead,
+	// matching WinUI (and RichEditBox).
+	private void CopySelectionToClipboardCore()
+	{
+		var dataPackage = new DataPackage();
+		dataPackage.SetText(SelectedText);
+		Clipboard.SetContent(dataPackage);
 	}
 
 	internal void CutSelectionToClipboard()
 	{
-		if (IsReadOnly || IsPassword)
+		if (IsReadOnly || IsPassword || SelectionLength == 0)
 		{
 			return;
 		}
 
-		CopySelectionToClipboard();
+		if (_host.RaiseCuttingToClipboard())
+		{
+			return;
+		}
+
+		// The handler may have changed the selection; cut what is selected now.
+		if (SelectionLength == 0)
+		{
+			return;
+		}
+
+		CopySelectionToClipboardCore();
 		CutSelectionToClipboardPartial();
 #if __SKIA__
 		try

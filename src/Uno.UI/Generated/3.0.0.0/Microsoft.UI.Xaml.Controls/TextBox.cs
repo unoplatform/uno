@@ -315,38 +315,8 @@ public partial class TextBox : global::Microsoft.UI.Xaml.Controls.Control
 	}
 #endif
 	// Skipping already declared event Microsoft.UI.Xaml.Controls.TextBox.ContextMenuOpening
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public event global::Windows.Foundation.TypedEventHandler<global::Microsoft.UI.Xaml.Controls.TextBox, global::Microsoft.UI.Xaml.Controls.TextControlCopyingToClipboardEventArgs> CopyingToClipboard
-	{
-		[global::Uno.NotImplemented("__SKIA__")]
-		add
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.TextBox", "event CopyingToClipboard");
-		}
-		[global::Uno.NotImplemented("__SKIA__")]
-		remove
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.TextBox", "event CopyingToClipboard");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public event global::Windows.Foundation.TypedEventHandler<global::Microsoft.UI.Xaml.Controls.TextBox, global::Microsoft.UI.Xaml.Controls.TextControlCuttingToClipboardEventArgs> CuttingToClipboard
-	{
-		[global::Uno.NotImplemented("__SKIA__")]
-		add
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.TextBox", "event CuttingToClipboard");
-		}
-		[global::Uno.NotImplemented("__SKIA__")]
-		remove
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.TextBox", "event CuttingToClipboard");
-		}
-	}
-#endif
+	// Skipping already declared event Microsoft.UI.Xaml.Controls.TextBox.CopyingToClipboard
+	// Skipping already declared event Microsoft.UI.Xaml.Controls.TextBox.CuttingToClipboard
 	// Skipping already declared event Microsoft.UI.Xaml.Controls.TextBox.Paste
 	// Skipping already declared event Microsoft.UI.Xaml.Controls.TextBox.SelectionChanged
 	// Skipping already declared event Microsoft.UI.Xaml.Controls.TextBox.SelectionChanging

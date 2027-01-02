@@ -154,4 +154,10 @@ partial class PasswordBox : ITextBoxHost
 #endif
 
 	void ITextBoxHost.RaisePaste(TextControlPasteEventArgs args) => RaisePaste(args);
+
+	// WinUI exposes CopyingToClipboard/CuttingToClipboard on TextBox only, and a password selection
+	// is never copied or cut, so there is nothing to raise and nothing to suppress.
+	bool ITextBoxHost.RaiseCopyingToClipboard() => false;
+
+	bool ITextBoxHost.RaiseCuttingToClipboard() => false;
 }

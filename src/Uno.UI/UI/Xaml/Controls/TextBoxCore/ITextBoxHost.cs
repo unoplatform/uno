@@ -210,4 +210,18 @@ internal interface ITextBoxHost
 #endif
 
 	void RaisePaste(TextControlPasteEventArgs args);
+
+	/// <summary>
+	/// Raises the cancellable pre-copy hook and reports whether a handler suppressed the copy.
+	/// <see cref="TextBox"/> raises <see cref="TextBox.CopyingToClipboard"/>; WinUI exposes no such
+	/// event on a password box (whose selection is never copied), so it always returns <c>false</c>.
+	/// </summary>
+	bool RaiseCopyingToClipboard();
+
+	/// <summary>
+	/// Raises the cancellable pre-cut hook and reports whether a handler suppressed the cut.
+	/// <see cref="TextBox"/> raises <see cref="TextBox.CuttingToClipboard"/>; a password box always
+	/// returns <c>false</c>, as with <see cref="RaiseCopyingToClipboard"/>.
+	/// </summary>
+	bool RaiseCuttingToClipboard();
 }
