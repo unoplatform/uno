@@ -1,0 +1,115 @@
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media.Animation;
+using Uno.UI.RuntimeTests.Helpers;
+using static Private.Infrastructure.TestServices;
+
+namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
+
+/// <summary>
+/// WinUI creates the collection of the TransitionCollection properties on the first read.
+/// </summary>
+[TestClass]
+[RunsOnUIThread]
+public class Given_OnDemandTransitions
+{
+	[TestMethod]
+	public async Task When_Implicit_Items_In_Xaml()
+	{
+		var control = new OnDemandTransitionsControl();
+
+		try
+		{
+			await UITestHelper.Load(control, x => x.IsLoaded);
+
+			Assert.HasCount(1, control.Transitions);
+			Assert.IsInstanceOfType<EntranceThemeTransition>(control.Transitions[0]);
+
+			var childrenTransitions = control.RootPanelElement.ChildrenTransitions;
+			Assert.HasCount(2, childrenTransitions);
+			Assert.IsInstanceOfType<RepositionThemeTransition>(childrenTransitions[0]);
+			Assert.IsInstanceOfType<EntranceThemeTransition>(childrenTransitions[1]);
+
+			Assert.HasCount(1, control.ContentHostElement.ContentTransitions);
+			Assert.HasCount(1, control.ItemsHostElement.ItemContainerTransitions);
+			Assert.HasCount(1, control.BorderHostElement.ChildTransitions);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public void When_Implicit_Items_In_XamlReader()
+	{
+		var panel = (StackPanel)XamlReader.Load("""
+			<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+				<StackPanel.ChildrenTransitions>
+					<RepositionThemeTransition />
+				</StackPanel.ChildrenTransitions>
+			</StackPanel>
+			""");
+
+		Assert.HasCount(1, panel.ChildrenTransitions);
+	}
+
+	[TestMethod]
+	public void When_Read_From_Code()
+	{
+		foreach (var (owner, property) in GetProperties())
+		{
+			var created = owner.GetValue(property);
+
+			Assert.IsInstanceOfType<TransitionCollection>(created, owner.GetType().Name);
+			Assert.AreSame(created, owner.GetValue(property), owner.GetType().Name);
+		}
+	}
+
+	[TestMethod]
+	public void When_Created_Then_Instances_Are_Not_Shared()
+	{
+		var first = new StackPanel();
+		var second = new StackPanel();
+
+		first.ChildrenTransitions.Add(new RepositionThemeTransition());
+
+		Assert.HasCount(1, first.ChildrenTransitions);
+		Assert.HasCount(0, second.ChildrenTransitions);
+	}
+
+	[TestMethod]
+	public void When_Created_Then_Style_Still_Applies()
+	{
+		var panel = new StackPanel();
+		var created = panel.ChildrenTransitions;
+		Assert.AreEqual(DependencyProperty.UnsetValue, panel.ReadLocalValue(Panel.ChildrenTransitionsProperty));
+
+		var fromStyle = new TransitionCollection();
+		var style = new Style(typeof(StackPanel));
+		style.Setters.Add(new Setter(Panel.ChildrenTransitionsProperty, fromStyle));
+		panel.Style = style;
+
+		Assert.AreNotSame(created, panel.ChildrenTransitions);
+		Assert.AreSame(fromStyle, panel.ChildrenTransitions);
+	}
+
+	private static IEnumerable<(DependencyObject Owner, DependencyProperty Property)> GetProperties()
+	{
+		yield return (new Grid(), UIElement.TransitionsProperty);
+		yield return (new Grid(), Panel.ChildrenTransitionsProperty);
+		yield return (new Border(), Border.ChildTransitionsProperty);
+		yield return (new ContentControl(), ContentControl.ContentTransitionsProperty);
+		yield return (new ContentPresenter(), ContentPresenter.ContentTransitionsProperty);
+		yield return (new ItemsControl(), ItemsControl.ItemContainerTransitionsProperty);
+		yield return (new ItemsPresenter(), ItemsPresenter.HeaderTransitionsProperty);
+		yield return (new ItemsPresenter(), ItemsPresenter.FooterTransitionsProperty);
+		yield return (new ListView(), ListViewBase.HeaderTransitionsProperty);
+		yield return (new ListView(), ListViewBase.FooterTransitionsProperty);
+		yield return (new Popup(), Popup.ChildTransitionsProperty);
+	}
+}
