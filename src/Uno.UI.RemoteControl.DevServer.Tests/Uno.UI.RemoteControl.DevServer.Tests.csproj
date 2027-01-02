@@ -47,6 +47,7 @@
 		<Compile Include="..\Uno.UI.RemoteControl.VS\Helpers\ILogger.cs" Link="Helpers\ILogger.cs" />
 		<Compile Include="..\Uno.UI.RemoteControl.VS\SimpleServiceProvider.cs" Link="Helpers\SimpleServiceProvider.cs" />
 		<Compile Include="..\Uno.UI.RemoteControl.VS\VSIXChannel\VsixChannel.cs" Link="Helpers\VsixChannel.cs" />
+		<Compile Include="..\Uno.UI.RemoteControl.VS\IDEChannel\IDEChannelClient.cs" Link="IDEChannel\IDEChannelClient.cs" />
 		<Compile Include="..\Uno.UI.RemoteControl.Host\Helpers\BannerHelper.cs" Link="Helpers\BannerHelper.cs" />
 
 		<!-- Reuse the AssemblyInfoReader implementation from the VS project to avoid duplication -->

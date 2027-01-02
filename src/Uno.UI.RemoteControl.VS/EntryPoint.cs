@@ -577,7 +577,7 @@ public partial class EntryPoint : IDisposable, IAsyncDisposable, VsThreading.IAs
 				_ = TrackConnectionTimeoutAsync(_ideChannelClient);
 				_ideChannelClient.OnMessageReceived += OnMessageReceivedAsync;
 				_ideChannelClient.Connected += OnIdeChannelConnected;
-				_ideChannelClient.ConnectToHost();
+				_ideChannelClient.ConnectToHost(devServerCt.Token);
 
 				// Use scoped DI instead of this!
 				var remoteCommands = new IdeChannelCommandHandler(_ideChannelClient);
