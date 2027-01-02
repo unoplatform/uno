@@ -339,6 +339,7 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 				}
 				else if (_borderShape is not null)
 				{
+					_borderPathOuterRect = null;
 					SetPath((CompositionPathGeometry)_borderShape!.Geometry!, null);
 					_borderShape!.RoundedRectBorderHint = null;
 				}
