@@ -1801,6 +1801,123 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			return new WeakReference(owner);
 		}
 
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/20572")]
+		public async Task When_IsEnabled_Toggled_While_Open_Then_Repositioned()
+		{
+			var toolTip = new ToolTip { Content = "ToolTip content" };
+			var owner = new Button { Width = 50, Height = 50, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(100, 200, 0, 0) };
+			ToolTipService.SetToolTip(owner, toolTip);
+
+			try
+			{
+				await UITestHelper.Load(new Grid { Width = 500, Height = 400, Children = { owner } }, x => x.IsLoaded);
+
+				// Opened by keyboard focus, which places the tooltip next to its owner rather than at the pointer.
+				owner.Focus(FocusState.Keyboard);
+				await UITestHelper.WaitFor(() => toolTip.IsOpen, timeoutMS: 5000, message: "The tooltip did not open on focus.");
+				await TestServices.WindowHelper.WaitForLoaded(toolTip);
+				await TestServices.WindowHelper.WaitForIdle();
+				var before = toolTip.TransformToVisual(null).TransformPoint(default).X;
+
+				owner.Margin = new Thickness(250, 200, 0, 0);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				// How ColorPickerSlider and ColorSpectrum make their tooltip follow the thumb.
+				toolTip.IsEnabled = false;
+				toolTip.IsEnabled = true;
+				await TestServices.WindowHelper.WaitForIdle();
+
+				var after = toolTip.TransformToVisual(null).TransformPoint(default).X;
+				Assert.AreEqual(before + 150, after, 1);
+			}
+			finally
+			{
+				toolTip.IsOpen = false;
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+#if HAS_UNO
+		[TestMethod]
+		public async Task When_Disabled_While_Open_Then_Hidden()
+		{
+			var toolTip = new ToolTip { Content = "ToolTip content" };
+			var owner = new Button { Width = 50, Height = 50 };
+			ToolTipService.SetToolTip(owner, toolTip);
+
+			try
+			{
+				await UITestHelper.Load(owner);
+				toolTip.IsOpen = true;
+				await TestServices.WindowHelper.WaitForLoaded(toolTip);
+				Assert.AreEqual(1, GetEffectiveOpacity(toolTip));
+
+				toolTip.IsEnabled = false;
+				Assert.AreEqual(0, GetEffectiveOpacity(toolTip));
+
+				toolTip.IsEnabled = true;
+				Assert.AreEqual(1, GetEffectiveOpacity(toolTip));
+
+				toolTip.IsEnabled = false;
+				toolTip.IsOpen = false;
+				toolTip.IsEnabled = true;
+				toolTip.IsOpen = true;
+				await TestServices.WindowHelper.WaitForIdle();
+				Assert.AreEqual(1, GetEffectiveOpacity(toolTip), "A tooltip opened again should be visible.");
+			}
+			finally
+			{
+				toolTip.IsOpen = false;
+				TestServices.WindowHelper.WindowContent = null;
+			}
+
+			static double GetEffectiveOpacity(UIElement element)
+			{
+				var opacity = 1d;
+				for (var visual = element.Visual; visual is not null; visual = visual.Parent)
+				{
+					opacity *= visual.Opacity;
+				}
+
+				return opacity;
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/20572")]
+		public async Task When_ColorPickerSlider_Value_Changes_Then_ToolTip_Follows_Thumb()
+		{
+			var picker = new ColorPicker { Color = Colors.Red };
+
+			try
+			{
+				await UITestHelper.Load(picker);
+
+				var slider = (ColorPickerSlider)picker.FindName("ThirdDimensionSlider");
+				slider.Focus(FocusState.Keyboard);
+				await UITestHelper.WaitFor(() => VisualTreeHelper.GetOpenPopupsForXamlRoot(picker.XamlRoot).Any(p => p.Child is ToolTip));
+				var toolTip = (ToolTip)VisualTreeHelper.GetOpenPopupsForXamlRoot(picker.XamlRoot).First(p => p.Child is ToolTip).Child;
+				await TestServices.WindowHelper.WaitForIdle();
+				var before = toolTip.TransformToVisual(null).TransformPoint(default).X;
+
+				for (var value = slider.Maximum; value >= slider.Maximum / 2; value -= 5)
+				{
+					slider.Value = value;
+					await TestServices.WindowHelper.WaitForIdle();
+				}
+
+				var after = toolTip.TransformToVisual(null).TransformPoint(default).X;
+				Assert.IsTrue(after < before - 20, $"The tooltip should follow the thumb (before: {before}, after: {after}).");
+			}
+			finally
+			{
+				VisualTreeHelper.CloseAllPopups(TestServices.WindowHelper.XamlRoot);
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+#endif
+
 		private static async Task<WeakReference> HoverToolTipOwnerThenLeaveBeforeOpening(ContentControl root, Mouse mouse)
 		{
 			var owner = new Button { Content = "Hover me", Width = 100, Height = 50 };
