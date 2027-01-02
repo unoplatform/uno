@@ -98,7 +98,7 @@ Uno Platform for WebAssembly also supports remote fonts directly from the XAML, 
 
 ### Default text font
 
-The default text font is preloaded at startup without any code. Open Sans has more than 30 faces, each a separate download on WebAssembly, so only its upright regular, semi-bold and bold faces are preloaded. The other faces load when they are first used: until then their text shows in the regular face, and is laid out again once the font arrives.
+The default text font is preloaded at startup without any code. Open Sans has more than 30 faces, each a separate download on WebAssembly, so only its upright regular, semi-bold and bold faces are preloaded. The other faces load when they are first used: until then their text shows in a stand-in font (the regular face, if it has loaded by then), and is laid out again once the font arrives.
 
 If your app uses other faces on its first screen, add them to `FeatureConfiguration.Font.PreloadedVariants`. Set it before the app launches, for example in the constructor of your `App` class:
 
