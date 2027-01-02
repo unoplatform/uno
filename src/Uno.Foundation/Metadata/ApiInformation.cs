@@ -94,28 +94,33 @@ public static partial class ApiInformation
 		}
 	}
 
-	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "GetMethod may return null, normal flow of operation")]
-	internal static bool IsMethodPresent(Type type, string methodName)
-		=> IsImplementedByUno(type?.GetMethod(methodName));
+	// GetMethod(name) throws AmbiguousMatchException for overloaded methods,
+	// so match by name over GetMethods() and accept any implemented overload.
+	private static bool IsMethodImplemented(
+		[DynamicallyAccessedMembers(PublicMembers)] Type? type,
+		string methodName,
+		uint? inputParameterCount = null)
+		=> type is not null && type.GetMethods().Any(m =>
+			m.Name == methodName
+			&& (inputParameterCount is null || m.GetParameters().Length == inputParameterCount)
+			&& IsImplementedByUno(m));
 
-	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "GetField may return null, normal flow of operation")]
+	[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "The type is not annotated for trimming, as with IsPropertyPresent; members are looked up by name at runtime")]
+	internal static bool IsMethodPresent(Type type, string methodName)
+		=> IsMethodImplemented(type, methodName);
+
 	public static bool IsMethodPresent(
 			[DynamicallyAccessedMembers(PublicMembers)]
 			string typeName,
 			string methodName)
-		=> IsImplementedByUno(
-			GetValidType(typeName)
-			?.GetMethod(methodName));
+		=> IsMethodImplemented(GetValidType(typeName), methodName);
 
 	public static bool IsMethodPresent(
 			[DynamicallyAccessedMembers(PublicMembers)]
 			string typeName,
 			string methodName,
 			uint inputParameterCount)
-		=> IsImplementedByUno(
-			GetValidType(typeName)
-			?.GetMethods()
-			?.FirstOrDefault(m => m.Name == methodName && m.GetParameters().Length == inputParameterCount));
+		=> IsMethodImplemented(GetValidType(typeName), methodName, inputParameterCount);
 
 	internal static bool IsEventPresent(
 			[DynamicallyAccessedMembers(PublicMembers)]
