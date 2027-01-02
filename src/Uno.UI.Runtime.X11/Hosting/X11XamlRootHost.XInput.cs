@@ -122,17 +122,8 @@ internal partial class X11XamlRootHost
 			return (_xi2Details = (XIVersion.Unsupported, _xi2Opcode)).Value;
 		}
 
-		var version = X11Helper.XGetExtensionVersion(display, "XInputExtension");
-		if (version->major_version != 2)
-		{
-			if (this.Log().IsEnabled(LogLevel.Error))
-			{
-				this.Log().LogError($"X server does not support X Input Extension 2. Falling back to the core protocol implementation for pointer inputs. (For more information see: https://aka.platform.uno/skia-desktop");
-			}
-			return (_xi2Details = (XIVersion.Unsupported, _xi2Opcode)).Value;
-		}
-
-		// Just because XI2 is supported, doesn't mean that libXi is present, so we check explicitly for it.
+		// The X server supporting XInput doesn't mean that libXi is present, so we check explicitly for it
+		// before the first call into it (XGetExtensionVersion below), which would otherwise throw.
 		// https://github.com/unoplatform/private/issues/600
 		if (NativeLibrary.TryLoad(XLib.libXInput, out var xiHandle))
 		{
@@ -143,6 +134,16 @@ internal partial class X11XamlRootHost
 			if (this.Log().IsEnabled(LogLevel.Error))
 			{
 				this.Log().LogError($"X server supports X Input Extension 2, but libXi.so.6 was not found. Falling back to the core protocol implementation for pointer inputs. For more information see: https://aka.platform.uno/skia-desktop");
+			}
+			return (_xi2Details = (XIVersion.Unsupported, _xi2Opcode)).Value;
+		}
+
+		var version = X11Helper.XGetExtensionVersion(display, "XInputExtension");
+		if (version->major_version != 2)
+		{
+			if (this.Log().IsEnabled(LogLevel.Error))
+			{
+				this.Log().LogError($"X server does not support X Input Extension 2. Falling back to the core protocol implementation for pointer inputs. (For more information see: https://aka.platform.uno/skia-desktop");
 			}
 			return (_xi2Details = (XIVersion.Unsupported, _xi2Opcode)).Value;
 		}
