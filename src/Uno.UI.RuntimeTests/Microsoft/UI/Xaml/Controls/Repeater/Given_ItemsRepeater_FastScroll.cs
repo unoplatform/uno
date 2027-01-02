@@ -766,6 +766,109 @@ public class Given_ItemsRepeater_FastScroll
 #endif
 	}
 
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_ScrollBarThumbDragged_Then_OffsetTracksRequestMonotonically()
+	{
+		// Reproduces the "scrollbar drag becomes unresponsive" symptom reported on the studio.live
+		// multi-template subagent markdown UI. The scrollbar drag fires Scroll events with the
+		// requested offset; the ScrollViewer must apply each in order without snapping back.
+		// We simulate the drag at the SCV level by firing the same ChangeViewCore the
+		// scrollbar drag handler uses (line 1254 of ScrollViewer.cs), incrementing the offset by
+		// small steps the way the user moves the thumb pixel-by-pixel.
+		var sut = CreateMixedTemplateSut(itemCount: 150, viewport: new Size(360, 600));
+		await LoadAsync(sut);
+
+		// Simulate progressive scrollbar-thumb drag down by 20 px each step (typical thumb tick).
+		// The scrollbar drag handler in ScrollViewer.OnVerticalScrollBarScrolled calls
+		// ChangeViewCore with `immediate=true` (matching the e.NewValue branch). Each request
+		// must land at the requested offset — not snap back to the previous one or skip ahead.
+		const int Steps = 20;
+		const double Step = 20.0;
+		var observed = new List<double> { sut.Scroller.VerticalOffset };
+		for (var i = 1; i <= Steps; i++)
+		{
+			var target = i * Step;
+			sut.Scroller.ChangeView(null, target, null, disableAnimation: true);
+			await TestServices.WindowHelper.WaitForIdle();
+			observed.Add(sut.Scroller.VerticalOffset);
+			(observed[i] - observed[i - 1]).Should().BeGreaterThan(0.5,
+				$"Scrollbar drag step #{i} (requested {target:F2}) must advance the offset from "
+				+ $"{observed[i - 1]:F2}, but landed at {observed[i]:F2} — the user perceives this as "
+				+ $"the scrollbar 'becoming unresponsive'. "
+				+ $"All recorded offsets: [{string.Join(", ", observed.Select(o => o.ToString("F2")))}].");
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_ProgrammaticScrollArmsIntent_Then_ThumbDragHolds()
+	{
+#if HAS_UNO
+		// Regression guard for the Skia "thumb scrolling does nothing after a programmatic scroll" bug.
+		//
+		// A programmatic ScrollToVerticalOffset arms an "offset intent" that the post-layout
+		// RecomputeOffsetsFromIntent keeps re-applying (clamped to the current ScrollableHeight) on
+		// every arrange. The scrollbar thumb-drag path (OnVerticalScrollBarScrolled -> ChangeViewCore)
+		// used to neither clear nor update that intent, so each thumb drag was instantly snapped back
+		// to the stale programmatic offset on the very next layout pass — the thumb appeared dead once
+		// any programmatic scroll had run.
+		//
+		// Unlike When_ScrollBarThumbDragged_..., this (a) arms an intent first and (b) drives the REAL
+		// OnVerticalScrollBarScrolled handler (not ChangeView, which arms the intent itself and so
+		// masks the bug). Both conditions are required to reproduce it.
+		var sut = CreateMixedTemplateSut(itemCount: 150, viewport: new Size(360, 600));
+		await LoadAsync(sut);
+
+		var scrollable = sut.Scroller.ScrollableHeight;
+		scrollable.Should().BeGreaterThan(400,
+			"the SUT must be tall enough that the armed intent and the thumb target are clearly distinct offsets.");
+
+		// The 0.7x/0.1x targets vs the 0.5x/0.3x thresholds are NOT a loose tolerance on a single value:
+		// they are regime markers. This is virtualized mixed-height content (no snap points), so
+		// ScrollableHeight is a running-average ESTIMATE that shifts as items realize/dematerialize, and
+		// RecomputeOffsetsFromIntent re-clamps the offset to that moving height every layout pass — the
+		// landed offset drifts off the request. The bug snaps back to ~armedIntent (0.7x); the fix holds
+		// near the drag target (0.1x). Asserting "> 0.5x then < 0.3x" cleanly separates "held" from
+		// "snapped back"; the 0.3x..0.5x gap is a deliberate dead-zone so estimation drift can't flip the
+		// result. Pinning exact offsets here would be flaky, not stricter.
+
+		// 1. Programmatic scroll down (the repro does this in OnLoaded). Arms _verticalOffsetIntent.
+		var armedIntent = scrollable * 0.7;
+		sut.Scroller.ScrollToVerticalOffset(armedIntent);
+		await TestServices.WindowHelper.WaitForIdle();
+		sut.Scroller.VerticalOffset.Should().BeGreaterThan(scrollable * 0.5,
+			"the programmatic scroll must land clearly in the lower half before the drag.");
+
+		// 2. User drags the thumb UP to a much smaller offset. This goes through the real scrollbar
+		//    handler with ThumbTrack (immediate, no animation) — the exact path that regressed.
+		//    The sender is the vertical ScrollBar, matching the production wiring
+		//    (_verticalScrollbar.Scroll += OnVerticalScrollBarScrolled).
+		var verticalScrollBar = sut.Scroller.ElementVerticalScrollBar;
+		verticalScrollBar.Should().NotBeNull("the vertical scrollbar must be materialized to drive its Scroll handler.");
+
+		var draggedTo = scrollable * 0.1;
+		sut.Scroller.OnVerticalScrollBarScrolled(
+			verticalScrollBar,
+			new Microsoft.UI.Xaml.Controls.Primitives.ScrollEventArgs
+			{
+				ScrollEventType = Microsoft.UI.Xaml.Controls.Primitives.ScrollEventType.ThumbTrack,
+				NewValue = draggedTo,
+			});
+
+		// 3. Force the layout pass that runs RecomputeOffsetsFromIntent. Before the fix this snapped
+		//    the offset straight back to armedIntent; after the fix the intent tracks the drag request.
+		sut.Scroller.UpdateLayout();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		sut.Scroller.VerticalOffset.Should().BeLessThan(scrollable * 0.3,
+			$"the thumb drag to {draggedTo:F2} must hold instead of snapping back to the stale "
+			+ $"programmatic intent {armedIntent:F2}. Observed VerticalOffset={sut.Scroller.VerticalOffset:F2}.");
+#else
+		Assert.Inconclusive("not applicable for winappsdk: no backdoor available");
+#endif
+	}
+
 	// WinUI puts the whole thumb drag in an "intermediate view changed mode" (ScrollViewer_Partial.cpp,
 	// HandleVerticalScroll / HandleHorizontalScroll): every ThumbTrack raises ViewChanged(IsIntermediate=true),
 	// and EndScroll raises the final, non-intermediate one even though the offset doesn't move.
@@ -879,6 +982,33 @@ public class Given_ItemsRepeater_FastScroll
 
 		intermediateFlags.Should().NotBeEmpty();
 		intermediateFlags.Should().OnlyContain(f => !f, "the interrupted thumb drag is over");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_ScrollBarThumbDragged_Before_Delayed_Snap_Then_Content_Stays_Under_Thumb()
+	{
+#if HAS_UNO
+		var panel = new StackPanel();
+		for (var i = 0; i < 20; i++)
+		{
+			panel.Children.Add(new Border { Width = 100, Height = 100 });
+		}
+
+		var scroller = await LoadThumbDragSutAsync(panel);
+		scroller.VerticalSnapPointsType = SnapPointsType.Mandatory;
+		await TestServices.WindowHelper.WaitForIdle();
+
+		// Arms the delayed snapping, which is still pending when the drag starts.
+		scroller.ChangeView(null, 100, null, disableAnimation: true);
+		RaiseScroll(scroller, Orientation.Vertical, ScrollEventType.ThumbTrack, 340.0);
+		await Task.Delay(Uno.UI.FeatureConfiguration.ScrollViewer.SnapDelay + TimeSpan.FromMilliseconds(500));
+		await TestServices.WindowHelper.WaitForIdle();
+
+		scroller.VerticalOffset.Should().BeApproximately(340.0, 0.5, "a snap scheduled before the drag must not move the content away from the thumb");
 #else
 		await Task.CompletedTask;
 #endif
