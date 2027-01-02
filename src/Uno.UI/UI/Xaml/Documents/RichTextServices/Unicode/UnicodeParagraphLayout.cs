@@ -73,6 +73,8 @@ internal sealed class UnicodeParagraphLayout
 	// The lines vended so far, each for the page's paragraph (source) it was formatted for.
 	private UnicodeTextLine?[]? _lines;
 
+	private bool? _isContentRightToLeft;
+
 	private UnicodeParagraphLayout(
 		Key key,
 		Inline[] inlines,
@@ -125,6 +127,9 @@ internal sealed class UnicodeParagraphLayout
 
 	/// <summary>Whether the paragraph holds objects.</summary>
 	public bool HasObjects => _containers.Length > 0;
+
+	/// <summary>Whether the content reads right to left, detected once, when the layout itself doesn't detect it.</summary>
+	public bool IsContentRightToLeft => _isContentRightToLeft ??= GetContentDirection() is FlowDirection.RightToLeft;
 
 	/// <summary>
 	/// The line at <paramref name="engineLine"/> for a page's paragraph; <paramref name="collapsedFrom"/> is the line of
@@ -196,6 +201,37 @@ internal sealed class UnicodeParagraphLayout
 			null);
 	}
 
+	// TextStore::DetermineParagraphTextReadingOrder reads one direction for the whole paragraph, even past a LineBreak,
+	// where the engine would detect each line's own. Null where the engine detects the same. It drops a run without text,
+	// so it doesn't see that run's mark.
+	private FlowDirection? DetectParagraphDirection()
+	{
+		foreach (var inline in _inlines)
+		{
+			var text = inline.GetText();
+			if (text.Length == 0 ? HasDirectionMark(inline) : UnicodeText.HasParagraphSeparator(text))
+			{
+				return GetContentDirection();
+			}
+		}
+
+		return null;
+	}
+
+	// The first strong character sets the direction, and a run's mark is one. A mark has the control's direction, which is
+	// also the direction of text without a strong character, so only the text before the first mark is read.
+	private FlowDirection GetContentDirection()
+	{
+		var marked = Array.FindIndex(_inlines, HasDirectionMark);
+		var unmarked = marked < 0 ? _inlines : _inlines[..marked];
+		return UnicodeText.GetContentDirection(string.Concat(Array.ConvertAll(unmarked, static i => i.GetText())), LayoutKey.FlowDirection);
+	}
+
+	// WinUI puts an LRM or RLM at each end of a run whose FlowDirection the app set to the control's own, even one without
+	// text (ParagraphTextSource::GetDirectionalControl).
+	private bool HasDirectionMark(Inline inline)
+		=> inline is Run { HasExplicitFlowDirection: true } run && run.FlowDirection == LayoutKey.FlowDirection;
+
 	private UnicodeText Build(int? forcedEllipsisLine)
 	{
 		var options = new UnicodeTextOptions
@@ -204,6 +240,8 @@ internal sealed class UnicodeParagraphLayout
 			TrimmingWidth = Trimming == TextTrimming.None ? null : (float)TrimmingWidth,
 			ForcedEllipsisLine = forcedEllipsisLine,
 			InlineContainers = _containers.Length == 0 ? null : GetInlineObjectInfo,
+			// TextStore::Initialize: the paragraph reads in the flow direction unless TextReadingOrder is DetectFromContent.
+			ParagraphDirection = LayoutKey.DetectReadingOrder ? DetectParagraphDirection() : LayoutKey.FlowDirection,
 		};
 
 		return new UnicodeText(
