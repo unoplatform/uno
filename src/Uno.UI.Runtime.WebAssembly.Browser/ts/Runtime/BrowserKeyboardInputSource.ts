@@ -38,6 +38,14 @@
 				BrowserKeyboardInputSource.onTabStarted();
 			}
 
+			// The hidden input of a TextBox raises some presses of Enter itself, release included. It goes by
+			// which presses are raised from here, and such a release is not raised again.
+			if (evt.type === "keydown") {
+				BrowserInvisibleTextBoxViewExtension.onKeyDownAtDocument(evt);
+			} else if (BrowserInvisibleTextBoxViewExtension.onKeyUpAtDocument(evt)) {
+				return;
+			}
+
 			if (WebAssemblyThreading.isThreadingEnabled()) {
 				BrowserKeyboardInputSource._exports.OnNativeKeyboardEventAsync(
 					BrowserKeyboardInputSource._source,
