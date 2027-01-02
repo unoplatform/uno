@@ -1,11 +1,13 @@
 """Static file server for a published Uno WebAssembly app, reachable from other devices.
 
-`python -m http.server` almost works, but two of its defaults break this use case:
+Compared with `python -m http.server`, it:
 
-* it binds loopback only, so a phone on the same network cannot reach it;
-* it does not know the `.wasm` MIME type, so the browser refuses
-  `WebAssembly.instantiateStreaming` and falls back to a slower path (or fails outright,
-  depending on the browser).
+* pins the MIME types, which Python otherwise takes from the machine (the registry on Windows),
+  because `WebAssembly.instantiateStreaming` needs `application/wasm`;
+* sends `Cache-Control: no-store`, so a republished app is picked up;
+* prints the addresses a phone can use, and when a device first connects.
+
+It serves the folder to the whole network over plain HTTP, without authentication, until stopped.
 
 Usage:
     python serve-wasm.py <wwwroot> [port]
@@ -13,6 +15,7 @@ Usage:
 
 import functools
 import mimetypes
+import os
 import socket
 import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -35,16 +38,23 @@ _MIME_TYPES = {
 
 
 class Handler(SimpleHTTPRequestHandler):
-    """Adds no-store so a republished app is picked up without clearing the service worker."""
-
-    _base_end_headers = SimpleHTTPRequestHandler.end_headers
+    _seen_clients = set()
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store, must-revalidate")
-        Handler._base_end_headers(self)
+        super().end_headers()
+
+    def log_request(self, code="-", size="-"):
+        # One page load is hundreds of requests: log only new clients, which shows whether a device
+        # got through at all, and errors.
+        client = self.client_address[0]
+        if client not in self._seen_clients:
+            self._seen_clients.add(client)
+            print(f"First request from {client}", flush=True)
+        if isinstance(code, int) and code >= 400:
+            print(f"{int(code)} {client} {self.path}", flush=True)
 
     def log_message(self, fmt, *args):
-        # One line per asset is thousands of lines for a single page load.
         pass
 
 
@@ -56,13 +66,19 @@ def _lan_addresses():
     """
     addresses = []
     try:
+        # The address of the default route. Nothing is sent; 192.0.2.1 is reserved for documentation.
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("192.0.2.1", 80))
+            addresses.append(probe.getsockname()[0])
+    except OSError:
+        pass  # No default route, e.g. offline.
+    try:
+        # Other adapters, where the host name resolves to them (on Debian it is often just 127.0.1.1).
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            address = info[4][0]
-            if not address.startswith(("127.", "169.254.")) and address not in addresses:
-                addresses.append(address)
+            addresses.append(info[4][0])
     except socket.gaierror:
-        pass
-    return addresses
+        pass  # The host name does not resolve; the default route is enough.
+    return [a for a in dict.fromkeys(addresses) if not a.startswith(("127.", "169.254."))]
 
 
 def main():
@@ -71,7 +87,15 @@ def main():
         return 1
 
     root = sys.argv[1]
-    port = int(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_PORT
+    if not os.path.isfile(os.path.join(root, "index.html")):
+        print(f"error: no index.html in {root}; pass the published wwwroot", file=sys.stderr)
+        return 2
+
+    port = sys.argv[2] if len(sys.argv) > 2 else str(DEFAULT_PORT)
+    if not (port.isascii() and port.isdigit() and 0 < int(port) < 65536):
+        print(f"error: not a port number: {port}", file=sys.stderr)
+        return 2
+    port = int(port)
 
     for extension, mime in _MIME_TYPES.items():
         mimetypes.add_type(mime, extension)
@@ -81,8 +105,11 @@ def main():
 
     print(f"Serving {root}")
     print(f"  this machine : http://localhost:{port}/")
-    for address in _lan_addresses():
+    addresses = _lan_addresses()
+    for address in addresses:
         print(f"  other devices: http://{address}:{port}/")
+    if not addresses:
+        print("  other devices: no network address found; check ipconfig / ip addr")
     print("Ctrl+C to stop.", flush=True)
 
     try:

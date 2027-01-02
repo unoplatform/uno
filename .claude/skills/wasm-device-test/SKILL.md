@@ -18,11 +18,12 @@ You are executing the **WASM Device Test Skill**. It publishes an Uno Platform W
 serves the published output over HTTP **bound to all network interfaces**, so a phone or tablet on
 the same network can load it.
 
-This exists because the two obvious approaches both fail for device testing:
+Why not the obvious alternatives:
 
 - `dotnet run` serves on `localhost` only — a phone cannot reach it.
-- `python -m http.server` binds loopback only *and* does not know the `.wasm` MIME type, so the
-  browser cannot use `WebAssembly.instantiateStreaming`.
+- `python -m http.server` is reachable, but takes its MIME types from the machine (`.wasm` must be
+  `application/wasm` for `WebAssembly.instantiateStreaming`), lets the browser cache old builds, and
+  does not tell you which address to open.
 
 Use it when the thing under test is device-specific: touch and gesture handling, inertia and fling
 behaviour, display refresh rate (many phones idle at 60 Hz and boost to 120 Hz only while touch is
@@ -37,7 +38,7 @@ active), GPU rasterization, safe-area insets, or on-screen keyboard behaviour.
 | Input | Meaning | Default |
 |---|---|---|
 | a project path or name | the WASM head to publish | auto-detect (below) |
-| `debug` | publish Configuration=Debug | **Release** |
+| `debug` | use `Debug` as `<Configuration>` in every command and path below | `Release` |
 | `port <n>` | HTTP port | `8123` |
 | `no-build` / `serve-only` | skip publish, serve the existing output | publish first |
 
@@ -48,10 +49,8 @@ drawn from it is meaningless.
 **Auto-detecting the project.** Look for a WebAssembly head in this order:
 
 1. A project the user named.
-2. `**/*.Skia.WebAssembly.Browser/*.csproj` (the Uno Platform repo's own SamplesApp head is
-   `src/SamplesApp/SamplesApp.Skia.WebAssembly.Browser/`).
-3. Any `.csproj` whose `TargetFramework` contains `browserwasm`, or that references
-   `Uno.Sdk` with a `WebAssembly` head.
+2. In the Uno Platform repo, `src/SamplesApp/SamplesApp/SamplesApp.csproj`.
+3. Any `.csproj` whose `TargetFramework(s)` contains `browserwasm`.
 
 If more than one candidate exists, ask which one rather than guessing.
 
@@ -61,14 +60,15 @@ If more than one candidate exists, ask which one rather than guessing.
 20+ minutes and **never cancel it**. Run it in the background and continue with Phase 2 setup.
 
 ```bash
-dotnet publish <project> -c Release -f <tfm> -p:UnoFastDevBuild=true
+dotnet publish <project> -c <Configuration> -f <tfm>
 ```
 
 Notes:
 
 - `publish` is required, not `build` — only publish produces the complete static web asset set.
-- In the Uno Platform repo, add `-p:UnoTargetFrameworkOverride=net10.0` (or whichever single TFM you
-  are iterating on) to skip redundant cross-targeted outputs.
+- `<tfm>` is the project's `browserwasm` one, e.g. `net11.0-browserwasm`.
+- In the Uno Platform repo, add `-p:UnoFastDevBuild=true -p:UnoTargetFrameworkOverride=<tfm>` to skip
+  redundant outputs. Keep the `-browserwasm` suffix: a bare `net11.0` selects the desktop head.
 - The published site root is
   `<project>/bin/<Configuration>/<tfm>/publish/wwwroot`. Verify `index.html` and `_framework/` exist
   before serving; if they do not, the publish did not complete.
@@ -79,7 +79,7 @@ output — the user will test the wrong bits and the result will be misleading.
 ### Phase 2: Serve
 
 ```bash
-python scripts/serve-wasm.py <wwwroot> [port]
+python .claude/skills/wasm-device-test/scripts/serve-wasm.py <wwwroot> [port]
 ```
 
 Run it in the **background** — it blocks until stopped. The script prints the URLs to use:
@@ -90,35 +90,40 @@ Serving …/publish/wwwroot
   other devices: http://192.168.1.20:8123/
 ```
 
-It binds `0.0.0.0`, registers the `.wasm`/`.dat`/`.blat` MIME types, and sends
-`Cache-Control: no-store` so a republished app is picked up without the service worker serving a
-stale build.
+It registers the .NET WebAssembly MIME types, sends `Cache-Control: no-store`, and logs each client's
+first request and every error.
+
+**Exposure:** it binds `0.0.0.0` over plain HTTP without authentication, so everyone on the network can
+read the published folder until the server stops. Tell the user, and don't run it on a public network.
 
 ### Phase 3: Verify before handing over the URL
 
-Do not give the user a URL you have not checked. Confirm all three:
+Check all three (in Windows PowerShell 5, write `curl.exe`):
 
 ```bash
-# 1. the app is served
-curl -s -o /dev/null -w "%{http_code}\n" http://localhost:<port>/index.html
+# 1. the app is served: 200
+curl -s -I http://localhost:<port>/index.html
 
-# 2. .wasm has the right MIME type (must be application/wasm)
-curl -s -I "http://localhost:<port>/_framework/$(ls <wwwroot>/_framework/*.wasm | head -1 | xargs basename)" | grep -i content-type
+# 2. .wasm has the right MIME type: Content-Type: application/wasm. Use any .wasm file from <wwwroot>/_framework
+curl -s -I http://localhost:<port>/_framework/<file>.wasm
 
-# 3. the LAN address actually answers — this is the one that catches a blocking firewall
-curl -s -m 4 -o /dev/null -w "%{http_code}\n" http://<lan-ip>:<port>/index.html
+# 3. the LAN address answers: 200
+curl -s -I -m 4 http://<lan-ip>:<port>/index.html
 ```
 
-The script prints every non-loopback IPv4 address it can find, which on a developer machine usually
-includes VPN, WSL, and Hyper-V adapters that a phone cannot reach. Probe them and report the one
-that answered, rather than listing all of them.
+The script prints the default route's address first. Others may belong to VPN, WSL or Hyper-V adapters
+that a phone cannot reach.
 
-**If the LAN probe fails**, it is almost always the host firewall. Report it and give the user the
-command to fix it — do not attempt it silently, since it needs elevation and changes the host's
-network exposure:
+**This does not prove that the phone gets through.** The third request never leaves this machine, so a
+firewall or Wi-Fi client isolation can still block the device. Ask the user to open the URL, then look
+for `First request from <device-ip>` in the server output: if it is missing, the request never arrived.
+
+**If the device cannot connect**, the host firewall is the usual cause. Give the user the command — do
+not run it silently, since it needs elevation and opens the port to the network. It leaves out the
+Public profile on purpose; on a trusted network marked Public, have them change it to Private:
 
 ```powershell
-New-NetFirewallRule -DisplayName "Uno WASM device test" -Direction Inbound -LocalPort <port> -Protocol TCP -Action Allow
+New-NetFirewallRule -DisplayName "Uno WASM device test" -Direction Inbound -LocalPort <port> -Protocol TCP -Action Allow -Profile Private,Domain
 ```
 
 Remind the user to remove the rule when finished:
@@ -131,7 +136,8 @@ Remove-NetFirewallRule -DisplayName "Uno WASM device test"
 
 Give the user:
 
-- the **device URL** (the one that passed the probe), and the localhost URL for desktop comparison
+- the **device URL**, marked as not confirmed until a device has connected, and the localhost URL for
+  desktop comparison
 - the configuration that was published, so they know whether the numbers mean anything
 - a note that first load transfers the full asset set (often 200 MB+ uncompressed) and will be slow
 - what you expect to be better or unchanged, if this run is testing a specific change — so a result
@@ -143,8 +149,8 @@ Tell the user the server is still running and offer to stop it. It holds the por
 
 ## Notes and Limitations
 
-- **HTTP only.** Browser APIs gated on a secure context (clipboard, geolocation, service workers on
-  some browsers, `SharedArrayBuffer`) will not work over a plain LAN address. If the user needs
+- **HTTP only.** Browser APIs gated on a secure context (clipboard, geolocation, service workers,
+  `SharedArrayBuffer`) will not work over a plain LAN address. If the user needs
   those, they need HTTPS with a trusted certificate or a tunnel; say so rather than debugging the
   symptom.
 - **Same network required.** Guest/isolated Wi-Fi and many corporate networks block client-to-client
@@ -153,5 +159,6 @@ Tell the user the server is still running and offer to stop it. It holds the por
 - **Not the runtime-test runner.** For automated WASM runtime tests use the `/runtime-tests` skill,
   which drives the test harness and collects results. This skill is for a human driving the app by
   hand on a device.
-- **Serving is not deploying.** The service worker caches aggressively; `no-store` covers the normal
-  republish case, but if a device seems stuck on an old build, have the user clear site data.
+- **Stale builds.** `no-store` only controls the HTTP cache, not what a service worker keeps in Cache
+  Storage. Service workers don't run on a plain HTTP LAN address, but they do on `localhost` and over
+  HTTPS: if an old build shows up there, unregister the worker or clear the site data.
