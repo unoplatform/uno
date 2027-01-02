@@ -1132,6 +1132,32 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // KeyboardHelper doesn't send keys on WinAppSDK
+		[DataRow("GamepadDpadDown", 1, "below")]
+		[DataRow("GamepadDpadUp", 1, "above")]
+		[DataRow("down", 2, "combo")]
+		[DataRow("up", 0, "combo")]
+		public async Task When_Closed_Then_DPad_Moves_Focus_And_Arrows_Select(string key, int expectedIndex, string expectedFocus)
+		{
+			var comboBox = new ComboBox { Name = "combo", ItemsSource = new[] { "alpha", "bravo", "charlie" }, SelectedIndex = 1 };
+			var panel = new StackPanel
+			{
+				XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled,
+				Children = { new Button { Name = "above", Content = "above" }, comboBox, new Button { Name = "below", Content = "below" } },
+			};
+
+			await UITestHelper.Load(panel);
+			comboBox.Focus(FocusState.Keyboard);
+
+			await KeyboardHelper.PressKeySequence($"$d$_{key}#$u$_{key}");
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(expectedIndex, comboBox.SelectedIndex);
+			Assert.AreEqual(expectedFocus, ((FrameworkElement)FocusManager.GetFocusedElement(panel.XamlRoot)).Name);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // KeyboardHelper doesn't send keys on WinAppSDK
 		public async Task When_DropDown_Open_And_Arrow_Keys_Then_Enter_Commits_And_Escape_Restores()
 		{
 			var comboBox = new ComboBox { ItemsSource = new[] { "alpha", "bravo", "charlie", "delta" }, SelectedIndex = 0 };
