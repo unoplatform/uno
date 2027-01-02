@@ -17,7 +17,7 @@ internal sealed class ManagedFontFile : IFontFile
 
 	public static ManagedFontFile Load(Stream stream)
 	{
-		if (stream is MemoryStream memory && memory.TryGetBuffer(out var segment) && segment.Offset == 0 && segment.Count == segment.Array!.Length)
+		if (stream is MemoryStream { Position: 0 } memory && memory.TryGetBuffer(out var segment) && segment.Offset == 0 && segment.Count == segment.Array!.Length)
 		{
 			return new(segment.Array);
 		}
