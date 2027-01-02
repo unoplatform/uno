@@ -347,6 +347,11 @@ namespace Microsoft.UI.Xaml
 				TryRegisterInheritedProperties(force: true);
 			}
 
+			if (property.IsOnDemandProperty)
+			{
+				return GetOrCreateOnDemandValue(property);
+			}
+
 			DependencyPropertyDetails? propertyDetails = _properties?.FindPropertyDetails(property);
 			if (propertyDetails is null)
 			{
@@ -358,6 +363,49 @@ namespace Microsoft.UI.Xaml
 				? GetDefaultValue(propertyDetails.Property)
 				: propertyDetails.GetEffectiveValue();
 		}
+
+		// MUX Reference: CDependencyObject::GetEffectiveValueInSparseStorage in PropertySystem.cpp. The created value
+		// keeps the default precedence, so styles still apply over it and ReadLocalValue stays unset.
+		private object? GetOrCreateOnDemandValue(DependencyProperty property)
+		{
+			if (CheckOnDemandProperty(property) is { } existing)
+			{
+				return existing;
+			}
+
+			if (GetCurrentHighestValuePrecedence(property) != DependencyPropertyValuePrecedences.DefaultValue)
+			{
+				// Explicitly set to null.
+				return null;
+			}
+
+			var created = property.CreateOnDemandValue();
+
+			// An ambient style precedence must not apply to the default value.
+			using (OverrideLocalPrecedence(null))
+			{
+				SetValue(property, created, DependencyPropertyValuePrecedences.DefaultValue);
+			}
+
+			return created;
+		}
+
+		/// <summary>
+		/// Reads an on-demand property without creating its value.
+		/// </summary>
+		/// <remarks>MUX Reference: CDependencyObject::CheckOnDemandProperty in PropertySystem.cpp.</remarks>
+		internal object? CheckOnDemandProperty(DependencyProperty property)
+		{
+			Debug.Assert(property.IsOnDemandProperty);
+			return _properties?.FindPropertyDetails(property) is { } details ? GetValue(details) : null;
+		}
+
+		/// <summary>
+		/// Reads a property for a binding, which must not be the reason an on-demand value is created.
+		/// </summary>
+		/// <remarks>MUX Reference: CDependencyProperty::ShouldBindingGetValueUseCheckOnDemandProperty in TypeTableStructs.h.</remarks>
+		internal object? GetValueForBinding(DependencyProperty property)
+			=> property.IsOnDemandProperty ? CheckOnDemandProperty(property) : GetValue(property);
 
 		/// <summary>
 		/// Returns the local value of a dependency property, if a local value is set.
@@ -1378,10 +1426,21 @@ namespace Microsoft.UI.Xaml
 		// Internal for unit testing
 		internal object GetDefaultValue(DependencyProperty dp)
 		{
+			if (dp.IsOnDemandProperty)
+			{
+				// Once created, the value is stored with the default precedence.
+				return _properties?.FindPropertyDetails(dp) is { } onDemandDetails
+					&& onDemandDetails.GetBaseValueSource() == DependencyPropertyValuePrecedences.DefaultValue
+					&& onDemandDetails.GetBaseValue() is { } onDemandValue
+					&& onDemandValue != DependencyProperty.UnsetValue
+						? onDemandValue
+						: null!;
+			}
+
 			var actualInstance = ActualInstance;
 			var defaultValue = dp.GetDefaultValue(actualInstance, actualInstance.GetType());
 			if (GetCurrentHighestValuePrecedence(dp) == DependencyPropertyValuePrecedences.DefaultValue &&
-				// This should be for OnDemand DPs in general which we don't yet support
+				// Should use the on-demand support (DependencyProperty.IsOnDemandProperty) instead
 				dp == UIElement.KeyboardAcceleratorsProperty)
 			{
 				Properties.GetPropertyDetails(dp).SetValue(defaultValue, DependencyPropertyValuePrecedences.Local);

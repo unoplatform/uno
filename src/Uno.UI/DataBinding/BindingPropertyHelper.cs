@@ -762,7 +762,7 @@ namespace Uno.UI.DataBinding
 						{
 							if (bindableProperty.Property.DependencyProperty is { } dependencyProperty)
 							{
-								return instance => instance.GetValue(dependencyProperty);
+								return instance => ((DependencyObject)instance).GetValueForBinding(dependencyProperty);
 							}
 							else
 							{
@@ -787,7 +787,7 @@ namespace Uno.UI.DataBinding
 
 				if (dp != null)
 				{
-					return instance => ((DependencyObject)instance).GetValue(dp);
+					return instance => ((DependencyObject)instance).GetValueForBinding(dp);
 				}
 
 				// Look for a property

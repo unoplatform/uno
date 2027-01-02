@@ -129,7 +129,7 @@ public partial class Border : FrameworkElement
 
 	private void ReAttachChildTransitions(UIElement originalChild, UIElement child)
 	{
-		if (this.ChildTransitions == null)
+		if (CheckOnDemandProperty(ChildTransitionsProperty) is not TransitionCollection childTransitions)
 		{
 			return;
 		}
@@ -139,7 +139,7 @@ public partial class Border : FrameworkElement
 			return;
 		}
 
-		foreach (var transition in this.ChildTransitions)
+		foreach (var transition in childTransitions)
 		{
 			transition.DetachFromElement(oldTargetElement);
 		}
@@ -149,7 +149,7 @@ public partial class Border : FrameworkElement
 			return;
 		}
 
-		foreach (var transition in this.ChildTransitions)
+		foreach (var transition in childTransitions)
 		{
 			transition.AttachToElement(targetElement);
 		}

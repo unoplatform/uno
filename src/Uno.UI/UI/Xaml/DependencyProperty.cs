@@ -95,6 +95,7 @@ namespace Microsoft.UI.Xaml
 			}
 
 			_flags |= ownerType.Assembly.Equals(typeof(DependencyProperty).Assembly) ? Flags.IsUnoType : Flags.None;
+			_flags |= propertyType == typeof(TransitionCollection) && IsOnDemandTransitionsOwner(ownerType) ? Flags.IsOnDemandProperty : Flags.None;
 
 			if (ownerType == typeof(FrameworkElement))
 			{
@@ -111,6 +112,31 @@ namespace Microsoft.UI.Xaml
 			_uniqueId = Interlocked.Increment(ref _globalId);
 
 			_ownerTypeMetadata = defaultMetadata ?? new FrameworkPropertyMetadata(null);
+		}
+
+		// MUX Reference: the TransitionCollection properties flagged IsOnDemandProperty in StaticMetadata.g.cpp,
+		// the same set as CDependencyProperty::ShouldBindingGetValueUseCheckOnDemandProperty in TypeTableStructs.h.
+		private static bool IsOnDemandTransitionsOwner(Type ownerType)
+			=> ownerType == typeof(UIElement)
+				|| ownerType == typeof(Panel)
+				|| ownerType == typeof(Border)
+				|| ownerType == typeof(ContentControl)
+				|| ownerType == typeof(ContentPresenter)
+				|| ownerType == typeof(ItemsControl)
+				|| ownerType == typeof(ItemsPresenter)
+				|| ownerType == typeof(ListViewBase)
+				|| ownerType == typeof(Popup);
+
+		/// <summary>
+		/// Determines if the first read of the property creates its default collection, see <see cref="CreateOnDemandValue"/>.
+		/// </summary>
+		internal bool IsOnDemandProperty
+			=> (_flags & Flags.IsOnDemandProperty) != 0;
+
+		internal object CreateOnDemandValue()
+		{
+			global::System.Diagnostics.Debug.Assert(IsOnDemandProperty);
+			return new TransitionCollection();
 		}
 
 		// This is our equivalent of WinUI's ValidateXXX methods in PropertySystem.cpp, e.g, CDependencyObject::ValidateFloatValue
@@ -778,6 +804,11 @@ namespace Microsoft.UI.Xaml
 			IsInherited = (1 << 6),
 
 			IsPropMethodCall = (1 << 7),
+
+			/// <summary>
+			/// Set when reading the property creates its default value for the instance
+			/// </summary>
+			IsOnDemandProperty = (1 << 8),
 		}
 	}
 }

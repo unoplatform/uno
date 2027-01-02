@@ -112,4 +112,24 @@ public class Given_OnDemandTransitions
 		yield return (new ListView(), ListViewBase.FooterTransitionsProperty);
 		yield return (new Popup(), Popup.ChildTransitionsProperty);
 	}
+
+#if HAS_UNO
+	[TestMethod]
+	public async Task When_Only_Read_By_Binding_Then_Not_Created()
+	{
+		var button = new Button { Content = "Text" };
+
+		try
+		{
+			await UITestHelper.Load(button);
+
+			// The default template has ContentTransitions="{TemplateBinding ContentTransitions}".
+			Assert.IsNull(button.CheckOnDemandProperty(ContentControl.ContentTransitionsProperty));
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+#endif
 }

@@ -813,11 +813,7 @@ partial class DependencyObjectPropertyAccess // src\dxaml\xcp\dxaml\lib\Dependen
 
 		if (spSource is { } && IsConnected())
 		{
-			//if (!m_pProperty.ShouldBindingGetValueUseCheckOnDemandProperty() ||
-			//	!spSource.GetHandle().CheckOnDemandProperty(m_pProperty).IsNull())
-			{
-				ppValue = spSource.GetValue(m_pProperty);
-			}
+			ppValue = spSource.GetValueForBinding(m_pProperty);
 		}
 
 		return ppValue;
