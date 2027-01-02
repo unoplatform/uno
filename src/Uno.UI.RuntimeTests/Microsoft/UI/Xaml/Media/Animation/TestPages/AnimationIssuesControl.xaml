@@ -1,0 +1,85 @@
+﻿<UserControl x:Class="Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation.TestPages.AnimationIssuesControl"
+			 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+			 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<UserControl.Resources>
+		<Storyboard x:Key="OpacityStoryboard">
+			<DoubleAnimation Storyboard.TargetName="Target"
+							 Storyboard.TargetProperty="Opacity"
+							 To="0.5"
+							 Duration="0:0:0.05" />
+		</Storyboard>
+		<Storyboard x:Key="WidthStoryboard">
+			<DoubleAnimation Storyboard.TargetName="Target"
+							 Storyboard.TargetProperty="Width"
+							 To="100"
+							 Duration="0:0:0.05" />
+		</Storyboard>
+		<Storyboard x:Key="RepeatedStoryboard"
+					Duration="0:0:0.2"
+					RepeatBehavior="Forever">
+			<DoubleAnimation Storyboard.TargetName="Target"
+							 Storyboard.TargetProperty="Opacity"
+							 From="1"
+							 To="0" />
+		</Storyboard>
+		<Storyboard x:Key="NamedDurationsStoryboard">
+			<DoubleAnimation Duration="Forever" />
+			<DoubleAnimation Duration="automatic" />
+			<DoubleAnimation Duration="0:0:2" />
+		</Storyboard>
+		<ControlTemplate x:Key="StatesTemplate"
+						 TargetType="ContentControl">
+			<Grid>
+				<VisualStateManager.VisualStateGroups>
+					<VisualStateGroup x:Name="States">
+						<VisualState x:Name="Normal" />
+						<VisualState x:Name="Bound">
+							<Storyboard RepeatBehavior="Forever">
+								<DoubleAnimation Storyboard.TargetName="PartTransform"
+												 Storyboard.TargetProperty="TranslateX"
+												 From="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+												 To="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+												 Duration="0:10:0" />
+							</Storyboard>
+						</VisualState>
+					</VisualStateGroup>
+				</VisualStateManager.VisualStateGroups>
+				<Border x:Name="Part"
+						Background="Pink">
+					<Border.RenderTransform>
+						<CompositeTransform x:Name="PartTransform" />
+					</Border.RenderTransform>
+				</Border>
+			</Grid>
+		</ControlTemplate>
+	</UserControl.Resources>
+	<StackPanel>
+		<Border x:Name="Target"
+				x:FieldModifier="public"
+				Width="50"
+				Height="50"
+				Background="Pink" />
+		<ContentControl x:Name="Templated"
+						x:FieldModifier="public"
+						Width="100"
+						Height="40"
+						Template="{StaticResource StatesTemplate}" />
+		<Border x:Name="GradientTarget"
+				x:FieldModifier="public"
+				Width="50"
+				Height="50">
+			<Border.Background>
+				<LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+					<GradientStop x:Name="FirstStop"
+								  x:FieldModifier="public"
+								  Offset="0"
+								  Color="Red" />
+					<GradientStop x:Name="SecondStop"
+								  x:FieldModifier="public"
+								  Offset="1"
+								  Color="Red" />
+				</LinearGradientBrush>
+			</Border.Background>
+		</Border>
+	</StackPanel>
+</UserControl>

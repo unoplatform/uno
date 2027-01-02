@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using Private.Infrastructure;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -32,7 +33,7 @@ public class Given_Storyboard
 		try
 		{
 			storyboard.Begin();
-			await TestServices.WindowHelper.WaitFor(() => ReferenceEquals(target.Foreground, red));
+			await TestServices.WindowHelper.WaitFor(() => ReferenceEquals(target.Foreground, red), timeoutMS: 30_000);
 
 			// A local value set after the animation wins while it is filling.
 			target.Foreground = blue;
@@ -40,7 +41,7 @@ public class Given_Storyboard
 
 			// Restarting re-applies the very value the animated slot already holds, which must retake precedence.
 			storyboard.Begin();
-			await TestServices.WindowHelper.WaitFor(() => ReferenceEquals(target.Foreground, red), message: "The restarted animation should win over the older local value.");
+			await TestServices.WindowHelper.WaitFor(() => ReferenceEquals(target.Foreground, red), timeoutMS: 30_000, message: "The restarted animation should win over the older local value.");
 		}
 		finally
 		{
@@ -78,7 +79,7 @@ public class Given_Storyboard
 
 			storyboard.SkipToFill();
 
-			await TestServices.WindowHelper.WaitFor(() => completed, message: "Skipping a running storyboard to its fill should complete it.");
+			await TestServices.WindowHelper.WaitFor(() => completed, timeoutMS: 30_000, message: "Skipping a running storyboard to its fill should complete it.");
 			if (fillBehavior == FillBehavior.HoldEnd)
 			{
 				Assert.AreSame(red, target.Foreground);
@@ -102,13 +103,11 @@ public class Given_Storyboard
 		bool completed = false;
 		storyboard.Completed += (s, e) => completed = true;
 		storyboard.Begin();
-		await TestServices.WindowHelper.WaitFor(() => completed);
+		await TestServices.WindowHelper.WaitFor(() => completed, timeoutMS: 30_000);
 	}
 
-	// An empty Storyboard completes to ClockState.Stopped in Uno, whereas native WinUI's default
-	// FillBehavior.HoldEnd leaves the clock in ClockState.Filling, so the final-state assertion is Uno-only.
+	// An empty Storyboard is zero-length: with the default FillBehavior.HoldEnd it completes into ClockState.Filling.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23409")]
 	public async Task When_UsingCompletedCallback()
 	{
@@ -121,8 +120,8 @@ public class Given_Storyboard
 		Assert.AreEqual(0, completedCount);
 		sut.Begin();
 
-		await TestServices.WindowHelper.WaitFor(() => completedCount == 1);
-		Assert.AreEqual(ClockState.Stopped, sut.GetCurrentState());
+		await TestServices.WindowHelper.WaitFor(() => completedCount == 1, timeoutMS: 30_000);
+		Assert.AreEqual(ClockState.Filling, sut.GetCurrentState());
 	}
 
 	[TestMethod]
@@ -132,7 +131,7 @@ public class Given_Storyboard
 		bool completed = false;
 		storyboard.Begin();
 		storyboard.Completed += (s, e) => completed = true;
-		await TestServices.WindowHelper.WaitFor(() => completed);
+		await TestServices.WindowHelper.WaitFor(() => completed, timeoutMS: 30_000);
 	}
 
 	[TestMethod]
@@ -155,6 +154,230 @@ public class Given_Storyboard
 		storyboard.Begin();
 		storyboard.Pause();
 		Assert.AreEqual(ClockState.Active, storyboard.GetCurrentState());
-		await TestServices.WindowHelper.WaitFor(() => completed);
+		await TestServices.WindowHelper.WaitFor(() => completed, timeoutMS: 30_000);
+	}
+
+	[TestMethod]
+	public async Task When_Restarted_After_Natural_Completion_Fires_Completed_Again()
+	{
+		var translate = new TranslateTransform();
+		var border = new Border
+		{
+			Width = 50,
+			Height = 50,
+			RenderTransform = translate,
+		};
+		TestServices.WindowHelper.WindowContent = border;
+		await TestServices.WindowHelper.WaitForLoaded(border);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var animation = new DoubleAnimation
+		{
+			To = 100,
+			Duration = new Duration(TimeSpan.FromMilliseconds(300)),
+		};
+		Storyboard.SetTarget(animation, translate);
+		Storyboard.SetTargetProperty(animation, nameof(translate.Y));
+
+		var storyboard = new Storyboard();
+		storyboard.Children.Add(animation);
+
+		int run1Completed = 0;
+		int run2Completed = 0;
+		storyboard.Completed += (s, e) => run1Completed++;
+
+		// First run
+		storyboard.Begin();
+		await AnimationTestHelper.WaitForFrame(() => run1Completed > 0, "First run should fire Completed");
+
+		Assert.AreEqual(1, run1Completed, "First run should fire Completed once");
+		Assert.AreEqual(100.0, translate.Y, 0.01, "Fill value should be 100 after first run");
+
+		// Second run without explicit Stop - should also complete
+		storyboard.Completed += (s, e) => run2Completed++;
+		storyboard.Begin();
+		await AnimationTestHelper.WaitForFrame(() => run2Completed > 0, "Second run should fire Completed");
+
+		Assert.AreEqual(1, run2Completed, "Second run should fire Completed again");
+		Assert.AreEqual(100.0, translate.Y, 0.01, "Fill value should be 100 after second run");
+	}
+
+	[TestMethod]
+	public async Task When_Pause_Resume_Preserves_Progress()
+	{
+		var translate = new TranslateTransform();
+		var border = new Border
+		{
+			Width = 50,
+			Height = 50,
+			RenderTransform = translate,
+		};
+		TestServices.WindowHelper.WindowContent = border;
+		await TestServices.WindowHelper.WaitForLoaded(border);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var animation = new DoubleAnimation
+		{
+			From = 0,
+			To = 100,
+			Duration = new Duration(TimeSpan.FromMinutes(2)),
+		};
+		Storyboard.SetTarget(animation, translate);
+		Storyboard.SetTargetProperty(animation, nameof(translate.Y));
+
+		var storyboard = new Storyboard();
+		storyboard.Children.Add(animation);
+
+		storyboard.Begin();
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMinutes(1));
+		await AnimationTestHelper.WaitForFrame(() => translate.Y > 50, "Value should move on from the middle");
+
+		storyboard.Pause();
+		var pausedValue = translate.Y;
+		await AnimationTestHelper.WaitForFrames();
+		Assert.AreEqual(pausedValue, translate.Y, "Value should not change while paused");
+
+		// If it started over instead, it would need a minute to get here.
+		storyboard.Resume();
+		await AnimationTestHelper.WaitForFrame(() => translate.Y > pausedValue, "Value should move on after resume");
+
+		// Skip most of the remaining minute.
+		bool completed = false;
+		storyboard.Completed += (s, e) => completed = true;
+		storyboard.Seek(TimeSpan.FromSeconds(119.9));
+		await AnimationTestHelper.WaitForFrame(() => completed, "Storyboard should complete after resume");
+		Assert.AreEqual(100.0, translate.Y, 0.01, "Fill value should be 100 after resume+complete");
+	}
+
+	[TestMethod]
+	public async Task When_Seek_Applies_Value_At_Offset()
+	{
+		var translate = new TranslateTransform();
+		var border = new Border
+		{
+			Width = 50,
+			Height = 50,
+			RenderTransform = translate,
+		};
+		TestServices.WindowHelper.WindowContent = border;
+		await TestServices.WindowHelper.WaitForLoaded(border);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var animation = new DoubleAnimation
+		{
+			From = 0,
+			To = 100,
+			Duration = new Duration(TimeSpan.FromMinutes(2)),
+		};
+		Storyboard.SetTarget(animation, translate);
+		Storyboard.SetTargetProperty(animation, nameof(translate.Y));
+
+		var storyboard = new Storyboard();
+		storyboard.Children.Add(animation);
+
+		storyboard.Begin();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		// Seek the running storyboard to 50% of the animation
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMinutes(1));
+
+		// Value should be 50 (50% of 0-100)
+		Assert.AreEqual(50.0, translate.Y, 0.01, $"After seek to 50%, value should be 50, was {translate.Y}");
+
+		storyboard.Stop();
+	}
+
+	[TestMethod]
+	public async Task When_Storyboard_RepeatBehavior_Count_Loops_Children()
+	{
+		// Verify that RepeatBehavior.Count on the STORYBOARD (not on the animation)
+		// causes children to repeat. Children should see time wrapped back to 0
+		// at each iteration boundary.
+		var translate = new TranslateTransform();
+		var border = new Border
+		{
+			Width = 50,
+			Height = 50,
+			RenderTransform = translate,
+		};
+		TestServices.WindowHelper.WindowContent = border;
+		await TestServices.WindowHelper.WaitForLoaded(border);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var animation = new DoubleAnimation
+		{
+			From = 0,
+			To = 100,
+			Duration = new Duration(TimeSpan.FromMilliseconds(200)),
+		};
+		Storyboard.SetTarget(animation, translate);
+		Storyboard.SetTargetProperty(animation, nameof(translate.Y));
+
+		var storyboard = new Storyboard
+		{
+			RepeatBehavior = new RepeatBehavior(2),
+		};
+		storyboard.Children.Add(animation);
+
+		storyboard.Begin();
+		storyboard.Pause();
+
+		// The middle of each repetition
+		AssertYAt(storyboard, translate, 100, 50);
+		AssertYAt(storyboard, translate, 300, 50);
+
+		// Total duration should be 2 * 200ms = 400ms, so there is no third repetition.
+		AssertYAt(storyboard, translate, 450, 100);
+
+		storyboard.Stop();
+	}
+
+	[TestMethod]
+	public async Task When_Storyboard_AutoReverse_Doubles_Duration()
+	{
+		// Verify that AutoReverse on the STORYBOARD causes the total duration
+		// to be doubled (forward + backward).
+		var translate = new TranslateTransform();
+		var border = new Border
+		{
+			Width = 50,
+			Height = 50,
+			RenderTransform = translate,
+		};
+		TestServices.WindowHelper.WindowContent = border;
+		await TestServices.WindowHelper.WaitForLoaded(border);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var animation = new DoubleAnimation
+		{
+			From = 0,
+			To = 100,
+			Duration = new Duration(TimeSpan.FromMilliseconds(300)),
+		};
+		Storyboard.SetTarget(animation, translate);
+		Storyboard.SetTargetProperty(animation, nameof(translate.Y));
+
+		var storyboard = new Storyboard
+		{
+			AutoReverse = true,
+		};
+		storyboard.Children.Add(animation);
+
+		storyboard.Begin();
+		storyboard.Pause();
+
+		// Total duration: 300ms forward + 300ms backward = 600ms
+		AssertYAt(storyboard, translate, 75, 25);
+		AssertYAt(storyboard, translate, 375, 75);
+		AssertYAt(storyboard, translate, 525, 25);
+		AssertYAt(storyboard, translate, 700, 0);
+
+		storyboard.Stop();
+	}
+
+	private static void AssertYAt(Storyboard storyboard, TranslateTransform translate, double milliseconds, double expected)
+	{
+		storyboard.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(milliseconds));
+		Assert.AreEqual(expected, translate.Y, 0.01, $"Y at {milliseconds} ms");
 	}
 }

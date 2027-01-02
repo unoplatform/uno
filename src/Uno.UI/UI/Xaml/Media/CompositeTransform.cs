@@ -13,6 +13,20 @@ namespace Microsoft.UI.Xaml.Media
 	/// </summary>
 	public partial class CompositeTransform : Transform
 	{
+		private protected override Transform CloneCore()
+			=> new CompositeTransform
+			{
+				CenterX = CenterX,
+				CenterY = CenterY,
+				Rotation = Rotation,
+				ScaleX = ScaleX,
+				ScaleY = ScaleY,
+				SkewX = SkewX,
+				SkewY = SkewY,
+				TranslateX = TranslateX,
+				TranslateY = TranslateY,
+			};
+
 		internal override Matrix3x2 ToMatrix(Point absoluteOrigin)
 		{
 			// Creates native transform which applies multiple transformations in this order:

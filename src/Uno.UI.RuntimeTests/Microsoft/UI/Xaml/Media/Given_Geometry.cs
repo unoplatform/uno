@@ -1,9 +1,12 @@
 ﻿using System;
+using System.Threading.Tasks;
 using AwesomeAssertions.Execution;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Windows.Foundation;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 
 #if __SKIA__
 using SkiaSharp;
@@ -19,6 +22,36 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 	[RunsOnUIThread]
 	public class Given_Geometry
 	{
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI throws when two paths share a geometry.
+		[DataRow(true)]
+		[DataRow(false)]
+		public async Task When_LineGeometry_Is_Shared_Then_All_Paths_Follow_Its_Points(bool changeStartPoint)
+		{
+			var geometry = new LineGeometry { StartPoint = new Point(50, 50), EndPoint = new Point(60, 60) };
+			var first = new Path { Data = geometry, Stroke = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var second = new Path { Data = geometry, Stroke = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			WindowHelper.WindowContent = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Children = { first, second } };
+			await WindowHelper.WaitForLoaded(second);
+			await WindowHelper.WaitForIdle();
+			var oldWidth = second.DesiredSize.Width;
+			Assert.AreEqual(oldWidth, first.DesiredSize.Width);
+
+			if (changeStartPoint)
+			{
+				geometry.StartPoint = new Point(150, 50);
+			}
+			else
+			{
+				geometry.EndPoint = new Point(150, 60);
+			}
+
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsGreaterThan(oldWidth + 50, first.DesiredSize.Width, "first");
+			Assert.IsGreaterThan(oldWidth + 50, second.DesiredSize.Width, "second");
+		}
+
 		[TestMethod]
 		public void RectangleGeometry_CheckBounds_CompositeTransform()
 		{

@@ -413,7 +413,8 @@ public partial class FrameworkElement
 			return;
 		}
 
-		var precedence = this.GetCurrentHighestValuePrecedence(foregroundProperty);
+		// The base value counts: an animated Foreground returns to the inherited one when its storyboard stops.
+		var (_, precedence) = GetBaseValue(foregroundProperty);
 		if (precedence != DependencyPropertyValuePrecedences.DefaultValue
 			&& precedence != DependencyPropertyValuePrecedences.Inheritance)
 		{

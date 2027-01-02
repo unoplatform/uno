@@ -143,24 +143,91 @@ namespace Uno.UI.DataBinding
 		}
 
 		/// <summary>
-		/// Checks the property path for members which may be shared resources (<see cref="Brush"/>es and <see cref="Transform"/>s) and creates a
-		/// copy of them if need be (ie if not already copied). Intended to be used prior to animating the targeted property.
+		/// Gives the target its own copy of the brush or transform that the path continues into, unless it already has one, so
+		/// that animating it doesn't affect the other elements that share it.
 		/// </summary>
+		/// <remarks>
+		/// MUX Reference: CCoreServices::ParsePropertyPath in xcpcore.cpp. Only the first step of a multi-step path is copied, and
+		/// the copy becomes the local value of the property.
+		/// </remarks>
 		internal void CloneShareableObjectsInPath()
 		{
-			foreach (BindingItem item in GetPathItems())
+			if (_chain is { Next: not null } firstStep
+				&& firstStep.DataContext is DependencyObject target
+				&& firstStep.Value is IShareableDependencyObject { IsClone: false } shareable
+				&& DependencyProperty.GetProperty(target.GetType(), firstStep.PropertyName) is { } property
+				&& shareable.Clone() is { } clone)
 			{
-				if (item.PropertyType == typeof(Brush) || item.PropertyType == typeof(GeneralTransform))
-				{
-					if (item.Value is IShareableDependencyObject shareable && !shareable.IsClone && item.DataContext is DependencyObject owner)
-					{
-						var clone = shareable.Clone();
+				target.SetValue(property, clone);
+			}
+		}
 
-						item.Value = clone;
-						break;
-					}
+		/// <summary>
+		/// Finds the property that a "(Type.Property)" step of an animation path means for an object: the property of that type if
+		/// it applies to the object, otherwise the object's own property of that name.
+		/// </summary>
+		/// <remarks>MUX Reference: CCoreServices::GetPropertyIndexForPropertyPath in xcpcore.cpp</remarks>
+		private static string ResolveTypedStep(Type targetType, string step)
+		{
+			var separator = step.LastIndexOf('.');
+			if (separator < 0 || step[0] == '[')
+			{
+				return step;
+			}
+
+			if (_typedSteps.TryGetValue((targetType, step), out var resolved))
+			{
+				return resolved;
+			}
+
+			var typeName = step.Substring(0, separator);
+			var propertyName = step.Substring(separator + 1);
+
+			// XAML writes "Microsoft.UI.Xaml.Controls:Border.Background", code only names the type.
+			var ownerType = typeName.Contains(':')
+				? DependencyPropertyDescriptor.Parse(step)?.OwnerType
+				: FindXamlType(targetType, typeName);
+
+			resolved = propertyName;
+			if (ownerType is not null
+				&& DependencyProperty.GetProperty(ownerType, propertyName) is { } property
+				&& (property.IsAttached || ownerType.IsAssignableFrom(targetType))
+				&& DependencyProperty.GetProperty(targetType, propertyName) != property)
+			{
+				resolved = $"{ownerType.Namespace}:{ownerType.Name}.{propertyName}";
+			}
+
+			// Types of a collectible AssemblyLoadContext must not be kept alive by the cache.
+			if (!targetType.IsCollectible)
+			{
+				_typedSteps[(targetType, step)] = resolved;
+			}
+
+			return resolved;
+		}
+
+		private static readonly Dictionary<(Type TargetType, string Step), string> _typedSteps = new();
+
+		[UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", Justification = "The property is looked up on the object itself when the type was trimmed")]
+		private static Type? FindXamlType(Type targetType, string typeName)
+		{
+			for (var type = targetType; type is not null; type = type.BaseType)
+			{
+				if (type.Name == typeName)
+				{
+					return type;
 				}
 			}
+
+			foreach (var @namespace in Microsoft.UI.Xaml.Markup.Reader.XamlConstants.Namespaces.PresentationNamespaces)
+			{
+				if (typeof(DependencyObject).Assembly.GetType(@namespace + "." + typeName) is { } type)
+				{
+					return type;
+				}
+			}
+
+			return null;
 		}
 
 		/// <summary>
@@ -374,28 +441,6 @@ namespace Uno.UI.DataBinding
 		~BindingPath()
 		{
 			Dispose(false);
-		}
-
-		public bool PrefixOfOrEqualTo(BindingPath? that)
-		{
-			if (that == null || DependencyObject.AreDifferent(this.DataContext, that.DataContext))
-			{
-				return false;
-			}
-
-			var currentLeft = this._chain;
-			var currentRight = that._chain;
-			while (currentLeft != null)
-			{
-				if (!currentLeft.Equals(currentRight))
-				{
-					return false;
-				}
-				currentLeft = currentLeft.Next;
-				currentRight = currentRight.Next;
-			}
-
-			return true;
 		}
 
 		// We define Equals to be based on Path, so `RuntimeHelpers.GetHashCode(path)` doesn't work,

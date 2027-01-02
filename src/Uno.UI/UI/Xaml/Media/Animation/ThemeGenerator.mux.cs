@@ -1,6 +1,6 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference ThemeGenerator.cpp, tag winui3/release/2.5.1, commit ba3a8d59e
+// MUX Reference ThemeGenerator.cpp
 
 #nullable enable
 
@@ -64,7 +64,6 @@ partial class ThemeGeneratorHelper
 		if (!m_doubleAnimationsMap.TryGetValue(targetPropertyName, out var pKeyframes))
 		{
 			pKeyframes = new DoubleAnimationUsingKeyFrames();
-			pKeyframes.IsThemeGenerated = true;
 			m_doubleAnimationsMap[targetPropertyName] = pKeyframes;
 
 			m_pTimelines.Add(pKeyframes);
@@ -129,15 +128,9 @@ partial class ThemeGeneratorHelper
 		{
 			valueSet = true;
 
-			// TODO Uno: PointAnimation is not implemented on Skia; a 0-duration object animation holds the origin instead.
-			ObjectAnimationUsingKeyFrames spOriginTimeline = new();
-			spOriginTimeline.IsThemeGenerated = true;
+			PointAnimation spOriginTimeline = new();
 
-			spOriginTimeline.KeyFrames.Add(new DiscreteObjectKeyFrame
-			{
-				KeyTime = KeyTime.FromTimeSpan(TimeSpan.Zero),
-				Value = originPoint,
-			});
+			spOriginTimeline.To = originPoint;
 
 			spOriginTimeline.Duration = new Duration(TimeSpan.Zero);
 

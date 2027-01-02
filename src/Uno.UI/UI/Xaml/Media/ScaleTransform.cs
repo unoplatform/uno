@@ -21,6 +21,15 @@ namespace Microsoft.UI.Xaml.Media
 			return Matrix3x2.CreateScale(scales, centerPoint);
 		}
 
+		private protected override Transform CloneCore()
+			=> new ScaleTransform
+			{
+				CenterX = CenterX,
+				CenterY = CenterY,
+				ScaleX = ScaleX,
+				ScaleY = ScaleY,
+			};
+
 		internal override Matrix3x2 ToMatrix(Point absoluteOrigin)
 			=> GetMatrix(absoluteOrigin.X + CenterX, absoluteOrigin.Y + CenterY, ScaleX, ScaleY);
 

@@ -38,6 +38,18 @@ public class Given_TransitionTarget
 	}
 
 	[TestMethod]
+	public async Task When_Opacity_Applies_To_Native_Content()
+	{
+		ContentPresenter nativeHost = new();
+		Border parent = new() { Width = 50, Height = 50, Opacity = 0.8, Child = nativeHost };
+		await UITestHelper.Load(parent);
+		Assert.AreEqual(0.8, nativeHost.GetNativeElementOpacity(), 0.001);
+
+		parent.TransitionTarget = new TransitionTarget { Opacity = 0.5 };
+		Assert.AreEqual(0.4, nativeHost.GetNativeElementOpacity(), 0.001);
+	}
+
+	[TestMethod]
 	public async Task When_Opacity_Out_Of_Range_Is_Clamped()
 	{
 		var (root, sut) = CreateSetup();

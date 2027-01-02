@@ -13,7 +13,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		public TimeSpan TimeSpan { get; }
 
 		public static KeyTime FromTimeSpan(TimeSpan timeSpan)
-			=> new KeyTime(timeSpan);
+			=> timeSpan < TimeSpan.Zero
+				? throw new ArgumentOutOfRangeException(nameof(timeSpan), timeSpan, "The time of a key frame can't be negative.")
+				: new KeyTime(timeSpan);
 
 		public static implicit operator KeyTime(string timeSpan)
 			=> FromTimeSpan(TimeSpan.Parse(timeSpan, CultureInfo.InvariantCulture));

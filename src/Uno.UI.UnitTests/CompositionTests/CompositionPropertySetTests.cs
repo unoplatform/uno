@@ -81,7 +81,8 @@ public class CompositionPropertySetTests
 	[TestMethod]
 	public void When_AnimationController_Is_Paused_Compositor_Is_Not_Animating()
 	{
-		var compositor = Compositor.GetSharedCompositor();
+		// Not the shared one, which storyboards of other tests may still drive.
+		var compositor = new Compositor();
 		var target = compositor.CreateSpriteVisual();
 		target.CompositionTarget = new TestCompositionTarget();
 		var animation = compositor.CreateScalarKeyFrameAnimation();

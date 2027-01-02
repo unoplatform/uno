@@ -650,13 +650,22 @@ namespace Microsoft.UI.Xaml
 				// hosting this dictionary, matching WinUI's per-owner {ThemeResource} resolution. Only when the
 				// owner already has an established (non-None) theme — otherwise the global fallback stands.
 				if (value is DependencyObject materializedProvider
-					&& GetResourceOwner() is { } resourceOwner
-					&& ((DependencyObject)resourceOwner).GetTheme() != Theme.None)
+					&& GetResourceOwner() is { } resourceOwner)
 				{
-					materializedProvider.UpdateResourceBindings(
-						ResourceUpdateReason.ThemeResource,
-						resourceContextProvider: resourceOwner,
-						containingDictionary: this);
+					// The theme of an element is only persisted once its theme walk completes.
+					DependencyObject owner = resourceOwner;
+					var ownerTheme = owner.IsProcessingThemeWalk ? owner.WalkTheme : owner.GetTheme();
+					if (ownerTheme != Theme.None)
+					{
+						materializedProvider.UpdateResourceBindings(
+							ResourceUpdateReason.ThemeResource,
+							resourceContextProvider: resourceOwner,
+							containingDictionary: this);
+
+						// MUX: CDOCollection::EnterImpl — the resource keeps the theme, for what resolves again later
+						// (e.g. the key frames of a storyboard, when it begins).
+						materializedProvider.NotifyThemeChanged(ownerTheme);
+					}
 				}
 			}
 		}

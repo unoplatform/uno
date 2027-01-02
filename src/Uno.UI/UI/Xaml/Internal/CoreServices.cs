@@ -147,6 +147,7 @@ namespace Uno.UI.Xaml.Core
 			// Before layout and before the record: what the frame's motion writes is then an ordinary pre-frame
 			// invalidation, and the layout it dirties is cleaned by this same tick instead of the next one.
 			CompositionTarget.RaiseFrameTick();
+			Microsoft.UI.Xaml.Media.Animation.TimeManager.Instance.TickSkippedAnimations();
 
 			UpdateLayoutAndRaiseLoaded();
 
@@ -156,6 +157,10 @@ namespace Uno.UI.Xaml.Core
 			{
 				UpdateLayoutAndRaiseLoaded();
 			}
+
+			// As in WinUI (CCoreServices::Tick), tick the storyboards begun during layout (Loaded handlers, visual state
+			// changes) so their animated values are set in this frame.
+			Microsoft.UI.Xaml.Media.Animation.TimeManager.Instance.TickNewTimelinesAfterLayout();
 
 			// Loaded has been raised for what this pass brought back into the tree: release the undisplayed images now due.
 			PendingImageReleases.OnLayoutPassCompleted();

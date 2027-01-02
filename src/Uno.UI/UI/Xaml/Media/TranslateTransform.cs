@@ -19,6 +19,9 @@ namespace Microsoft.UI.Xaml.Media
 			return Matrix3x2.CreateTranslation((float)x, (float)y);
 		}
 
+		private protected override Transform CloneCore()
+			=> new TranslateTransform { X = X, Y = Y };
+
 		internal override Matrix3x2 ToMatrix(Point absoluteOrigin)
 		{
 			return GetMatrix(X, Y);

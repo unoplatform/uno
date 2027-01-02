@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -12,6 +12,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		public SplineDoubleKeyFrame()
 			: base()
 		{
+			// CSplineDoubleKeyFrame::Create
+			KeySpline = new KeySpline();
 		}
 
 		/// <summary>
@@ -21,6 +23,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		public SplineDoubleKeyFrame(double value)
 			: base(value)
 		{
+			KeySpline = new KeySpline();
 		}
 
 		/// <summary>
@@ -31,6 +34,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		public SplineDoubleKeyFrame(double value, KeyTime keyTime)
 			: base(value, keyTime)
 		{
+			KeySpline = new KeySpline();
 		}
 
 		/// <summary>
@@ -55,11 +59,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			set { this.SetValue(KeySplineProperty, value); }
 		}
 		public static DependencyProperty KeySplineProperty { get; } =
-			DependencyProperty.Register("KeySpline", typeof(KeySpline), typeof(SplineDoubleKeyFrame), new FrameworkPropertyMetadata(new KeySpline()));
+			DependencyProperty.Register("KeySpline", typeof(KeySpline), typeof(SplineDoubleKeyFrame), new FrameworkPropertyMetadata(null));
 
-		internal override IEasingFunction GetEasingFunction()
-		{
-			return new SplineEasingFunction(KeySpline);
-		}
+		internal override float GetEffectiveProgress(float progress) => KeySpline is { } keySpline ? keySpline.GetSplineProgress(progress) : 0;
 	}
 }

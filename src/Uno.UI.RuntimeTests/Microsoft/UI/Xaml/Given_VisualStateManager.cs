@@ -17,6 +17,8 @@ using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml.Controls;
 using Private.Infrastructure;
+using Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation;
+
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 
 [TestClass]
@@ -33,15 +35,18 @@ public partial class Given_VisualStateManager
 		Assert.AreEqual(Microsoft.UI.Colors.Green, ((SolidColorBrush)border.Background).Color);
 
 		VisualStateManager.GoToState(control, "Red", true);
-		await Task.Delay(1000);
+		await AnimationTestHelper.WaitForFrame(() => ((SolidColorBrush)border.Background).Color == Microsoft.UI.Colors.Red, "the state should set the color");
+		await AnimationTestHelper.WaitForFrames();
 		Assert.AreEqual(Microsoft.UI.Colors.Red, ((SolidColorBrush)border.Background).Color);
 
 		VisualStateManager.GoToState(control, "Green", true);
-		await Task.Delay(1000);
+		await AnimationTestHelper.WaitForFrame(() => ((SolidColorBrush)border.Background).Color == Microsoft.UI.Colors.Green, "the state should set the color");
+		await AnimationTestHelper.WaitForFrames();
 		Assert.AreEqual(Microsoft.UI.Colors.Green, ((SolidColorBrush)border.Background).Color);
 
 		VisualStateManager.GoToState(control, "Red", true);
-		await Task.Delay(1000);
+		await AnimationTestHelper.WaitForFrame(() => ((SolidColorBrush)border.Background).Color == Microsoft.UI.Colors.Red, "the state should set the color");
+		await AnimationTestHelper.WaitForFrames();
 		Assert.AreEqual(Microsoft.UI.Colors.Red, ((SolidColorBrush)border.Background).Color);
 	}
 
@@ -127,23 +132,25 @@ public partial class Given_VisualStateManager
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26672")]
-	public async Task When_GoToState_Current_State_Without_Transitions_Animation_Keeps_Precedence_Over_Setter()
+	public async Task When_GoToState_Current_State_Without_Transitions_Setter_Wins_Over_Animation()
 	{
 		var (control, bar) = await LoadStatesControl();
 		VisualStateManager.GoToState(control, "SetterAndAnimation", false);
-		await UITestHelper.WaitFor(() => bar.Width == 40);
+
+		// WinUI applies the setter one tick after the animation, whose value only shows until then.
+		await UITestHelper.WaitFor(() => bar.Width == 10, message: "the setter should take the property over from the animation of the state");
 
 		VisualStateManager.GoToState(control, "SetterAndAnimation", false);
-		await UITestHelper.WaitForIdle();
+		await AnimationTestHelper.WaitForFrames();
 
-		Assert.AreEqual(40, bar.Width, "The state's animation should keep precedence over its setter on the same property.");
+		Assert.AreEqual(10, bar.Width);
 	}
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26672")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI ends transitions at once when the system turns animations off, as on CI agents.
 	public async Task When_GoToState_Current_State_Without_Transitions_During_Transition()
 	{
+		AnimationTestHelper.RequireSystemAnimations();
 		var (control, bar) = await LoadStatesControl();
 		var group = VisualStateManager.GetVisualStateGroups((FrameworkElement)VisualTreeHelper.GetChild(control, 0))[0];
 		VisualStateManager.GoToState(control, "Idle", false);
@@ -161,9 +168,9 @@ public partial class Given_VisualStateManager
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26672")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI ends transitions at once when the system turns animations off, as on CI agents.
 	public async Task When_GoToState_Current_State_Without_Transitions_Completes_Transition_Into_Another_State()
 	{
+		AnimationTestHelper.RequireSystemAnimations();
 		var (control, bar) = await LoadStatesControl();
 		var group = VisualStateManager.GetVisualStateGroups((FrameworkElement)VisualTreeHelper.GetChild(control, 0))[0];
 		VisualStateManager.GoToState(control, "Idle", false);
@@ -206,9 +213,116 @@ public partial class Given_VisualStateManager
 		{
 			// Like WinUI, completing a storyboard that never ends stops it.
 			await UITestHelper.WaitFor(() => bar.Width == 5, message: "The never-ending animation should be stopped.");
-			await Task.Delay(200);
+			await AnimationTestHelper.WaitForFrames();
 			Assert.AreEqual(5, bar.Width);
 		}
+	}
+
+	[TestMethod]
+	public async Task When_Setters_Target_Nested_Theme_Colors_Then_Each_Follows_The_Theme()
+	{
+		var (control, target) = await LoadSetterStates();
+
+		VisualStateManager.GoToState(control, "On", false);
+		await AnimationTestHelper.WaitForFrames();
+		AssertColors(0xFF000001, 0xFF000002, "light");
+
+		// A theme change only applies the setters again on the next tick (RefreshAllAppliedPropertySetters).
+		control.RequestedTheme = ElementTheme.Dark;
+		await AnimationTestHelper.WaitForFrames();
+		AssertColors(0xFF000003, 0xFF000004, "dark");
+
+		VisualStateManager.GoToState(control, "Off", false);
+		await AnimationTestHelper.WaitForFrames();
+		AssertColors(0xFFFF0000, 0xFF0000FF, "state left");
+
+		control.RequestedTheme = ElementTheme.Light;
+		await AnimationTestHelper.WaitForFrames();
+		AssertColors(0xFFFF0000, 0xFF0000FF, "theme changed after the state was left");
+
+		void AssertColors(uint fill, uint stroke, string step)
+			=> Assert.AreEqual(
+				$"#{fill:X8} #{stroke:X8}",
+				$"{((SolidColorBrush)target.Fill).Color} {((SolidColorBrush)target.Stroke).Color}".ToUpperInvariant(),
+				step);
+	}
+
+	[TestMethod]
+	// WinUI applies the UnsetValue object: Tag returns it, Width becomes 1.4E-45, and a brush property crashes the app.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_Setter_Value_Is_Unset_And_State_Is_Reentered_Then_Nothing_Is_Set()
+	{
+		var (control, target) = await LoadSetterStates();
+		target.Tag = "local";
+		var group = VisualStateManager.GetVisualStateGroups((FrameworkElement)VisualTreeHelper.GetChild(control, 0))[0];
+		group.States[2].Setters.Add(new Setter
+		{
+			Target = new TargetPropertyPath { Target = target, Path = new PropertyPath("Tag") },
+			Value = DependencyProperty.UnsetValue,
+		});
+
+		VisualStateManager.GoToState(control, "Unset", false);
+		await AnimationTestHelper.WaitForFrames();
+		Assert.AreEqual("local", target.Tag);
+
+		VisualStateManager.GoToState(control, "Unset", false);
+		await AnimationTestHelper.WaitForFrames();
+		Assert.AreEqual("local", target.Tag);
+	}
+
+	private static async Task<(ContentControl Control, Rectangle Target)> LoadSetterStates()
+	{
+		var control = (ContentControl)XamlReader.Load(
+			"""
+			<ContentControl
+				xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+				xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+				<ContentControl.Resources>
+					<ResourceDictionary>
+						<ResourceDictionary.ThemeDictionaries>
+							<ResourceDictionary x:Key="Light">
+								<Color x:Key="TestFill">#FF000001</Color>
+								<Color x:Key="TestStroke">#FF000002</Color>
+							</ResourceDictionary>
+							<ResourceDictionary x:Key="Dark">
+								<Color x:Key="TestFill">#FF000003</Color>
+								<Color x:Key="TestStroke">#FF000004</Color>
+							</ResourceDictionary>
+						</ResourceDictionary.ThemeDictionaries>
+					</ResourceDictionary>
+				</ContentControl.Resources>
+				<ContentControl.Template>
+					<ControlTemplate TargetType="ContentControl">
+						<Grid>
+							<VisualStateManager.VisualStateGroups>
+								<VisualStateGroup x:Name="TestStates">
+									<VisualState x:Name="Off" />
+									<VisualState x:Name="On">
+										<VisualState.Setters>
+											<Setter Target="Target.(Shape.Fill).(SolidColorBrush.Color)" Value="{ThemeResource TestFill}" />
+											<Setter Target="Target.(Shape.Stroke).(SolidColorBrush.Color)" Value="{ThemeResource TestStroke}" />
+										</VisualState.Setters>
+									</VisualState>
+									<VisualState x:Name="Unset" />
+								</VisualStateGroup>
+							</VisualStateManager.VisualStateGroups>
+							<Rectangle x:Name="Target" Width="50" Height="50">
+								<Rectangle.Fill>
+									<SolidColorBrush Color="Red" />
+								</Rectangle.Fill>
+								<Rectangle.Stroke>
+									<SolidColorBrush Color="Blue" />
+								</Rectangle.Stroke>
+							</Rectangle>
+						</Grid>
+					</ControlTemplate>
+				</ContentControl.Template>
+			</ContentControl>
+			""");
+		control.RequestedTheme = ElementTheme.Light;
+		await UITestHelper.Load(control);
+
+		return (control, control.FindFirstDescendant<Rectangle>());
 	}
 
 	private static async Task<(Control control, FrameworkElement bar)> LoadStatesControl()

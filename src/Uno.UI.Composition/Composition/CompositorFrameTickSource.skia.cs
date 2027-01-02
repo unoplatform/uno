@@ -59,6 +59,20 @@ internal sealed class CompositorFrameTickSource : IFrameTickSource
 
 	internal bool HasDrivers => _frameStarting is not null;
 
+	/// <summary>Whether a driver is still subscribed: <see cref="RemoveHost"/> drops them all with the last window.</summary>
+	internal bool IsSubscribed(EventHandler<long> driver)
+	{
+		foreach (var handler in Delegate.EnumerateInvocationList(_frameStarting))
+		{
+			if (ReferenceEquals(handler, driver))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	internal bool HasHosts
 	{
 		get

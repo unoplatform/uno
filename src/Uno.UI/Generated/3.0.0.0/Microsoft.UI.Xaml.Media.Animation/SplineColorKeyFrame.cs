@@ -7,28 +7,8 @@ namespace Microsoft.UI.Xaml.Media.Animation;
 #endif
 public partial class SplineColorKeyFrame : global::Microsoft.UI.Xaml.Media.Animation.ColorKeyFrame
 {
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty KeySplineProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(KeySpline), typeof(global::Microsoft.UI.Xaml.Media.Animation.KeySpline),
-		typeof(global::Microsoft.UI.Xaml.Media.Animation.SplineColorKeyFrame),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Microsoft.UI.Xaml.Media.Animation.KeySpline)));
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Media.Animation.KeySpline KeySpline
-	{
-		get
-		{
-			return (global::Microsoft.UI.Xaml.Media.Animation.KeySpline)this.GetValue(KeySplineProperty);
-		}
-		set
-		{
-			this.SetValue(KeySplineProperty, value);
-		}
-	}
-#endif
+	// Skipping already declared property KeySplineProperty
+	// Skipping already declared property KeySpline
 	// Skipping already declared method Microsoft.UI.Xaml.Media.Animation.SplineColorKeyFrame.SplineColorKeyFrame()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.SplineColorKeyFrame.SplineColorKeyFrame()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.Animation.SplineColorKeyFrame.KeySplineProperty.get

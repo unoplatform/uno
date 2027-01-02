@@ -430,6 +430,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.Repeater
 				new Size(120, 500)
 			);
 
+			// Without this, the idle time spent waiting decides whether item #3 already exists before the first scroll.
+			sut.Repeater.VerticalCacheLength = 0;
+
 			await sut.Load();
 			sut.Scroller.ViewChanged += (s, e) => Console.WriteLine($"Vertical: {sut.Scroller.VerticalOffset}");
 

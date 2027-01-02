@@ -526,11 +526,18 @@ namespace Uno.UI
 			if (TryVisualTreeRetrieval(resourceKey, context, out var value, out var providingDictionary)
 				&& bindingPath.DataContext != null)
 			{
-				var property = DependencyProperty.GetProperty(bindingPath.DataContext.GetType(), bindingPath.LeafPropertyName);
-				if (property != null && bindingPath.DataContext is DependencyObject provider)
+				var property = DependencyProperty.GetProperty((bindingPath.DataItem ?? bindingPath.DataContext).GetType(), bindingPath.LeafPropertyName);
+				if (property != null && bindingPath.DataContext is DependencyObject)
 				{
 					// Set current resource value
 					bindingPath.Value = value;
+
+					// The object that owns the property: for a path like "(Shape.Fill).(SolidColorBrush.Color)", the brush. It's read
+					// after the value was set, which can replace a shared brush with a copy.
+					if (bindingPath.DataItem is not DependencyObject provider)
+					{
+						return true;
+					}
 
 					if ((updateReason & ResourceUpdateReason.ThemeResource) != 0)
 					{

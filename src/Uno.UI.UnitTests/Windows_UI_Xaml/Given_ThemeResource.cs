@@ -299,7 +299,11 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 #if NETFX_CORE
 		private static void WaitForIdle() => await Task.Delay(100);
 #else
-		private static Task WaitForIdle() => Task.CompletedTask;
+		private static Task WaitForIdle()
+		{
+			FrameHelper.RaiseFrame();
+			return Task.CompletedTask;
+		}
 #endif
 
 		[TestMethod]

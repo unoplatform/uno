@@ -162,8 +162,6 @@ public class Given_ProgressBar
 	}
 
 	[TestMethod]
-	// Native WinUI leaves CurrentState untouched while the control is collapsed, even though GoToState returns true.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Indeterminate_Collapsed_Then_Determinate_State()
 	{
 		var sut = new ProgressBar
@@ -184,8 +182,8 @@ public class Given_ProgressBar
 
 		sut.Visibility = Visibility.Collapsed;
 
-		Assert.AreEqual("Determinate", commonStates.CurrentState?.Name);
-		// The forever storyboard must not keep requesting frames for a bar nobody can see.
+		// The transition to Determinate runs, so CurrentState doesn't change yet. The forever storyboard must not keep
+		// requesting frames for a bar nobody can see.
 		Assert.AreEqual(ClockState.Stopped, indeterminateStoryboard.GetCurrentState());
 	}
 

@@ -5373,7 +5373,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 						return ParseTimeSpan(GetMemberValue());
 
 					case XamlConstants.Types.Duration:
-						return $"new Duration({ParseTimeSpan(GetMemberValue())})";
+						return ParseDuration(GetMemberValue());
 
 					case "System.TimeSpan":
 						return ParseTimeSpan(GetMemberValue());
@@ -5696,6 +5696,14 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				.Replace("\u2028", "\\u2028")
 				.Replace("\u2029", "\\u2029");
 		}
+
+		private static string ParseDuration(string memberValue)
+			=> memberValue.Trim().ToLowerInvariant() switch
+			{
+				"automatic" => "global::Microsoft.UI.Xaml.Duration.Automatic",
+				"forever" => "global::Microsoft.UI.Xaml.Duration.Forever",
+				_ => $"new Duration({ParseTimeSpan(memberValue)})",
+			};
 
 		private static string ParseTimeSpan(string memberValue)
 		{

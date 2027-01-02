@@ -535,6 +535,7 @@ public partial class Given_ListViewItemPresenter
 
 		// Selecting the item creates the indicator and queues its show animation.
 		presenter.GoToElementState(nameof(ListViewBaseItemPresenter.CommonStates2.Selected), useTransitions: true);
+		TimeManager.Instance.TickNewTimelines();
 
 		var indicator = presenter.m_selectionIndicatorRectangle!;
 		var tt = indicator.TransitionTarget!;
@@ -755,6 +756,9 @@ public partial class Given_ListViewItemPresenter
 	{
 		presenter.EnqueueAnimationCommand(command);
 		presenter.ProcessAnimationCommands();
+
+		// The storyboards a command begins write their first values on the next tick.
+		TimeManager.Instance.TickNewTimelines();
 	}
 
 	private static int GetCurrentPriority(ListViewBaseItemPresenter presenter) => presenter.m_currentHighestCommandPriority;
