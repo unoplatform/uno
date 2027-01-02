@@ -114,6 +114,60 @@ public class Given_FeatureConfiguration_UnhandledExceptions
 		}
 	}
 
+	private sealed partial class ThrowingBringIntoViewControl : ContentControl
+	{
+		protected override void OnBringIntoViewRequested(BringIntoViewRequestedEventArgs e)
+			=> throw new TestException("from-override");
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Control_Override_Throws_Then_Reported(bool propagateInputExceptions)
+	{
+		// WinUI raises a Control's overrides through DXamlCore::FireEvent, which reports the failure. Only the
+		// overrides of other UIElements fail silently (CEventManager::RaiseUIElementEvents).
+		var originalFlag = FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions;
+		var reported = 0;
+		var parentInvoked = false;
+
+		void Handler(object s, MuxUnhandledExceptionEventArgs e)
+		{
+			reported++;
+			e.Handled = true;
+		}
+
+		var sut = new ThrowingBringIntoViewControl { Content = new Border { Width = 50, Height = 50 } };
+		var parent = new Grid { Children = { sut } };
+		parent.BringIntoViewRequested += (s, e) => parentInvoked = true;
+
+		try
+		{
+			await UITestHelper.Load(parent);
+			FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions = propagateInputExceptions;
+			Application.Current.UnhandledException += Handler;
+
+			if (propagateInputExceptions)
+			{
+				sut.StartBringIntoView();
+
+				Assert.AreEqual(1, reported);
+				Assert.IsTrue(parentInvoked, "The event should keep bubbling once the app handled the failure.");
+			}
+			else
+			{
+				Assert.ThrowsExactly<TestException>(sut.StartBringIntoView);
+			}
+		}
+		finally
+		{
+			Application.Current.UnhandledException -= Handler;
+			FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions = originalFlag;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
 	[TestMethod]
 	[RunsOnUIThread]
 	public void When_Handler_Throws_FlagOn_Handled_RouteContinues()
