@@ -33,6 +33,7 @@ jobs:
 
   steps:
   - checkout: self
+    retryCountOnTaskFailure: 2
     clean: true
 
   - task: InstallAppleCertificate@2

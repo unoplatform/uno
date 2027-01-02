@@ -36,6 +36,9 @@ jobs:
     NuGetAuditMode: direct
 
   steps:
+  - checkout: self
+    retryCountOnTaskFailure: 2
+
   - task: DownloadBuildArtifacts@0
     inputs:
       artifactName: 'nuget-packages'
@@ -105,6 +108,9 @@ jobs:
     NuGetAuditMode: direct
 
   steps:
+  - checkout: self
+    retryCountOnTaskFailure: 2
+
   - task: DownloadBuildArtifacts@0
     inputs:
       artifactName: 'nuget-packages'
@@ -187,6 +193,9 @@ jobs:
     NuGetAuditMode: direct
 
   steps:
+  - checkout: self
+    retryCountOnTaskFailure: 2
+
   - task: DownloadBuildArtifacts@0
     inputs:
       artifactName: 'nuget-packages'
@@ -290,6 +299,9 @@ jobs:
     NuGetAuditMode: direct
 
   steps:
+  - checkout: self
+    retryCountOnTaskFailure: 2
+
   - task: DownloadBuildArtifacts@0
     inputs:
       artifactName: 'nuget-packages'
@@ -368,6 +380,9 @@ jobs:
     NuGetAuditMode: direct
 
   steps:
+  - checkout: self
+    retryCountOnTaskFailure: 2
+
   - task: DownloadBuildArtifacts@0
     inputs:
       artifactName: 'nuget-packages'

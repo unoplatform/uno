@@ -34,6 +34,7 @@ jobs:
 
   steps:
   - checkout: self
+    retryCountOnTaskFailure: 2
     clean: true
 
   # A re-run can't publish over the artifact an earlier attempt published, so later attempts get their own name.

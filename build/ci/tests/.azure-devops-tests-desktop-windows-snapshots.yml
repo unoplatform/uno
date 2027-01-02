@@ -33,6 +33,7 @@ jobs:
   steps:
   # The checkout builds the screenshot comparer (templates/screenshot-compare.yml).
   - checkout: self
+    retryCountOnTaskFailure: 2
     fetchDepth: 1
 
   - task: DownloadPipelineArtifact@2

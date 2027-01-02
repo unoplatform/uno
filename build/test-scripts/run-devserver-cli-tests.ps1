@@ -347,7 +347,14 @@ function Ensure-CodexCli {
         return $false
     }
 
-    $packageName = '@openai/codex'
+    # Pinned so a new Codex release can't break CI unannounced, as 0.174's exec-mode approvals did.
+    # 0.174.0 works since the codex exec calls below pre-approve the unoapp tools; bump deliberately.
+    $codexVersion = [System.Environment]::GetEnvironmentVariable('UNO_DEVSERVER_CODEX_CLI_VERSION')
+    if ([string]::IsNullOrWhiteSpace($codexVersion)) {
+        $codexVersion = '0.174.0'
+    }
+
+    $packageName = "@openai/codex@$codexVersion"
     $npmArgs = @('install', '-g', $packageName)
 
     & npm @npmArgs
