@@ -18,15 +18,6 @@ namespace Microsoft.UI.Xaml;
 internal static partial class FontFamilyHelper
 {
 	/// <summary>
-	/// The weight flags, i.e. the ones that can select a face on their own. <see cref="FontPreloadVariants.Italic"/>
-	/// and <see cref="FontPreloadVariants.Condensed"/> only widen an existing weight selection.
-	/// </summary>
-	private const FontPreloadVariants AnyWeight =
-		FontPreloadVariants.Thin | FontPreloadVariants.ExtraLight | FontPreloadVariants.Light |
-		FontPreloadVariants.Normal | FontPreloadVariants.Medium | FontPreloadVariants.SemiBold |
-		FontPreloadVariants.Bold | FontPreloadVariants.ExtraBold | FontPreloadVariants.Black;
-
-	/// <summary>
 	/// Pre-loads a font to minimize loading time and prevent potential text re-layouts.
 	/// </summary>
 	/// <returns>True if the font loaded successfully, otherwise false.</returns>
@@ -94,14 +85,15 @@ internal static partial class FontFamilyHelper
 		var tasks = SelectVariants(manifest.Fonts, variants)
 			.Select(fontInfo => PreloadAsync(fontInfo.FamilyName, new FontWeight(fontInfo.FontWeight), fontInfo.FontStretch, fontInfo.FontStyle));
 
-		return await Task.WhenAll(tasks).ContinueWith(combinedTask => combinedTask.Result.All(t => t));
+		var results = await Task.WhenAll(tasks);
+		return results.All(t => t);
 	}
 
 	/// <summary>
 	/// Whether <paramref name="variants"/> can match a face at all. Covers <see cref="FontPreloadVariants.None"/>
 	/// as well as a width/style-only selection, which would otherwise match nothing and trip the fallback below.
 	/// </summary>
-	internal static bool SelectsAnyFace(FontPreloadVariants variants) => (variants & AnyWeight) != 0;
+	internal static bool SelectsAnyFace(FontPreloadVariants variants) => (variants & FontPreloadVariants.AllWeights) != 0;
 
 	internal static IReadOnlyList<FontInfo> SelectVariants(IReadOnlyList<FontInfo> fonts, FontPreloadVariants variants)
 	{
@@ -122,7 +114,7 @@ internal static partial class FontFamilyHelper
 
 	internal static bool IsVariantSelected(FontInfo font, FontPreloadVariants variants)
 	{
-		if (font.FontStyle == FontStyle.Italic && !variants.HasFlag(FontPreloadVariants.Italic))
+		if (font.FontStyle is not FontStyle.Normal && !variants.HasFlag(FontPreloadVariants.Italic))
 		{
 			return false;
 		}

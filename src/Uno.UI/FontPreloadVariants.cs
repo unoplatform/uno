@@ -8,7 +8,7 @@ namespace Uno.UI;
 /// </summary>
 /// <remarks>
 /// Weight flags select upright, normal-width faces. <see cref="Italic"/> and <see cref="Condensed"/>
-/// widen that selection to the italic and non-normal-width forms of the selected weights. At least one
+/// widen that selection to the italic (or oblique) and non-normal-width forms of the selected weights. At least one
 /// weight flag is required: <see cref="Italic"/> or <see cref="Condensed"/> on their own preload nothing.
 /// </remarks>
 [Flags]
@@ -27,7 +27,10 @@ public enum FontPreloadVariants
 	ExtraBold = 1 << 7,
 	Black = 1 << 8,
 
-	/// <summary>Also preload the italic form of each selected weight.</summary>
+	/// <summary>The upright, normal-width face of every weight.</summary>
+	AllWeights = Thin | ExtraLight | Light | Normal | Medium | SemiBold | Bold | ExtraBold | Black,
+
+	/// <summary>Also preload the italic and oblique forms of each selected weight.</summary>
 	Italic = 1 << 16,
 
 	/// <summary>Also preload the non-normal widths (condensed and expanded) of each selected weight.</summary>
