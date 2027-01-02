@@ -28,6 +28,24 @@ namespace Uno.UI.Tests.Windows_Globalization
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28078")]
+		public void When_Nanosecond_Has_Sub_Millisecond_Precision()
+		{
+			var calendar = new WG.Calendar();
+			var date = new DateTimeOffset(2026, 6, 15, 12, 0, 0, TimeSpan.Zero).AddTicks(1234567);
+			calendar.SetDateTime(date);
+
+			Assert.AreEqual(123456700, calendar.Nanosecond);
+			Assert.AreEqual("123456700", calendar.NanosecondAsString());
+
+			calendar.Nanosecond = 765432100;
+			Assert.AreEqual(765432100, calendar.Nanosecond);
+
+			calendar.AddNanoseconds(100);
+			Assert.AreEqual(765432200, calendar.Nanosecond);
+		}
+
+		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25226")]
 		public void When_Gregorian_FixedDate()
 		{
@@ -623,7 +641,7 @@ namespace Uno.UI.Tests.Windows_Globalization
 				SUT.Hour.Should().Be(hours, nameof(hours));
 				SUT.Minute.Should().Be(minutes, nameof(minutes));
 				SUT.Second.Should().Be(seconds, nameof(seconds));
-				SUT.Nanosecond.Should().Be(milliseconds * 1000, nameof(milliseconds));
+				SUT.Nanosecond.Should().Be(milliseconds * 1000000, nameof(milliseconds));
 				SUT.DayOfWeek.Should().Be(dayOfWeek, nameof(dayOfWeek));
 				SUT.Era.Should().Be(era, nameof(era));
 				SUT.FirstDayInThisMonth.Should().Be(firstDayInThisMonth, nameof(firstDayInThisMonth));

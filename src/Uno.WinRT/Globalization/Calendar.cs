@@ -350,7 +350,7 @@ namespace Windows.Globalization
 
 		public int Nanosecond
 		{
-			get => (int)(_calendar.GetMilliseconds(DateTime) * 1000);
+			get => (int)(((DateTimeOffset)_time).Ticks % TimeSpan.TicksPerSecond * 100);
 			set => AddNanoseconds(value - Nanosecond);
 		}
 
@@ -433,7 +433,7 @@ namespace Windows.Globalization
 			=> _time = _calendar.AddSeconds(DateTime, seconds);
 
 		public void AddNanoseconds(int nanoseconds)
-			=> _time = _calendar.AddMilliseconds(DateTime, nanoseconds / 1000d);
+			=> _time = DateTime.AddTicks(nanoseconds / 100);
 		#endregion
 
 		#region IComparable
@@ -568,10 +568,10 @@ namespace Windows.Globalization
 			=> _time.Second.ToString(new string('0', minDigits), _resolvedCulture);
 
 		public string NanosecondAsString()
-			=> (_time.Millisecond * 1000).ToString(_resolvedCulture);
+			=> Nanosecond.ToString(_resolvedCulture);
 
 		public string NanosecondAsPaddedString(int minDigits)
-			=> (_time.Millisecond * 1000).ToString(new string('0', minDigits), _resolvedCulture);
+			=> Nanosecond.ToString(new string('0', minDigits), _resolvedCulture);
 
 		public string TimeZoneAsString()
 			=> _time.ToString("z", _resolvedCulture);
