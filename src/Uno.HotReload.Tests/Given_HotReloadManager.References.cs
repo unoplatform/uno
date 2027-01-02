@@ -57,7 +57,7 @@ public sealed class Given_HotReloadManager_References
 			enc.Workspace,
 			enc.Watch,
 			handler,
-			new DelegateChangesDetector(),
+			new NoChangesDetector(),
 			updater,
 			new HotReloadTracker((_, _) => ValueTask.CompletedTask, reporter: reporter),
 			enc.Solution);
@@ -122,7 +122,7 @@ public sealed class Given_HotReloadManager_References
 			enc.Workspace,
 			enc.Watch,
 			handler,
-			new DelegateChangesDetector(),
+			new NoChangesDetector(),
 			updater,
 			new HotReloadTracker((_, _) => ValueTask.CompletedTask, reporter: reporter),
 			enc.Solution);
@@ -142,17 +142,5 @@ public sealed class Given_HotReloadManager_References
 		reporter.Outputs
 			.Count(o => o.Contains("ConflictLib", StringComparison.Ordinal) && o.Contains("rebuild", StringComparison.Ordinal))
 			.Should().Be(1, "an unchanged pin set must not repeat the Output summary on every cycle");
-	}
-
-	private sealed class DelegateChangesDetector : IChangesDetector
-	{
-		public ValueTask<ChangeSet> DiscoverChangesAsync(Solution solution, ImmutableHashSet<string> files, CancellationToken ct)
-			=> ValueTask.FromResult(ChangeSet.IgnoreAll([]));
-	}
-
-	private sealed class DelegateSolutionUpdater(Func<Solution, SolutionUpdateResult> update) : ISolutionUpdater
-	{
-		public ValueTask<SolutionUpdateResult> UpdateAsync(Solution solution, ChangeSet changeSet, CancellationToken ct)
-			=> ValueTask.FromResult(update(solution));
 	}
 }

@@ -4,6 +4,8 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -79,16 +81,68 @@ public sealed class HotReloadManager : IDisposable
 		CancellationToken ct,
 		bool forceEmitCompilationOutput = false)
 	{
-		if (forceEmitCompilationOutput
-			|| solution.Projects.Any(project => !File.Exists(project.CompilationOutputInfo.AssemblyPath)))
+		if (forceEmitCompilationOutput)
 		{
 			var result = await solution.EmitCompilationOutputAsync(ct).ConfigureAwait(false);
 			result.EnsureSuccess();
+		}
+		else
+		{
+			await EmitMissingBaselinesAsync(solution, tracker, ct).ConfigureAwait(false);
 		}
 
 		var watch = await WatchHotReloadService.CreateAsync(solution, metadataUpdateCapabilities, ct).ConfigureAwait(false);
 
 		return new HotReloadManager(solution.Workspace, watch, handler, changesDetector, solutionUpdater, tracker, solution);
+	}
+
+	// An output already on disk is the module the running app loaded: never rewrite it (spec 047, D7).
+	private static async ValueTask EmitMissingBaselinesAsync(Solution solution, IReporter reporter, CancellationToken ct)
+	{
+		var unbuilt = solution.Projects.Where(project => !HasOutput(project, reporter)).ToImmutableArray();
+		if (unbuilt.IsEmpty)
+		{
+			return;
+		}
+
+		reporter.Output($"Emitting a hot-reload baseline for {unbuilt.Length} project(s) with no build output: {string.Join(", ", unbuilt.Select(project => project.Name))}. Existing outputs are kept.");
+
+		var result = await RoslynExtensions.EmitCompilationOutputAsync(unbuilt, ct).ConfigureAwait(false);
+		result.EnsureSuccess();
+	}
+
+	private static bool HasOutput(Project project, IReporter reporter)
+	{
+		if (project.CompilationOutputInfo.AssemblyPath is not { } path || !File.Exists(path))
+		{
+			return false;
+		}
+
+		try
+		{
+			// Shared with a build that may be writing the file at the same time.
+			using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			using var pe = new PEReader(stream);
+			return pe.HasMetadata && !pe.GetMetadataReader().GetModuleDefinition().Mvid.IsNil;
+		}
+		catch (BadImageFormatException error)
+		{
+			// e.g. truncated by an interrupted emit
+			reporter.Verbose($"The output of {project.Name} is not a valid assembly ({error.GetType().Name}); emitting it again.");
+			return false;
+		}
+		catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+		{
+			// Deleted after the existence check (e.g. a concurrent clean): missing, so it is emitted.
+			reporter.Verbose($"The output of {project.Name} no longer exists ({error.GetType().Name}); emitting it.");
+			return false;
+		}
+		catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+		{
+			// A file that exists but cannot be opened now (e.g. a build is writing it) is kept: rewriting it is the bug D7 prevents.
+			reporter.Verbose($"The output of {project.Name} could not be read ({error.GetType().Name}); keeping it as the baseline.");
+			return true;
+		}
 	}
 
 	// Synthesized for a compiler exception during the EnC emit, which completes the pass as a rude edit.

@@ -112,8 +112,10 @@ Everything else is dropped, notably:
 - `UnoHotReloadRuntimeIdentifier` — dropped. **Known-limitation note**: the Rider
   2024.3 + Android scenario where the app was built with `RuntimeIdentifier` +
   `AppendRuntimeIdentifierToOutputPath` (RID-suffixed output paths) loses the exact
-  baseline-path match and falls back to baseline re-emission at init (relies on
-  deterministic compilation for module identity). Revisit if field reports come back.
+  baseline-path match and falls back to baseline re-emission at init. That fallback does
+  **not** keep the module identity (see D7: the emit's PDB format and compilation differ
+  from the build's, so the MVID changes); the RID-specific baseline alignment of spec 051
+  is what re-points the baseline in that case.
 - `BuildingInsideVisualStudio`, `LangName`, `LangID`, `DevEnvDir`,
   `UseHostCompilerIfAvailable`, `DefineExplicitDefaults`,
   `VSIDEResolvedNonMSBuildProjectOutputs` — VS session echoes; telemetry-only in
@@ -178,9 +180,10 @@ fail the init on filtering itself.
 ### D4 — `UnoHotReloadRuntimeIdentifier` retirement
 
 Covered in D2. Recorded here as its own decision per review: the property is flushed, the
-Rider/Android RID-in-output-path scenario is documented as a known limitation (baseline
-re-emission + deterministic-build assumption), and no replacement mechanism is introduced
-in this spec.
+Rider/Android RID-in-output-path scenario is documented as a known limitation, and no
+replacement mechanism is introduced in this spec. (The original note assumed a re-emitted
+baseline keeps its module identity through deterministic compilation; D7 records why it does
+not, and spec 051 covers the RID-specific path.)
 
 ### D5 — `TryGetTargetFramework` resolver
 
@@ -210,6 +213,63 @@ Init-time logging (all at info/debug level, one warning/error path):
 - the applied global-properties whitelist,
 - warning on keep-all fallback; explicit error when the head project itself cannot be
   found in the loaded solution.
+
+### D7 — Initial emit-check keeps built outputs
+
+The initial emit-check (D3 step 4) exists because Roslyn EnC needs a baseline assembly on
+disk for every project of the snapshot: a project with no output is treated as *not built*.
+It must **only fill that gap**:
+
+- emit the projects whose `CompilationOutputInfo.AssemblyPath` does not exist, and **no
+  other project**;
+- never rewrite an output that is already on disk. That file is what the running app (or
+  the build that produced it) was compiled from; its MVID is the module identity the client
+  matches deltas against (`HotReloadAgent`: `moduleId == delta.ModuleId`).
+
+Rewriting a built output breaks the session silently: the emit uses
+`DebugInformationFormat.Embedded` and the workspace compilation, so the rewritten head gets
+a new MVID; EnC takes it as the baseline; every delta then names a module the app never
+loaded; the client finds no assembly, resolves no updated types and ignores the update
+("Invalid metadata update, ignore it"). Nothing errors on either side.
+
+Unbuilt projects are common even with D3 in place: when the head has a single flavor the
+filter takes its fast path and keeps the whole solution, so a test project, a second head or
+the other target-framework flavors of a multi-targeted library (never built by
+`dotnet run -f <one tfm>`) are still present. D7 does not depend on why a project is missing.
+
+**What D7 does not change or cover:**
+
+- `forceEmitCompilationOutput` keeps emitting every project. A host that builds its own
+  baseline (for example an in-browser build with no MSBuild output on disk) passes it so the
+  baseline is the module it just produced; that path is unaffected.
+- An output that exists but is not a valid assembly (no PE / metadata, e.g. truncated by an
+  interrupted emit) counts as missing and is emitted. An output that exists but cannot be
+  opened right now (an I/O or access error, e.g. a build writing it) is **kept**: treating it as
+  missing would rewrite a real build output, which is the defect D7 removes. It is opened with
+  read/write/delete sharing so a concurrent build is not blocked.
+- A built output whose sources changed afterwards is kept on purpose: the baseline must be the
+  module the app runs, because the client applies a delta only to the module whose MVID it
+  names. (EnC diffs later edits against the workspace snapshot taken when the session starts, so
+  edits made between the build and that snapshot are not sent either way; rebuilding the app is
+  what picks them up.)
+- A kept output's baseline PDB is the one beside it, read by EnC on the first edit of that
+  module.
+- Projects added to the solution later (`TemporarySolutionAddDetector`) are not part of the
+  initial emit-check.
+- A project emitted here lands in its `obj/` like before; a later MSBuild build may consider
+  it up to date. That was already the case and is not addressed.
+
+**Diagnostics:** the init reports, at Output level through the tracker, the names of the
+projects it emitted (names only, never paths), and at Verbose level an output it found invalid or
+could not open. Nothing is reported when every output exists and is readable.
+
+Spec 051 (baseline identity handshake) covers the general case of a baseline whose MVID is not
+the loaded module; this re-emission was one concrete cause of it.
+
+**Considered and deferred:** applying D3's reachability reduction in the single-flavor fast
+path would remove most unbuilt projects from the snapshot, but it changes what compile-error
+checks and file-add detection see; it is tracked separately (#27787). D7 is needed either way,
+since a reachable project can be unbuilt too.
 
 ---
 
@@ -245,6 +305,7 @@ Other compatibility notes:
 | `Uno.UI.RemoteControl.Server.Processors/Uno.Roslyn/MsBuild/CompilationWorkspaceProvider.cs` | Global-property whitelist (D2); returns the raw `MSBuildWorkspace` with no target-framework knowledge (the caller filters). |
 | `Uno.HotReload/Utils/RoslynExtensions.TargetFrameworkFiltering.cs` | D3 filter logic: `FilterHeadProjectTargetFramework`, descriptor matching, reachability-based snapshot reduction, diagnostics (D6). |
 | `Uno.HotReload/HotReloadManager.cs`, `Microsoft/WatchHotReloadService.uno.cs`, `Utils/RoslynExtensions.Emit.cs` | Operate exclusively on the filtered `Solution` (workspace kept for services/dispose only); the `Workspace`-based `CreateAsync` overloads are removed. |
+| `Uno.HotReload/HotReloadManager.cs`, `Utils/RoslynExtensions.Emit.cs` (D7) | The initial emit-check emits only the projects without an output assembly; existing outputs are left untouched. |
 | `Uno.HotReload/Diffing/TemporarySolutionAddDetector.cs` | Renamed from `TemporaryWorkspaceAddDetector`; operates on the (already-filtered) `Solution` returned by the shared provider. |
 | `Uno.HotReload/Utils/` (phase 2) | `RoslynExtensions.TryGetTargetFramework` promoted from tests (D5). |
 | `Uno.UI.RemoteControl/buildTransitive/Uno.WinUI.DevServer.props` | **Untouched** (old-server compatibility); cleanup deferred. |
@@ -272,6 +333,15 @@ Other compatibility notes:
   `TargetFramework` → same outcome via fallback; with neither → keep-all + warning asserted.
 - Roslyn-behavior canary: guard F1 (per-TFM enumeration rule) so a Roslyn upgrade changing
   the loader's contract is caught by tests, not by users.
+
+**Unit (`Uno.HotReload.Tests`, D7):**
+
+- Two-project solution, one built with a known MVID and one never built: creating the manager
+  emits the missing one and leaves the built file byte-identical.
+- An edit of the built project after that init yields a delta whose `ModuleId` is the built
+  MVID (the one the app loaded).
+- An invalid output is emitted again; an output that cannot be opened is kept; the init names
+  only the emitted projects; a forced emit still rewrites every output.
 
 **Manual QA:**
 
