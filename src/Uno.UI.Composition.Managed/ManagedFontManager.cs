@@ -217,6 +217,7 @@ internal sealed class ManagedFontProvider : IFontProvider
 	private ManagedFont? Load(FaceEntry face, float fontSize, in VariationPosition position)
 	{
 		var key = (face.Path, face.TtcIndex, fontSize, position);
+		ManagedFontFile? file;
 		lock (_gate)
 		{
 			if (_loaded.TryGetValue(key, out var cached))
@@ -229,29 +230,50 @@ internal sealed class ManagedFontProvider : IFontProvider
 				return null;
 			}
 
-			try
-			{
-				if (!_files.TryGetValue(face.Path, out var file))
-				{
-					file = new ManagedFontFile(File.ReadAllBytes(face.Path));
-				}
+			_files.TryGetValue(face.Path, out file);
+		}
 
-				if (ManagedFont.TryCreate(file.GetFace(face.TtcIndex), fontSize, position, out var font))
-				{
-					_files[face.Path] = file;
-					_loaded[key] = font;
-					return font;
-				}
-			}
-			catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+		// Read outside the lock, so that a slow disk doesn't hold up the lookups of other threads.
+		file ??= ReadFile(face.Path);
+
+		lock (_gate)
+		{
+			// Another thread may have loaded the same font in the meantime.
+			if (_loaded.TryGetValue(key, out var loaded))
 			{
-				if (this.Log().IsEnabled(LogLevel.Warning))
-				{
-					this.Log().Warn($"The font file '{face.Path}' can't be read, so it is skipped: {e.Message}");
-				}
+				return loaded;
+			}
+
+			if (_files.TryGetValue(face.Path, out var shared))
+			{
+				file = shared;
+			}
+
+			if (file is not null && ManagedFont.TryCreate(file.GetFace(face.TtcIndex), fontSize, position, out var font))
+			{
+				_files[face.Path] = file;
+				_loaded[key] = font;
+				return font;
 			}
 
 			_unusableFaces.Add((face.Path, face.TtcIndex));
+			return null;
+		}
+	}
+
+	private ManagedFontFile? ReadFile(string path)
+	{
+		try
+		{
+			return new ManagedFontFile(File.ReadAllBytes(path));
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+		{
+			if (this.Log().IsEnabled(LogLevel.Warning))
+			{
+				this.Log().Warn($"The font file '{path}' can't be read, so it is skipped: {e.Message}");
+			}
+
 			return null;
 		}
 	}
