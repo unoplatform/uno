@@ -13,6 +13,28 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation;
 public class Given_Storyboard
 {
 	[TestMethod]
+	public async Task When_Target_Set_On_Storyboard_Then_Children_Animate_It()
+	{
+		var target = new Border { Width = 50, Height = 50 };
+		await UITestHelper.Load(target);
+
+		var animation = new DoubleAnimation { To = 0.5, Duration = TimeSpan.FromMilliseconds(50) };
+		Storyboard.SetTargetProperty(animation, "Opacity");
+		var storyboard = new Storyboard { Children = { animation } };
+		Storyboard.SetTarget(storyboard, target);
+
+		try
+		{
+			storyboard.Begin();
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(target.Opacity - 0.5) < 0.01, message: "The child animation did not use the storyboard's target.");
+		}
+		finally
+		{
+			storyboard.Stop();
+		}
+	}
+
+	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24600")]
 	public async Task When_Begin_Again_After_Local_Value_Animated_Value_Wins()
 	{

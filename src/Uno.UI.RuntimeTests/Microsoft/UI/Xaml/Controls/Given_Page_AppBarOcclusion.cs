@@ -4,7 +4,9 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
+using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
+using Windows.UI.ViewManagement;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
@@ -27,11 +29,6 @@ public class Given_Page_AppBarOcclusion
 	private const double MinimalHeight = 24;
 
 	private const double Tolerance = 0.5;
-
-	/// <summary>How many consecutive idle rounds must report the same bar heights before we believe them.</summary>
-	private const int RequiredStableRounds = 3;
-
-	private const int MaxSettleRounds = 100;
 
 	[TestMethod]
 	[RequiresFullWindow]
@@ -268,6 +265,109 @@ public class Given_Page_AppBarOcclusion
 		}
 	}
 
+	[TestMethod]
+	[RequiresFullWindow]
+	public async Task When_AppBars_Taller_Than_Page_Then_Content_Gets_No_Height()
+	{
+		var (page, content) = await SetupPageAsync();
+
+		try
+		{
+			page.Frame.Height = 60;
+			page.TopAppBar = CreateAppBar(AppBarClosedDisplayMode.Compact);
+			page.BottomAppBar = CreateAppBar(AppBarClosedDisplayMode.Compact);
+			await WaitForAppBarsSettledAsync(page);
+
+			Assert.AreEqual(60, page.ActualHeight, Tolerance, "Page height");
+			Assert.AreEqual(0, content.ActualHeight, Tolerance, "Content height");
+		}
+		finally
+		{
+			await CleanupAsync();
+		}
+	}
+
+	[TestMethod]
+	[RequiresFullWindow]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Win32)]
+	public async Task When_Window_Resized_Then_Docked_AppBars_Follow()
+	{
+		var (page, content) = await SetupPageAsync();
+		var appWindow = TestServices.WindowHelper.CurrentTestWindow.AppWindow;
+		var originalSize = appWindow.Size;
+
+		try
+		{
+			page.TopAppBar = CreateAppBar(AppBarClosedDisplayMode.Compact);
+			page.BottomAppBar = CreateAppBar(AppBarClosedDisplayMode.Compact);
+			await VerifyContentBoundsAsync(page, content, topInset: CompactHeight, totalInset: 2 * CompactHeight);
+			VerifyAppBarsFillPageEdges(page);
+
+			foreach (var delta in new[] { -150, 0 })
+			{
+				var previousWidth = page.ActualWidth;
+				appWindow.Resize(new() { Width = originalSize.Width + delta, Height = originalSize.Height + delta });
+				await TestServices.WindowHelper.WaitFor(() => page.ActualWidth != previousWidth, message: "The page did not follow the window.");
+
+				await VerifyContentBoundsAsync(page, content, topInset: CompactHeight, totalInset: 2 * CompactHeight);
+				VerifyAppBarsFillPageEdges(page);
+			}
+		}
+		finally
+		{
+			appWindow.Resize(originalSize);
+			await CleanupAsync();
+		}
+	}
+
+#if HAS_UNO // WinUI can only read the bounds mode of a CoreWindow's ApplicationView, which desktop apps do not have.
+	[TestMethod]
+	[RequiresFullWindow]
+	public async Task When_UseCoreWindow_Then_No_Space_Is_Reserved()
+	{
+		var (page, content) = await SetupPageAsync();
+
+		if (page.XamlRoot.HostWindow is not { } window)
+		{
+			await CleanupAsync();
+			Assert.Inconclusive("The page is not hosted in a window.");
+			return;
+		}
+
+		var applicationView = ApplicationView.GetForWindowId(window.AppWindow.Id);
+		var originalMode = applicationView.DesiredBoundsMode;
+
+		try
+		{
+			applicationView.SetDesiredBoundsMode(ApplicationViewBoundsMode.UseCoreWindow);
+			page.TopAppBar = CreateAppBar(AppBarClosedDisplayMode.Compact);
+			page.InvalidateMeasure();
+			await VerifyContentBoundsAsync(page, content, topInset: 0, totalInset: 0);
+
+			applicationView.SetDesiredBoundsMode(ApplicationViewBoundsMode.UseVisible);
+			page.InvalidateMeasure();
+			await VerifyContentBoundsAsync(page, content, topInset: CompactHeight, totalInset: CompactHeight);
+		}
+		finally
+		{
+			applicationView.SetDesiredBoundsMode(originalMode);
+			await CleanupAsync();
+		}
+	}
+#endif
+
+	private static void VerifyAppBarsFillPageEdges(Page page)
+	{
+		var pageOrigin = page.TransformToVisual(null).TransformPoint(default);
+		var topOrigin = page.TopAppBar.TransformToVisual(null).TransformPoint(default);
+		var bottomOrigin = page.BottomAppBar.TransformToVisual(null).TransformPoint(default);
+
+		Assert.AreEqual(page.ActualWidth, page.TopAppBar.ActualWidth, Tolerance, "Top bar width");
+		Assert.AreEqual(page.ActualWidth, page.BottomAppBar.ActualWidth, Tolerance, "Bottom bar width");
+		Assert.AreEqual(pageOrigin.Y, topOrigin.Y, Tolerance, "Top bar Y");
+		Assert.AreEqual(pageOrigin.Y + page.ActualHeight, bottomOrigin.Y + page.BottomAppBar.ActualHeight, Tolerance, "Bottom bar bottom edge");
+	}
+
 	private static async Task<(Page page, Border content)> SetupPageAsync()
 	{
 		var page = TestServices.WindowHelper.SetupSimulatedAppPage();
@@ -297,32 +397,19 @@ public class Given_Page_AppBarOcclusion
 		=> new AppBar { ClosedDisplayMode = closedDisplayMode };
 
 	/// <summary>
-	/// A docked bar is created, templated and measured across several layout passes, and a single
-	/// WaitForIdle can return while it still reports 0x0 - which reads exactly like "no bar" and
-	/// would let the zero-inset cases pass vacuously. Pump idle until both bars' heights hold still.
+	/// On WinUI, idle can be reached before the layout tick that loads a docked bar, so wait for the bars
+	/// themselves. Loading or resizing one then invalidates the page, which takes one more layout pass.
 	/// </summary>
 	private static async Task WaitForAppBarsSettledAsync(Page page)
 	{
-		var previousTop = double.NegativeInfinity;
-		var previousBottom = double.NegativeInfinity;
-		var stableRounds = 0;
+		await TestServices.WindowHelper.WaitFor(
+			() => page.TopAppBar?.IsLoaded != false && page.BottomAppBar?.IsLoaded != false,
+			timeoutMS: 5000,
+			message: "The docked app bars were not loaded.");
 
-		for (var attempt = 0; attempt < MaxSettleRounds && stableRounds < RequiredStableRounds; attempt++)
-		{
-			await TestServices.WindowHelper.WaitForIdle();
-
-			var top = ClosedHeightOf(page.TopAppBar);
-			var bottom = ClosedHeightOf(page.BottomAppBar);
-
-			stableRounds = top == previousTop && bottom == previousBottom ? stableRounds + 1 : 0;
-			previousTop = top;
-			previousBottom = bottom;
-		}
-
-		// -1 while a bar exists but has not been loaded yet, so an unmeasured bar can never be
-		// mistaken for the settled zero that "no bar at all" produces.
-		static double ClosedHeightOf(AppBar bar)
-			=> bar is null ? 0 : bar.IsLoaded ? bar.ActualHeight : -1;
+		page.UpdateLayout();
+		await TestServices.WindowHelper.WaitForIdle();
+		page.UpdateLayout();
 	}
 
 	/// <summary>
