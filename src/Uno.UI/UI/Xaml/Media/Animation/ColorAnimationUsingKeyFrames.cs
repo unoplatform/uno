@@ -408,8 +408,47 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		private protected override void OnThemeChanged()
 		{
-			// Value may have changed
+			// The key frames may hold the values of the new theme by now.
 			_finalValue = FindFinalValue() ?? default;
+
+			if (State is TimelineState.Active or TimelineState.Paused && RetargetAnimators())
+			{
+				SetValue(_currentAnimator.AnimatedValue);
+			}
+			else if (State is TimelineState.Active or TimelineState.Filling)
+			{
+				SetValue(_finalValue);
+			}
+		}
+
+		/// <summary>
+		/// Gives the animators the current key frame values, keeping their progress.
+		/// </summary>
+		/// <returns>False if the current animator has no progress to keep.</returns>
+		// MUX Reference: CAnimation::NotifyThemeChangedCore (animation.cpp:1030-1050), which ticks the timeline again
+		// at its unchanged clock, so the value is recomputed from the updated key frames.
+		private bool RetargetAnimators()
+		{
+			if (_currentAnimator is not CPUBoundAnimator<ColorOffset>)
+			{
+				return false;
+			}
+
+			ColorOffset? fromValue = null; // The first animator starts from the value of the target, which stays.
+			var index = 0;
+			foreach (var keyFrame in KeyFrameOrdering.ByKeyTime(KeyFrames, k => k.KeyTime.TimeSpan))
+			{
+				if (index == _animators.Count)
+				{
+					break;
+				}
+
+				var toValue = (ColorOffset)keyFrame.Value;
+				(_animators[index++] as CPUBoundAnimator<ColorOffset>)?.Retarget(fromValue, toValue);
+				fromValue = toValue;
+			}
+
+			return true;
 		}
 
 		partial void OnFrame(IValueAnimator currentAnimator);
