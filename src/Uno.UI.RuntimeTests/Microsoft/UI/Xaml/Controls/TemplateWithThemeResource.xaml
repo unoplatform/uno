@@ -1,0 +1,10 @@
+﻿<ResourceDictionary x:Class="Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml.Controls.TemplateWithThemeResource"
+					xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+	<SolidColorBrush x:Key="ProbeBrush" Color="#FFFF0000" />
+
+	<ControlTemplate x:Key="ProbeTemplate" TargetType="ContentControl">
+		<Border Width="20" Height="20" Background="{ThemeResource ProbeBrush}" />
+	</ControlTemplate>
+</ResourceDictionary>
