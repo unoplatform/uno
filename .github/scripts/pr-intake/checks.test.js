@@ -192,6 +192,11 @@ test('forbidden-files: flags stray files unless removed', () => {
 	assert.equal(forbiddenFiles.evaluate(ctx({ files: ['.claude/settings.local.json'] })).status, 'fail');
 });
 
+test('forbidden-files: a file name cannot inject Markdown', () => {
+	const { summary } = forbiddenFiles.evaluate(ctx({ files: ['x`](https://evil.example) .user'] }));
+	assert.equal(summary, '`` x`](https://evil.example) .user `` (IDE user settings)');
+});
+
 test('public-api-docs: detects added public types and members', () => {
 	const patch = [
 		'@@ -1,3 +1,9 @@',

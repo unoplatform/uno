@@ -7,6 +7,7 @@ const { emptyState, parseState, serializeState, isDashboardComment, DASHBOARD_MA
 const { CHECKS } = require('./checks');
 const { COMMANDS, parseCommands, applyCommands, tokenize } = require('./commands');
 const { renderDashboard, renderCommandReply, sanitize } = require('./render');
+const { code, text } = require('./markdown');
 
 const check = (id, status, extra = {}) => ({ id, title: id.toUpperCase(), evaluate: () => ({ status, summary: `${id} ${status}` }), ...extra });
 
@@ -167,6 +168,29 @@ test('renderCommandReply and sanitize neutralize mentions and HTML', () => {
 	assert.equal(sanitize('hi @team <img>\nnext'), 'hi @​team &lt;img&gt; next');
 	const reply = renderCommandReply([{ ok: false, command: '/intake ignore @x', message: 'Nope' }], '/intake');
 	assert.match(reply, /⚠️ `\/intake ignore @​x`: Nope/);
+});
+
+test('code: untrusted text cannot leave the code span', () => {
+	assert.equal(code('a.cs'), '`a.cs`');
+	assert.equal(code('x`](https://evil.example) .user'), '`` x`](https://evil.example) .user ``');
+	assert.equal(code('a``b`c'), '``` a``b`c ```');
+	assert.equal(code('a\nb'), '`a b`');
+});
+
+test('text: untrusted text cannot start Markdown', () => {
+	assert.equal(text('[a](b) ![c](d) `e` *f* _g_ h|i \\'), '&#91;a&#93;(b) !&#91;c&#93;(d) &#96;e&#96; &#42;f&#42; &#95;g&#95; h&#124;i &#92;');
+});
+
+test('user text in the dashboard and replies stays text', () => {
+	const evil = '[click](https://evil.example)';
+	const results = [{ id: 'title', title: 'T', help: '', status: 'fail', summary: '', draftOnFail: true, waiver: { reason: evil, by: 'bob', at: 't' } }];
+	const decision = decide([{ ...results[0], waiver: null }], { enforce: true, isDraft: false });
+	assert.ok(!renderDashboard({ results, decision, state: emptyState(), enforce: true, draftError: evil, trigger: '/intake' }).includes(evil));
+
+	const { outcomes } = apply(`/intake ignore "\`${evil}" "x"`, { isAuthor: true, isWriter: false });
+	const reply = renderCommandReply(outcomes, '/intake');
+	assert.ok(reply.includes('`` /intake ignore "`[click]'), reply);
+	assert.ok(reply.includes('Unknown check `` `[click]'), reply);
 });
 
 test('renderDashboard escapes pipes and backslashes so rows stay single cells', () => {
