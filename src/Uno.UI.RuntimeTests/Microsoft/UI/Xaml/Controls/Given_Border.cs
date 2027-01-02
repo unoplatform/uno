@@ -315,6 +315,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				CornerRadius = new CornerRadius(10),
 			};
 
+			using var reset = UITestHelper.ResetWindowContent();
 			await UITestHelper.Load(SUT);
 			// Renders once with the brush, at the initial size.
 			await UITestHelper.ScreenShot(SUT);
