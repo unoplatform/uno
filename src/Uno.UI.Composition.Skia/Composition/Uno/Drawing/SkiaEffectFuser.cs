@@ -130,7 +130,16 @@ internal sealed class SkiaEffectFuser
 					}
 
 					_isSource = false;
-					return SKImageFilter.CreateColorFilter(SKColorFilter.CreateLumaColor(), source, bounds);
+					// CreateLumaColor multiplies by the source alpha; WinUI ignores it.
+					// A color matrix is applied to unpremultiplied colors, so the
+					// alpha row below gives plain luminance as alpha.
+					return SKImageFilter.CreateColorFilter(SKColorFilter.CreateColorMatrix(new float[]
+					{
+						0, 0, 0, 0, 0,
+						0, 0, 0, 0, 0,
+						0, 0, 0, 0, 0,
+						0.2126f, 0.7152f, 0.0722f, 0, 0,
+					}), source, bounds);
 				}
 
 			case ContrastEffectNode contrast:

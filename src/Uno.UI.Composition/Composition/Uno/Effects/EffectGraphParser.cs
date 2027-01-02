@@ -222,10 +222,12 @@ internal static class EffectGraphParser
 			case EffectType.HueRotationEffect:
 				{
 					var (angleValue, angleMapping) = PropM("Angle");
+					// MathF.Cos/Sin take radians. RadiansToDegrees means the
+					// stored angle already is radians; Direct means degrees.
 					var angle = (float)angleValue;
-					if (angleMapping == GraphicsEffectPropertyMapping.RadiansToDegrees)
+					if (angleMapping != GraphicsEffectPropertyMapping.RadiansToDegrees)
 					{
-						angle *= 180.0f / MathF.PI;
+						angle *= MathF.PI / 180.0f;
 					}
 
 					return new ColorMatrixEffectNode(Src(0), new[]

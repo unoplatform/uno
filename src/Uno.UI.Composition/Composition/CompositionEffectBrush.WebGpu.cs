@@ -181,7 +181,7 @@ public partial class CompositionEffectBrush
 	{
 		e.GetNamedPropertyMapping("Angle", out uint idx, out GraphicsEffectPropertyMapping mapping);
 		float angle = (float)(e.GetProperty(idx) ?? 0f);
-		if (mapping == GraphicsEffectPropertyMapping.RadiansToDegrees) { angle *= 180f / MathF.PI; }
+		if (mapping != GraphicsEffectPropertyMapping.RadiansToDegrees) { angle *= MathF.PI / 180f; }
 		float c = MathF.Cos(angle), s = MathF.Sin(angle);
 		return new float[]
 		{
