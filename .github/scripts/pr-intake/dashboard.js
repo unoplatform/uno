@@ -15,6 +15,13 @@ function isExempt(user, config) {
 	return user?.type === 'Bot' || config.exemptAuthors.includes(user?.login);
 }
 
+function parsePullNumber(value) {
+	if (!/^[1-9]\d*$/.test(value ?? '')) {
+		throw new Error(`Not a PR number: ${value}`);
+	}
+	return Number(value);
+}
+
 /** PR numbers affected by the triggering event. */
 async function resolvePullNumbers({ github, context, env }) {
 	const { owner, repo } = context.repo;
@@ -37,10 +44,12 @@ async function resolvePullNumbers({ github, context, env }) {
 				q: `repo:${owner}/${repo} is:pr is:open ${payload.check_run.head_sha}`,
 				per_page: 10,
 			});
-			return data.items.map(i => i.number);
+			// Search also finds PRs that only mention the SHA.
+			const heads = await Promise.all(data.items.map(i => github.rest.pulls.get({ owner, repo, pull_number: i.number })));
+			return heads.filter(({ data: pr }) => pr.head.sha === payload.check_run.head_sha).map(({ data: pr }) => pr.number);
 		}
 		case 'workflow_dispatch':
-			return env.PR_NUMBER ? [Number(env.PR_NUMBER)] : [];
+			return [parsePullNumber(env.PR_NUMBER)];
 		default:
 			return [];
 	}
@@ -112,6 +121,20 @@ async function convertToDraft({ github, pr }) {
 	);
 }
 
+/**
+ * Comments with commands that no run has handled yet, oldest first. Not just the triggering one: GitHub keeps
+ * a single queued run per concurrency group, so the run of an earlier comment may have been replaced.
+ */
+function unhandledCommands({ comments, state, context, botLogin, trigger }) {
+	const own = context.eventName === 'issue_comment' ? [context.payload.comment] : [];
+	const byId = new Map([...own, ...comments].map(c => [c.id, c]));
+	return [...byId.values()]
+		.filter(c => c.id > (state.lastCommandId ?? 0) && c.user?.type !== 'Bot' && c.user?.login !== botLogin)
+		.sort((a, b) => a.id - b.id)
+		.map(c => ({ comment: c, parsed: parseCommands(c.body, trigger) }))
+		.filter(c => c.parsed.length > 0);
+}
+
 /** Builds the context object passed to every check's `evaluate`. */
 async function buildContext({ github, owner, repo, pr, config }) {
 	const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: pr.number, per_page: 100 });
@@ -166,20 +189,19 @@ async function processPull({ github, context, core, number, options }) {
 	const existing = comments.find(c => isDashboardComment(c) || (botLogin && c.user?.login === botLogin && c.body?.includes('pr-intake:dashboard')));
 	const state = parseState(existing?.body);
 
-	let commandOutcomes = [];
-	const comment = context.eventName === 'issue_comment' ? context.payload.comment : null;
-	if (comment && comment.user?.type !== 'Bot') {
-		const parsed = parseCommands(comment.body, config.commandTrigger);
-		if (parsed.length > 0) {
-			const access = await actorAccess({ github, owner, repo, login: comment.user.login, pr });
-			commandOutcomes = applyCommands(parsed, { commands, checks, state, actor: comment.user.login, actorAccess: access, now, trigger: config.commandTrigger });
-		}
-	}
-
-	// A completed CI run only refreshes an existing dashboard, so it never races the PR event creating one.
+	// The PR event creates the dashboard; a completed CI run only refreshes it.
 	if (!existing && context.eventName === 'check_run') {
 		core.info(`#${number} has no dashboard yet, skipping.`);
 		return null;
+	}
+
+	const handled = [];
+	for (const { comment, parsed } of unhandledCommands({ comments, state, context, botLogin, trigger: config.commandTrigger })) {
+		const actor = comment.user.login;
+		const access = await actorAccess({ github, owner, repo, login: actor, pr });
+		const outcomes = applyCommands(parsed, { commands, checks, state, actor, actorAccess: access, now, trigger: config.commandTrigger });
+		state.lastCommandId = comment.id;
+		handled.push({ comment, outcomes, known: access.isAuthor || access.isWriter });
 	}
 
 	const ctx = await buildContext({ github, owner, repo, pr, config });
@@ -214,11 +236,12 @@ async function processPull({ github, context, core, number, options }) {
 		});
 	}
 
-	if (comment && commandOutcomes.length > 0) {
-		if (commandOutcomes.every(o => o.ok)) {
+	for (const { comment, outcomes, known } of handled) {
+		if (outcomes.every(o => o.ok)) {
 			await github.rest.reactions.createForIssueComment({ owner, repo, comment_id: comment.id, content: '+1' });
-		} else {
-			await github.rest.issues.createComment({ owner, repo, issue_number: number, body: renderCommandReply(commandOutcomes, config.commandTrigger) });
+		} else if (known) {
+			// Anyone can comment, so others get no reply: the bot must not amplify spam.
+			await github.rest.issues.createComment({ owner, repo, issue_number: number, body: renderCommandReply(outcomes, config.commandTrigger) });
 		}
 	}
 
@@ -228,8 +251,9 @@ async function processPull({ github, context, core, number, options }) {
 }
 
 /**
- * Entry point for actions/github-script.
- * Env: PR_INTAKE_ENFORCE ('true' to convert PRs to draft), PR_INTAKE_BOT_LOGIN (optional, when the token is not a bot), PR_NUMBER (workflow_dispatch).
+ * Entry point for actions/github-script; handles one PR. Two runs for the same PR must not overlap, since the
+ * dashboard comment holds the state: the workflow serializes them.
+ * Env: PR_NUMBER, PR_INTAKE_ENFORCE ('true' to convert PRs to draft), PR_INTAKE_BOT_LOGIN (optional, when the token is not a bot).
  */
 async function run({ github, context, core, env = process.env, overrides = {} }) {
 	const options = {
@@ -242,12 +266,7 @@ async function run({ github, context, core, env = process.env, overrides = {} })
 		now: new Date().toISOString(),
 		...overrides,
 	};
-	const numbers = await resolvePullNumbers({ github, context, env });
-	const outcomes = [];
-	for (const number of numbers) {
-		outcomes.push(await processPull({ github, context, core, number, options }));
-	}
-	return outcomes;
+	return processPull({ github, context, core, number: parsePullNumber(env.PR_NUMBER), options });
 }
 
 module.exports = { run, resolvePullNumbers, buildContext, isExempt };
