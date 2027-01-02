@@ -26,18 +26,9 @@ namespace Uno.UI.Runtime.AppleUIKit;
 /// Native touches are already scoped to the window's own <see cref="TopViewLayer"/>, so this must not be a
 /// process-wide singleton, or every window's pointer manager would observe every other window's touches.
 /// </summary>
-internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSource
+internal sealed partial class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSource
 {
 #if __IOS__
-	// Multiplier for converting trackpad translation (pts/frame) to WinUI MouseWheelDelta.
-	// With DisableAnimation:true in PointerWheelScroll (see ScrollContentPresenter.cs),
-	// each event directly moves the scroll by: round(delta * scrollPerNotch / 120),
-	// where delta is the trackpad translation (pts/frame) multiplied by ScrollWheelDeltaMultiplier.
-	// A value of -1 yields a near 1:1 ratio between physical trackpad pts and logical scroll pts
-	// (for a typical viewport where scrollPerNotch ≈ 120). Using a large value like -60 over-amplifies
-	// because GetScrollWheelDelta already normalizes by the 120-notch baseline.
-	// Inertia uses the same multiplier (velocity / InertiaVelocityScale * this) for a seamless handoff.
-	private const int ScrollWheelDeltaMultiplier = -1;
 	// Approximate iOS logical pts reported by UIPanGestureRecognizer per one discrete mouse-wheel notch.
 	// Used to normalize discrete scroll events to the WinUI standard of 120 units/notch, so that
 	// GetScrollWheelDelta produces the same per-notch scroll distance as on Windows.
@@ -69,8 +60,9 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 	private double _inertiaPendingY;
 	private double _lastGestureEndTime;
 	private double _gestureBeganTime;
-	private CGPoint _cachedScrollLocation;
-	private bool _gestureIsNaturalScrolling;
+	private Point _scrollPosition;
+	private VirtualKeyModifiers _scrollModifiers;
+	private bool _isScrollReversed;
 	private double _activeScrollPendingX;
 	private double _activeScrollPendingY;
 #endif
@@ -87,13 +79,15 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 
 	public bool HasCapture => false;
 
+#if !__IOS__
 	public Point PointerPosition => default;
 
-	public CoreCursor PointerCursor
+	public CoreCursor? PointerCursor
 	{
 		get => new(CoreCursorType.Arrow, 0);
 		set { }
 	}
+#endif
 
 	public void SetPointerCapture()
 	{
@@ -120,12 +114,12 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 
 			foreach (UITouch touch in touches)
 			{
-				if (IsRemoteTouch(touch))
+				if (IsRemoteTouch(touch) || TryHandleMouseTouch(source, touch, evt))
 				{
 					continue;
 				}
 
-				var args = CreatePointerEventArgs(source, touch);
+				var args = CreatePointerEventArgs(source, touch, evt);
 
 				TraceSingle(args);
 
@@ -149,12 +143,12 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 
 			foreach (UITouch touch in touches)
 			{
-				if (IsRemoteTouch(touch))
+				if (IsRemoteTouch(touch) || TryHandleMouseTouch(source, touch, evt))
 				{
 					continue;
 				}
 
-				var args = CreatePointerEventArgs(source, touch);
+				var args = CreatePointerEventArgs(source, touch, evt);
 
 				TraceSingle(args);
 
@@ -178,12 +172,12 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 
 			foreach (UITouch touch in touches)
 			{
-				if (IsRemoteTouch(touch))
+				if (IsRemoteTouch(touch) || TryHandleMouseTouch(source, touch, evt))
 				{
 					continue;
 				}
 
-				var args = CreatePointerEventArgs(source, touch);
+				var args = CreatePointerEventArgs(source, touch, evt);
 
 				TraceSingle(args);
 
@@ -207,12 +201,12 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 
 			foreach (UITouch touch in touches)
 			{
-				if (IsRemoteTouch(touch))
+				if (IsRemoteTouch(touch) || TryHandleMouseTouch(source, touch, evt))
 				{
 					continue;
 				}
 
-				var args = CreatePointerEventArgs(source, touch);
+				var args = CreatePointerEventArgs(source, touch, evt);
 
 				TraceSingle(args);
 
@@ -229,22 +223,20 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 	}
 
 #if __IOS__
-	internal void HandleScrollFromGesture(UIView source, UIPanGestureRecognizer gesture, bool isNaturalScrollingEnabled, bool isDiscreteScroll)
+	internal void HandleScrollFromGesture(UIView source, UIPanGestureRecognizer gesture, bool isReversed, bool isDiscreteScroll)
 	{
 		try
 		{
-			if (!UIDevice.CurrentDevice.CheckSystemVersion(13, 4))
-			{
-				return;
-			}
+			_scrollModifiers = VirtualKeyHelper.FromModifierFlags(gesture.ModifierFlags);
+			_isScrollReversed = isReversed;
 
 			if (isDiscreteScroll)
 			{
-				HandleDiscreteScroll(source, gesture, isNaturalScrollingEnabled);
+				HandleDiscreteScroll(source, gesture);
 			}
 			else
 			{
-				HandleContinuousScroll(source, gesture, isNaturalScrollingEnabled);
+				HandleContinuousScroll(source, gesture);
 			}
 		}
 		catch (Exception e)
@@ -260,18 +252,13 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 	/// On iPadOS a single notch fires Began → Ended with no Changed event,
 	/// so translation is read in both Changed and Ended to cover all cases.
 	/// </summary>
-	private void HandleDiscreteScroll(UIView source, UIPanGestureRecognizer gesture, bool isNaturalScrollingEnabled)
+	private void HandleDiscreteScroll(UIView source, UIPanGestureRecognizer gesture)
 	{
 		switch (gesture.State)
 		{
 			case UIGestureRecognizerState.Began:
 				StopInertiaScrolling();
-				_cachedScrollLocation = gesture.LocationInView(source);
-				_gestureIsNaturalScrolling = isNaturalScrollingEnabled;
-
-				// Pre-position the scroll pointer so the first wheel event
-				// does not trigger a PointerExited/PointerEntered flash.
-				PointerMoved?.Invoke(this, CreateScrollGestureEventArgs(CGPoint.Empty, _cachedScrollLocation, isNaturalScrollingEnabled));
+				BeginScroll(source, gesture);
 				return;
 
 			case UIGestureRecognizerState.Changed:
@@ -286,18 +273,44 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 				// For rapid notches, Changed already called SetTranslation,
 				// so translation here is only the remaining delta.
 				DispatchDiscreteTranslation(gesture.TranslationInView(source));
+				RefreshHover();
 				return;
 		}
 	}
 
 	private void DispatchDiscreteTranslation(CGPoint translation)
 	{
-		var scrollX = (nfloat)((double)translation.X * DiscreteScrollScale);
-		var scrollY = (nfloat)((double)translation.Y * DiscreteScrollScale);
-		if (scrollX != 0 || scrollY != 0)
+		if (_isMouseOver)
 		{
-			PointerWheelChanged?.Invoke(this,
-				CreateScrollGestureEventArgs(new CGPoint(scrollX, scrollY), _cachedScrollLocation, _gestureIsNaturalScrolling));
+			// Unlike a trackpad scroll, a wheel follows the mouse to another element.
+			_scrollPosition = _mousePosition;
+		}
+
+		RaiseWheel(translation.X * DiscreteScrollScale, translation.Y * DiscreteScrollScale, isTouchPad: false);
+	}
+
+	private void BeginScroll(UIView source, UIPanGestureRecognizer gesture)
+	{
+		if (!_isMouseOver)
+		{
+			// The location of the gesture moves along with its translation, but the mouse does not.
+			var location = gesture.LocationInView(source);
+			var translation = gesture.TranslationInView(source);
+			_mousePosition = new Point(location.X - translation.X, location.Y - translation.Y);
+
+			// Avoids a PointerExited/PointerEntered flash on the first wheel event.
+			RaiseMouseMoved();
+		}
+
+		_scrollPosition = _mousePosition;
+	}
+
+	private void RaiseWheel(double translationX, double translationY, bool isTouchPad)
+	{
+		var (delta, isHorizontal) = AppleUIKitWheelDelta.FromTranslation(translationX, translationY, _isScrollReversed);
+		if (delta != 0)
+		{
+			PointerWheelChanged?.Invoke(this, CreateWheelEventArgs(_scrollPosition, delta, isHorizontal, isTouchPad, _scrollModifiers));
 		}
 	}
 
@@ -306,7 +319,7 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 	/// and dispatched once per vsync via a display link to avoid starving the
 	/// render pass. Inertia provides momentum after the gesture ends.
 	/// </summary>
-	private void HandleContinuousScroll(UIView source, UIPanGestureRecognizer gesture, bool isNaturalScrollingEnabled)
+	private void HandleContinuousScroll(UIView source, UIPanGestureRecognizer gesture)
 	{
 		switch (gesture.State)
 		{
@@ -326,12 +339,7 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 				_activeScrollPendingX = 0;
 				_activeScrollPendingY = 0;
 				_gestureBeganTime = CoreAnimation.CAAnimation.CurrentMediaTime();
-				_cachedScrollLocation = gesture.LocationInView(source);
-				_gestureIsNaturalScrolling = isNaturalScrollingEnabled;
-
-				// Pre-position the scroll pointer so the first wheel event
-				// does not trigger a PointerExited/PointerEntered flash.
-				PointerMoved?.Invoke(this, CreateScrollGestureEventArgs(CGPoint.Empty, _cachedScrollLocation, isNaturalScrollingEnabled));
+				BeginScroll(source, gesture);
 				return;
 
 			case UIGestureRecognizerState.Changed:
@@ -350,9 +358,16 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 				return;
 
 			case UIGestureRecognizerState.Ended:
-				_gestureIsNaturalScrolling = isNaturalScrollingEnabled;
 				FlushContinuousScroll();
 				StopActiveScrollDisplayLink();
+				if (_scrollModifiers.HasFlag(VirtualKeyModifiers.Control))
+				{
+					// A zoom stops with the fingers.
+					StopInertiaScrolling();
+					RefreshHover();
+					return;
+				}
+
 				// If the gesture lasted longer than the rapid-flick window, the preserved
 				// momentum is unrelated to the current scroll — discard it.
 				if (CoreAnimation.CAAnimation.CurrentMediaTime() - _gestureBeganTime > RapidFlickWindowSeconds)
@@ -367,6 +382,7 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 			case UIGestureRecognizerState.Failed:
 				StopActiveScrollDisplayLink();
 				StopInertiaScrolling();
+				RefreshHover();
 				return;
 		}
 	}
@@ -381,13 +397,19 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 			return;
 		}
 
-		var scrollX = (nfloat)Math.Truncate(_activeScrollPendingX);
-		var scrollY = (nfloat)Math.Truncate(_activeScrollPendingY);
+		if (_scrollModifiers.HasFlag(VirtualKeyModifiers.Control))
+		{
+			FlushContinuousZoom();
+			return;
+		}
+
+		var scrollX = Math.Truncate(_activeScrollPendingX);
+		var scrollY = Math.Truncate(_activeScrollPendingY);
 		// Subtract only the integer part so the fractional remainder (e.g. 3.7 → 0.7)
 		// carries over to the next frame. This preserves sub-pixel precision across
 		// vsync frames, preventing choppy trackpad scroll at low velocities.
-		_activeScrollPendingX -= (double)scrollX;
-		_activeScrollPendingY -= (double)scrollY;
+		_activeScrollPendingX -= scrollX;
+		_activeScrollPendingY -= scrollY;
 
 		if (scrollX == 0 && scrollY == 0)
 		{
@@ -396,8 +418,30 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 
 		try
 		{
-			PointerWheelChanged?.Invoke(this,
-				CreateScrollGestureEventArgs(new CGPoint(scrollX, scrollY), _cachedScrollLocation, _gestureIsNaturalScrolling));
+			RaiseWheel(scrollX, scrollY, isTouchPad: true);
+		}
+		catch (Exception e)
+		{
+			StopActiveScrollDisplayLink();
+			Application.Current.RaiseRecoverableUnhandledException(e);
+		}
+	}
+
+	// Ctrl + wheel zooms by a fixed step per event, so it needs whole notches rather than one event per frame.
+	private void FlushContinuousZoom()
+	{
+		var notches = Math.Truncate(_activeScrollPendingY / DiscreteScrollLineSize);
+		if (notches == 0)
+		{
+			return;
+		}
+
+		_activeScrollPendingX = 0;
+		_activeScrollPendingY -= notches * DiscreteScrollLineSize;
+
+		try
+		{
+			RaiseWheel(0, notches * DiscreteScrollLineSize * DiscreteScrollScale, isTouchPad: true);
 		}
 		catch (Exception e)
 		{
@@ -469,6 +513,16 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 		if (magnitude < InertiaMagnitudeThreshold)
 		{
 			StopInertiaScrolling();
+
+			try
+			{
+				RefreshHover();
+			}
+			catch (Exception e)
+			{
+				Application.Current.RaiseRecoverableUnhandledException(e);
+			}
+
 			return;
 		}
 
@@ -478,72 +532,24 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 		_inertiaPendingX += _momentumVelocityX;
 		_inertiaPendingY += _momentumVelocityY;
 
-		var scrollX = (nfloat)Math.Truncate(_inertiaPendingX);
-		var scrollY = (nfloat)Math.Truncate(_inertiaPendingY);
+		var scrollX = Math.Truncate(_inertiaPendingX);
+		var scrollY = Math.Truncate(_inertiaPendingY);
 
 		if (scrollX == 0 && scrollY == 0)
 			return; // sub-pixel this frame — keep display link running
 
-		_inertiaPendingX -= (double)scrollX;
-		_inertiaPendingY -= (double)scrollY;
+		_inertiaPendingX -= scrollX;
+		_inertiaPendingY -= scrollY;
 
 		try
 		{
-			PointerWheelChanged?.Invoke(this,
-				CreateScrollGestureEventArgs(new CGPoint(scrollX, scrollY), _cachedScrollLocation, _gestureIsNaturalScrolling));
+			RaiseWheel(scrollX, scrollY, isTouchPad: true);
 		}
 		catch (Exception e)
 		{
 			StopInertiaScrolling();
 			Application.Current.RaiseRecoverableUnhandledException(e);
 		}
-	}
-
-	private PointerEventArgs CreateScrollGestureEventArgs(CGPoint translation, CGPoint location, bool isNaturalScrollingEnabled)
-	{
-		var multiplier = isNaturalScrollingEnabled ? -ScrollWheelDeltaMultiplier : ScrollWheelDeltaMultiplier;
-
-		var scrollDeltaX = (int)(translation.X * multiplier);
-		var scrollDeltaY = (int)(translation.Y * multiplier);
-
-		var absX = Math.Abs(scrollDeltaX);
-		var absY = Math.Abs(scrollDeltaY);
-		var isHorizontal = absX > absY * 1.5;
-		var wheelDelta = isHorizontal ? scrollDeltaX : scrollDeltaY;
-
-		var properties = new PointerPointProperties()
-		{
-			IsLeftButtonPressed = false,
-			IsRightButtonPressed = false,
-			IsMiddleButtonPressed = false,
-			IsXButton1Pressed = false,
-			IsXButton2Pressed = false,
-			PointerUpdateKind = PointerUpdateKind.Other,
-			IsBarrelButtonPressed = false,
-			IsEraser = false,
-			IsHorizontalMouseWheel = isHorizontal,
-			MouseWheelDelta = wheelDelta,
-			IsPrimary = true,
-			IsInRange = true,
-			Orientation = 0,
-			Pressure = 0,
-			TouchConfidence = false,
-		};
-
-		var timestamp = PointerHelpers.ToTimestamp(CoreAnimation.CAAnimation.CurrentMediaTime());
-
-		var point = new PointerPoint(
-			frameId: PointerHelpers.ToFrameId(timestamp),
-			timestamp: timestamp,
-			device: PointerDevice.For(Windows.Devices.Input.PointerDeviceType.Mouse),
-			pointerId: 1u,
-			rawPosition: new Point(location.X, location.Y),
-			position: new Point(location.X, location.Y),
-			isInContact: false,
-			properties: properties
-		);
-
-		return new PointerEventArgs(point, VirtualKeyModifiers.None);
 	}
 #endif
 
@@ -555,7 +561,20 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 		=> false;
 #endif
 
-	private PointerEventArgs CreatePointerEventArgs(UIView source, UITouch touch)
+	private bool TryHandleMouseTouch(UIView source, UITouch touch, UIEvent? evt)
+	{
+#if __IOS__
+		if (touch.Type == UITouchType.IndirectPointer)
+		{
+			OnMouseTouch(source, touch, evt);
+			return true;
+		}
+#endif
+
+		return false;
+	}
+
+	private PointerEventArgs CreatePointerEventArgs(UIView source, UITouch touch, UIEvent? evt)
 	{
 #if __TVOS__
 		var position = touch.LocationInView(source);
@@ -602,8 +621,11 @@ internal sealed class AppleUIKitCorePointerInputSource : IUnoCorePointerInputSou
 			position,
 			isInContact,
 			properties);
-		return new PointerEventArgs(pointerPoint, Windows.System.VirtualKeyModifiers.None); // TODO:MZ: Key modifiers
+		return new PointerEventArgs(pointerPoint, GetModifiers(evt));
 	}
+
+	private static VirtualKeyModifiers GetModifiers(UIEvent? evt)
+		=> evt is null ? VirtualKeyModifiers.None : VirtualKeyHelper.FromModifierFlags(evt.ModifierFlags);
 
 	#region Tracing
 	private static readonly Action<string>? _trace = typeof(AppleUIKitCorePointerInputSource).Log().IsTraceEnabled()

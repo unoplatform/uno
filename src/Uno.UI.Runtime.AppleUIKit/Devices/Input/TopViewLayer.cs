@@ -23,12 +23,14 @@ internal partial class TopViewLayer : UIView
 #if __IOS__
 		MultipleTouchEnabled = true;
 		SetupScrollGestureRecognizer();
+		PointerInputSource.AttachMouse(this);
 #endif
 	}
 
 #if __IOS__
 	private const string NaturalScrollingKey = "com.apple.swipescrolldirection";
-	private bool _isNaturalScrollingEnabled;
+	// Only a Mac exposes the setting. On an iPad, UIKit already applies it to the scroll translation.
+	private bool _isNaturalScrollingEnabled = true;
 	private NSObject? _userDefaultsObserver;
 	private void SetupScrollGestureRecognizer()
 	{
@@ -54,7 +56,7 @@ internal partial class TopViewLayer : UIView
 	private UIPanGestureRecognizer CreateScrollGesture(UIScrollTypeMask scrollTypeMask, bool isDiscrete)
 	{
 		void HandleScrollGesture(UIPanGestureRecognizer gesture) =>
-			PointerInputSource.HandleScrollFromGesture(this, gesture, _isNaturalScrollingEnabled, isDiscrete);
+			PointerInputSource.HandleScrollFromGesture(this, gesture, isReversed: !_isNaturalScrollingEnabled, isDiscrete);
 		return new UIPanGestureRecognizer(HandleScrollGesture)
 		{
 			AllowedScrollTypesMask = scrollTypeMask,

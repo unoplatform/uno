@@ -160,6 +160,16 @@ namespace Windows.System
 				modifiers |= VirtualKeyModifiers.Control;
 			}
 
+			if (modifierFlags.HasFlag(UIKeyModifierFlags.Alternate))
+			{
+				modifiers |= VirtualKeyModifiers.Menu;
+			}
+
+			if (modifierFlags.HasFlag(UIKeyModifierFlags.Command))
+			{
+				modifiers |= VirtualKeyModifiers.Windows;
+			}
+
 			return modifiers;
 		}
 	}
