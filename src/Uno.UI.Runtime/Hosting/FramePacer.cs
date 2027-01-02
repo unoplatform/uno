@@ -27,7 +27,8 @@ internal class FramePacer : IDisposable
 	/// <summary>
 	/// Creates a frame pacer with an internal one-shot timer.
 	/// <paramref name="onTimerElapsed"/> is invoked when it is time
-	/// to start the next frame.
+	/// to start the next frame. It must not block: <see cref="RequestFrame"/>
+	/// and <see cref="Dispose"/> wait for it.
 	/// </summary>
 	public FramePacer(double fps, Action onTimerElapsed)
 	{
@@ -35,9 +36,13 @@ internal class FramePacer : IDisposable
 		_timer = new Timer { AutoReset = false, Interval = TargetIntervalMs };
 		_timer.Elapsed += (_, _) =>
 		{
-			if (!Volatile.Read(ref _disposed))
+			// Under the gate, so Dispose waits for a running callback and the host can then release what it uses.
+			lock (_gate)
 			{
-				onTimerElapsed();
+				if (!_disposed)
+				{
+					onTimerElapsed();
+				}
 			}
 		};
 	}
@@ -101,7 +106,7 @@ internal class FramePacer : IDisposable
 	{
 		lock (_gate)
 		{
-			Volatile.Write(ref _disposed, true);
+			_disposed = true;
 			_timer.Dispose();
 		}
 	}
