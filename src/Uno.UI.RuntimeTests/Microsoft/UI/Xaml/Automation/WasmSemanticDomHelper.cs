@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
+using Uno.Disposables;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
 
@@ -44,6 +45,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			}
 
 			InvokeBrowserJs("(function(){globalThis.Uno.UI.Runtime.Accessibility.disableAccessibility(); return 'ok';})()");
+		}
+
+		/// <summary>
+		/// Makes the runtime treat the browser as one on Android until the result is disposed.
+		/// </summary>
+		public static IDisposable SimulateAndroidBrowser()
+		{
+			var previous = InvokeBrowserJs("(function(){const h=globalThis.Uno.UI.Runtime.BrowserInputHelper;const p=h.isAndroid;h.isAndroid=true;return String(p);})()");
+			return Disposable.Create(() => InvokeBrowserJs($"(function(){{globalThis.Uno.UI.Runtime.BrowserInputHelper.isAndroid={previous};return '';}})()"));
 		}
 
 		/// <summary>

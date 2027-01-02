@@ -674,6 +674,52 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		}
 
 		/// <summary>
+		/// The semantic text input keeps typed text out of the browser's form history, like the hidden TextBox input.
+		/// </summary>
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_TextBox_Then_Dom_Input_Keeps_No_Form_History(bool acceptsReturn)
+		{
+			var textBox = new TextBox { AcceptsReturn = acceptsReturn, Text = "Hello" };
+
+			await UITestHelper.Load(textBox);
+			textBox.GetOrCreateAutomationPeer();
+
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(textBox), timeoutMS: 5000, message: "Timed out waiting for the semantic textbox to be created.");
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreEqual("off", GetSemanticAttribute(textBox, "autocomplete"));
+		}
+
+		/// <summary>
+		/// On Android, autocomplete="off" also asks the keyboard for no suggestions, so there it follows IsTextPredictionEnabled.
+		/// </summary>
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		[DataRow(true, "on")]
+		[DataRow(false, "off")]
+		public async Task When_TextBox_On_Android_Browser_Then_Dom_Input_Keeps_Keyboard_Suggestions(bool isTextPredictionEnabled, string expected)
+		{
+			var textBox = new TextBox { IsTextPredictionEnabled = isTextPredictionEnabled, Text = "Hello" };
+
+			using var _ = SimulateAndroidBrowser();
+			await UITestHelper.Load(textBox);
+			textBox.GetOrCreateAutomationPeer();
+
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(textBox), timeoutMS: 5000, message: "Timed out waiting for the semantic textbox to be created.");
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreEqual(expected, GetSemanticAttribute(textBox, "autocomplete"));
+			Assert.AreEqual("input-1", GetSemanticAttribute(textBox, "name"));
+		}
+
+		/// <summary>
 		/// FR-016 (WASM DOM): a read-only TextBox emits a semantic input carrying the readonly attribute.
 		/// </summary>
 		[TestMethod]

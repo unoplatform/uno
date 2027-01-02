@@ -249,6 +249,10 @@
 			if (isPasswordBox) {
 				(input as HTMLInputElement).type = "password";
 				input.autocomplete = "current-password";
+			} else {
+				// Every TextBox shares this one element, so the browser would pool what was typed into any of
+				// them as the form history of a single field and offer it in all of them.
+				BrowserInputHelper.disableFormHistory(input, true);
 			}
 
 			input.id = UnoDomIds.input;
@@ -607,7 +611,7 @@
 			if (input) {
 				// Password inputs keep their password-manager hint.
 				if (!(input instanceof HTMLInputElement && input.type === "password")) {
-					input.autocomplete = enabled ? "on" : "off";
+					BrowserInputHelper.disableFormHistory(input, enabled);
 				}
 				input.setAttribute("autocorrect", enabled ? "on" : "off");
 			}
