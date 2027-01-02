@@ -33,7 +33,7 @@ namespace Uno.UI.Samples.UITests.ImageTests.Models
 		{
 		}
 
-		private const string FinalSource = "http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg";
+		private const string FinalSource = "https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg";
 		private string _sourceUri;
 
 		public string SourceUri

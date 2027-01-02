@@ -110,6 +110,7 @@ public class Given_SplitView
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[DataRow(SplitViewDisplayMode.Inline, SplitViewPanePlacement.Left, false)]
 	[DataRow(SplitViewDisplayMode.Inline, SplitViewPanePlacement.Right, false)]
@@ -147,6 +148,7 @@ public class Given_SplitView
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[DataRow(SplitViewDisplayMode.CompactOverlay, SplitViewPanePlacement.Left, false)]
 	[DataRow(SplitViewDisplayMode.CompactInline, SplitViewPanePlacement.Left, false)]
@@ -172,6 +174,57 @@ public class Given_SplitView
 			: SplitViewWidth - TestCompactPaneLength - 20;
 
 		ImageAssert.HasColorAt(screenshot, (float)compactCenterX, (float)(SplitViewHeight / 2), Colors.Red, tolerance: 5);
+		ImageAssert.HasColorAt(screenshot, (float)contentX, (float)(SplitViewHeight / 2), Colors.Blue, tolerance: 5);
+	}
+
+	[TestMethod]
+	[PlatformSensitive]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26672")]
+	[DataRow(SplitViewPanePlacement.Left, false, false)]
+	[DataRow(SplitViewPanePlacement.Right, false, false)]
+	[DataRow(SplitViewPanePlacement.Left, true, false)]
+	[DataRow(SplitViewPanePlacement.Right, true, false)]
+	[DataRow(SplitViewPanePlacement.Left, false, true)]
+	[DataRow(SplitViewPanePlacement.Right, false, true)]
+	[DataRow(SplitViewPanePlacement.Left, true, true)]
+	[DataRow(SplitViewPanePlacement.Right, true, true)]
+	public async Task When_Pane_Length_Changes_While_Closed_Compact_Compact_Strip_Follows(SplitViewPanePlacement placement, bool changeCompactPaneLength, bool useControlsResourcesStyle)
+	{
+		var sut = CreateColoredSplitView(SplitViewDisplayMode.CompactOverlay, placement, useControlsResourcesStyle);
+		if (changeCompactPaneLength)
+		{
+			sut.CompactPaneLength = TestCompactPaneLength / 2;
+		}
+		else
+		{
+			// A NavigationView caps its open pane length to its width, so a narrow one can drop it to 0.
+			sut.OpenPaneLength = 0;
+		}
+
+		await UITestHelper.Load(sut);
+		await WaitForPaneAnimationsToSettle(sut);
+
+		sut.CompactPaneLength = TestCompactPaneLength;
+		sut.OpenPaneLength = TestOpenPaneLength;
+		await UITestHelper.WaitForIdle();
+
+		var paneClipTransform = (CompositeTransform)((RectangleGeometry)sut.GetPart("PaneClipRectangle")).Transform;
+		var expectedClipTranslateX = placement == SplitViewPanePlacement.Left
+			? TestCompactPaneLength - TestOpenPaneLength
+			: TestOpenPaneLength - TestCompactPaneLength;
+		await UITestHelper.WaitFor(() => paneClipTransform.TranslateX == expectedClipTranslateX, message: "The pane clip should follow the new pane lengths.");
+
+		var screenshot = await UITestHelper.ScreenShot(sut);
+		// Inside the compact strip, near its inner edge: the part a stale (narrower) strip leaves out.
+		var stripX = placement == SplitViewPanePlacement.Left
+			? TestCompactPaneLength - 5
+			: SplitViewWidth - TestCompactPaneLength + 5;
+		var contentX = placement == SplitViewPanePlacement.Left
+			? TestCompactPaneLength + 20
+			: SplitViewWidth - TestCompactPaneLength - 20;
+
+		ImageAssert.HasColorAt(screenshot, (float)stripX, (float)(SplitViewHeight / 2), Colors.Red, tolerance: 5);
 		ImageAssert.HasColorAt(screenshot, (float)contentX, (float)(SplitViewHeight / 2), Colors.Blue, tolerance: 5);
 	}
 

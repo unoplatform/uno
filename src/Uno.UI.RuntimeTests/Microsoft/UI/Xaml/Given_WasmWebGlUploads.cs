@@ -7,12 +7,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 [RunsOnUIThread]
 public class Given_WasmWebGlUploads
 {
+	// The fix lives in uno_gl_shim.c, which puts it on the page's global at startup.
 	// Skia uploads glyph atlas patches with UNPACK_ROW_LENGTH set, from a view covering only width * height bytes.
 	private const string StridedUploadScript = """
 		(function () {
 			const gl = document.createElement('canvas').getContext('webgl2');
 			if (!gl) { return 'no-webgl2'; }
-			globalThis.Uno.UI.Runtime.EmscriptenWebGL.fixStridedUploads(gl);
+			globalThis.unoGlFixStridedUploads(gl);
 
 			const texture = gl.createTexture();
 			gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -41,7 +42,7 @@ public class Given_WasmWebGlUploads
 				texImage2D() { sizes.push(arguments[8].byteLength); },
 				texSubImage2D() { sizes.push(arguments[8].byteLength); },
 			};
-			globalThis.Uno.UI.Runtime.EmscriptenWebGL.fixStridedUploads(gl);
+			globalThis.unoGlFixStridedUploads(gl);
 
 			const heap = new Uint8Array(64 * 64);
 			gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -55,7 +56,7 @@ public class Given_WasmWebGlUploads
 		""";
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public void When_Row_Length_Set_Then_Upload_View_Covers_Strided_Rows()
 	{
 		// Unstrided: untouched. Row length 64: 7 full rows + 8 bytes. Rows past the buffer's end: left for WebGL to reject.
@@ -63,7 +64,7 @@ public class Given_WasmWebGlUploads
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public void When_Upload_Uses_Row_Length_Then_Short_View_Is_Accepted()
 	{
 		var result = WasmSemanticDomHelper.InvokeBrowserJs(StridedUploadScript);
@@ -76,7 +77,7 @@ public class Given_WasmWebGlUploads
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public void When_Rendering_With_WebGl_Then_Strided_Uploads_Are_Fixed()
 	{
 		var result = WasmSemanticDomHelper.InvokeBrowserJs("""

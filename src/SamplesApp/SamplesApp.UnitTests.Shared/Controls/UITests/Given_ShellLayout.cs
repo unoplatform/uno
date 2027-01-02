@@ -22,6 +22,8 @@ using Windows.Foundation;
 namespace SamplesApp.Tests;
 
 [TestClass]
+// The SamplesApp runner and shell UI only matter on Uno heads.
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 [RunsOnUIThread]
 public class Given_ShellLayout
 {
@@ -229,6 +231,9 @@ public class Given_ShellLayout
 			await TestServices.WindowHelper.WaitForIdle();
 			Assert.IsTrue(splitView.IsPaneOpen);
 			Assert.IsTrue(toggle.IsChecked);
+
+			// Closing WinUI's inline pane mid-way through its opening transition leaves the content beside a closed pane.
+			await WaitForSettledTestHostBounds();
 
 			vm.IsSplitVisible = false;
 			await TestServices.WindowHelper.WaitForIdle();

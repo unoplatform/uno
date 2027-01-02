@@ -147,6 +147,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		[Ignore("Failing on CI due to animations")]
 		public async Task MUX_When_MinimalHierarchicalAndSelectItem_Then_RemoveOverState()
@@ -221,7 +222,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if HAS_UNO_WINUI || WINAPPSDK
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_NavigationViewItem_MenuSource_VectorChanged()
 		{
 			var nvi1 = new NavigationViewItem
@@ -284,6 +285,46 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				act.Should().NotThrow("Clearing MenuItems should not throw an exception.");
 				Assert.IsEmpty(nv.MenuItems, "MenuItems should be empty after clearing.");
 			}
+		}
+
+		[TestMethod]
+		[DataRow(NavigationViewPaneDisplayMode.Left)]
+		[DataRow(NavigationViewPaneDisplayMode.LeftCompact)]
+		[DataRow(NavigationViewPaneDisplayMode.LeftMinimal)]
+		[DataRow(NavigationViewPaneDisplayMode.Top)]
+		public async Task When_Idle_Then_Layout_Settles(NavigationViewPaneDisplayMode mode)
+		{
+			NavigationView nv = new()
+			{
+				PaneDisplayMode = mode,
+				IsSettingsVisible = false,
+				Width = 800,
+				Height = 500,
+				Content = new TextBlock { Text = "Hello" },
+			};
+			nv.MenuItems.Add(new NavigationViewItem { Content = "One" });
+			nv.MenuItems.Add(new NavigationViewItem { Content = "Two" });
+
+			await UITestHelper.Load(nv);
+			await WindowHelper.WaitForIdle();
+
+			// Let the ItemsRepeater realization cache finish growing, which takes a few idle-driven passes.
+			await Task.Delay(1000);
+
+			var layoutPasses = 0;
+			void OnLayoutUpdated(object sender, object e) => layoutPasses++;
+
+			nv.LayoutUpdated += OnLayoutUpdated;
+			try
+			{
+				await Task.Delay(500);
+			}
+			finally
+			{
+				nv.LayoutUpdated -= OnLayoutUpdated;
+			}
+
+			Assert.IsLessThan(3, layoutPasses, $"Layout keeps running while idle ({layoutPasses} passes in 500 ms).");
 		}
 	}
 

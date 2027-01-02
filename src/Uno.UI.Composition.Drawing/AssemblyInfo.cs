@@ -13,6 +13,7 @@ using System.Runtime.CompilerServices;
 // host-plumbing, not third-party API, so it is internal + IVT'd to the Skia hosts; the third-party backend SPI
 // (IGraphicsProvider/IGraphicsContext/GraphicsContextKind/IDrawingFactory) stays public.
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.X11")]
+[assembly: InternalsVisibleTo("Uno.UI.Runtime.Wayland")]
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.Win32")]
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.MacOS")]
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.WebAssembly.Browser")]
@@ -23,6 +24,10 @@ using System.Runtime.CompilerServices;
 
 // Runtime tests drive the registration seam directly to record frames outside a host.
 [assembly: InternalsVisibleTo("Uno.UI.RuntimeTests")]
+
+// The SamplesApp shows what each window renders with.
+[assembly: InternalsVisibleTo("SamplesApp")]
+[assembly: InternalsVisibleTo("UnoIslandsSamplesApp")]
 
 // Unit tests run without a host builder, so their assembly initializer registers the seams itself.
 [assembly: InternalsVisibleTo("Uno.UI.UnitTests")]

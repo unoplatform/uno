@@ -62,7 +62,12 @@ public partial class ClientHotReloadProcessor : IClientProcessor, IDisposable
 	string IClientProcessor.Scope => WellKnownScopes.HotReload;
 
 	public async Task Initialize()
-		=> await ConfigureServer();
+	{
+		// Must stay first, before ConfigureServer is sent: see specs/060-hotreload-architecture/spec.md, "Connection lifecycle".
+		StartWorkspaceLoadWait();
+
+		await ConfigureServer();
+	}
 
 	public async Task ProcessFrame(Messages.Frame frame)
 	{
@@ -84,7 +89,7 @@ public partial class ClientHotReloadProcessor : IClientProcessor, IDisposable
 				break;
 
 			case HotReloadWorkspaceLoadResult.Name:
-				ProcessWorkspaceLoadResult(frame.GetContent<HotReloadWorkspaceLoadResult>());
+				await ProcessWorkspaceLoadResult(frame.GetContent<HotReloadWorkspaceLoadResult>());
 				break;
 
 			case HotReloadStatusMessage.Name:
@@ -151,6 +156,9 @@ public partial class ClientHotReloadProcessor : IClientProcessor, IDisposable
 			{
 				_status.ReportServerState(HotReloadState.Disabled);
 
+				// The server was not configured, so it will not send a result.
+				await CompleteWorkspaceLoad(false);
+
 				if (this.Log().IsEnabled(LogLevel.Error))
 				{
 					this.Log().LogError("Unable to configure HR server", error);
@@ -160,6 +168,9 @@ public partial class ClientHotReloadProcessor : IClientProcessor, IDisposable
 		else
 		{
 			_status.ReportServerState(HotReloadState.Disabled);
+
+			// Nothing is sent to the server, so it will not send a result.
+			await CompleteWorkspaceLoad(false);
 
 			if (this.Log().IsEnabled(LogLevel.Error))
 			{

@@ -4,6 +4,11 @@ namespace Uno.UI.Runtime {
 		private static politeElement: HTMLDivElement;
 		private static assertiveElement: HTMLDivElement;
 		private static enableAccessibilityButton: HTMLDivElement;
+		// Whether the page has had key or pointer input yet: while the enable button exists, only the first Tab of an unused
+		// page is left to the browser, which reaches the button.
+		private static enableButtonPageUsed = false;
+		// The same button again as the app's last tab stop: Tab goes through one of them on every way in and out of the app.
+		private static enableButtonEnd: HTMLDivElement | null = null;
 		private static semanticsRoot: HTMLDivElement;
 		private static containerElement: HTMLElement;
 		private static debugModeEnabled: boolean = false;
@@ -33,8 +38,12 @@ namespace Uno.UI.Runtime {
 		private static managedOnFocus: any;
 		private static managedOnBlur: any;
 		private static managedOnSentinelFocus: any;
+		private static isFocusingFromManaged = false;
 
-		private static managedIsAutoEnableAccessibility: () => boolean;
+		private static managedIsAutoEnableAccessibility: any;
+
+		// FeatureConfiguration.AutomationPeer.AutoEnableAccessibility, read once: in MT the managed read is asynchronous.
+		private static autoEnableAccessibility: boolean = false;
 
 		private static createLiveElement(kind: string) {
 			const element = document.createElement("div");
@@ -67,26 +76,47 @@ namespace Uno.UI.Runtime {
 			}
 		}
 
-		public static setup() {
+		public static async setup() {
 			Accessibility.debugLog('[A11y] Accessibility.setup() — initializing accessibility subsystem');
+
+			const isMultithreaded = WebAssemblyThreading.isThreadingEnabled();
+
 			const browserExports = WebAssemblyWindowWrapper.getAssemblyExports();
 
 			// Wire up managed callbacks from WebAssemblyAccessibility.cs
 			const accessibilityExports = browserExports.Uno.UI.Runtime.WebAssemblyAccessibility;
-			this.managedEnableAccessibility = accessibilityExports.EnableAccessibility;
-			this.managedDisableAccessibility = accessibilityExports.DisableAccessibility;
-			this.managedIsAutoEnableAccessibility = accessibilityExports.IsAutoEnableAccessibility;
-			this.managedOnScroll = accessibilityExports.OnScroll;
-			this.managedOnInvoke = accessibilityExports.OnInvoke;
-			this.managedOnToggle = accessibilityExports.OnToggle;
-			this.managedOnRangeValueChange = accessibilityExports.OnRangeValueChange;
-			this.managedOnTextInput = accessibilityExports.OnTextInput;
-			this.managedOnTextSelectionChanged = accessibilityExports.OnTextSelectionChanged;
-			this.managedOnExpandCollapse = accessibilityExports.OnExpandCollapse;
-			this.managedOnSelection = accessibilityExports.OnSelection;
-			this.managedOnFocus = accessibilityExports.OnFocus;
-			this.managedOnBlur = accessibilityExports.OnBlur;
-			this.managedOnSentinelFocus = accessibilityExports.OnFocusSentinel;
+			this.managedEnableAccessibility = accessibilityExports.EnableAccessibilityAsync;
+
+			if (isMultithreaded) {
+				this.managedDisableAccessibility = accessibilityExports.DisableAccessibilityAsync;
+				this.managedIsAutoEnableAccessibility = accessibilityExports.IsAutoEnableAccessibilityAsync;
+				this.managedOnScroll = accessibilityExports.OnScrollAsync;
+				this.managedOnInvoke = accessibilityExports.OnInvokeAsync;
+				this.managedOnToggle = accessibilityExports.OnToggleAsync;
+				this.managedOnRangeValueChange = accessibilityExports.OnRangeValueChangeAsync;
+				this.managedOnTextInput = accessibilityExports.OnTextInputAsync;
+				this.managedOnTextSelectionChanged = accessibilityExports.OnTextSelectionChangedAsync;
+				this.managedOnExpandCollapse = accessibilityExports.OnExpandCollapseAsync;
+				this.managedOnSelection = accessibilityExports.OnSelectionAsync;
+				// The notification is applied later: one raised by a managed focus change would be stale and make managed focus chase itself.
+				this.managedOnFocus = (handle: number) => Accessibility.isFocusingFromManaged ? undefined : accessibilityExports.OnFocusAsync(handle);
+				this.managedOnBlur = accessibilityExports.OnBlurAsync;
+				this.managedOnSentinelFocus = accessibilityExports.OnFocusSentinelAsync;
+			} else {
+				this.managedDisableAccessibility = accessibilityExports.DisableAccessibility;
+				this.managedIsAutoEnableAccessibility = accessibilityExports.IsAutoEnableAccessibility;
+				this.managedOnScroll = accessibilityExports.OnScroll;
+				this.managedOnInvoke = accessibilityExports.OnInvoke;
+				this.managedOnToggle = accessibilityExports.OnToggle;
+				this.managedOnRangeValueChange = accessibilityExports.OnRangeValueChange;
+				this.managedOnTextInput = accessibilityExports.OnTextInput;
+				this.managedOnTextSelectionChanged = accessibilityExports.OnTextSelectionChanged;
+				this.managedOnExpandCollapse = accessibilityExports.OnExpandCollapse;
+				this.managedOnSelection = accessibilityExports.OnSelection;
+				this.managedOnFocus = accessibilityExports.OnFocus;
+				this.managedOnBlur = accessibilityExports.OnBlur;
+				this.managedOnSentinelFocus = accessibilityExports.OnFocusSentinel;
+			}
 
 			this.containerElement = document.getElementById("uno-body");
 
@@ -96,9 +126,11 @@ namespace Uno.UI.Runtime {
 			this.containerElement.appendChild(this.politeElement);
 			this.containerElement.appendChild(this.assertiveElement);
 
-			const autoEnable = this.managedIsAutoEnableAccessibility();
+			const autoEnable: boolean = await this.managedIsAutoEnableAccessibility();
+			this.autoEnableAccessibility = autoEnable;
 
 			if (!autoEnable) {
+				Accessibility.watchForFirstInput();
 				Accessibility.addEnableAccessibilityButton();
 			}
 
@@ -124,8 +156,10 @@ namespace Uno.UI.Runtime {
 				// The C# EnableAccessibility() has retry logic for when
 				// Window/RootElement aren't ready yet.
 				Accessibility.debugLog('[A11y] Auto-enabling accessibility (FeatureConfiguration.AutomationPeer.AutoEnableAccessibility = true)');
-				this.managedEnableAccessibility();
+				// Set up first: a failed enable is rolled back through resetSemanticsRoot(), which removes them.
 				LiveRegion.initialize();
+				this.managedEnableAccessibility()
+					.catch(() => console.warn("[A11y] Couldn't auto-enable accessibility"));
 			}
 		}
 
@@ -266,28 +300,143 @@ namespace Uno.UI.Runtime {
 			}, 300);
 		}
 
-		private static addEnableAccessibilityButton() {
+		private static createEnableAccessibilityButton(id: string): HTMLDivElement {
 			// Create enable accessibility button (for screen reader activation)
-			this.enableAccessibilityButton = document.createElement("div");
-			this.enableAccessibilityButton.id = "uno-enable-accessibility";
-			this.enableAccessibilityButton.setAttribute("aria-live", "polite");
-			this.enableAccessibilityButton.setAttribute("role", "button");
-			this.enableAccessibilityButton.setAttribute("tabindex", "0");
-			this.enableAccessibilityButton.setAttribute("aria-label", "Enable accessibility");
-			this.enableAccessibilityButton.addEventListener("click", this.onEnableAccessibilityButtonClicked.bind(this));
+			const button = document.createElement("div");
+			button.id = id;
+			button.setAttribute("role", "button");
+			button.setAttribute("tabindex", "0");
+			button.setAttribute("aria-label", "Enable accessibility");
+			// Shown while the button has focus (uno.css).
+			button.textContent = "Enable accessibility";
+			button.addEventListener("click", this.onEnableAccessibilityButtonClicked.bind(this));
 
 			// Also add a keydown listener so keyboard users can activate it via Enter/Space
-			this.enableAccessibilityButton.addEventListener("keydown", (e) => {
+			button.addEventListener("keydown", (e) => {
 				if (e.key === "Enter" || e.key === " ") {
+					// The key is spent here: it must not also reach the app (BrowserKeyboardInputSource listens on document).
 					e.preventDefault();
+					e.stopPropagation();
+					Accessibility.swallowKeyUntilReleased(e.key);
 					this.onEnableAccessibilityButtonClicked(e as any);
 				}
 			});
+
+			return button;
+		}
+
+		private static addEnableAccessibilityButton() {
+			this.enableAccessibilityButton = Accessibility.createEnableAccessibilityButton("uno-enable-accessibility");
+			this.enableAccessibilityButton.setAttribute("aria-live", "polite");
+			this.enableAccessibilityButton.addEventListener("focus", Accessibility.markEnableButtonPageUsed);
+
+			this.enableButtonEnd?.remove();
+			this.enableButtonEnd = Accessibility.createEnableAccessibilityButton("uno-enable-accessibility-end");
+			this.enableButtonEnd.addEventListener("focus", Accessibility.markEnableButtonPageUsed);
 
 			// Prepend so the button is the first focusable element in the DOM,
 			// reachable by the very first Tab press (inspired by Flutter's
 			// DesktopSemanticsEnabler which prepends its placeholder to <body>).
 			this.containerElement.prepend(this.enableAccessibilityButton);
+			this.containerElement.appendChild(this.enableButtonEnd);
+		}
+
+		/** Until the page gets input, its first Tab is the browser's. A button that comes back later is on a used page. */
+		private static watchForFirstInput() {
+			this.enableButtonPageUsed = false;
+			// Bubble phase on window, so BrowserKeyboardInputSource (on document) has routed the first key before it counts.
+			window.addEventListener("keydown", Accessibility.onEnableButtonPageKeyDown);
+			window.addEventListener("pointerdown", Accessibility.markEnableButtonPageUsed, true);
+		}
+
+		// A modifier alone isn't use of the page: a screen reader user presses Ctrl to silence speech before tabbing.
+		private static onEnableButtonPageKeyDown(e: KeyboardEvent) {
+			if (!["Control", "Shift", "Alt", "AltGraph", "Meta", "OS", "CapsLock", "NumLock", "ScrollLock", "Fn"].includes(e.key)) {
+				Accessibility.markEnableButtonPageUsed();
+			}
+		}
+
+		private static markEnableButtonPageUsed() {
+			Accessibility.enableButtonPageUsed = true;
+			window.removeEventListener("keydown", Accessibility.onEnableButtonPageKeyDown);
+			window.removeEventListener("pointerdown", Accessibility.markEnableButtonPageUsed, true);
+		}
+
+		private static isInApp(element: Element): boolean {
+			// The hidden input of a focused TextBox is a child of <body>, outside the app's container.
+			return this.containerElement.contains(element) || element.id === UnoDomIds.input;
+		}
+
+		/**
+		 * Whether this Tab is kept from the app while the enable buttons exist. They are the app's outermost tab stops: Tab
+		 * on one goes into the app on its inner side, and is the browser's on its outer side, where it leaves the app. The
+		 * browser also moves through page content outside the app, and its first Tab on a page that has had no input reaches
+		 * the first button. Every other Tab goes to the app.
+		 */
+		public static keepsTabFromApp(evt: KeyboardEvent): boolean {
+			const active = document.activeElement;
+			const isUnfocused = !active || active === document.body || active === document.documentElement;
+			const isOutsideApp = !isUnfocused && !Accessibility.isInApp(active);
+			const isOnStart = active === this.enableAccessibilityButton;
+			const isOnEnd = active === this.enableButtonEnd;
+			if (evt.type !== "keydown") {
+				return isOnStart || isOnEnd || isOutsideApp;
+			}
+
+			if ((isOnStart || isOnEnd) && !evt.ctrlKey && !evt.altKey && !evt.metaKey) {
+				if (evt.shiftKey === isOnEnd) {
+					evt.preventDefault();
+					(active as HTMLElement).blur();
+					BrowserKeyboardInputSource.onTabStarted();
+					BrowserKeyboardInputSource.enterApp(isOnStart);
+				}
+				return true;
+			}
+
+			return isOutsideApp || (isUnfocused && !this.enableButtonPageUsed);
+		}
+
+		/** A press elsewhere takes the focus from an enable button. The app cancels the browser's own focus change for it. */
+		public static releaseEnableButtonFocus(target: EventTarget | null): void {
+			const active = document.activeElement as HTMLElement;
+			if (active && active !== target && (active === this.enableAccessibilityButton || active === this.enableButtonEnd)) {
+				active.blur();
+			}
+		}
+
+		/** Moves DOM focus out of the app once its tab order has ended: to the enable button on that side of the app. */
+		public static leaveApp(forward: boolean) {
+			if (Accessibility.isEnableAccessibilityButtonActive()) {
+				(forward ? this.enableButtonEnd : this.enableAccessibilityButton).focus({ preventScroll: true });
+			}
+		}
+
+		/**
+		 * Keeps the rest of a key press handled by the enable button (its auto-repeats and its keyup) from the app.
+		 * The button is gone by then and focus is elsewhere, e.g. on a semantic button that would click on a Space keyup.
+		 */
+		private static swallowKeyUntilReleased(key: string) {
+			const swallow = (e: KeyboardEvent) => {
+				if (e.key !== key) {
+					if (e.type === "keydown") {
+						window.removeEventListener("keydown", swallow, true);
+						window.removeEventListener("keyup", swallow, true);
+					}
+					return;
+				}
+
+				if (e.type === "keyup" || e.repeat) {
+					e.preventDefault();
+					e.stopImmediatePropagation();
+				}
+
+				if (e.type === "keyup" || !e.repeat) {
+					window.removeEventListener("keydown", swallow, true);
+					window.removeEventListener("keyup", swallow, true);
+				}
+			};
+			window.addEventListener("keydown", swallow, true);
+			window.addEventListener("keyup", swallow, true);
 		}
 
 		/**
@@ -314,7 +463,7 @@ namespace Uno.UI.Runtime {
 			this.isDepartingFocus = false;
 			LiveRegion.teardown();
 
-			if (!this.managedIsAutoEnableAccessibility() && !Accessibility.isEnableAccessibilityButtonActive()) {
+			if (!this.autoEnableAccessibility && !Accessibility.isEnableAccessibilityButtonActive()) {
 				Accessibility.addEnableAccessibilityButton();
 			}
 		}
@@ -328,13 +477,22 @@ namespace Uno.UI.Runtime {
 		}
 
 		private static onEnableAccessibilityButtonClicked(evt: MouseEvent) {
-			this.containerElement.removeChild(this.enableAccessibilityButton);
-			this.managedEnableAccessibility();
+			this.enableAccessibilityButton.remove();
+			this.enableButtonEnd?.remove();
+			Uno.UI.NativeElementHosting.BrowserHtmlElement.removeFocusGuards();
+			Accessibility.markEnableButtonPageUsed();
 
-			// Initialize subsystem TypeScript modules
+			// In MT the managed side enables later; the live regions are set up now so the announcement is not lost.
+			// A failed enable is rolled back through resetSemanticsRoot(), which removes them and puts the button back.
 			LiveRegion.initialize();
 
-			this.announceAssertive("Accessibility enabled successfully.");
+			this.managedEnableAccessibility()
+				.then(() => {
+					if (!Accessibility.isEnableAccessibilityButtonActive()) {
+						this.announceAssertive("Accessibility enabled successfully.");
+					}
+				})
+				.catch(() => console.warn("[A11y] Couldn't enable accessibility"));
 		}
 
 		/**
@@ -348,19 +506,43 @@ namespace Uno.UI.Runtime {
 			// into the ScrollViewer through the scroll listener.
 			const element = Accessibility.getSemanticElementByHandle(handle);
 			if (element) {
-				element.focus({ preventScroll: true });
+				Accessibility.focusNodeFromManaged(element);
 			} else {
 				// Element might not be in DOM yet due to batched/deferred mutations.
 				// Retry once after the next animation frame.
 				requestAnimationFrame(() => {
 					const retryElement = Accessibility.getSemanticElementByHandle(handle);
 					if (retryElement) {
-						retryElement.focus({ preventScroll: true });
+						Accessibility.focusNodeFromManaged(retryElement);
 					} else {
 						Accessibility.debugWarn(`[A11y] TS focusSemanticElement: element NOT FOUND handle=${handle} (after retry)`);
 					}
 				});
 			}
+		}
+
+		private static focusNodeFromManaged(element: HTMLElement) {
+			Accessibility.isFocusingFromManaged = true;
+			try {
+				// Moving to a TextBox's semantic input blurs its native input; reported, that blur would unfocus the TextBox.
+				BrowserInvisibleTextBoxViewExtension.runSuppressingBlur(() => Accessibility.focusNode(element));
+			} finally {
+				Accessibility.isFocusingFromManaged = false;
+			}
+		}
+
+		/**
+		 * Focuses a semantic node. A node made of focusable parts (a split button) keeps focus on the part
+		 * that has it, or delegates it to its focus target part.
+		 */
+		public static focusNode(element: HTMLElement, preventScroll: boolean = true) {
+			if (element.dataset.unoFocusDelegate === 'true') {
+				if (!element.contains(document.activeElement)) {
+					SemanticElements.getSplitButtonFocusTarget(element)?.focus({ preventScroll });
+				}
+				return;
+			}
+			element.focus({ preventScroll });
 		}
 
 		/**
@@ -449,6 +631,11 @@ namespace Uno.UI.Runtime {
 		public static updateRovingTabindex(groupHandle: number, activeHandle: number) {
 			const activeElement = Accessibility.getSemanticElementByHandle(activeHandle);
 			if (!activeElement) {
+				return;
+			}
+
+			// A node made of focusable parts (a split button) is not a group member and never a tab stop itself.
+			if (activeElement.dataset.unoFocusDelegate === 'true') {
 				return;
 			}
 
@@ -601,14 +788,29 @@ namespace Uno.UI.Runtime {
 			// Use child.remove() instead of parent.removeChild(child) to handle
 			// cases where the child's actual DOM parent differs from the semantic parent
 			// (e.g., after re-parenting or when duplicate IDs existed previously).
+			if (SemanticElements.composingHandle !== 0) {
+				// A removed input gets no compositionend.
+				const composing = Accessibility.getSemanticElementByHandle(SemanticElements.composingHandle);
+				if (!composing || child.contains(composing)) {
+					SemanticElements.composingHandle = 0;
+				}
+			}
+			SemanticElements.clearActiveDescendantTo(child);
 			child.remove();
+			SemanticElements.schedulePruneDetachedActiveDescendantOwners();
 		}
 
 		public static updateIsFocusable(handle: number, isFocusable: boolean): void {
 			const element = Accessibility.getSemanticElementByHandle(handle);
 			if (element) {
 				Accessibility.debugLog(`[A11y] TS updateIsFocusable: handle=${handle} focusable=${isFocusable}`);
-				Accessibility.updateElementFocusability(element, isFocusable);
+				if (element.dataset.unoFocusDelegate === 'true') {
+					// The group itself is never a tab stop; remember the request so re-enabling honors it.
+					element.dataset.unoFocusable = String(isFocusable);
+					SemanticElements.refreshSplitButtonState(element);
+				} else {
+					Accessibility.updateElementFocusability(element, isFocusable);
+				}
 			}
 			// Silently skip if element doesn't exist in the semantic DOM.
 			// Many controls get IsFocusable updates but aren't in the semantic
@@ -760,7 +962,7 @@ namespace Uno.UI.Runtime {
 		public static updateAriaPressed(handle: number, pressed: string): void {
 			const element = Accessibility.getSemanticElementByHandle(handle);
 			if (element) {
-				element.setAttribute("aria-pressed", pressed);
+				(SemanticElements.getSplitButtonPart(element, 'primary') ?? element).setAttribute("aria-pressed", pressed);
 			}
 		}
 
@@ -880,7 +1082,39 @@ namespace Uno.UI.Runtime {
 				// on any change; the browser default (false — announce only changed nodes) is
 				// correct for the common status/log case. A region whose WinUI semantics require
 				// atomic announcement must opt in explicitly elsewhere.
-				element.setAttribute("aria-live", ariaLive);
+				if (ariaLive) {
+					element.setAttribute("aria-live", ariaLive);
+				} else {
+					element.removeAttribute("aria-live");
+				}
+			}
+		}
+
+		/**
+		 * True when browser focus is on the semantic element or inside it.
+		 */
+		public static isSemanticElementFocused(handle: number): boolean {
+			const element = Accessibility.getSemanticElementByHandle(handle);
+			const active = document.activeElement;
+			return !!element && !!active && (element === active || element.contains(active));
+		}
+
+		/**
+		 * True when the focused semantic text input has an IME composition in progress.
+		 */
+		public static isSemanticElementComposing(handle: number): boolean {
+			return SemanticElements.composingHandle === handle
+				&& Accessibility.getSemanticElementByHandle(handle) === document.activeElement;
+		}
+
+		/**
+		 * Moves a semantic element before a sibling, keeping DOM reading order aligned with the visual tree.
+		 */
+		public static moveSemanticElementBefore(handle: number, anchorHandle: number): void {
+			const element = Accessibility.getSemanticElementByHandle(handle);
+			const anchor = Accessibility.getSemanticElementByHandle(anchorHandle);
+			if (element && anchor && element !== anchor && anchor.parentElement && element.parentElement === anchor.parentElement) {
+				anchor.parentElement.insertBefore(element, anchor);
 			}
 		}
 
@@ -1028,13 +1262,28 @@ namespace Uno.UI.Runtime {
 		}
 
 		public static updateSemanticElementPositioning(handle: number, width: number, height: number, x: number, y: number) {
+			// A pooled item can finish layout before its queued DOM recreation. Apply that
+			// geometry after the pending mutation instead of losing it or restoring the pool rect.
+			if (SemanticElements.hasPendingVirtualizedMutation(handle)) {
+				SemanticElements.updateVirtualizedItemGeometry(handle, width, height, x, y);
+				return;
+			}
+			Accessibility.applySemanticElementPositioning(handle, width, height, x, y);
+		}
+
+		public static applySemanticElementPositioning(handle: number, width: number, height: number, x: number, y: number) {
 			const element = Accessibility.getSemanticElementByHandle(handle);
 			if (element) {
 				element.hidden = false;
+				// Children of a DOM scroll port arrive in content coordinates (see GetRectInSemanticParent),
+				// so the native scroller's own offset is the only scroll applied to them.
 				element.style.left = `${x}px`;
 				element.style.top = `${y}px`;
 				element.style.width = `${width}px`;
 				element.style.height = `${height}px`;
+				if (element.dataset.unoFocusDelegate === 'true') {
+					SemanticElements.layoutSplitButtonParts(element);
+				}
 			}
 		}
 

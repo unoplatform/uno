@@ -81,10 +81,10 @@ namespace Windows.Devices.Sensors
 
 			void ISensorEventListener.OnSensorChanged(SensorEvent? e)
 			{
-				if (e?.Values != null)
+				if (e is not null && SensorHelpers.CopyValues(e) is { } values)
 				{
 					var reading = new LightSensorReading(
-						e.Values[0],
+						values[0],
 						SensorHelpers.TimestampToDateTimeOffset(e.Timestamp));
 					OnReadingChanged(reading);
 				}

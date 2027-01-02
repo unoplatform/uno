@@ -30,7 +30,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+[PlatformSensitive]
 public class Given_Image_Release
 {
 	private const string AssetUri = "ms-appx:///Assets/my500x200.jpg";
@@ -71,7 +72,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Failed_Image_Reloaded_Then_Source_Not_Retried()
 	{
@@ -279,7 +280,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Requester_Cancelled_After_Decode_Then_Abandoned_Surface_Released()
 	{
@@ -398,8 +399,8 @@ public class Given_Image_Release
 	public async Task When_Shared_Source_Outlives_Unloaded_Images_Then_Images_Collected(SharedSource kind)
 	{
 		// An icon kept in a static field or an app resource outlives the Images that show it: it must not keep them alive,
-		// with everything they reference, once they left the tree. Two share it, as icons are: a source with a single owner
-		// keeps that owner as its inheritance context parent (DependencyObject._associatedParent).
+		// with everything they reference, once they left the tree. Two share it, as icons are (a single owner is only held
+		// weakly, as its inheritance context parent: DependencyObject.AssociatedParent).
 		using var cache = kind == SharedSource.CachedUri ? EnableBitmapImageCache() : null;
 		var source = await CreateSharedSourceAsync(kind);
 
@@ -483,7 +484,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25596")]
 	public async Task When_Collections_Run_While_Brush_Painted_Then_Brush_Still_Notified()
 	{
@@ -524,7 +525,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25596")]
 	public async Task When_Only_App_Waits_For_Brush_While_Source_Downloads_Then_ImageOpened_Raised()
 	{
@@ -563,7 +564,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25596")]
 	public async Task When_Brush_Leaves_Source_While_It_Downloads_Then_Brush_Collected()
 	{
@@ -591,7 +592,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25596")]
 	public async Task When_Open_Handler_Switches_Brush_Source_Then_Brush_Told_Of_Replacement_Changes()
 	{
@@ -687,7 +688,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Stream_Load_Superseded_After_Decode_Then_Abandoned_Surface_Released()
 	{
@@ -710,8 +711,13 @@ public class Given_Image_Release
 			bitmap.ImageFailed += (_, _) => failedCount++;
 
 			// SetSourceAsync reads the pixel size with a decode of its own, on the calling thread, then decodes the stream
-			// for the source off the UI thread.
-			var first = bitmap.SetSourceAsync(new MemoryStream(square));
+			// for the source off the UI thread. That decode is held until SetSourceAsync returns: finishing first, it would
+			// be applied inline and open the stream before the second one can supersede it.
+			Task first;
+			using (decoder.HoldOtherThreadDecodes())
+			{
+				first = bitmap.SetSourceAsync(new MemoryStream(square));
+			}
 
 			// Holding the UI thread keeps the dispatched continuation from applying the result while the decode completes.
 			var decoded = SpinWait.SpinUntil(() => decoder.Count(100, 100) >= 2, 5000);
@@ -865,7 +871,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Disposed_While_Downloading_Then_Subscriber_Still_Opened()
 	{
@@ -1009,7 +1015,45 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25547")]
+	// A WebGPU texture is a copy of the decoded pixels, which counts as well.
+	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
+	public async Task When_Drawn_Image_Waits_Then_Its_Pixels_Count_Once()
+	{
+		// The texture a drawn image keeps shares its decoded pixels, so a limit of exactly their size is enough to keep it.
+		using var _ = DisableBitmapImageCache();
+		using var limit = SetMaxUndisplayedImageBytes(long.MaxValue);
+		using var delay = SetReleaseDelay(TimeSpan.FromSeconds(10));
+
+		try
+		{
+			var panel = new StackPanel();
+			await UITestHelper.Load(panel, x => x.IsLoaded);
+
+			var bitmap = new BitmapImage(new Uri(AssetUri));
+			var image = new Image { Width = 100, Height = 40, Source = bitmap };
+			await AddAndWaitForOpened(panel, image);
+			var surface = GetSurface(bitmap);
+			// Drawing the image gives its surface the texture.
+			await UITestHelper.ScreenShot(image);
+
+			var size = surface.Size!.Value;
+			var pixelBytes = (long)size.X * (long)size.Y * 4;
+			FeatureConfiguration.Image.MaxUndisplayedImageBytes = pixelBytes;
+			panel.Children.Remove(image);
+			var counted = surface.DecodedByteCount;
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsNotNull(surface.Image, $"An image within the limit keeps its pixels ({counted} bytes counted, {pixelBytes} allowed)");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public void When_Many_Images_Wait_Then_Each_Starts_Its_Wait_At_Once()
 	{
@@ -1037,7 +1081,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Over_Limit_Behind_A_Download_Then_Undisplayed_Image_Still_Released()
 	{
@@ -1079,7 +1123,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Images_Leave_With_The_Same_Pixels_Then_Each_Can_Come_Back_With_Them()
 	{
@@ -1246,7 +1290,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_RenderTargetBitmap_Open_Superseded_Then_Abandoned_Surface_Released()
 	{
@@ -1329,7 +1373,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Source_Changed_During_Notification_Then_Skipped_Subscriber_Keeps_Its_Pixels()
 	{
@@ -1488,7 +1532,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_PixelWidth_Handler_Switches_To_Cached_Source_Then_Size_Is_The_Replacement()
 	{
@@ -1529,7 +1573,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Source_Changed_By_Last_Subscriber_Then_Previous_Pixels_Released()
 	{
@@ -1573,7 +1617,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Rendered_Brush_Changes_UriSource_Then_It_Keeps_Drawing_Until_Replaced()
 	{
@@ -1629,7 +1673,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Rendered_Brush_ImageSource_Replaced_Then_Previous_Image_Not_Drawn()
 	{
@@ -1674,7 +1718,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Cached_Open_Handler_Changes_Source_Then_Image_Releases_Replacement_On_Unload()
 	{
@@ -1728,7 +1772,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Cached_Open_Handler_Unloads_And_Disposes_Then_Image_Opens_On_Reload()
 	{
@@ -1776,7 +1820,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Cached_Open_Handler_Changes_Brush_Source_Then_Brush_Draws_Replacement()
 	{
@@ -1826,7 +1870,85 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26368")]
+	public async Task When_Brush_Open_Handler_Reopens_Previous_Source_Then_Brush_Draws_New_One()
+	{
+		// The brush's ImageOpened, raised while it subscribes to its new source, has the source it left open again (a
+		// WriteableBitmap opens at once): the brush must keep drawing the new source, not the one it left.
+		try
+		{
+			var previous = new WriteableBitmap(4, 4);
+			var next = new WriteableBitmap(4, 4);
+			var brush = new ImageBrush { ImageSource = previous };
+			var border = new Border { Width = 100, Height = 40, Background = brush };
+			await UITestHelper.Load(border);
+
+			var compositionBrush = (CompositionSurfaceBrush)brush.GetOrCreateCompositionBrush(border.Visual.Compositor);
+			Assert.AreSame(GetSurface(previous), compositionBrush.Surface, "Pre-condition: the brush draws the first bitmap");
+
+			var reopened = false;
+			brush.ImageOpened += (_, _) =>
+			{
+				if (brush.ImageSource == next && !reopened)
+				{
+					reopened = true;
+					previous.Invalidate();
+				}
+			};
+
+			brush.ImageSource = next;
+			Assert.IsTrue(reopened, "Pre-condition: the new bitmap raises ImageOpened while the brush subscribes");
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreSame(GetSurface(next), compositionBrush.Surface, "The brush draws its new source, not the one it left");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26368")]
+	public async Task When_Brush_Open_Handler_Switches_Source_Then_Reopened_Replaced_Source_Not_Drawn()
+	{
+		// The brush's ImageOpened, raised while it subscribes, switches it to another source, then has the one it replaced
+		// open again before that subscription ends: the brush must draw the source it was switched to.
+		try
+		{
+			var replaced = new WriteableBitmap(4, 4);
+			var current = new WriteableBitmap(4, 4);
+			var brush = new ImageBrush { ImageSource = new WriteableBitmap(4, 4) };
+			var border = new Border { Width = 100, Height = 40, Background = brush };
+			await UITestHelper.Load(border);
+
+			var switched = false;
+			brush.ImageOpened += (_, _) =>
+			{
+				if (brush.ImageSource == replaced && !switched)
+				{
+					switched = true;
+					brush.ImageSource = current;
+					replaced.Invalidate();
+				}
+			};
+
+			brush.ImageSource = replaced;
+			Assert.IsTrue(switched, "Pre-condition: the bitmap raises ImageOpened while the brush subscribes");
+			await WindowHelper.WaitForIdle();
+
+			var compositionBrush = (CompositionSurfaceBrush)brush.GetOrCreateCompositionBrush(border.Visual.Compositor);
+			Assert.AreSame(current, brush.ImageSource, "Pre-condition: the brush was switched");
+			Assert.AreSame(GetSurface(current), compositionBrush.Surface, "The brush draws the source it was switched to");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Image_Showing_Replaced_Pixels_Leaves_Then_They_Wait_Like_Undisplayed_Ones()
 	{
@@ -1877,7 +1999,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Image_Returns_After_Replacement_Arrived_Then_Replaced_Pixels_Released()
 	{
@@ -1922,7 +2044,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Image_Returns_After_Source_Cleared_Then_Replaced_Pixels_Not_Kept()
 	{
@@ -2028,7 +2150,7 @@ public class Given_Image_Release
 	[TestMethod]
 	[DataRow(false)]
 	[DataRow(true)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Moved_Between_Delivery_And_Measure_Then_Image_Keeps_Drawing_Its_Pixels(bool cacheEnabled)
 	{
@@ -2104,7 +2226,7 @@ public class Given_Image_Release
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 	public async Task When_Unloaded_Between_Delivery_And_Measure_Then_Drawn_Pixels_Wait_For_It()
 	{
@@ -2544,8 +2666,29 @@ public class Given_Image_Release
 
 		public TrackedImage[] All => _images.ToArray();
 
+		private (ManualResetEventSlim Gate, int OwnerThread)? _hold;
+
+		/// <summary>
+		/// Holds decodes that run off the calling thread until the returned scope is disposed.
+		/// </summary>
+		public IDisposable HoldOtherThreadDecodes()
+		{
+			var gate = new ManualResetEventSlim(false);
+			_hold = (gate, Environment.CurrentManagedThreadId);
+			return Disposable.Create(() =>
+			{
+				_hold = null;
+				gate.Set();
+			});
+		}
+
 		public bool TryDecode(Stream stream, int? targetWidth, int? targetHeight, [NotNullWhen(true)] out ImageFrames frames)
 		{
+			if (_hold is { } hold && hold.OwnerThread != Environment.CurrentManagedThreadId)
+			{
+				hold.Gate.Wait(TimeSpan.FromSeconds(10));
+			}
+
 			if (!_inner.TryDecode(stream, targetWidth, targetHeight, out var decoded))
 			{
 				frames = null;

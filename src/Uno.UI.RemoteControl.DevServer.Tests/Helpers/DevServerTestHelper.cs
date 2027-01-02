@@ -338,6 +338,31 @@ public sealed class DevServerTestHelper : IAsyncDisposable
 		}
 	}
 
+	/// <summary>Runs the host once to its exit, as a client running a <c>--command</c> does, and returns its exit code and error output.</summary>
+	public async Task<(int ExitCode, string ErrorOutput)> RunHostOnceAsync(string arguments, IReadOnlyDictionary<string, string> environmentVariables, CancellationToken ct)
+	{
+		var hostDllPath = DiscoverHostDllPath() ?? throw new InvalidOperationException("Could not locate the host dll.");
+		var startInfo = new ProcessStartInfo("dotnet", $"\"{hostDllPath}\" {arguments}")
+		{
+			UseShellExecute = false,
+			CreateNoWindow = true,
+			RedirectStandardOutput = true,
+			RedirectStandardError = true,
+			WorkingDirectory = Path.GetDirectoryName(hostDllPath),
+		};
+		foreach (var variable in environmentVariables)
+		{
+			startInfo.Environment[variable.Key] = variable.Value;
+		}
+
+		using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The host did not start.");
+		var output = process.StandardOutput.ReadToEndAsync(ct);
+		var error = process.StandardError.ReadToEndAsync(ct);
+		await process.WaitForExitAsync(ct);
+		await output;
+		return (process.ExitCode, await error);
+	}
+
 	private string? DiscoverHostDllPath() =>
 		ExternalDllDiscoveryHelper.DiscoverExternalDllPath(
 			_logger,

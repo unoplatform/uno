@@ -35,6 +35,8 @@ partial class TextBox : ITextBoxHost
 
 	bool ITextBoxHost.IsSpellCheckEnabled => IsSpellCheckEnabled;
 
+	bool ITextBoxHost.PreventKeyboardDisplayOnProgrammaticFocus => PreventKeyboardDisplayOnProgrammaticFocus;
+
 	bool ITextBoxHost.IsPassword => false;
 
 	// Never read: only the masking path asks, and only when IsPassword is set.
@@ -47,10 +49,6 @@ partial class TextBox : ITextBoxHost
 	InputScope ITextBoxHost.InputScope => InputScope;
 
 	TextAlignment ITextBoxHost.TextAlignment => TextAlignment;
-
-	bool ITextBoxHost.IsTextAlignmentExplicitlySet
-		=> ((DependencyObject)this)
-			.GetCurrentHighestValuePrecedence(TextAlignmentProperty) != DependencyPropertyValuePrecedences.DefaultValue;
 
 	CharacterCasing ITextBoxHost.CharacterCasing => CharacterCasing;
 
@@ -93,7 +91,17 @@ partial class TextBox : ITextBoxHost
 		return !args.Cancel || args.SelectionStart + args.SelectionLength > Text.Length;
 	}
 
-	void ITextBoxHost.RaiseSelectionChanged() => OnSelectionChanged();
+	void ITextBoxHost.RaiseSelectionChanged()
+	{
+		OnSelectionChanged();
+
+		// WinUI CTextBox::OnSelectionChanged raises TextPatternOnTextSelectionChanged right after the routed event.
+		if (AutomationPeer.ListenerExistsHelper(AutomationEvents.TextPatternOnTextSelectionChanged)
+			&& GetOrCreateAutomationPeer() is { } peer)
+		{
+			peer.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextSelectionChanged);
+		}
+	}
 
 #if __SKIA__
 	bool ITextBoxHost.RaiseContextMenuOpening(double cursorLeft, double cursorTop)

@@ -73,7 +73,8 @@ input::-ms-clear {
   height: 1px;
 }
 
-#uno-enable-accessibility {
+#uno-enable-accessibility,
+#uno-enable-accessibility-end {
   position: absolute;
   left: -1px;
   top: -1px;
@@ -82,6 +83,29 @@ input::-ms-clear {
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
+}
+
+/* A keyboard user has to see where Tab went, and what Enter would do there. System colors follow high contrast. */
+#uno-enable-accessibility:focus,
+#uno-enable-accessibility-end:focus {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  width: auto;
+  height: auto;
+  clip: auto;
+  z-index: 100;
+  box-sizing: border-box;
+  padding: 8px 16px;
+  color-scheme: light dark;
+  color: ButtonText;
+  background-color: Canvas;
+  border: 1px solid ButtonText;
+  border-radius: 4px;
+  outline: 2px solid Highlight;
+  outline-offset: 2px;
+  font: 14px/20px system-ui, sans-serif;
+  cursor: pointer;
 }
 
 #uno-semantics-root {

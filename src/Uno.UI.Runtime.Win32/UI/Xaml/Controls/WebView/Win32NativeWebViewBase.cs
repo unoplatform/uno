@@ -101,8 +101,16 @@ internal abstract class Win32NativeWebViewBase : INativeWebView
 
 	~Win32NativeWebViewBase()
 	{
+		// A derived constructor that failed (e.g. WebView2Aot missing) leaves the base unconstructed.
+		if (Presenter is null || Hwnd == HWND.Null)
+		{
+			return;
+		}
+
 		Presenter.DispatcherQueue.TryEnqueue(() =>
 		{
+			CloseBrowser();
+
 			var success = PInvoke.DestroyWindow(Hwnd);
 			if (!success && this.Log().IsEnabled(LogLevel.Error))
 			{
@@ -190,6 +198,11 @@ internal abstract class Win32NativeWebViewBase : INativeWebView
 	}
 
 	protected abstract void OnWindowSizeChanged();
+
+	/// <summary>
+	/// Closes the browser before its window is destroyed. Called on the UI thread, after this instance's finalizer ran.
+	/// </summary>
+	protected abstract void CloseBrowser();
 
 	public abstract string DocumentTitle { get; }
 	public abstract void GoBack();

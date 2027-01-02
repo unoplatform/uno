@@ -75,21 +75,25 @@ partial class PopupPanel
 
 	internal virtual FlyoutBase? Flyout => null;
 
+	// Like WinUI's Popup, a popup keeps the side it was first placed on while it follows its PlacementTarget.
+	private FlyoutBase.MajorPlacementMode? _calculatedPlacement;
+
+	internal void ResetCalculatedPlacement() => _calculatedPlacement = null;
+
 	private Size PlacementArrangeOverride(Popup popup, Size finalSize)
 	{
 		foreach (var child in Children)
 		{
-			var desiredSize = child.DesiredSize;
-			Size maxSize = new Size(double.PositiveInfinity, double.PositiveInfinity);
-			if (child is FrameworkElement fe)
-			{
-				maxSize = fe.GetMaxSize();// UWP takes FlyoutPresenter's MaxHeight and MaxWidth into consideration, but ignores Height and Width
-			}
-			var rect = CalculatePopupPlacement(popup, desiredSize, maxSize);
+			var placementSize = Flyout?.GetPresenterPlacementSize(child.DesiredSize) ?? child.DesiredSize;
+			var rect = CalculatePopupPlacement(popup, child, placementSize);
 
 			if (Flyout?.IsTargetPositionSet ?? false)
 			{
-				rect = Flyout.UpdateTargetPosition(GetVisibleBounds(), desiredSize, rect);
+				rect = Flyout.UpdateTargetPosition(GetAvailableWindowRect(popup), placementSize, rect);
+			}
+			else
+			{
+				Flyout?.OnPresenterPlaced(placementSize, new Size(rect.Width, rect.Height), child.DesiredSize);
 			}
 
 			child.Arrange(rect);
@@ -103,11 +107,24 @@ partial class PopupPanel
 		return popup.PlacementTarget.GetBoundsRectRelativeTo(this);
 	}
 
-	protected virtual Rect CalculatePopupPlacement(Popup popup, Size childDesiredSize, Size maxSize)
+	private Rect CalculatePopupPlacement(Popup popup, UIElement child, Size childDesiredSize)
+	{
+		var maxSize = new Size(double.PositiveInfinity, double.PositiveInfinity);
+		var minSize = default(Size);
+		if (child is FrameworkElement fe)
+		{
+			maxSize = fe.GetMaxSize();// UWP takes FlyoutPresenter's MaxHeight and MaxWidth into consideration, but ignores Height and Width
+			minSize = new Size(fe.MinWidth, fe.MinHeight);
+		}
+
+		return CalculatePopupPlacement(popup, childDesiredSize, maxSize, minSize);
+	}
+
+	protected virtual Rect CalculatePopupPlacement(Popup popup, Size childDesiredSize, Size maxSize, Size minSize)
 	{
 		var anchorRect = GetAnchorRect(popup);
 
-		var visibleBounds = GetVisibleBounds();
+		var visibleBounds = GetAvailableWindowRect(popup);
 
 		// Make sure the desiredSize fits in the panel
 		childDesiredSize.Width = Math.Min(childDesiredSize.Width, visibleBounds.Width);
@@ -119,9 +136,17 @@ partial class PopupPanel
 			? p
 			: new[] { preferredPlacement };
 
+		// Flyouts compute their placement themselves, both here and in WinUI.
+		var keepsPlacement = Flyout is null;
+		if (keepsPlacement && _calculatedPlacement is { } calculated)
+		{
+			// Each list starts with its own placement.
+			placementsToTry = PlacementsToTry.TryGetValue(calculated, out var c) ? c.Slice(0, 1) : new[] { calculated };
+		}
+
 		if (this.Log().IsEnabled(LogLevel.Debug))
 		{
-			this.Log().LogDebug($"Calculating actual placement for preferredPlacement={preferredPlacement} with justification={FlyoutBase.GetJustificationFromPlacementMode(popup.DesiredPlacement, FullPlacementRequested)} from PopupPlacement={popup.DesiredPlacement}, for childDesiredSize={childDesiredSize}, maxSize={maxSize}");
+			this.Log().LogDebug($"Calculating actual placement for preferredPlacement={preferredPlacement} with justification={FlyoutBase.GetJustificationFromPlacementMode(popup.DesiredPlacement, FullPlacementRequested)} from PopupPlacement={popup.DesiredPlacement}, for childDesiredSize={childDesiredSize}, maxSize={maxSize}, minSize={minSize} in visibleBounds={visibleBounds}");
 		}
 
 		var halfAnchorWidth = anchorRect.Width / 2;
@@ -129,11 +154,21 @@ partial class PopupPanel
 		var halfChildWidth = childDesiredSize.Width / 2;
 		var halfChildHeight = childDesiredSize.Height / 2;
 
+		// Like WinUI's TestAgainstLimitsAndPlace, the flyout is kept within the available area: a target beyond it
+		// (e.g. behind the input pane) gets the flyout placed against that area's edge.
+		var anchorTop = Math.Min(anchorRect.Top, visibleBounds.Bottom);
+		var anchorBottom = Math.Max(anchorRect.Bottom, visibleBounds.Top);
+		var anchorLeft = Math.Min(anchorRect.Left, visibleBounds.Right);
+		var anchorRight = Math.Max(anchorRect.Right, visibleBounds.Left);
+
 		var finalRect = default(Rect);
+		var placementFits = false;
+		var actualPlacement = preferredPlacement;
 
 		for (var i = 0; i < placementsToTry.Length; i++)
 		{
 			var placement = placementsToTry.Span[i];
+			actualPlacement = placement;
 
 			Point finalPosition;
 
@@ -142,21 +177,21 @@ partial class PopupPanel
 				case FlyoutBase.MajorPlacementMode.Top:
 					finalPosition = new Point(
 						x: anchorRect.Left + halfAnchorWidth - halfChildWidth + popup.HorizontalOffset,
-						y: anchorRect.Top - PopupPlacementTargetMargin - childDesiredSize.Height + popup.VerticalOffset);
+						y: anchorTop - PopupPlacementTargetMargin - childDesiredSize.Height + popup.VerticalOffset);
 					break;
 				case FlyoutBase.MajorPlacementMode.Bottom:
 					finalPosition = new Point(
 						x: anchorRect.Left + halfAnchorWidth - halfChildWidth + popup.HorizontalOffset,
-						y: anchorRect.Bottom + PopupPlacementTargetMargin + popup.VerticalOffset);
+						y: anchorBottom + PopupPlacementTargetMargin + popup.VerticalOffset);
 					break;
 				case FlyoutBase.MajorPlacementMode.Left:
 					finalPosition = new Point(
-						x: anchorRect.Left - PopupPlacementTargetMargin - childDesiredSize.Width + popup.HorizontalOffset,
+						x: anchorLeft - PopupPlacementTargetMargin - childDesiredSize.Width + popup.HorizontalOffset,
 						y: anchorRect.Top + halfAnchorHeight - halfChildHeight + popup.VerticalOffset);
 					break;
 				case FlyoutBase.MajorPlacementMode.Right:
 					finalPosition = new Point(
-						x: anchorRect.Right + PopupPlacementTargetMargin + popup.HorizontalOffset,
+						x: anchorRight + PopupPlacementTargetMargin + popup.HorizontalOffset,
 						y: anchorRect.Top + halfAnchorHeight - halfChildHeight + popup.VerticalOffset);
 					break;
 				case FlyoutBase.MajorPlacementMode.Full:
@@ -173,6 +208,14 @@ partial class PopupPanel
 #else
 						childDesiredSize = DesiredSize;
 #endif
+					}
+
+					if (Flyout is not null)
+					{
+						var fullRect = GetFullFlyoutRect(childDesiredSize, visibleBounds, maxSize);
+						childDesiredSize = fullRect.Size;
+						finalPosition = new Point(fullRect.X, fullRect.Y);
+						break;
 					}
 
 					finalPosition = new Point(
@@ -250,7 +293,35 @@ partial class PopupPanel
 				{
 					this.Log().LogDebug($"Accepted placement {placement} (choice {i}) with finalRect={finalRect} in visibleBounds={visibleBounds}");
 				}
+				placementFits = true;
 				break; // this placement is acceptable
+			}
+		}
+
+		if (keepsPlacement && _calculatedPlacement is null && childDesiredSize.Width > 0 && childDesiredSize.Height > 0)
+		{
+			_calculatedPlacement = actualPlacement;
+		}
+
+		// Like WinUI's CalculatePlacementPrivate, a flyout that fits nowhere is resized next to its target, from the preferred placement.
+		// TODO Uno: Uno resizes as soon as the rect leaves the area, while WinUI's TestAgainstLimitsAndPlace only checks the room
+		// between the target and the area's edge (above the target for Top), so WinUI keeps a target behind the input pane unresized.
+		// A full flyout isn't: CalculatePlacementPrivate returns its area before any fallback.
+		if (!placementFits
+			&& preferredPlacement != FlyoutBase.MajorPlacementMode.Full
+			&& Flyout is { CanResizePresenter: true }
+			&& visibleBounds.Width > 0
+			&& visibleBounds.Height > 0)
+		{
+			var resizedPlacement = preferredPlacement;
+			var position = new Point(finalRect.X, finalRect.Y);
+			var size = new Size(finalRect.Width, finalRect.Height);
+			FlyoutBase.ResizeToFit(ref resizedPlacement, anchorRect, visibleBounds, minSize, PopupPlacementTargetMargin, ref position, ref size);
+			finalRect = new Rect(position, size);
+
+			if (this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().LogDebug($"No placement fits: resized on the {resizedPlacement} side to finalRect={finalRect} in visibleBounds={visibleBounds}");
 			}
 		}
 
@@ -303,6 +374,28 @@ partial class PopupPanel
 		return finalRect;
 	}
 
+	// MUX Reference FlyoutBase_partial.cpp, tag winui3/release/2.4.0, commit e8442d07a
+	// FlyoutBase::CalculateAvailableWindowRect gives a full flyout the visible bounds less the input pane (container), and
+	// CalculatePlacementPrivate gives the presenter that rect, capped at its MaxWidth/MaxHeight and centered in it. It's never
+	// resized next to a target (ResizeToFit).
+	// Uno differs for a presenter whose maximum size reaches the window's on both axes: unless
+	// FeatureConfiguration.Popup.ConstrainByVisibleBounds, it covers the window, a phone's bars included, as apps use it for a
+	// full-screen surface. With the input pane up, it ends at the pane.
+	private static Rect GetFullFlyoutRect(Size window, Rect container, Size maxSize)
+	{
+		var stretched = !FeatureConfiguration.Popup.ConstrainByVisibleBounds && maxSize.Width >= window.Width && maxSize.Height >= window.Height;
+		if (stretched)
+		{
+			var inputPaneUp = RectHelper.Intersect(new Rect(default, window), InputPane.GetForCurrentView().OccludedRect).Height > 0;
+			var bottom = inputPaneUp ? container.Bottom : window.Height;
+			return new Rect(0, 0, window.Width, Math.Max(0, bottom));
+		}
+
+		var width = Math.Min(maxSize.Width, container.Width);
+		var height = Math.Min(maxSize.Height, container.Height);
+		return new Rect(container.X + (container.Width - width) / 2, container.Y + (container.Height - height) / 2, width, height);
+	}
+
 	// Return true if placement is along vertical axis, false otherwise.
 	private static bool IsPlacementModeVertical(
 		FlyoutBase.MajorPlacementMode placementMode)
@@ -333,7 +426,7 @@ partial class PopupPanel
 
 		if (controlSize == 0 && typeof(PopupPanel).Log().IsEnabled(LogLevel.Warning))
 		{
-			typeof(PopupPanel).Log().LogWarning($"{nameof(anchorSize)} is 0");
+			typeof(PopupPanel).Log().LogWarning($"{nameof(controlSize)} is 0");
 		}
 
 		if ((highLimit - lowLimit) > controlSize &&
@@ -377,4 +470,9 @@ partial class PopupPanel
 	}
 
 	private Rect GetVisibleBounds() => XamlRoot?.VisualTree.VisibleBounds ?? default;
+
+	// Like WinUI's FlyoutBase::PerformPlacement, a flyout is placed within the area left visible by the input pane.
+	private Rect GetAvailableWindowRect(Popup popup) => Flyout is { } flyout
+		? FlyoutBase.CalculateAvailableWindowRect(flyout is MenuFlyout, popup, popup.PlacementTarget, flyout.IsTargetPositionSet, default, FullPlacementRequested)
+		: GetVisibleBounds();
 }

@@ -79,10 +79,10 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			InitializePartial();
 
-			_items.VectorChanged += OnItemsVectorChanged;
+			_items.VectorChanged += HandleItemsVectorChanged;
 		}
 
-		private void OnItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
+		private protected virtual void HandleItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
 		{
 			OnItemsSourceSingleCollectionChanged(this, e.ToNotifyCollectionChangedEventArgs(), 0);
 			OnItemsChanged(e);
@@ -128,6 +128,8 @@ namespace Microsoft.UI.Xaml.Controls
 		/// True if ItemsControl should manage the children of ItemsPanel, false if this is handled by an inheriting class.
 		/// </summary>
 		private protected virtual bool ShouldItemsControlManageChildren { get { return ItemsPanelRoot == InternalItemsPanelRoot; } }
+
+		internal bool ManagesItemsPanelChildren => ShouldItemsControlManageChildren;
 
 		#region ItemsPanel DependencyProperty
 
@@ -332,7 +334,11 @@ namespace Microsoft.UI.Xaml.Controls
 						(o, e) => ((ItemsControl)o).OnItemContainerStyleChanged((Style)e.OldValue, (Style)e.NewValue))
 					);
 
-		protected virtual void OnItemContainerStyleChanged(Style oldItemContainerStyle, Style newItemContainerStyle) => Refresh();
+		protected virtual void OnItemContainerStyleChanged(Style oldItemContainerStyle, Style newItemContainerStyle)
+		{
+			Refresh();
+			ApplyItemContainerStyleToMaterializedContainers();
+		}
 		#endregion
 
 		#region ItemContainerStyleSelector DependencyProperty
@@ -348,7 +354,16 @@ namespace Microsoft.UI.Xaml.Controls
 				(o, e) => ((ItemsControl)o).OnItemContainerStyleSelectorChanged((StyleSelector)e.OldValue, (StyleSelector)e.NewValue))
 			);
 
-		protected virtual void OnItemContainerStyleSelectorChanged(StyleSelector oldItemContainerStyleSelector, StyleSelector newItemContainerStyleSelector) => Refresh();
+		protected virtual void OnItemContainerStyleSelectorChanged(StyleSelector oldItemContainerStyleSelector, StyleSelector newItemContainerStyleSelector)
+		{
+			Refresh();
+
+			// Like WinUI, the selector is ignored when ItemContainerStyle is set, so the containers only need updating otherwise.
+			if (ItemContainerStyle is null)
+			{
+				ApplyItemContainerStyleToMaterializedContainers();
+			}
+		}
 
 		#endregion
 
@@ -1034,6 +1049,20 @@ namespace Microsoft.UI.Xaml.Controls
 			object LocalCreateContainer(int index)
 			{
 				var container = GetContainerForIndex(index);
+				if (container is UIElement element && element.GetParentElement() is { } parent && !ReferenceEquals(parent, ItemsPanelRoot))
+				{
+					// Uno specific: an item that is its own container already lives in another panel. WinUI's layout fails here
+					// (measured); Uno logs it and gives the item an empty container, so that the other items are still shown.
+					if (this.Log().IsEnabled(LogLevel.Error))
+					{
+						this.Log().LogError($"Failed to show the item at index {index}: it is already the child of another element.");
+					}
+
+					container = new ContentPresenter();
+					container.SetValue(IndexForItemContainerProperty, Boxer.Box(index));
+					return container;
+				}
+
 				PrepareContainerForIndex(container, index);
 				return container;
 			}
@@ -1098,9 +1127,22 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					var index = args.NewStartingIndex;
 					var container = ItemsPanelRoot.Children[index];
+
+					// Like WinUI, an item that's its own container and already shown at another index throws, before anything is
+					// cleaned up or prepared for its new index.
+					if (args.NewItems[0] is UIElement newElement
+						&& !ReferenceEquals(newElement, container)
+						&& IsItemItsOwnContainer(newElement)
+						&& ItemsPanelRoot.Children.IndexOf(newElement) >= 0)
+					{
+						throw new InvalidOperationException("Element is already the child of another element.");
+					}
+
 					LocalCleanupContainer(container);
 
-					ItemsPanelRoot.Children[index] = (UIElement)LocalCreateContainer(index);
+					// Not the indexer: it rejects an item that is its own container being set to itself.
+					ItemsPanelRoot.Children.RemoveAt(index);
+					ItemsPanelRoot.Children.Insert(index, (UIElement)LocalCreateContainer(index));
 					RequestLayoutPartial();
 					return;
 				}
@@ -1291,10 +1333,24 @@ namespace Microsoft.UI.Xaml.Controls
 
 				if (!isOwnContainer)
 				{
-					containerAsContentPresenter.ContentTemplate = ItemTemplate;
-					containerAsContentPresenter.ContentTemplateSelector = ItemTemplateSelector;
+					// WinUI sets Content -> ContentTemplate -> ContentTemplateSelector in PrepareContainerForItemOverrideImpl.
+					// Defer template update until all three properties are set to avoid eagerly materializing and discarding
+					// an ImplicitTextBlock placeholder in the selector-only case.
+					try
+					{
+						containerAsContentPresenter.SuppressSetUpdateTemplate = true;
+						SetContent(containerAsContentPresenter, ContentPresenter.ContentProperty);
+						containerAsContentPresenter.ContentTemplate = ItemTemplate;
+						containerAsContentPresenter.ContentTemplateSelector = ItemTemplateSelector;
+					}
+					finally
+					{
+						// If a setter throws, the exception leaves the container half-prepared anyway; the
+						// template is refreshed by the next property change or prepare, so we don't update it here.
+						containerAsContentPresenter.SuppressSetUpdateTemplate = false;
+					}
 
-					SetContent(containerAsContentPresenter, ContentPresenter.ContentProperty);
+					containerAsContentPresenter.SetUpdateTemplate();
 				}
 			}
 			else if (element is ContentControl containerAsContentControl)
@@ -1669,13 +1725,29 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		private protected virtual void Refresh() { }
 
-		private protected void ChangeSelectorItemsVisualState(bool useTransitions)
+		internal void ChangeSelectorItemsVisualState(bool useTransitions)
 		{
 			foreach (var child in GetItemsPanelChildren())
 			{
 				if (child is SelectorItem selectorItem)
 				{
 					selectorItem.UpdateVisualState(useTransitions);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Re-applies ItemContainerStyle (or ItemContainerStyleSelector) to the containers that are already realized,
+		/// as WinUI does through RefreshContainers when either property changes.
+		/// </summary>
+		private void ApplyItemContainerStyleToMaterializedContainers()
+		{
+			foreach (var container in GetItemsPanelChildren().ToArray())
+			{
+				var index = IndexFromContainer(container);
+				if (index >= 0)
+				{
+					ApplyItemContainerStyle(container, ItemFromIndex(index));
 				}
 			}
 		}

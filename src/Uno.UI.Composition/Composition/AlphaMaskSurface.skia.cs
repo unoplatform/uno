@@ -34,7 +34,7 @@ internal class AlphaMaskSurface : CompositionObject, ICompositionSurface, IPaint
 		_visual = new WeakReference<Visual>(visual);
 	}
 
-	Vector2 IPaintableSurface.Size => _visual.TryGetTarget(out var visual) ? visual.Size : Vector2.Zero;
+	Vector2 IPaintableSurface.Size => _visual.TryGetTarget(out var visual) ? visual.EffectiveSize : Vector2.Zero;
 
 	void IPaintableSurface.Paint(IDrawingSession session, float opacity, global::Windows.Foundation.Rect bounds)
 	{

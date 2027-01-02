@@ -35,6 +35,13 @@ namespace Uno.UI.Samples.Controls
 		private bool _initialMeasure = true;
 		private bool _initialArrange = true;
 
+		/// <summary>
+		/// Keeps the search box from taking the focus during an automated runtime test run: on WinAppSDK, a
+		/// [RequiresFullWindow] test's window content swap can hand it the focus as the shell is detached,
+		/// which crashes WinUIEdit (https://github.com/unoplatform/uno/issues/27020).
+		/// </summary>
+		internal void DisableSearchForRuntimeTests() => SearchBox.IsEnabled = false;
+
 		public SampleChooserControl()
 		{
 			this.InitializeComponent();

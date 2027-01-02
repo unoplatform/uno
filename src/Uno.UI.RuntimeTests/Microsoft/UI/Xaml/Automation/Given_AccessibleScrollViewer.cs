@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Private.Infrastructure;
 using Uno.UI;
 using Uno.UI.RuntimeTests.Helpers;
@@ -27,6 +28,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// zoom, child positions) in both directions. On Skia: the scroll pattern automation events.
 /// </summary>
 [TestClass]
+[PlatformSensitive]
 public class Given_AccessibleScrollViewer
 {
 #if HAS_UNO
@@ -41,7 +43,7 @@ public class Given_AccessibleScrollViewer
 	/// </summary>
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_ScrollViewer_Not_Scrollable_Then_No_Region()
 	{
 		var scrollViewer = new ScrollViewer
@@ -71,7 +73,7 @@ public class Given_AccessibleScrollViewer
 	/// </summary>
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_ScrollViewer_Scrollable_And_Named_Then_Labeled_Region()
 	{
 		const string name = "Article Body";
@@ -105,7 +107,7 @@ public class Given_AccessibleScrollViewer
 	/// </summary>
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_ScrollViewer_Scrollable_But_Unnamed_Then_No_Region()
 	{
 		var scrollViewer = new ScrollViewer
@@ -134,7 +136,7 @@ public class Given_AccessibleScrollViewer
 	/// </summary>
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_ScrollViewer_Unnamed_Then_No_RoleDescription_Without_Name()
 	{
 		var scrollViewer = new ScrollViewer
@@ -158,7 +160,7 @@ public class Given_AccessibleScrollViewer
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Navigation_ScrollViewer_Resized_Then_Role_Stays_Navigation()
 	{
 		var scrollViewer = new ScrollViewer
@@ -191,7 +193,7 @@ public class Given_AccessibleScrollViewer
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Whitespace_Named_ScrollViewer_Resized_Then_No_Region()
 	{
 		var scrollViewer = new ScrollViewer
@@ -227,7 +229,7 @@ public class Given_AccessibleScrollViewer
 	/// </summary>
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Programmatic_Focus_Outside_Viewport_Then_Not_Scrolled()
 	{
 		await EnsureAccessibilityEnabledAsync();
@@ -269,7 +271,7 @@ public class Given_AccessibleScrollViewer
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Semantic_Children_Are_Sparse_Then_Native_Scroll_Range_Matches_Extent()
 	{
 		// Only the top of the content has a semantic node, so the DOM children alone would give
@@ -305,7 +307,7 @@ public class Given_AccessibleScrollViewer
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_ScrollViewer_Zoomed_Then_Native_Scroll_Port_Matches()
 	{
 		var target = new Button { Content = "Target", Height = 40 };
@@ -345,7 +347,7 @@ public class Given_AccessibleScrollViewer
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_ScrollContentPresenter_Has_No_Owner_Then_Semantic_Port_Created()
 	{
 		// A presenter whose ScrollOwner was never assigned (no templated ScrollViewer) is still a scroll port.
@@ -361,7 +363,7 @@ public class Given_AccessibleScrollViewer
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Axis_Not_Scrollable_Then_Browser_Cannot_Scroll_It()
 	{
 		// The content fits vertically, but a child drawn below it gives the native scroller a vertical range.
@@ -399,7 +401,7 @@ public class Given_AccessibleScrollViewer
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_ScrollView_Scroll_Animated_Then_Animation_Completes()
 	{
 		var scrollView = new ScrollView { Width = 200, Height = 200, Content = new Border { Height = 2000 } };
@@ -423,7 +425,7 @@ public class Given_AccessibleScrollViewer
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_ScrollViewer_Scrolled_Then_Semantic_Children_Stay_In_Content_Coordinates()
 	{
 		var content = new StackPanel();
@@ -453,7 +455,7 @@ public class Given_AccessibleScrollViewer
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Browser_Scrolls_Semantic_Port_Then_ScrollViewer_Follows()
 	{
 		var scrollViewer = new ScrollViewer { Width = 200, Height = 200, Content = new Border { Height = 800 } };
@@ -472,7 +474,7 @@ public class Given_AccessibleScrollViewer
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Browser_Scrolls_Back_To_Last_Synced_Offset_Then_ScrollViewer_Follows()
 	{
 		var scrollViewer = new ScrollViewer { Width = 200, Height = 200, Content = new Border { Height = 800 } };
@@ -494,6 +496,13 @@ public class Given_AccessibleScrollViewer
 		await UITestHelper.WaitFor(() => Math.Abs(scrollViewer.VerticalOffset - 100) < 1, timeoutMS: 5000,
 			message: $"ScrollViewer did not follow the browser (offset={scrollViewer.VerticalOffset}).");
 
+		// The browser scroll supersedes the ChangeView intent: a later layout pass must not snap back to 300.
+		await UITestHelper.WaitFor(() => !presenter.IsScrollAnimationInProgress, timeoutMS: 5000,
+			message: "The scroll animation did not complete.");
+		scrollViewer.InvalidateArrange();
+		await UITestHelper.WaitForIdle();
+		Assert.AreEqual(100, scrollViewer.VerticalOffset, 1, "A layout pass pulled the ScrollViewer back to the stale ChangeView offset.");
+
 		// ...but a real browser scroll back to that same position must still reach managed code.
 		SetNativeScrollTop(presenter, 300);
 		await UITestHelper.WaitFor(() => Math.Abs(scrollViewer.VerticalOffset - 300) < 1, timeoutMS: 5000,
@@ -502,7 +511,7 @@ public class Given_AccessibleScrollViewer
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Semantic_Child_Overhangs_Content_Then_Browser_Scroll_Is_Clamped_To_ScrollViewer()
 	{
 		// A Canvas child drawn below the Canvas bounds extends the native range past the managed one.
@@ -529,7 +538,7 @@ public class Given_AccessibleScrollViewer
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_ScrollView_Scrolls_Then_Native_Scroll_Port_Matches()
 	{
 		var filler = new Border { Height = 1200 };
@@ -560,6 +569,183 @@ public class Given_AccessibleScrollViewer
 		SetNativeScrollTop(presenter, 100);
 		await UITestHelper.WaitFor(() => Math.Abs(scrollView.VerticalOffset - 100) < 1, timeoutMS: 5000,
 			message: $"ScrollView did not follow the browser (offset={scrollView.VerticalOffset}).");
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow(true)]
+	[DataRow(false)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	public async Task When_Ancestor_Scaled_Then_ScrollViewer_Semantic_Children_Match_Drawn_Bounds(bool enableAccessibilityFirst)
+	{
+		var first = new Button { Content = "First", Margin = new Thickness(40, 30, 0, 0) };
+		AutomationProperties.SetName(first, "First");
+		var second = new Button { Content = "Second", Margin = new Thickness(120, 80, 0, 0) };
+		AutomationProperties.SetName(second, "Second");
+		var scrollViewer = new ScrollViewer
+		{
+			Width = 400,
+			Height = 300,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+			Content = new StackPanel
+			{
+				HorizontalAlignment = HorizontalAlignment.Left,
+				Children = { first, second, new Border { Height = 600 } },
+			},
+		};
+		var root = new Grid
+		{
+			Width = 400,
+			Height = 300,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+			RenderTransform = new ScaleTransform { ScaleX = 0.5, ScaleY = 0.5 },
+			Children = { scrollViewer },
+		};
+
+		if (enableAccessibilityFirst)
+		{
+			await EnsureAccessibilityEnabledAsync();
+		}
+		await UITestHelper.Load(root);
+		if (!enableAccessibilityFirst)
+		{
+			EnableAccessibilityThroughDom();
+		}
+		var presenter = (ScrollContentPresenter)scrollViewer.Presenter!;
+		await UITestHelper.WaitFor(() => SemanticElementExists(second), timeoutMS: 5000,
+			message: "Timed out waiting for the semantic nodes.");
+		await UITestHelper.WaitForIdle();
+
+		AssertSemanticRectMatchesDrawnBounds(scrollViewer);
+		AssertSemanticRectMatchesDrawnBounds(presenter);
+		AssertSemanticRectMatchesDrawnBounds(first);
+		AssertSemanticRectMatchesDrawnBounds(second);
+		Assert.AreEqual(scrollViewer.ScrollableHeight * 0.5, GetNativeScrollRange(presenter), 1, "The native range must be scaled like the drawn scroller.");
+
+		SetNativeScrollTop(presenter, 25);
+		await UITestHelper.WaitFor(() => Math.Abs(scrollViewer.VerticalOffset - 50) < 1, timeoutMS: 5000,
+			message: $"ScrollViewer did not follow the scaled browser scroll (offset={scrollViewer.VerticalOffset}).");
+		await UITestHelper.WaitForIdle();
+		AssertSemanticRectMatchesDrawnBounds(second);
+
+		scrollViewer.ChangeView(null, 100, null, disableAnimation: true);
+		await UITestHelper.WaitForIdle();
+
+		await AssertHoldsForFramesAsync(() => Math.Abs(scrollViewer.VerticalOffset - 100) < 1, "The browser must not move the managed offset.");
+		Assert.AreEqual(50, GetNativeScrollTop(presenter), 1, "The native offset must be scaled like the drawn content.");
+		AssertSemanticRectMatchesDrawnBounds(second);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow(true, 0.5)]
+	[DataRow(false, 0.5)]
+	[DataRow(true, 1.0)]
+	[DataRow(false, 1.0)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	public async Task When_Ancestor_Scaled_Then_Nested_Semantic_Element_Matches_Drawn_Bounds(bool enableAccessibilityFirst, double scale)
+	{
+		var inner = new Button { Content = "Inner", Margin = new Thickness(40, 30, 0, 0) };
+		AutomationProperties.SetName(inner, "Inner");
+		var container = new Border
+		{
+			Width = 300,
+			Height = 200,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+			Child = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Children = { inner } },
+		};
+		AutomationProperties.SetName(container, "Container");
+		var root = new Grid
+		{
+			Width = 400,
+			Height = 300,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+			RenderTransform = new ScaleTransform { ScaleX = scale, ScaleY = scale },
+			Children = { container },
+		};
+
+		if (enableAccessibilityFirst)
+		{
+			await EnsureAccessibilityEnabledAsync();
+		}
+		await UITestHelper.Load(root);
+		if (!enableAccessibilityFirst)
+		{
+			EnableAccessibilityThroughDom();
+		}
+		await UITestHelper.WaitFor(() => SemanticElementExists(inner), timeoutMS: 5000,
+			message: "Timed out waiting for the semantic nodes.");
+		await UITestHelper.WaitForIdle();
+
+		Assert.AreEqual(GetSemanticElementId(container), GetSemanticParentId(inner), "The test needs the inner element nested in the container's node.");
+		AssertSemanticRectMatchesDrawnBounds(container);
+		AssertSemanticRectMatchesDrawnBounds(inner);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	public async Task When_ScrollViewer_Zoomed_Then_Nested_Semantic_Element_Matches_Drawn_Bounds()
+	{
+		var inner = new Button { Content = "Inner", Margin = new Thickness(40, 30, 0, 0) };
+		AutomationProperties.SetName(inner, "Inner");
+		var container = new Border
+		{
+			Width = 150,
+			Height = 100,
+			Margin = new Thickness(0, 50, 0, 0),
+			HorizontalAlignment = HorizontalAlignment.Left,
+			Child = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Children = { inner } },
+		};
+		AutomationProperties.SetName(container, "Container");
+		var scrollViewer = new ScrollViewer
+		{
+			Width = 200,
+			Height = 200,
+			ZoomMode = ZoomMode.Enabled,
+			HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+			Content = new StackPanel { Children = { container, new Border { Height = 400 } } },
+		};
+
+		await EnsureAccessibilityEnabledAsync();
+		await UITestHelper.Load(scrollViewer);
+		await UITestHelper.WaitFor(() => SemanticElementExists(inner), timeoutMS: 5000,
+			message: "Timed out waiting for the semantic nodes.");
+		await UITestHelper.WaitForIdle();
+
+		scrollViewer.ChangeView(null, null, 2f, disableAnimation: true);
+		await UITestHelper.WaitFor(() => Math.Abs(scrollViewer.ZoomFactor - 2) < 0.01, timeoutMS: 5000,
+			message: $"ScrollViewer did not zoom (zoom={scrollViewer.ZoomFactor}).");
+		await UITestHelper.WaitForIdle();
+
+		Assert.AreEqual(GetSemanticElementId(container), GetSemanticParentId(inner), "The test needs the inner element nested in the container's node.");
+		AssertSemanticRectMatchesDrawnBounds(container);
+		AssertSemanticRectMatchesDrawnBounds(inner);
+
+		scrollViewer.ChangeView(null, 60, null, disableAnimation: true);
+		await UITestHelper.WaitForIdle();
+		await UITestHelper.WaitForRender();
+
+		AssertSemanticRectMatchesDrawnBounds(container);
+		AssertSemanticRectMatchesDrawnBounds(inner);
+	}
+
+	private static void AssertSemanticRectMatchesDrawnBounds(FrameworkElement element)
+	{
+		var id = GetSemanticElementId(element);
+		var rect = GetSemanticElementRect(element);
+		Assert.IsNotNull(rect, $"The semantic node {id} for {element.GetType().Name} is missing.");
+
+		var drawn = element.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+		Assert.AreEqual(drawn.X, rect!.Value.X, 1, $"{id} ({element.GetType().Name}): x mismatch (semantic {rect}, drawn {drawn}).");
+		Assert.AreEqual(drawn.Y, rect.Value.Y, 1, $"{id} ({element.GetType().Name}): y mismatch (semantic {rect}, drawn {drawn}).");
+		Assert.AreEqual(drawn.Width, rect.Value.Width, 1, $"{id} ({element.GetType().Name}): width mismatch (semantic {rect}, drawn {drawn}).");
+		Assert.AreEqual(drawn.Height, rect.Value.Height, 1, $"{id} ({element.GetType().Name}): height mismatch (semantic {rect}, drawn {drawn}).");
 	}
 
 	private static double GetNativeScrollRange(UIElement element)
@@ -641,7 +827,7 @@ public class Given_AccessibleScrollViewer
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_ScrollViewer_Scrollable_On_Mobile_Then_Native_Scroll_Details_Populated()
 	{
 #if __SKIA__

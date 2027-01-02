@@ -38,6 +38,9 @@ internal sealed class VulkanContext : IVulkanPlatformGraphicsContext, IDisposabl
 	public VkQueue MainQueueHandle => new() { Handle = _device!.MainQueueHandle };
 	public uint GraphicsQueueFamilyIndex => _device!.GraphicsQueueFamilyIndex;
 
+	/// <summary>LUID of the adapter the device runs on, or null when the driver doesn't report one.</summary>
+	internal long? DeviceLuid => VulkanDevice.GetDeviceLuid(_instanceApi!, PhysicalDeviceHandle);
+
 	// --- Neutral device face (consumed by the host's IVulkanDeviceContext) ---
 	// The Skia GRContext lives in the Skia backend now; this subsystem is Vulkan-native only and just exposes the
 	// device details + the per-frame render image, so the backend builds its own GRContext-Vulkan over them.
@@ -103,7 +106,7 @@ internal sealed class VulkanContext : IVulkanPlatformGraphicsContext, IDisposabl
 			try
 			{
 				// Create device (checks surface presentation support)
-				_device = VulkanDevice.Create((VulkanInstance)_instance, _instanceApi, vkSurface);
+				_device = VulkanDevice.Create((VulkanInstance)_instance, _instanceApi, vkSurface, preferDiscrete: factory.PrefersDiscreteDevice);
 			}
 			finally
 			{
@@ -171,7 +174,8 @@ internal sealed class VulkanContext : IVulkanPlatformGraphicsContext, IDisposabl
 		_instanceApi = new VulkanInstanceApi(_instance);
 		var instance = (VulkanInstance)_instance;
 		_device = VulkanDevice.Create(instance, _instanceApi,
-			supportsPresentation: (physicalDevice, queueFamily) => factory.SupportsPresentation(instance, physicalDevice, queueFamily));
+			supportsPresentation: (physicalDevice, queueFamily) => factory.SupportsPresentation(instance, physicalDevice, queueFamily),
+			preferDiscrete: factory.PrefersDiscreteDevice);
 		_deviceApi = new VulkanDeviceApi(_device);
 	}
 
@@ -264,8 +268,7 @@ internal sealed class VulkanContext : IVulkanPlatformGraphicsContext, IDisposabl
 	}
 
 	/// <summary>
-	/// Lightweight resize: only recreates the intermediate render image and cached SKSurface.
-	/// The swapchain handles its own resize via VK_ERROR_OUT_OF_DATE_KHR during presentation.
+	/// Lightweight resize: recreates the intermediate render image, and the swapchain when its size differs.
 	/// Use for window resize events where only the render target dimensions change.
 	/// Must be called while holding the device lock.
 	/// </summary>
@@ -278,6 +281,20 @@ internal sealed class VulkanContext : IVulkanPlatformGraphicsContext, IDisposabl
 
 		_renderImage?.Dispose();
 		CreateRenderImage(width, height);
+
+		// Drivers aren't required to report a resized window's swapchain as out of date, and Mesa's Win32 one (Dozen,
+		// the only Vulkan driver on Windows on ARM) never does: the frame would be blitted into the old size for good.
+		if (!_display.IsSwapchainMissing && (_display.Size.Width != width || _display.Size.Height != height))
+		{
+			try
+			{
+				_display.RecreateSwapchainSafe();
+			}
+			catch (VulkanException)
+			{
+				// BlitAndPresent recovers a swapchain that couldn't be recreated here.
+			}
+		}
 	}
 
 	// TransitionLayout submits commands, so this needs the device lock.
@@ -293,16 +310,20 @@ internal sealed class VulkanContext : IVulkanPlatformGraphicsContext, IDisposabl
 	/// Call after Skia canvas/context flush, while holding the device lock.
 	/// Used by platforms (Win32) that use a split StartPaint/EndPaint pattern.
 	/// </summary>
-	public void BlitAndPresent()
+	/// <returns><c>true</c> when the frame was presented; <c>false</c> when it was skipped.</returns>
+	public bool BlitAndPresent()
 	{
 		if (_display == null || _renderImage == null || _deviceApi == null)
-			return;
+			return false;
 
 		// Set even if the swapchain skips this present: the frame is already in the render image.
 		RenderImageHasContent = true;
 
 		// Try to acquire next swapchain image without retrying.
-		var acquireResult = _display.TryAcquireNextImage();
+		// Acquiring from a null swapchain crashes in the driver, so a failed recovery is picked up again instead.
+		var acquireResult = _display.IsSwapchainMissing
+			? (int)VkResult.VK_ERROR_SURFACE_LOST_KHR
+			: _display.TryAcquireNextImage();
 		if (acquireResult != 0) // VK_SUCCESS = 0
 		{
 			// Swapchain out of date — recreate it now.
@@ -313,16 +334,23 @@ internal sealed class VulkanContext : IVulkanPlatformGraphicsContext, IDisposabl
 			try
 			{
 				_deviceApi.DeviceWaitIdle(DeviceHandle);
-				_display.RecreateSwapchainSafe();
+				if (acquireResult == (int)VkResult.VK_ERROR_SURFACE_LOST_KHR)
+				{
+					_display.RecreateSurface();
+				}
+				else
+				{
+					_display.RecreateSwapchainSafe();
+				}
 
 				// Retry acquire after recreation
 				acquireResult = _display.TryAcquireNextImage();
 				if (acquireResult != 0)
-					return; // Still failing — skip this frame
+					return false; // Still failing — skip this frame
 			}
 			catch
 			{
-				return; // Recreation failed — skip this frame
+				return false; // Recreation failed — skip this frame
 			}
 		}
 
@@ -333,10 +361,12 @@ internal sealed class VulkanContext : IVulkanPlatformGraphicsContext, IDisposabl
 			_display.PrepareCurrentImageForBlit(commandBuffer);
 			_display.BlitImageToCurrentImage(commandBuffer, _renderImage);
 			_display.EndPresentation(commandBuffer);
+			return true;
 		}
 		catch (VulkanException)
 		{
 			// Presentation failed — skip this frame
+			return false;
 		}
 	}
 

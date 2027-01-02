@@ -34,12 +34,12 @@ namespace UITests.Shared.Windows_UI_Xaml_Media.ImageBrushTests
 
 			DataContext = _ctx;
 
-			var _ = UnitTestDispatcherCompat.From(this).RunAsync(UnitTestDispatcherCompat.Priority.Normal, () => _ctx.ImgSource = "https://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg");
+			var _ = UnitTestDispatcherCompat.From(this).RunAsync(UnitTestDispatcherCompat.Priority.Normal, () => _ctx.ImgSource = "https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg");
 
 			imageBrush.ImageOpened += (s, e) =>
 			{
 				// _tcs.SetResult() shouldn't be called here. We wait for imageBrush2 to be loaded so that screenshot comparison is stable.
-				_ctx.ImgSource2 = "https://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg";
+				_ctx.ImgSource2 = "https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg";
 			};
 
 			imageBrush.ImageFailed += (_, _) => _tcs.SetResult();

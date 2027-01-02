@@ -73,17 +73,16 @@ public partial class CompositionTarget
 	private bool _renderRequestedAfterAheadOfTimePaint; // only set or read under _renderingStateGate
 	private bool _shouldEnqueueRenderOnNextNativePlatformFrameRequested = true; // only set from the UI thread, only reset from the rendering/gpu thread
 
-	// When the host stops delivering frames, the outstanding request latches and every later one coalesces into
-	// it, so the app goes quiet with nothing in the log to say why. Written from the rendering thread, read from
-	// the UI thread.
+	// Every host answers a request with a frame, so a request left unanswered is a host bug that would otherwise
+	// leave the app silently frozen. Written from the rendering thread, read from the UI thread.
 	private long _lastNativeFrameTimestamp = Stopwatch.GetTimestamp();
+	private long _renderRequestTimestamp; // only set or read under _renderingStateGate
 	private long _lastStalledRenderLogTimestamp;
 	private int _stalledRenderReports;
+	// RequestNewFrame runs on every composition property change; the stall check behind it only needs to run now and then.
+	private long _nextStalledRenderCheckTick;
 
-	/// <summary>How long a render request may stay outstanding before it is reported as a stall.</summary>
 	private const int StalledRenderReportMs = 2000;
-
-	/// <summary>Minimum interval between stall reports, so a stalled window logs once rather than per request.</summary>
 	private const int StalledRenderReportIntervalMs = 5000;
 
 	/// <summary>Reports per stall, so a window the host legitimately stopped drawing (minimized) doesn't log forever.</summary>
@@ -101,6 +100,16 @@ public partial class CompositionTarget
 
 	void ICompositionTarget.RequestNewFrame()
 	{
+		// Every composition property change lands here, thousands per frame while animating, and nearly always a frame
+		// is already on its way. The UI thread is the only one that clears these flags, so there it can tell without the
+		// lock; another thread, or any state that needs a change, takes the path below. After an ahead-of-time paint the
+		// path below asks the host on every call, which hosts rely on (WASM re-syncs the TextBox overlay), so that stays.
+		if (_renderRequested && !_renderedAheadOfTime && NativeDispatcher.Main.HasThreadAccess)
+		{
+			ReportIfRenderRequestStalled();
+			return;
+		}
+
 		var shouldEnqueue = false;
 		lock (_renderingStateGate)
 		{
@@ -109,6 +118,7 @@ public partial class CompositionTarget
 			if (!_renderedAheadOfTime && !RenderRequested)
 			{
 				RenderRequested = true;
+				_renderRequestTimestamp = Stopwatch.GetTimestamp();
 				shouldEnqueue = true;
 			}
 			else if (_renderedAheadOfTime)
@@ -116,67 +126,95 @@ public partial class CompositionTarget
 				_renderRequestedAfterAheadOfTimePaint = true;
 
 				// Still ask for a frame. Clearing this state depends on one arriving to run the render callback,
-				// and the only other request is the one the ahead-of-time paint made, so if that is lost nothing
-				// asks again and rendering waits for the stall recovery instead.
+				// and the only other request is the one the ahead-of-time paint made.
 				shouldEnqueue = true;
 			}
 			AssertRenderStateMachine();
 			LogRenderState();
 		}
 
-		// Re-invalidating a request the host never answered is what keeps a lost frame from stopping rendering
-		// for good: the request latches, every later one coalesces into it, and nothing else would ever ask again.
-		if (shouldEnqueue || IsRenderRequestStalled())
+		if (shouldEnqueue)
 		{
-			if (ContentRoot.XamlRoot is { } xamlRoot && XamlRootMap.GetHostForRoot(xamlRoot) is { } host)
-			{
-				host.InvalidateRender();
-			}
+			AskHostForFrame();
 			this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(ICompositionTarget.RequestNewFrame)} invalidated render");
 		}
 		else
 		{
 			this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(ICompositionTarget.RequestNewFrame)} found no need to invalidate render.");
+			ReportIfRenderRequestStalled();
 		}
 	}
 
 	/// <summary>
-	/// Whether a render request has been outstanding while the host produced no frame, so the request should be
-	/// re-issued. Rate-limited, so a host that is merely slow re-asks at most once per
-	/// <see cref="StalledRenderReportIntervalMs"/> rather than on every request. Also reports it: a stall that
-	/// recovers this way is invisible otherwise, and it is the one signal that separates "the host stopped
-	/// drawing" from "nothing asked for a frame".
+	/// Logs a render request the host has left unanswered. Only reports: re-asking or re-arming the handshake would
+	/// queue a second render for a frame that is merely slow.
 	/// </summary>
-	private bool IsRenderRequestStalled()
+	private void ReportIfRenderRequestStalled()
 	{
-		var sinceFrameMs = (long)Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastNativeFrameTimestamp)).TotalMilliseconds;
-		if (sinceFrameMs < StalledRenderReportMs)
+		var now = Environment.TickCount64;
+		if (_stalledRenderReports >= MaxStalledRenderReports || now < Volatile.Read(ref _nextStalledRenderCheckTick))
 		{
-			return false;
+			return;
+		}
+		Volatile.Write(ref _nextStalledRenderCheckTick, now + 100);
+
+		long requestTimestamp;
+		lock (_renderingStateGate)
+		{
+			requestTimestamp = _renderRequestTimestamp;
+		}
+
+		// Measured from the request, not the last frame: an idle window gets no frames, so that would age a new request.
+		var requestAgeMs = (long)Stopwatch.GetElapsedTime(requestTimestamp).TotalMilliseconds;
+		if (Interlocked.Read(ref _lastNativeFrameTimestamp) >= requestTimestamp
+			|| requestAgeMs < StalledRenderReportMs
+			|| _stalledRenderReports >= MaxStalledRenderReports)
+		{
+			return;
 		}
 
 		var lastLog = Interlocked.Read(ref _lastStalledRenderLogTimestamp);
 		if (lastLog != 0 && Stopwatch.GetElapsedTime(lastLog).TotalMilliseconds < StalledRenderReportIntervalMs)
 		{
-			return false;
+			return;
 		}
 
 		Interlocked.Exchange(ref _lastStalledRenderLogTimestamp, Stopwatch.GetTimestamp());
+		_stalledRenderReports++;
 
-		// The frame we are about to ask for has to reach the UI thread, and this handshake is the other half that
-		// can be left holding a lost frame: it is cleared when a frame is taken and only set again by the render
-		// callback that frame was supposed to schedule.
-		Interlocked.Exchange(ref _shouldEnqueueRenderOnNextNativePlatformFrameRequested, true);
-
-		if (_stalledRenderReports++ < MaxStalledRenderReports && this.Log().IsEnabled(LogLevel.Warning))
+		if (this.Log().IsEnabled(LogLevel.Warning))
 		{
 			this.Log().Warn(
-				$"CompositionTarget#{GetHashCode()}: a render request has been outstanding for {sinceFrameMs}ms with no "
+				$"CompositionTarget#{GetHashCode()}: a render request has been outstanding for {requestAgeMs}ms with no "
 				+ $"frame from the host (renderRequested={_renderRequested}, renderedAheadOfTime={_renderedAheadOfTime}, "
-				+ $"requestedAfterAheadOfTimePaint={_renderRequestedAfterAheadOfTimePaint}); asking again.");
+				+ $"requestedAfterAheadOfTimePaint={_renderRequestedAfterAheadOfTimePaint}).");
+		}
+	}
+
+	/// <summary>
+	/// Called once the window's host is registered. A request made before it existed latched with nobody asked, and
+	/// every later request coalesces into it, so the new host is asked for the frame it is owed.
+	/// </summary>
+	internal void OnHostAttached()
+	{
+		bool isWaitingForFrame;
+		lock (_renderingStateGate)
+		{
+			isWaitingForFrame = RenderRequested || _renderedAheadOfTime;
 		}
 
-		return true;
+		if (isWaitingForFrame)
+		{
+			AskHostForFrame();
+		}
+	}
+
+	private void AskHostForFrame()
+	{
+		if (ContentRoot.XamlRoot is { } xamlRoot && XamlRootMap.GetHostForRoot(xamlRoot) is { } host)
+		{
+			host.InvalidateRender();
+		}
 	}
 
 	private void EnqueueRenderCallback()
@@ -184,42 +222,48 @@ public partial class CompositionTarget
 		this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(EnqueueRenderCallback)}");
 		NativeDispatcher.CheckThreadAccess();
 
-		Interlocked.Exchange(ref _shouldEnqueueRenderOnNextNativePlatformFrameRequested, true);
-
-		// Once per native frame, before a record this callback may make.
-		SampleFrameTimestamp();
-
-		lock (_renderingStateGate)
+		try
 		{
-			LogRenderState();
-			AssertRenderStateMachine();
-			if (_renderedAheadOfTime)
-			{
-				_renderedAheadOfTime = false;
-				if (_renderRequestedAfterAheadOfTimePaint)
-				{
-					_renderRequestedAfterAheadOfTimePaint = false;
-					this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(EnqueueRenderCallback)}: rendered ahead of time and got a new frame request since. Doing nothing this tick and rescheduling another tick");
-					((ICompositionTarget)this).RequestNewFrame();
-				}
-				else
-				{
-					this.LogTrace()?.Trace($"{nameof(EnqueueRenderCallback)}: rendered ahead of time and no new frame was requested since.");
-				}
-			}
-			else if (RenderRequested)
-			{
-				RenderRequested = false;
-				this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(Draw)} fired from {nameof(EnqueueRenderCallback)}");
-				Render();
-			}
-			AssertRenderStateMachine();
-			LogRenderState();
-		}
+			Interlocked.Exchange(ref _shouldEnqueueRenderOnNextNativePlatformFrameRequested, true);
 
-		// One native frame, one tick: ticking from every dispatcher pump would free-run the drivers between two
-		// vsyncs, sampling clock jitter into the motion and running a layout pass each time.
-		ArmFrameTick();
+			// Once per native frame, before a record this callback may make.
+			SampleFrameTimestamp();
+
+			lock (_renderingStateGate)
+			{
+				LogRenderState();
+				AssertRenderStateMachine();
+				if (_renderedAheadOfTime)
+				{
+					_renderedAheadOfTime = false;
+					if (_renderRequestedAfterAheadOfTimePaint)
+					{
+						_renderRequestedAfterAheadOfTimePaint = false;
+						this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(EnqueueRenderCallback)}: rendered ahead of time and got a new frame request since. Doing nothing this tick and rescheduling another tick");
+						((ICompositionTarget)this).RequestNewFrame();
+					}
+					else
+					{
+						this.LogTrace()?.Trace($"{nameof(EnqueueRenderCallback)}: rendered ahead of time and no new frame was requested since.");
+					}
+				}
+				else if (RenderRequested)
+				{
+					RenderRequested = false;
+					this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(Draw)} fired from {nameof(EnqueueRenderCallback)}");
+					Render();
+				}
+				AssertRenderStateMachine();
+				LogRenderState();
+			}
+		}
+		finally
+		{
+			// One native frame, one tick: ticking from every dispatcher pump would free-run the drivers between two
+			// vsyncs, sampling clock jitter into the motion and running a layout pass each time.
+			// Armed even when the render throws, so a reported exception does not stop the frame loop.
+			ArmFrameTick();
+		}
 	}
 
 	/// <summary>
@@ -243,13 +287,14 @@ public partial class CompositionTarget
 
 		// Present in a finally: a swapchain that takes a device lock in AcquireRenderTarget releases it in
 		// Present, so a throwing frame would otherwise hold it forever and deadlock the next teardown.
+		Rect[]? presentDamage = null;
 		try
 		{
-			return Draw(swapChain, rootTransform, overlay);
+			return Draw(swapChain, out presentDamage, rootTransform, overlay);
 		}
 		finally
 		{
-			swapChain.Present();
+			swapChain.Present(presentDamage);
 			RaiseFramePresented();
 		}
 	}

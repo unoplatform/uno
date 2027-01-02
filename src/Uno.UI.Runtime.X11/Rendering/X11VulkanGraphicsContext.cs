@@ -40,6 +40,7 @@ internal sealed class X11VulkanGraphicsContext : ISwapChain, IVulkanDeviceContex
 	}
 
 	public GraphicsContextKind Kind => GraphicsContextKind.Vulkan;
+	public GraphicsDescription Description => new(Kind, Adapter: _vk.GetDeviceInfo().DeviceName);
 
 	// The Vulkan render image is stable across frames (resized only on change), so it keeps the previous frame's
 	// pixels — the compositor can repaint only the damaged region.
@@ -77,7 +78,7 @@ internal sealed class X11VulkanGraphicsContext : ISwapChain, IVulkanDeviceContex
 		return _vk.CurrentRenderTarget;
 	}
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 	{
 		// No frame was acquired this tick (the compositor skipped drawing — e.g. no recorded frame yet or empty
 		// bounds), so the device lock was never taken; there is nothing to blit/present.

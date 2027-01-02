@@ -51,7 +51,9 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 	private MacOSRenderThread? _metalRenderThread;
 	// Written by the software/legacy draw paths on the main thread and by the Metal render thread.
 	private volatile bool _initializationCompleted;
-	private volatile string? _lastSvgClipPath;
+	// The native element areas last sent, so a frame presented again isn't sent again. Cleared from the main thread
+	// when an element couldn't be masked yet (not attached or arranged), so the next present retries.
+	private volatile object? _lastSentNativeElementRegions;
 	private Size _nativeWindowSize;
 	private MacOSAccessibility? _accessibility;
 	private bool _accessibilityBuildQueued;
@@ -185,9 +187,14 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 			// UpdateWindowSize raises SizeChanged into the managed tree, so it must run on the UI thread.
 			NativeDispatcher.Main.Enqueue(() =>
 			{
-				var scale = (float)_xamlRoot.RasterizationScale;
-				UpdateWindowSize(nativeWidth / scale, nativeHeight / scale);
-				_initializationCompleted = SizeChanged is not null;
+				// Read the size again: the one this frame was drawn at can predate a resize applied since then
+				// (e.g. AppWindow.Resize before Activate), which must not be reverted.
+				if (_nativeWindow.Handle != 0 && NativeUno.uno_window_get_drawable_size(_nativeWindow.Handle, out var width, out var height))
+				{
+					var scale = (float)_xamlRoot.RasterizationScale;
+					UpdateWindowSize(width / scale, height / scale);
+					_initializationCompleted = SizeChanged is not null;
+				}
 
 				// Nothing else will ask for the next frame while we are still bootstrapping, and the
 				// request is paced, so this cannot spin.
@@ -198,29 +205,9 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 		}
 
 		// Present (drawable acquire + blit) happens inside this call, through the context.
-		var nativeElementClipPath = ct.OnNativePlatformFrameRequested(_context);
+		ct.OnNativePlatformFrameRequested(_context);
 
-		// uno_window_clip_svg mutates AppKit view layers, which must be touched only on the
-		// main thread; this method runs on the render thread, so marshal the update there.
-		var clip = nativeElementClipPath.IsEmpty ? null : nativeElementClipPath.ToSvgPathData();
-		if (clip != _lastSvgClipPath)
-		{
-			// Written before the enqueue so a subsequent render-thread frame producing the same clip
-			// doesn't queue a duplicate update while this one is still pending. MetalDraw can write
-			// on success instead because it already runs on the main thread.
-			_lastSvgClipPath = clip;
-			NativeDispatcher.Main.Enqueue(() =>
-			{
-				// if too early it's possible that the native element has not been arranged yet
-				// so the position and dimension of the element are not yet correct (0,0,0,0)
-				if (!NativeUno.uno_window_clip_svg(_nativeWindow.Handle, clip) && _lastSvgClipPath == clip)
-				{
-					// Retry on the next frame, unless a newer clip was recorded meanwhile — that one
-					// has its own pending update and must not be forced to re-apply.
-					_lastSvgClipPath = null;
-				}
-			}, NativeDispatcherPriority.Normal);
-		}
+		SendNativeElementMasks(ct, onMainThread: false);
 
 		return _context switch
 		{
@@ -228,6 +215,56 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 			global::Uno.UI.Composition.WebGpu.WebGpuSwapChainContext webGpu => webGpu.LastPresentSucceeded,
 			_ => false,
 		};
+	}
+
+	// Each native element is masked to its own visible area: the frame's single native clip also covers the elements
+	// above it, through whose unpainted parts (a video's letterbox) an element below would show.
+	private void SendNativeElementMasks(CompositionTarget ct, bool onMainThread)
+	{
+		if (ct.PresentedNativeElementRegions is not { } regions || ReferenceEquals(regions, _lastSentNativeElementRegions))
+		{
+			return;
+		}
+
+		_lastSentNativeElementRegions = regions;
+
+		// Converted here: the target replaces its areas at its next present, which may come before the main thread runs.
+		var masks = new (Microsoft.UI.Composition.Visual Visual, string? Svg)[regions.Count];
+		for (var i = 0; i < masks.Length; i++)
+		{
+			var (visual, region) = regions[i];
+			masks[i] = (visual, region.IsEmpty ? null : region.ToSvgPathData());
+		}
+
+		// AppKit layers are touched only on the main thread.
+		if (onMainThread)
+		{
+			ApplyNativeElementMasks(masks, regions);
+		}
+		else
+		{
+			NativeDispatcher.Main.Enqueue(() => ApplyNativeElementMasks(masks, regions), NativeDispatcherPriority.Normal);
+		}
+	}
+
+	private void ApplyNativeElementMasks((Microsoft.UI.Composition.Visual Visual, string? Svg)[] masks, object sent)
+	{
+		var complete = true;
+		foreach (var (visual, svg) in masks)
+		{
+			// No live view (disposed, or its attach failed): nothing to mask, and nothing a later present would change.
+			var handle = MacOSNativeElementHostingExtension.GetAttachedHandle(Microsoft.UI.Xaml.Controls.ContentPresenter.GetNativeHostContent(visual));
+			if (handle != 0)
+			{
+				// false: the view isn't arranged yet, so the next present retries.
+				complete &= NativeUno.uno_window_clip_view_svg(_nativeWindow.Handle, handle, svg);
+			}
+		}
+
+		if (!complete && ReferenceEquals(_lastSentNativeElementRegions, sent))
+		{
+			_lastSentNativeElementRegions = null;
+		}
 	}
 
 	private void MetalDraw(double nativeWidth, double nativeHeight, nint texture)
@@ -255,27 +292,14 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 			_initializationCompleted = SizeChanged is not null;
 			if (!_initializationCompleted)
 			{
+				RequestFrameAfterThisPass();
 				return; // not yet...
 			}
 		}
 
 		var ct = (CompositionTarget)RootElement!.Visual.CompositionTarget!;
-		var nativeElementClipPath = ct.OnNativePlatformFrameRequested(_context);
-
-		string? clip = null;
-		if (!nativeElementClipPath.IsEmpty)
-		{
-			clip = nativeElementClipPath.ToSvgPathData();
-		}
-		if (clip != _lastSvgClipPath)
-		{
-			// if too early it's possible that the native element has not been arranged yet
-			// so the position and dimension of the element are not yet correct (0,0,0,0)
-			if (NativeUno.uno_window_clip_svg(_nativeWindow.Handle, clip))
-			{
-				_lastSvgClipPath = clip;
-			}
-		}
+		ct.OnNativePlatformFrameRequested(_context);
+		SendNativeElementMasks(ct, onMainThread: true);
 	}
 
 	private unsafe void SoftDraw(double nativeWidth, double nativeHeight, nint* data, int* rowBytes, int* size)
@@ -295,29 +319,16 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 			_initializationCompleted = SizeChanged is not null;
 			if (!_initializationCompleted)
 			{
+				RequestFrameAfterThisPass();
 				return; // not yet...
 			}
 		}
 
 		// The rendered buffer is read back out of the context's target and handed to the native SoftDraw.
 		var ct = (CompositionTarget)RootElement!.Visual.CompositionTarget!;
-		var nativeElementClipPath = ct.OnNativePlatformFrameRequested(_context);
+		ct.OnNativePlatformFrameRequested(_context);
 		var softwareTarget = (_context as MacOSSoftwareGraphicsContext)?.CurrentTarget;
-
-		string? clip = null;
-		if (!nativeElementClipPath.IsEmpty)
-		{
-			clip = nativeElementClipPath.ToSvgPathData();
-		}
-		if (clip != _lastSvgClipPath)
-		{
-			// if too early it's possible that the native element has not been arranged yet
-			// so the position and dimension of the element are not yet correct (0,0,0,0)
-			if (NativeUno.uno_window_clip_svg(_nativeWindow.Handle, clip))
-			{
-				_lastSvgClipPath = clip;
-			}
-		}
+		SendNativeElementMasks(ct, onMainThread: true);
 
 		if (softwareTarget is not null)
 		{
@@ -433,6 +444,17 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 		accessibility.Dispose();
 		AccessibilityRouter.NotifyDisposed(this);
 	}
+
+	// This display pass consumed the window's needsDisplay without a frame, so ask again from a later turn: invalidating
+	// from inside the pass would be cleared when it ends.
+	private void RequestFrameAfterThisPass()
+		=> NativeDispatcher.Main.Enqueue(() =>
+		{
+			if (_nativeWindow.Handle != 0)
+			{
+				NativeUno.uno_window_invalidate(_nativeWindow.Handle);
+			}
+		});
 
 	void IXamlRootHost.InvalidateRender()
 	{
@@ -555,23 +577,26 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 	public event TypedEventHandler<object, KeyEventArgs>? KeyUp;
 	event TypedEventHandler<object, CharacterReceivedEventArgs>? IUnoKeyboardInputSource.CharacterReceived { add { } remove { } }
 
-	private static KeyEventArgs CreateArgs(VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode)
+	private static KeyEventArgs CreateArgs(VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode, bool wasKeyDown)
 	{
+		// Like WM_KEYDOWN/WM_KEYUP on Windows: one key stroke per event; native reports an auto-repeat or a key-up as previously down.
 		var status = new CorePhysicalKeyStatus
 		{
 			ScanCode = scanCode,
+			RepeatCount = 1,
+			WasKeyDown = wasKeyDown,
 		};
 		return new KeyEventArgs("keyboard", key, mods, status, unicode == 0 ? null : (char)unicode);
 	}
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-	private static int OnRawKeyDown(nint handle, VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode)
+	private static int OnRawKeyDown(nint handle, VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode, byte wasKeyDown)
 	{
 		try
 		{
 			if (typeof(MacOSWindowHost).Log().IsEnabled(LogLevel.Trace))
 			{
-				typeof(MacOSWindowHost).Log().Trace($"OnRawKeyDown '${key}', mods: '{mods}', scanCode: {scanCode}, unicode: {unicode}");
+				typeof(MacOSWindowHost).Log().Trace($"OnRawKeyDown '${key}', mods: '{mods}', scanCode: {scanCode}, unicode: {unicode}, wasKeyDown: {wasKeyDown}");
 			}
 
 			var window = GetWindowHost(handle);
@@ -589,7 +614,7 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 			{
 				return 0;
 			}
-			var args = CreateArgs(key, mods, scanCode, unicode);
+			var args = CreateArgs(key, mods, scanCode, unicode, wasKeyDown != 0);
 			keyDown.Invoke(window!, args);
 			return args.Handled ? 1 : 0;
 		}
@@ -601,7 +626,7 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 	}
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-	private static int OnRawKeyUp(nint handle, VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode)
+	private static int OnRawKeyUp(nint handle, VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode, byte wasKeyDown)
 	{
 		try
 		{
@@ -616,7 +641,7 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 			{
 				return 0;
 			}
-			var args = CreateArgs(key, mods, scanCode, unicode);
+			var args = CreateArgs(key, mods, scanCode, unicode, wasKeyDown != 0);
 			keyUp.Invoke(window!, args);
 			return args.Handled ? 1 : 0;
 		}
@@ -886,10 +911,19 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 			var window = GetWindowHost(handle);
 			var cancel = new CancelEventArgs();
 			window?.Closing?.Invoke(window, cancel);
+			if (cancel.Cancel && typeof(MacOSWindowHost).Log().IsEnabled(LogLevel.Debug))
+			{
+				// a cancelled quit leaves no other trace
+				typeof(MacOSWindowHost).Log().Debug($"AppWindow.Closing cancelled the close of window 0x{handle:X}, and the application's quit if one was in progress.");
+			}
 			return cancel.Cancel ? 0 : 1;
 		}
 		catch (Exception e)
 		{
+			if (typeof(MacOSWindowHost).Log().IsEnabled(LogLevel.Error))
+			{
+				typeof(MacOSWindowHost).Log().Error($"An AppWindow.Closing handler of window 0x{handle:X} threw, so the window stays open, and the application's quit if one was in progress is cancelled.", e);
+			}
 			Application.Current.RaiseRecoverableUnhandledException(e);
 			return 0;
 		}
@@ -946,6 +980,7 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 				// Stop the render thread before tearing down the native window / graphics context.
 				window._metalRenderThread?.Dispose();
 				window._metalRenderThread = null;
+				(window.RootElement?.Visual.CompositionTarget as CompositionTarget)?.ReleasePresentedNativeElementRegions();
 				Unregister(handle);
 				window._nativeWindow.Destroyed();
 				// After Destroyed(), which tears down accessibility while the map is still well-formed. This is what

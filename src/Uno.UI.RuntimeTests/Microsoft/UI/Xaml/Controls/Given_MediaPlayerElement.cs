@@ -21,11 +21,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 // Every test streams a remote video into a native child window that no drawing backend renders. Under WebGPU on a
 // GPU-less host, WARP rasterizes on every core and the player's TLS handshake to the video times out, so the tests
 // would measure the agent's spare CPU rather than the element.
 [BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
+[PlatformSensitive]
 public partial class Given_MediaPlayerElement
 {
 	private static readonly Uri TestVideoUrl = new Uri("https://uno-assets.platform.uno/tests/uno/big_buck_bunny_720p_5mb.mp4");
@@ -71,7 +72,7 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/13384")]
 	// WASM (HTML5) never leaves Opening so Paused is unreachable; macOS (AVPlayer) times out at load.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
 	public async Task When_MediaPlayerElement_NotAutoPlay_Source()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -93,9 +94,97 @@ public partial class Given_MediaPlayerElement
 	}
 
 	[TestMethod]
+	// WASM (HTML5) never leaves Opening so Paused is unreachable; macOS (AVPlayer) times out at load.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
+	public async Task When_Source_Set_While_ThreadPool_Busy_Media_Still_Opens()
+	{
+		CheckMediaPlayerExtensionAvailability();
+		var sut = new MediaPlayerElement()
+		{
+			AutoPlay = false,
+			Width = 100,
+		};
+		WindowHelper.WindowContent = sut;
+		await WindowHelper.WaitForLoaded(sut, static e => e.IsLoaded);
+		await WindowHelper.WaitFor(() => sut.MediaPlayer is not null);
+
+		// Setting the source stops the player and then starts it again. Anything the stop leaves to the
+		// thread pool must not overtake the start, which a saturated pool would otherwise guarantee.
+		// Only the Win32 backend defers Stop to the pool, so only there does this exercise that race.
+		var release = SaturateThreadPool();
+		try
+		{
+			sut.Source = MediaSource.CreateFromUri(TestVideoUrl);
+		}
+		finally
+		{
+			release.Set();
+		}
+
+		await WaitForMediaLoaded(sut);
+		await WindowHelper.WaitFor(
+			condition: () => sut.MediaPlayer?.PlaybackSession?.PlaybackState == Windows.Media.Playback.MediaPlaybackState.Paused,
+			timeoutMS: PlaybackTimeoutMS,
+			message: "Timeout waiting for the media player to enter Paused state."
+		);
+	}
+
+	[TestMethod]
+	// WASM (HTML5) and macOS (AVPlayer) don't use the LibVLC extension this covers.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
+	public async Task When_Disposed_While_Stop_Is_Queued_Then_Queued_Commands_Do_Not_Reach_The_Player()
+	{
+		CheckMediaPlayerExtensionAvailability();
+		var player = new Windows.Media.Playback.MediaPlayer();
+
+		var release = SaturateThreadPool();
+		try
+		{
+			player.Source = MediaSource.CreateFromUri(TestVideoUrl);
+			player.Dispose();
+		}
+		finally
+		{
+			release.Set();
+		}
+
+		// A queued Play reaching the released native player takes the whole test process down.
+		await Task.Delay(TimeSpan.FromSeconds(2));
+		await WindowHelper.WaitForIdle();
+	}
+
+	private static ManualResetEventSlim SaturateThreadPool()
+	{
+		ManualResetEventSlim release = new();
+		var round = 0;
+
+		// Always queue a batch: work that is already pending may finish long before the Stop this has to delay.
+		do
+		{
+			var blockers = ThreadPool.ThreadCount + Environment.ProcessorCount * 4;
+			for (var i = 0; i < blockers; i++)
+			{
+				ThreadPool.QueueUserWorkItem(static gate => ((ManualResetEventSlim)gate!).Wait(), release);
+			}
+
+			// Sleeping, not awaiting: timers need the pool, and this only has to let the idle threads pick up work.
+			Thread.Sleep(100);
+		}
+		while (++round < 10 && ThreadPool.PendingWorkItemCount == 0);
+
+		if (ThreadPool.PendingWorkItemCount == 0)
+		{
+			release.Set();
+			Assert.Fail("Could not saturate the thread pool, so this run would not exercise the race.");
+		}
+
+		return release;
+	}
+
+	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/13384")]
 	// The macOS (AVPlayer) and WASM (HTML5) backends never leave Opening, so the Paused wait below times out.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
 	public async Task When_MediaPlayerElement_AutoPlay_Source()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -231,7 +320,7 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24068")]
 	// Stop() intermittently fails to leave Playing on the LibVLC backend: failed in 2 of 3 CI builds on each.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_MediaPlayerElement_SetSource_Check_PlayStop()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -606,7 +695,7 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	// Uno-specific: WinUI's MediaPlayerPresenter has no visibility logic; Uno collapses the templated presenter until a source shows up.
 	// The macOS AVPlayer extension reports a source change while initializing, which shows the presenter right away.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS)]
 	public async Task When_MediaPlayerElement_Loaded_Without_Source_Presenter_Collapsed()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -616,7 +705,7 @@ public partial class Given_MediaPlayerElement
 		await WindowHelper.WaitForLoaded(sut, static e => e.IsLoaded);
 		await WindowHelper.WaitForIdle();
 
-		var presenter = sut.FindFirstChild<MediaPlayerPresenter>();
+		var presenter = sut.FindFirstDescendant<MediaPlayerPresenter>();
 		Assert.IsNotNull(presenter);
 		Assert.AreEqual(Visibility.Collapsed, presenter.Visibility);
 	}
@@ -636,7 +725,7 @@ public partial class Given_MediaPlayerElement
 			var fullWindowContent = sut.XamlRoot!.VisualTree.FullWindowMediaRoot.Child;
 			Assert.IsNotNull(fullWindowContent);
 
-			var presenter = fullWindowContent.FindFirstChild<MediaPlayerPresenter>();
+			var presenter = fullWindowContent.FindFirstDescendant<MediaPlayerPresenter>();
 			Assert.IsNotNull(presenter);
 			Assert.IsTrue(presenter.IsFullWindow);
 		}
@@ -649,7 +738,7 @@ public partial class Given_MediaPlayerElement
 
 	[TestMethod]
 	// Uno-specific: WinUI's MediaPlayerPresenter has no visibility logic.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
 	public async Task When_MediaPlayerElement_Retemplated_With_Source_Presenter_Stays_Visible()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -658,7 +747,7 @@ public partial class Given_MediaPlayerElement
 		{
 			WindowHelper.WindowContent = sut;
 			await WindowHelper.WaitForLoaded(sut, static e => e.IsLoaded);
-			await WindowHelper.WaitFor(() => sut.FindFirstChild<MediaPlayerPresenter>()?.Visibility == Visibility.Visible);
+			await WindowHelper.WaitFor(() => sut.FindFirstDescendant<MediaPlayerPresenter>()?.Visibility == Visibility.Visible);
 
 			var template = sut.Template;
 			sut.Template = null;
@@ -666,7 +755,7 @@ public partial class Given_MediaPlayerElement
 			sut.ApplyTemplate();
 			await WindowHelper.WaitForIdle();
 
-			var presenter = sut.FindFirstChild<MediaPlayerPresenter>();
+			var presenter = sut.FindFirstDescendant<MediaPlayerPresenter>();
 			Assert.IsNotNull(presenter);
 			Assert.AreEqual(Visibility.Visible, presenter.Visibility);
 		}

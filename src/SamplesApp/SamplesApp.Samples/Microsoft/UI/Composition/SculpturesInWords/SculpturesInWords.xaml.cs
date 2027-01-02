@@ -22,7 +22,7 @@ namespace UITests.Shared.Windows_UI_Composition.SculpturesInWords;
 		"A sculpture built from thousands of letters, each one a textured quad projected and depth-sorted " +
 		"per frame. The scans are point clouds baked from public-domain museum meshes; the procedural " +
 		"figures are signed distance fields. Pick a figure and drag the slider to trade letter count " +
-		"against letter size.")]
+		"against letter size.", IgnoreInSnapshotTests = true)]
 public sealed partial class SculpturesInWords : Page
 {
 	private const string Alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.,;:'\"!?-";

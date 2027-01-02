@@ -138,6 +138,15 @@ internal sealed class Win32VulkanGraphicsContext : ISwapChain, IVulkanDeviceCont
 		}
 	}
 
+	/// <summary>
+	/// Whether the device runs on the adapter driving the window's display. Only then does DWM receive the swapchain's
+	/// alpha, which a system backdrop needs. Assumed true when either adapter is unknown.
+	/// </summary>
+	public bool PresentsDirectlyTo(HWND hwnd)
+		=> Win32VulkanSurfaceFactory.GetPresentingAdapterLuid(hwnd) is not { } luid
+			|| _vk.DeviceLuid is not { } deviceLuid
+			|| luid == deviceLuid;
+
 	private static VulkanContext CreateDevice()
 	{
 		var vk = new VulkanContext();
@@ -154,6 +163,7 @@ internal sealed class Win32VulkanGraphicsContext : ISwapChain, IVulkanDeviceCont
 	}
 
 	public GraphicsContextKind Kind => GraphicsContextKind.Vulkan;
+	public GraphicsDescription Description => new(Kind, Adapter: _vk.GetDeviceInfo().DeviceName);
 
 	// The Vulkan render image is stable across frames (resized only on change), so it keeps the previous frame's
 	// pixels — the compositor can repaint only the damaged region.
@@ -191,7 +201,7 @@ internal sealed class Win32VulkanGraphicsContext : ISwapChain, IVulkanDeviceCont
 		return _vk.CurrentRenderTarget;
 	}
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 	{
 		_presented = false;
 		// No frame was acquired this tick (the compositor skipped drawing — e.g. no recorded frame yet or empty

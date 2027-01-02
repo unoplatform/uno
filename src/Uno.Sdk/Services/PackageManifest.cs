@@ -141,6 +141,7 @@ internal class PackageManifest
 		public const string SdkExtras = nameof(SdkExtras);
 		public const string Settings = nameof(Settings);
 		public const string HotDesign = nameof(HotDesign);
+		public const string HotTesting = nameof(HotTesting);
 		public const string AppMcp = nameof(AppMcp);
 		public const string SkiaSharp = nameof(SkiaSharp);
 		public const string HarfBuzzSharp = nameof(HarfBuzzSharp);
@@ -151,7 +152,6 @@ internal class PackageManifest
 		public const string MicrosoftLoggingConsole = nameof(MicrosoftLoggingConsole);
 		public const string MsalClient = nameof(MsalClient);
 		public const string Mvvm = nameof(Mvvm);
-		public const string Prism = nameof(Prism);
 		public const string Reactor = nameof(Reactor);
 		public const string UnoFonts = nameof(UnoFonts);
 		public const string AndroidMaterial = nameof(AndroidMaterial);
@@ -170,6 +170,8 @@ internal class PackageManifest
 		public const string AndroidXWear = nameof(AndroidXWear);
 		public const string AndroidXWearTiles = nameof(AndroidXWearTiles);
 		public const string Maui = nameof(Maui);
+		public const string UnoMaui = nameof(UnoMaui);
+		public const string UnoRetarget = nameof(UnoRetarget);
 
 		// Microsoft.Maui.Controls.Compatibility is kept in its own group because it is no
 		// longer built or shipped as of .NET 11 Preview 6, while Microsoft.Maui.Controls and

@@ -410,9 +410,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		void ITextBoxViewHost.UpdateLayout() => UpdateLayout();
 
-		string ITextBoxViewHost.ProcessTextInput(string newText, int selectionStart, int selectionLength)
+		string ITextBoxViewHost.ProcessTextInput(string newText, int selectionStart, int selectionLength, out bool applied)
 		{
-			TryUpdateTextFromNative(newText, selectionStart, selectionLength);
+			applied = TryUpdateTextFromNative(newText, selectionStart, selectionLength);
 			return GetPlainTextContent();
 		}
 
@@ -424,11 +424,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 		int ITextBoxViewHost.CompositionUnderlineLength => Math.Max(0, _compositionLength - _compositionResolvedLength);
 
-		// When the paragraph model projects a uniform alignment onto the DisplayBlock
-		// (see ApplyParagraphAlignment), report the alignment as explicitly set so the shared TextBlock
-		// uses DisplayBlock.TextAlignment instead of deferring to the default. Otherwise fall back to the
-		// control-level TextAlignment DP precedence.
-		bool ITextBoxViewHost.IsTextAlignmentSetToDefault =>
+		// The DisplayBlock detects the alignment from the content only while TextAlignment is at its default and
+		// no uniform paragraph alignment is projected onto the block (see ApplyParagraphAlignment); otherwise it
+		// uses DisplayBlock.TextAlignment.
+		// TODO Uno: this still decides from the precedence, not the value as TextBox does, so a TextAlignment set to
+		// DetectFromContent draws like Left. WinUI's RichEditBox doesn't detect from the content at all.
+		bool ITextBoxViewHost.IsTextAlignmentDetectedFromContent =>
 			_paragraphAlignmentOverride is null
 			&& ((DependencyObject)this)
 				.GetCurrentHighestValuePrecedence(TextAlignmentProperty) is DependencyPropertyValuePrecedences.DefaultValue;
@@ -463,7 +464,7 @@ namespace Microsoft.UI.Xaml.Controls
 				? _selection.start + _selection.length
 				: _selection.start);
 
-		void ITextSelectionGripperHost.OnGripperPressed()
+		void ITextSelectionGripperHost.OnGripperPressed(PointerRoutedEventArgs args)
 			=> DismissSelectionFlyoutForPointerPress();
 
 		void ITextSelectionGripperHost.OnGripperPointerLost() { }
@@ -478,8 +479,11 @@ namespace Microsoft.UI.Xaml.Controls
 		void ITextSelectionGripperHost.QueueGripperSelectionFlyout(PointerRoutedEventArgs args, bool allowEmptySelection)
 			=> QueueUpdateSelectionFlyoutVisibility(args.Pointer.PointerDeviceType, args.GetCurrentPoint(this).Position);
 
-		void ITextSelectionGripperHost.OnGripperTapped(PointerPoint press, int anchorIndex)
-			=> TouchTapAtIndex(anchorIndex);
+		bool ITextSelectionGripperHost.OnGripperTapped(PointerPoint press, int anchorIndex)
+		{
+			TouchTapAtIndex(anchorIndex);
+			return true;
+		}
 
 		private int GetActiveSelectionIndex()
 			=> _selection.selectionEndsAtTheStart

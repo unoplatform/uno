@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using Foundation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -35,6 +36,30 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 
 	private IImeSessionHost? ImeHost => _owner.Host as IImeSessionHost;
 
+	/// <summary>
+	/// Whether MaxLength lets the native view replace <paramref name="range"/> of its text. A change that fits goes in, and so
+	/// does a deletion, as on WinUI, and a change that results in the TextBox's own text, as when a PasswordBox's native field puts
+	/// its text back on focus.
+	/// </summary>
+	internal static bool IsAllowedByMaxLength(IImeSessionHost host, string? nativeText, NSRange range, string replacementString)
+	{
+		var text = nativeText ?? string.Empty;
+		if (host.MaxLength <= 0
+			|| replacementString.Length == 0
+			|| text.Length + replacementString.Length - range.Length <= host.MaxLength)
+		{
+			return true;
+		}
+
+		if (range.Location < 0 || range.Length < 0 || range.Location + range.Length > text.Length)
+		{
+			return false;
+		}
+
+		var start = (int)range.Location;
+		return text.Remove(start, (int)range.Length).Insert(start, replacementString) == host.Text;
+	}
+
 	internal AppleUIKitImeTextBoxExtension? GetImeExtension(IInvisibleTextBoxView source)
 	{
 		if (ReferenceEquals(_textBoxView, source)
@@ -57,7 +82,8 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 		// with two different `FocusState`s (e.g, Programmatic and Keyboard/Pointer)
 		if (_textBoxView is not null)
 		{
-			if (!suppressSoftwareKeyboard && !_textBoxView.IsFirstResponder)
+			_textBoxView.SetSoftwareKeyboardSuppressed(suppressSoftwareKeyboard);
+			if (!_textBoxView.IsFirstResponder)
 			{
 				_textBoxView.BecomeFirstResponder();
 			}
@@ -75,11 +101,11 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 
 		AddViewToTextInputLayer(host.XamlRoot);
 
-		if (!suppressSoftwareKeyboard)
-		{
-			// change FirstResponder's View before removing the previous view to avoid flickering
-			_textBoxView.BecomeFirstResponder();
-		}
+		// A suppressed keyboard still needs the first responder: it is what hardware keyboards type into.
+		_textBoxView.SetSoftwareKeyboardSuppressed(suppressSoftwareKeyboard);
+
+		// change FirstResponder's View before removing the previous view to avoid flickering
+		_textBoxView.BecomeFirstResponder();
 
 		RemovePreviousViewFromTextInputLayer();
 

@@ -19,11 +19,18 @@ internal static class HealthReportFactory
 		bool forceRootsFallback = false,
 		bool rootsProvided = false,
 		bool hostRespondedNoMcp = false,
-		ValidationIssue? selectionIssue = null)
+		ValidationIssue? selectionIssue = null,
+		IReadOnlyList<ValidationIssue>? workspaceWarnings = null,
+		ValidationIssue? tokenIssue = null)
 	{
 		var issues = new List<ValidationIssue>();
 
-		if (!devServerStarted && !hostRespondedNoMcp)
+		if (tokenIssue is not null)
+		{
+			issues.Add(tokenIssue);
+		}
+
+		if (!devServerStarted && !hostRespondedNoMcp && tokenIssue is null)
 		{
 			var remediation = forceRootsFallback && !rootsProvided
 				? "Call uno_app_initialize with the workspaceDirectory path to your Uno workspace folder to initialize the DevServer."
@@ -106,6 +113,11 @@ internal static class HealthReportFactory
 					"the SDK version in global.json. Hot Reload and other WebSocket-based features " +
 					"may still work with the current version, but MCP tools require the upgrade.",
 			});
+		}
+
+		if (workspaceWarnings is not null)
+		{
+			issues.AddRange(workspaceWarnings);
 		}
 
 		issues.AddRange(DiscoveryIssueMapper.MapDiscoveryIssues(discovery));

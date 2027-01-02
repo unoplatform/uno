@@ -61,13 +61,22 @@ public enum UnoFeature
 	HttpRefit,
 
 	[UnoArea(UnoArea.Extensions)]
+	Aspire,
+
+	[UnoArea(UnoArea.Extensions)]
 	Localization,
 
 	[UnoArea(UnoArea.Extensions)]
 	Logging,
 
 	[UnoArea(UnoArea.Extensions)]
+	MauiNativeEmbedding,
+
+	[UnoArea(UnoArea.Core)]
 	MauiEmbedding,
+
+	[UnoArea(UnoArea.Core)]
+	Retarget,
 
 	[UnoArea(UnoArea.Extensions)]
 	MVUX,
@@ -100,8 +109,6 @@ public enum UnoFeature
 
 	Mvvm,
 
-	Prism,
-
 	Reactor,
 
 	[UnoArea(UnoArea.Core)]
@@ -117,9 +124,6 @@ public enum UnoFeature
 	GLCanvas,
 
 	[UnoArea(UnoArea.Core)]
-	WebGpuCanvas,
-
-	[UnoArea(UnoArea.Core)]
 	SpellChecking,
 
 	[UnoArea(UnoArea.Core)]
@@ -130,4 +134,9 @@ public enum UnoFeature
 
 	[UnoArea(UnoArea.Core)]
 	AndroidWear,
+
+	HotTesting,
+
+	[UnoArea(UnoArea.Core)]
+	WasmMultithreading,
 }
