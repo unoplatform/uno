@@ -2022,6 +2022,19 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void OnTextHighlightersChanged(object? sender, NotifyCollectionChangedEventArgs e)
 		{
+			if (e.Action == NotifyCollectionChangedAction.Reset)
+			{
+				// Clear raises Reset without OldItems, so untrack everything
+				// that is no longer in the collection.
+				foreach (var highlighter in _textHighlighterDisposables.Keys.ToList())
+				{
+					if (!TextHighlighters.Contains(highlighter) &&
+						_textHighlighterDisposables.Remove(highlighter, out var disposable))
+					{
+						disposable.Dispose();
+					}
+				}
+			}
 			if (e.OldItems is not null)
 			{
 				foreach (var item in e.OldItems)
