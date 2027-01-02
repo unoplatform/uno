@@ -53,6 +53,27 @@ public class Given_NuspecWindowsSelection
 		}
 	}
 
+	[TestMethod]
+	// Not Uno.WinUI.DevServer: it only ships tooling for Windows and depends on Uno.WinUI everywhere.
+	[DataRow("Uno.WinUI.nuspec")]
+	[DataRow("Uno.WinUI.Graphics2DSK.nuspec")]
+	[DataRow("Uno.WinUI.MSAL.nuspec")]
+	public void When_A_Windows_Head_Restores_Then_It_Depends_On_The_Pinned_WinAppSDK(string nuspec)
+	{
+		var groups = DependencyGroupElements(RepositoryPaths.Get("build", "nuget", nuspec))
+			.ToDictionary(group => NuGetFramework.Parse((string)group.Attribute("targetFramework")!));
+
+		foreach (var consumer in WindowsConsumers.Select(row => (string)row[0]))
+		{
+			var dependencies = groups[Nearest(consumer, groups.Keys)!]
+				.Elements().Where(e => e.Name.LocalName == "dependency")
+				.ToDictionary(e => (string)e.Attribute("id")!, e => (string?)e.Attribute("version"));
+
+			dependencies.Should().NotContainKey("Uno.WinUI", $"{nuspec} must stay native for {consumer}");
+			dependencies.Should().Contain("Microsoft.WindowsAppSDK", ReadWinAppSdkVersion(), $"{nuspec} must match src/Directory.Packages.props for {consumer}");
+		}
+	}
+
 	private static NuGetFramework? Nearest(string consumer, IEnumerable<NuGetFramework> candidates)
 		=> new FrameworkReducer().GetNearest(NuGetFramework.Parse(consumer), candidates);
 
@@ -69,13 +90,21 @@ public class Given_NuspecWindowsSelection
 			.Distinct();
 
 	private static IEnumerable<NuGetFramework> DependencyGroups(string nuspec)
+		=> DependencyGroupElements(nuspec)
+			.Select(e => NuGetFramework.Parse((string)e.Attribute("targetFramework")!))
+			.Distinct();
+
+	private static IEnumerable<XElement> DependencyGroupElements(string nuspec)
 		=> XDocument.Load(nuspec)
 			.Descendants().Where(e => e.Name.LocalName == "dependencies")
 			.SelectMany(e => e.Elements().Where(g => g.Name.LocalName == "group"))
-			.Select(e => (string?)e.Attribute("targetFramework"))
-			.Where(tfm => !string.IsNullOrEmpty(tfm))
-			.Select(tfm => NuGetFramework.Parse(tfm!))
-			.Distinct();
+			.Where(e => !string.IsNullOrEmpty((string?)e.Attribute("targetFramework")));
+
+	private static string ReadWinAppSdkVersion()
+		=> XDocument.Load(RepositoryPaths.Get("src", "Directory.Packages.props"))
+			.Descendants().Where(e => e.Name.LocalName == "PackageVersion" && (string?)e.Attribute("Include") == "Microsoft.WindowsAppSDK")
+			.Select(e => (string)e.Attribute("Version")!)
+			.Single();
 
 	private static IEnumerable<string> ReadNetVersions()
 	{
