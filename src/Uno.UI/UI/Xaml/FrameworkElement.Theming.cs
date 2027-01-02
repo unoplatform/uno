@@ -419,6 +419,14 @@ public partial class FrameworkElement
 			// A brush pulled before Foreground was set must not reach the children anymore: they inherit the
 			// explicit value, which in WinUI replaced that brush in the shared TextFormatting slot.
 			_themeForeground = null;
+
+			// WinUI pulls the brush again when the explicit value is cleared. Uno falls back to the one it stored
+			// at Inheritance precedence, so keep that one current.
+			if (HasInheritedValue(foregroundProperty))
+			{
+				this.SetValue(foregroundProperty, parentThemeForeground, DependencyPropertyValuePrecedences.Inheritance);
+			}
+
 			return;
 		}
 

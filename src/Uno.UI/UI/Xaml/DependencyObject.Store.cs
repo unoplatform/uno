@@ -376,6 +376,10 @@ namespace Microsoft.UI.Xaml
 			return DependencyProperty.UnsetValue;
 		}
 
+		/// <summary>Whether a value is stored at Inheritance precedence, even when a higher precedence hides it.</summary>
+		internal bool HasInheritedValue(DependencyProperty property)
+			=> _properties?.FindPropertyDetails(property) is { } details && details.GetInheritedValue() != DependencyProperty.UnsetValue;
+
 		internal object? ReadInheritedValueOrDefaultValue(DependencyProperty property)
 		{
 			var details = _properties?.FindPropertyDetails(property);
