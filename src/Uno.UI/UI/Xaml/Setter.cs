@@ -386,6 +386,12 @@ namespace Microsoft.UI.Xaml
 				value = _valueProvider != null ? _valueProvider() : _value;
 			}
 
+			if (value == DependencyProperty.UnsetValue)
+			{
+				// ApplyValue ignores an unset value too.
+				return false;
+			}
+
 			resolved = new ResolvedVisualStateSetter(targetObject, targetProperty, BindingPropertyHelper.Convert(targetProperty.Type, value));
 			return true;
 		}

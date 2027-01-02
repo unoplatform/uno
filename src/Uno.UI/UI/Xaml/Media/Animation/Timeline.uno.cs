@@ -47,6 +47,17 @@ partial class Timeline : IThemeChangeAware
 	internal virtual bool HasLostAllTargets() => IsAnimation() && GetResolvedTargetObject() is null;
 
 	/// <summary>
+	/// Whether the timeline ends by itself. Unlike <see cref="IsFinite"/>, which only looks at this timeline and its parents,
+	/// this also counts the children of a storyboard, and a duration that cuts off an endless child.
+	/// </summary>
+	internal bool HasExpirationTime()
+	{
+		GetNaturalDuration(out var durationType, out var duration);
+		ComputeExpirationTime(m_pBeginTime?.TotalSeconds ?? 0.0, durationType, duration, m_rSpeedRatio, out var expirationTime);
+		return expirationTime.m_fHasValue;
+	}
+
+	/// <summary>
 	/// CCoreServices::ParsePropertyPath: walks a property path ("(UIElement.RenderTransform).(CompositeTransform.TranslateX)")
 	/// down to the object and the property it ends on.
 	/// </summary>

@@ -27,8 +27,10 @@ partial class Timeline
 		}
 		remove
 		{
-			if (_completedHandlers?.Remove(value) == true)
+			// Like a delegate, removes the handler that was added last.
+			if (_completedHandlers?.LastIndexOf(value) is >= 0 and var index)
 			{
+				_completedHandlers.RemoveAt(index);
 				m_completedHandlerRegisteredCount--;
 			}
 		}

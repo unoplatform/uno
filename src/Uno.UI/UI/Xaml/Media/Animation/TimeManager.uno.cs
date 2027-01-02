@@ -158,7 +158,7 @@ partial class TimeManager
 
 		for (var node = m_pTimelineListHead; node is not null; node = node.m_pNextNoRef)
 		{
-			if (node.m_pTimeline is { } timeline && timeline.IsInActiveState() && timeline.IsFinite())
+			if (node.m_pTimeline is { } timeline && timeline.IsInActiveState() && timeline.HasExpirationTime())
 			{
 				return true;
 			}

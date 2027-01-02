@@ -743,6 +743,12 @@ partial class Timeline
 			//   this value will be incorrect if we set this later
 			m_IsCompletedEventFired = true;
 
+			if (_completedHandlers.Count == 0)
+			{
+				// CEventManager::Raise posts nothing when all the handlers were removed.
+				return;
+			}
+
 			// ... And fire it!
 			// CEventManager::Raise posts the event to the dispatcher (it is not raised synchronously), so the handlers
 			// run after the tick, once every timeline has applied its values. A handler removed in between isn't called.

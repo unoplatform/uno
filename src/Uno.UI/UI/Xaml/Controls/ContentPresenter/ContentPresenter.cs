@@ -1495,7 +1495,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		double opacity = 1;
 		for (UIElement element = this; element is not null; element = element.GetParent() as UIElement)
 		{
-			opacity *= element.Opacity;
+			opacity *= element.GetOpacityCombined();
 		}
 
 		return opacity;

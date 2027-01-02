@@ -93,7 +93,7 @@ partial class UIElement
 	}
 
 	// MUX Reference components/elements/UIElement.cpp (CUIElement::GetOpacityCombined), tag winui3/release/2.5.1, commit ba3a8d59e
-	private double GetOpacityCombined()
+	internal double GetOpacityCombined()
 		=> _transitionTarget is { } transitionTarget
 			? Opacity * Math.Clamp(transitionTarget.Opacity, 0.0, 1.0)
 			: Opacity;
