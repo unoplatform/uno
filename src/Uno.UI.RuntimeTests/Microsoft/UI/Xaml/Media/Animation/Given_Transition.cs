@@ -13,6 +13,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation;
 public class Given_Transition
 {
 	[TestMethod]
+	// WinUI retargets the storyboard to the element's TransitionTarget, so Opacity itself never changes there.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Element_Transitions_Has_EntranceThemeTransition()
 	{
 		var border = new Border
