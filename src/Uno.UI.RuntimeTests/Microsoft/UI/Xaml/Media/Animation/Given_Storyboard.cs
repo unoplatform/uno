@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Threading.Tasks;
 using Private.Infrastructure;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -156,5 +157,70 @@ public class Given_Storyboard
 		storyboard.Pause();
 		Assert.AreEqual(ClockState.Active, storyboard.GetCurrentState());
 		await TestServices.WindowHelper.WaitFor(() => completed);
+	}
+
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27051")]
+	public async Task When_RepeatForever_ZeroDuration(bool repeatOnStoryboard)
+	{
+		var target = new Border { Width = 10, Height = 10, Visibility = Visibility.Collapsed };
+		await UITestHelper.Load(target, x => x.IsLoaded);
+
+		var animation = new ObjectAnimationUsingKeyFrames
+		{
+			Duration = new Duration(TimeSpan.Zero),
+			KeyFrames = { new DiscreteObjectKeyFrame { KeyTime = TimeSpan.Zero, Value = Visibility.Visible } },
+		};
+		Storyboard.SetTarget(animation, target);
+		Storyboard.SetTargetProperty(animation, "Visibility");
+
+		await AssertZeroLengthForeverRepeat(animation, repeatOnStoryboard, () => target.Visibility == Visibility.Visible);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27051")]
+	public async Task When_RepeatForever_ZeroDuration_DoubleAnimation_On_Storyboard()
+	{
+		var target = new Border { Width = 10, Height = 10, Opacity = 1 };
+		await UITestHelper.Load(target, x => x.IsLoaded);
+
+		var animation = new DoubleAnimation { To = 0.5, Duration = new Duration(TimeSpan.Zero) };
+		Storyboard.SetTarget(animation, target);
+		Storyboard.SetTargetProperty(animation, "Opacity");
+
+		await AssertZeroLengthForeverRepeat(animation, repeatOnStoryboard: true, () => target.Opacity == 0.5);
+	}
+
+	private static async Task AssertZeroLengthForeverRepeat(Timeline animation, bool repeatOnStoryboard, Func<bool> hasEndValue)
+	{
+		var storyboard = new Storyboard { Children = { animation } };
+		if (repeatOnStoryboard)
+		{
+			storyboard.RepeatBehavior = RepeatBehavior.Forever;
+		}
+		else
+		{
+			animation.RepeatBehavior = RepeatBehavior.Forever;
+		}
+
+		var completedCount = 0;
+		storyboard.Completed += (s, e) => completedCount++;
+		try
+		{
+			storyboard.Begin();
+			await TestServices.WindowHelper.WaitFor(hasEndValue);
+			await Task.Delay(500);
+
+			// WinUI: a zero-length iteration ends the repeat on the storyboard; a forever-repeating child keeps it active.
+			Assert.IsTrue(hasEndValue());
+			Assert.AreEqual(repeatOnStoryboard ? 1 : 0, completedCount);
+			Assert.AreEqual(repeatOnStoryboard ? ClockState.Filling : ClockState.Active, storyboard.GetCurrentState());
+		}
+		finally
+		{
+			storyboard.Stop();
+		}
 	}
 }
