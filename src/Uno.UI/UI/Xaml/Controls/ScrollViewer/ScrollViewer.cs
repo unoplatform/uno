@@ -1248,6 +1248,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 				// This flag is set to True the first time ViewChanged is raised during this multi-notification operation.
 				_isViewChangedRaisedInIntermediateMode = false;
+
+				// A snap scheduled by an earlier scroll would move the content away from the thumb.
+				_snapPointsTimer?.Stop();
 			}
 		}
 
