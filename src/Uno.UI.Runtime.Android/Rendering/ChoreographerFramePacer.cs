@@ -15,6 +15,8 @@ internal sealed class ChoreographerFramePacer : Java.Lang.Object, Choreographer.
 {
 	private readonly Choreographer _choreographer;
 	private readonly Action _onVsync;
+	private readonly Lock _gate = new();
+	private bool _disposed;
 	private int _callbackPosted;
 	private long _vsyncTimestamp;
 	private long _lastFrameTimeNanos;
@@ -32,12 +34,22 @@ internal sealed class ChoreographerFramePacer : Java.Lang.Object, Choreographer.
 		_onVsync = onVsync;
 	}
 
-	/// <summary>Asks for a callback at the next vsync; thread safe, and repeated requests before it fires coalesce.</summary>
+	/// <summary>
+	/// Asks for a callback at the next vsync; thread safe, and repeated requests before it fires coalesce.
+	/// A request after disposal is ignored.
+	/// </summary>
 	public void RequestFrame()
 	{
 		if (Interlocked.Exchange(ref _callbackPosted, 1) == 0)
 		{
-			_choreographer.PostFrameCallback(this);
+			// A late invalidation can race the view's teardown, and posting the disposed peer would throw.
+			lock (_gate)
+			{
+				if (!_disposed)
+				{
+					_choreographer.PostFrameCallback(this);
+				}
+			}
 		}
 	}
 
@@ -72,7 +84,14 @@ internal sealed class ChoreographerFramePacer : Java.Lang.Object, Choreographer.
 	{
 		if (disposing)
 		{
-			_choreographer.RemoveFrameCallback(this);
+			lock (_gate)
+			{
+				if (!_disposed)
+				{
+					_disposed = true;
+					_choreographer.RemoveFrameCallback(this);
+				}
+			}
 		}
 
 		base.Dispose(disposing);
