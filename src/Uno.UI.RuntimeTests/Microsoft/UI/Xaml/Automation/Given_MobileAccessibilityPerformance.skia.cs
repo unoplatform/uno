@@ -21,7 +21,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// repeated add/remove cycles.
 /// </summary>
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 public class Given_MobileAccessibilityPerformance
 {
 	// 10 s is deliberately generous to tolerate slow CI emulators; the assertion

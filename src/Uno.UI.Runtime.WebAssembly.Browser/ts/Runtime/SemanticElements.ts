@@ -1186,6 +1186,54 @@ namespace Uno.UI.Runtime {
 		}
 
 		/**
+		 * Re-applies a grid row's index and selection after it was recycled or its selection changed.
+		 */
+		public static updateGridRowState(handle: number, rowIndex: number, selectable: boolean, selected: boolean): void {
+			const element = document.getElementById(`uno-semantics-${handle}`);
+			if (element) {
+				if (rowIndex > 0) {
+					element.setAttribute('aria-rowindex', String(rowIndex));
+				} else {
+					element.removeAttribute('aria-rowindex');
+				}
+				if (selectable) {
+					element.setAttribute('aria-selected', String(selected));
+				} else {
+					element.removeAttribute('aria-selected');
+				}
+			}
+		}
+
+		/**
+		 * Re-applies a grid cell's name, indices and selection after its row was recycled or its selection changed.
+		 */
+		public static updateGridCellState(handle: number, label: string | null, rowIndex: number, colIndex: number, selectable: boolean, selected: boolean): void {
+			const element = document.getElementById(`uno-semantics-${handle}`);
+			if (element) {
+				if (label) {
+					element.setAttribute('aria-label', label);
+				} else {
+					element.removeAttribute('aria-label');
+				}
+				if (rowIndex > 0) {
+					element.setAttribute('aria-rowindex', String(rowIndex));
+				} else {
+					element.removeAttribute('aria-rowindex');
+				}
+				if (colIndex > 0) {
+					element.setAttribute('aria-colindex', String(colIndex));
+				} else {
+					element.removeAttribute('aria-colindex');
+				}
+				if (selectable) {
+					element.setAttribute('aria-selected', String(selected));
+				} else {
+					element.removeAttribute('aria-selected');
+				}
+			}
+		}
+
+		/**
 		 * Updates aria-sort on a column header; an empty value removes it.
 		 */
 		public static updateAriaSort(handle: number, sort: string): void {
@@ -1205,6 +1253,29 @@ namespace Uno.UI.Runtime {
 		public static updateSelectionState(handle: number, selected: boolean): void {
 			SemanticElements.applyItemStateWhenCreated(`uno-semantics-${handle}`, 'selected', element => {
 				element.setAttribute('aria-selected', String(selected));
+			});
+		}
+
+		/**
+		 * Positions a realized item relative to its container and shows it. Its node may still be queued for
+		 * creation; positioning it directly would then find nothing and the update would be lost.
+		 */
+		public static updateVirtualizedItemPositioning(handle: number, width: number, height: number, x: number, y: number): void {
+			SemanticElements.applyItemStateWhenCreated(`uno-semantics-${handle}`, 'geometry', element => {
+				element.hidden = false;
+				element.style.left = `${x}px`;
+				element.style.top = `${y}px`;
+				element.style.width = `${width}px`;
+				element.style.height = `${height}px`;
+			});
+		}
+
+		/**
+		 * Hides a realized item. Shares the 'geometry' state with the positioning above, so the latest wins.
+		 */
+		public static hideVirtualizedItem(handle: number): void {
+			SemanticElements.applyItemStateWhenCreated(`uno-semantics-${handle}`, 'geometry', element => {
+				element.hidden = true;
 			});
 		}
 
@@ -1229,16 +1300,28 @@ namespace Uno.UI.Runtime {
 				return;
 			}
 
-			pending.set(key, apply);
+			// Nothing was queued after the pending request: replaced in place, it still runs in the same order.
+			// A flush swaps the queue before it runs, so a request made during it must not match an old position.
+			const queue = SemanticElements.virtualizedMutationQueue;
+			const queued = pending.get(key);
+			if (queued && queued.queue === queue && queued.queuePosition === queue.length - 1) {
+				queued.apply = apply;
+				return;
+			}
+
+			const entry = { apply, queue, queuePosition: queue.length };
+			pending.set(key, entry);
 			SemanticElements.scheduleVirtualizedMutation(() => {
-				if (pending.get(key) !== apply) {
+				if (pending.get(key) !== entry) {
 					return;
 				}
 
 				pending.delete(key);
 				const created = document.getElementById(id);
 				if (created) {
-					apply(created);
+					entry.apply(created);
+				} else {
+					Accessibility.debugWarn(`[A11y] ${state} of ${id} dropped: no element once the queued mutations ran`);
 				}
 			});
 		}
@@ -1805,6 +1888,7 @@ namespace Uno.UI.Runtime {
 		 */
 		private static virtualizedMutationQueue: (() => void)[] = [];
 		private static virtualizedRafId: number = 0;
+		private static pendingVirtualizedItems = new Map<number, number>();
 
 		/** Handle of the text input with an IME composition in progress, or 0. */
 		public static composingHandle: number = 0;
@@ -1812,18 +1896,45 @@ namespace Uno.UI.Runtime {
 		/**
 		 * Latest item state still waiting for its element, keyed by state and element id.
 		 */
-		private static pendingItemStates = new Map<string, (element: HTMLElement) => void>();
+		private static pendingItemStates = new Map<string, { apply: (element: HTMLElement) => void; queue: (() => void)[]; queuePosition: number }>();
 
 		/**
 		 * Schedules a virtualized mutation to be flushed in the next animation frame.
 		 */
-		private static scheduleVirtualizedMutation(mutation: () => void): void {
+		private static scheduleVirtualizedMutation(mutation: () => void, itemHandle?: number): void {
+			if (itemHandle !== undefined) {
+				const handle = itemHandle;
+				SemanticElements.pendingVirtualizedItems.set(handle, (SemanticElements.pendingVirtualizedItems.get(handle) ?? 0) + 1);
+				const itemMutation = mutation;
+				mutation = () => {
+					try {
+						itemMutation();
+					} finally {
+						const remaining = SemanticElements.pendingVirtualizedItems.get(handle)! - 1;
+						if (remaining === 0) {
+							SemanticElements.pendingVirtualizedItems.delete(handle);
+						} else {
+							SemanticElements.pendingVirtualizedItems.set(handle, remaining);
+						}
+					}
+				};
+			}
 			SemanticElements.virtualizedMutationQueue.push(mutation);
 			if (SemanticElements.virtualizedRafId === 0) {
 				SemanticElements.virtualizedRafId = requestAnimationFrame(() => {
 					SemanticElements.flushVirtualizedMutations();
 				});
 			}
+		}
+
+		public static hasPendingVirtualizedMutation(itemHandle: number): boolean {
+			return SemanticElements.pendingVirtualizedItems.has(itemHandle);
+		}
+
+		public static updateVirtualizedItemGeometry(itemHandle: number, width: number, height: number, x: number, y: number): void {
+			SemanticElements.scheduleVirtualizedMutation(() => {
+				Accessibility.applySemanticElementPositioning(itemHandle, width, height, x, y);
+			});
 		}
 
 		/**
@@ -1835,6 +1946,8 @@ namespace Uno.UI.Runtime {
 				SemanticElements.virtualizedRafId = 0;
 			}
 			SemanticElements.virtualizedMutationQueue = [];
+			// The dropped mutations never run, so they would leave their items marked pending.
+			SemanticElements.pendingVirtualizedItems.clear();
 			SemanticElements.pendingItemStates.clear();
 			// The whole semantic DOM goes with it, without a per-item removal to unindex its owners.
 			SemanticElements.activeDescendantOwners.clear();
@@ -1898,6 +2011,25 @@ namespace Uno.UI.Runtime {
 		}
 
 		/**
+		 * Inserts a new item node before the first sibling with a higher aria-posinset: browse mode reads the DOM
+		 * order, and an item realized or shown after its siblings would otherwise be read last.
+		 */
+		private static insertInSetOrder(container: HTMLElement, element: HTMLElement, positionInSet: number): void {
+			const last = container.lastElementChild;
+			if (!last || Number(last.getAttribute('aria-posinset')) <= positionInSet) {
+				container.appendChild(element);
+				return;
+			}
+
+			for (let sibling = container.firstElementChild; sibling; sibling = sibling.nextElementSibling) {
+				if (Number(sibling.getAttribute('aria-posinset')) > positionInSet) {
+					container.insertBefore(element, sibling);
+					return;
+				}
+			}
+		}
+
+		/**
 		 * Adds a semantic element for a realized virtualized item.
 		 * Batched via requestAnimationFrame.
 		 */
@@ -1932,9 +2064,9 @@ namespace Uno.UI.Runtime {
 					if (label) {
 						existingItem.setAttribute('aria-label', label);
 					}
-					// Ensure item is inside the correct container
+					// Moved only when re-parented: moving a node in place would take browser focus off it.
 					if (existingItem.parentElement !== container) {
-						container.appendChild(existingItem);
+						SemanticElements.insertInSetOrder(container, existingItem, index + 1);
 					}
 					// Without a selection model (an ItemsRepeater) the node's own peer already set its state.
 					if (ownsSelection) {
@@ -1964,12 +2096,21 @@ namespace Uno.UI.Runtime {
 					}
 				});
 
-				container.appendChild(element);
+				SemanticElements.insertInSetOrder(container, element, index + 1);
 				if (ownsSelection) {
 					SemanticElements.applyVirtualizedSelection(container, element, selectable, selected, active);
 				} else if (selectable) {
 					element.setAttribute('aria-selected', String(selected));
 				}
+			}, itemHandle);
+		}
+
+		/**
+		 * Updates a shifted item's position after any queued creation for that handle.
+		 */
+		public static updateVirtualizedItemIndex(itemHandle: number, index: number, totalCount: number): void {
+			SemanticElements.scheduleVirtualizedMutation(() => {
+				Accessibility.updatePositionInSet(itemHandle, index + 1, totalCount);
 			});
 		}
 
@@ -2090,7 +2231,7 @@ namespace Uno.UI.Runtime {
 					SemanticElements.clearActiveDescendantTo(element);
 					element.parentElement.removeChild(element);
 				}
-			});
+			}, itemHandle);
 		}
 
 		/**

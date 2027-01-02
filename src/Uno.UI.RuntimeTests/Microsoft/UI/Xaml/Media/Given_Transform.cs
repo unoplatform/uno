@@ -137,7 +137,7 @@ public class Given_Transform
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25099")]
 	public async Task When_Projection_Shared_By_Style_Then_Discarded_Elements_Collected()
 	{

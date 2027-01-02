@@ -18,7 +18,7 @@ public class Given_Expander
 	[TestMethod]
 	[PlatformSensitive]
 	// Guards Uno's InsetClip on Skia. On WinAppSDK the Expander is still header-sized (48 px) when the screenshot is taken.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Content_Translated_Over_Header_Then_Clipped()
 	{
 		var SUT = new Expander

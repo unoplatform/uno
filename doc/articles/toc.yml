@@ -427,6 +427,8 @@
             href: uno-development/uno-internals-wasm.md
           - name: macOS
             href: uno-development/uno-internals-macos.md
+          - name: Wayland protocols
+            href: uno-development/uno-internals-wayland-protocols.md
           - name: DependencyProperty backing generator
             href: uno-development/Internal-DependencyProperty-Generator.md
           - name: x:Bind in Uno Platform
@@ -513,7 +515,9 @@
     - name: App
       href: external/studio-docs/App/toc.yml
     - name: Agent
-      href: external/studio-docs/Agent/toc.yml
+      href: xref:Uno.PlatformStudio.Agent
+    - name: Agent Plugin
+      href: external/studio/doc/toc.yml
     - name: Uno MCPs
       href: xref:Uno.Features.Uno.MCPs
     - name: Hot Reload

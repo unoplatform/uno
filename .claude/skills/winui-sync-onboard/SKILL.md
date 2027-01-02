@@ -118,23 +118,32 @@ If strings are mapped, the catch-up and every later sync make the Uno folder an 
 
 **Skipped items.** The baseline moves past them, so the PR is not their only record. When you open the PR, also file one issue for the area listing every *Skipped* item (upstream path, why it was not ported, what depends on it) and link it from the PR. If the user did not ask for a PR, list the items in the report and offer to file the issue.
 
-In track-only mode, do steps 1 and 2 here, then write the entry to the repository's manifest at the **starting point** (the seed command with `-Write [-Baseline <commit>]`, without `-ManifestPath`), and go to Phase 7, steps 4 and 5. Detection then shows what the workflow's first run will port.
+In track-only mode, do steps 1 and 2 here, then write the entry to the repository's manifest at the **starting point** (the seed command with `-Write [-Baseline <commit>]`, without `-ManifestPath`), and go to Phase 7, steps 4 and 6. Detection then shows what the workflow's first run will port.
 
 ### Phase 5: Review the port line by line
 
 The catch-up only carried the diff since the starting point. This phase checks that the whole port matches upstream at the latest tag, including anything that was never ported, ported wrong, or drifted since.
 
-1. **Pair the files.** For every upstream file in the area at the latest tag (`.h`, `.cpp`, `.idl`, ported test files), find its Uno counterpart(s). Use the `MUX Reference` headers and the port's naming conventions (`.mux.cs`, `.h.mux.cs`, `.partial.mux.cs`, `.Properties.cs`, generated DP partials). An upstream file with no counterpart is either ported now, or listed as *Not applicable* (Windows-only plumbing, telemetry) or *Skipped* with a reason.
-2. **Walk each upstream file top to bottom, member by member:** fields and constants, constructors, methods, event handlers, property registrations and default values (from the `.idl`/generated properties), enum values. For each member, find the Uno counterpart and compare it statement by statement: conditions, early returns, call order, constants, default values, null handling, event-raising order, and which overloads are called.
-3. **Classify every member:**
+1. **Run the comparison script** and keep its report next to you for the rest of the phase:
+
+   ```pwsh
+   ./build/winui-sync/compare-port.ps1 -Id <id> -UpstreamRepo <clone> -ManifestPath <scratch>/areas > <scratch>/compare-<id>.md
+   ```
+
+   For every upstream method it says whether the port has it and whether the logic has the same shape, and it lists Uno-only code. Settle every entry under *Missing*, *Compiled out* and *Differs, unmarked* with the classification below. *Missing* can also mean the member was renamed, or that its Uno file is not mapped: in that case add the file to the area (Phase 1), or later syncs will not see it.
+
+   The script matches names and counts branches, loops, conditions and numbers. It does not see a wrong call, a changed order or a swapped operand, so *Same logic* tells you where to start, not what to skip.
+2. **Pair the files.** For every upstream file in the area at the latest tag (`.h`, `.cpp`, `.idl`, ported test files), find its Uno counterpart(s). Use the `MUX Reference` headers and the port's naming conventions (`.mux.cs`, `.h.mux.cs`, `.partial.mux.cs`, `.Properties.cs`, generated DP partials). An upstream file with no counterpart is either ported now, or listed as *Not applicable* (Windows-only plumbing, telemetry) or *Skipped* with a reason.
+3. **Walk each upstream file top to bottom, member by member:** fields and constants, constructors, methods, event handlers, property registrations and default values (from the `.idl`/generated properties), enum values. For each member, find the Uno counterpart and compare it statement by statement: conditions, early returns, call order, constants, default values, null handling, event-raising order, and which overloads are called.
+4. **Classify every member:**
    - **Matches.**
    - **Differs, marked:** the difference is wrapped or commented the way the `/winui-port` skill prescribes (`#if HAS_UNO`, `#if !HAS_UNO` with `TODO Uno:`, `// TODO Uno specific:`). It goes to Phase 6.
    - **Differs, unmarked:** a gap. Fix it to match upstream. If it cannot match, mark it per `/winui-port` and send it to Phase 6.
    - **Missing:** port it. If it cannot be ported, keep the upstream code commented out with `TODO Uno: NOT PORTED - ...` per `/winui-port`.
    - **Uno-only member:** it must be marked or live in a `.uno.cs` file; otherwise mark it. It goes to Phase 6.
-4. **Tests:** every upstream test method in the mapped test folders exists in the Uno test files, or is listed as not ported with a reason. A ported test that is disabled (`[Ignore]`, a `[PlatformCondition]` that excludes it) goes to Phase 6.
-5. **Headers:** every reviewed Uno file has a `MUX Reference` header naming its upstream file(s); add one where it is missing. Leave versions in place for now: Phase 7 drops them once the area is recorded, because from then on the area's manifest file holds the version.
-6. **Large areas:** split the review by file pair. If you use subagents, give each one file pair, the classification above and the `/winui-port` conventions, and have it return its findings as a table without editing files. Apply the fixes yourself, so one session owns every change. Tell the user how many subagents you are about to start before starting them; in an unattended run, state it in the report instead.
+5. **Tests:** every upstream test method in the mapped test folders exists in the Uno test files, or is listed as not ported with a reason. A ported test that is disabled (`[Ignore]`, a `[PlatformCondition]` that excludes it) goes to Phase 6.
+6. **Headers:** every reviewed Uno file has a `MUX Reference` header naming its upstream file(s); add one where it is missing. Leave versions in place for now: Phase 7 drops them once the area is recorded, because from then on the area's manifest file holds the version.
+7. **Large areas:** split the review by file pair. If you use subagents, give each one file pair, the classification above and the `/winui-port` conventions, and have it return its findings as a table without editing files. Apply the fixes yourself, so one session owns every change. Tell the user how many subagents you are about to start before starting them; in an unattended run, state it in the report instead.
 
 Keep a review table for the PR: upstream file, Uno file(s), members compared, gaps fixed, members still differing (with the marker that justifies them).
 
@@ -164,7 +173,8 @@ The repository's area file is written only when steps 1 and 2 pass. If they fail
 2. Run the control's runtime tests with the `/runtime-tests` skill (Skia desktop). New failures caused by the port or by a removed workaround are fixed, not disabled. A failure that already happens on `master` is reported, not fixed here. Where a ported or restored behaviour is unclear, check it against WinUI with `/winui-runtime-tests`.
 3. Write the entry to the repository's manifest, at the latest stable tag: the seed command from Phase 2 with `-Write -Baseline $latest.Sha` (no `-ManifestPath`). Then drop the versions from the area's headers, since the entry now records the version: `Remove-MuxReferenceVersion -Paths <absolute Uno sources and tests>` (it prints the files it changed). Headers keep naming their upstream files.
 4. Run detection against the repository's manifest (no `-ManifestPath`). The area must show no code or strings change. If it still shows a diff, a path is mapped wrongly or a change was not carried over; fix that before going on.
-5. Run the tooling tests: `./build/winui-sync/tests/run.ps1` (Pester 5.5+).
+5. Run `compare-port.ps1` once more against the repository's manifest. What it still lists as missing, compiled out or differing must be in the PR's review table or among the skipped items.
+6. Run the tooling tests: `./build/winui-sync/tests/run.ps1` (Pester 5.5+).
 
 ### Phase 8: Commit
 
@@ -197,6 +207,7 @@ Tell the user:
 - One entry per area; never widen an existing area's paths to cover a second control.
 - An area is recorded at the latest stable tag only in the same change that ports everything up to it and reviews the port against it. A track-only entry stays at the port's real starting point.
 - Remove a workaround only with evidence that it is no longer needed: a passing build and the control's tests without it. Never remove one because it "looks unnecessary".
+- Do not map an upstream file whose members are largely missing from the port unless the gaps are recorded as skipped: a mapped file reads as ported, and the weekly diff never shows what was missing from the start.
 - Every difference from upstream that stays in the port is marked the way `/winui-port` prescribes. An unmarked difference is a gap to fix, not a style choice.
 - Never change the `id` or lower the care on the baseline of an area that already has an open sync PR; its branch carries its own baseline.
 - To move an existing area's baseline by hand, edit `baseline` in its `areas/<id>.json` to a full 40-character SHA and say in the commit message what was verified.

@@ -74,10 +74,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.PlatformTestScopeSa
 		[PlatformSensitive]
 		public void Sensitive() { }
 
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWin32)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Win32)]
 		public void NotOnWin32() { }
 
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 		public void DesktopOnly() { }
 	}
 
@@ -87,7 +87,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.PlatformTestScopeSa
 		public void Plain() { }
 	}
 
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 	public class AndroidOnlySharedTests
 	{
 		public void Plain() { }

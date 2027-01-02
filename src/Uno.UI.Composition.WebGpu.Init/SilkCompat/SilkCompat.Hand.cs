@@ -28,7 +28,9 @@ internal static unsafe partial class Xlate
 			return IntPtr.Zero;
 		}
 
-		var length = view.Length == nuint.MaxValue ? (nuint)Marshal.PtrToStringUTF8(view.Data)!.Length : view.Length;
+		var length = view.Length == nuint.MaxValue
+			? (nuint)MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)view.Data).Length
+			: view.Length;
 		var copy = (byte*)NativeMemory.Alloc(length + 1);
 		Buffer.MemoryCopy((void*)view.Data, copy, (long)length, (long)length);
 		copy[length] = 0;
@@ -38,6 +40,8 @@ internal static unsafe partial class Xlate
 	private static void Free(IntPtr text) => NativeMemory.Free((void*)text);
 
 	private static IntPtr Strdup(WGPUStringView view) => CString(view);
+
+	private static WGPUStringView Read(WGPUStringView* view) => view == null ? default : *view;
 
 	// The old API fired callbacks as soon as they could; AllowSpontaneous is its stable-header equivalent.
 	private const WGPUCallbackMode Spontaneous = WGPUCallbackMode.AllowSpontaneous;
@@ -134,7 +138,9 @@ internal static unsafe partial class Xlate
 		var info = new WGPURequestAdapterCallbackInfo
 		{
 			Mode = Spontaneous,
-			Callback = (IntPtr)(delegate* unmanaged[Cdecl]<WGPURequestAdapterStatus, IntPtr, WGPUStringView, IntPtr, IntPtr, void>)&OnAdapter,
+			Callback = OperatingSystem.IsBrowser()
+				? (IntPtr)(delegate* unmanaged[Cdecl]<WGPURequestAdapterStatus, IntPtr, WGPUStringView*, IntPtr, IntPtr, void>)&OnAdapterInBrowser
+				: (IntPtr)(delegate* unmanaged[Cdecl]<WGPURequestAdapterStatus, IntPtr, WGPUStringView, IntPtr, IntPtr, void>)&OnAdapter,
 			Userdata1 = callback,
 			Userdata2 = userdata,
 		};
@@ -144,6 +150,16 @@ internal static unsafe partial class Xlate
 
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnAdapter(WGPURequestAdapterStatus status, IntPtr adapter, WGPUStringView message, IntPtr callback, IntPtr userdata)
+		=> ReportAdapter(status, adapter, message, callback, userdata);
+
+	// WebAssembly's C ABI passes a struct argument by address, so in the browser a callback's StringView arrives as a
+	// pointer; declared by value, the callback would read that address as the text. Callbacks that read their message
+	// therefore have a twin taking a pointer, registered in the browser.
+	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+	private static void OnAdapterInBrowser(WGPURequestAdapterStatus status, IntPtr adapter, WGPUStringView* message, IntPtr callback, IntPtr userdata)
+		=> ReportAdapter(status, adapter, Read(message), callback, userdata);
+
+	private static void ReportAdapter(WGPURequestAdapterStatus status, IntPtr adapter, WGPUStringView message, IntPtr callback, IntPtr userdata)
 	{
 		var text = CString(message);
 		((delegate* unmanaged[Cdecl]<int, IntPtr, IntPtr, IntPtr, void>)callback)(N2O_RequestAdapterStatus((int)status), adapter, text, userdata);
@@ -161,7 +177,9 @@ internal static unsafe partial class Xlate
 		var lost = new WGPUDeviceLostCallbackInfo
 		{
 			Mode = Spontaneous,
-			Callback = (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr*, WGPUDeviceLostReason, WGPUStringView, IntPtr, IntPtr, void>)&OnDeviceLost,
+			Callback = OperatingSystem.IsBrowser()
+				? (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr*, WGPUDeviceLostReason, WGPUStringView*, IntPtr, IntPtr, void>)&OnDeviceLostInBrowser
+				: (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr*, WGPUDeviceLostReason, WGPUStringView, IntPtr, IntPtr, void>)&OnDeviceLost,
 		};
 		if (descriptor != 0)
 		{
@@ -206,12 +224,16 @@ internal static unsafe partial class Xlate
 		d->DeviceLostCallbackInfo = lost;
 		d->UncapturedErrorCallbackInfo = new WGPUUncapturedErrorCallbackInfo
 		{
-			Callback = (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr*, WGPUErrorType, WGPUStringView, IntPtr, IntPtr, void>)&OnUncapturedError,
+			Callback = OperatingSystem.IsBrowser()
+				? (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr*, WGPUErrorType, WGPUStringView*, IntPtr, IntPtr, void>)&OnUncapturedErrorInBrowser
+				: (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr*, WGPUErrorType, WGPUStringView, IntPtr, IntPtr, void>)&OnUncapturedError,
 		};
 		var info = new WGPURequestDeviceCallbackInfo
 		{
 			Mode = Spontaneous,
-			Callback = (IntPtr)(delegate* unmanaged[Cdecl]<WGPURequestDeviceStatus, IntPtr, WGPUStringView, IntPtr, IntPtr, void>)&OnDevice,
+			Callback = OperatingSystem.IsBrowser()
+				? (IntPtr)(delegate* unmanaged[Cdecl]<WGPURequestDeviceStatus, IntPtr, WGPUStringView*, IntPtr, IntPtr, void>)&OnDeviceInBrowser
+				: (IntPtr)(delegate* unmanaged[Cdecl]<WGPURequestDeviceStatus, IntPtr, WGPUStringView, IntPtr, IntPtr, void>)&OnDevice,
 			Userdata1 = callback,
 			Userdata2 = userdata,
 		};
@@ -221,6 +243,13 @@ internal static unsafe partial class Xlate
 
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnDevice(WGPURequestDeviceStatus status, IntPtr device, WGPUStringView message, IntPtr callback, IntPtr userdata)
+		=> ReportDevice(status, device, message, callback, userdata);
+
+	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+	private static void OnDeviceInBrowser(WGPURequestDeviceStatus status, IntPtr device, WGPUStringView* message, IntPtr callback, IntPtr userdata)
+		=> ReportDevice(status, device, Read(message), callback, userdata);
+
+	private static void ReportDevice(WGPURequestDeviceStatus status, IntPtr device, WGPUStringView message, IntPtr callback, IntPtr userdata)
 	{
 		var text = CString(message);
 		((delegate* unmanaged[Cdecl]<int, IntPtr, IntPtr, IntPtr, void>)callback)(N2O_RequestDeviceStatus((int)status), device, text, userdata);
@@ -229,6 +258,13 @@ internal static unsafe partial class Xlate
 
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnDeviceLost(IntPtr* device, WGPUDeviceLostReason reason, WGPUStringView message, IntPtr callback, IntPtr userdata)
+		=> ReportDeviceLost(device, reason, message, callback, userdata);
+
+	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+	private static void OnDeviceLostInBrowser(IntPtr* device, WGPUDeviceLostReason reason, WGPUStringView* message, IntPtr callback, IntPtr userdata)
+		=> ReportDeviceLost(device, reason, Read(message), callback, userdata);
+
+	private static void ReportDeviceLost(IntPtr* device, WGPUDeviceLostReason reason, WGPUStringView message, IntPtr callback, IntPtr userdata)
 	{
 		if (callback == IntPtr.Zero)
 		{
@@ -241,6 +277,13 @@ internal static unsafe partial class Xlate
 
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnUncapturedError(IntPtr* device, WGPUErrorType type, WGPUStringView message, IntPtr u1, IntPtr u2)
+		=> ReportUncapturedError(device, type, message, u1, u2);
+
+	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+	private static void OnUncapturedErrorInBrowser(IntPtr* device, WGPUErrorType type, WGPUStringView* message, IntPtr u1, IntPtr u2)
+		=> ReportUncapturedError(device, type, Read(message), u1, u2);
+
+	private static void ReportUncapturedError(IntPtr* device, WGPUErrorType type, WGPUStringView message, IntPtr u1, IntPtr u2)
 	{
 		if (device == null || !_errorHandlers.TryGetValue(*device, out var handler))
 		{
@@ -316,6 +359,7 @@ internal static unsafe partial class Xlate
 		WGPU.wgpuBufferMapAsync(buffer, (WGPUMapMode)(ulong)mode, offset, size, info);
 	}
 
+	// Also registered in the browser, where `message` arrives by address (see OnAdapterInBrowser): don't read it.
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnMapped(WGPUMapAsyncStatus status, WGPUStringView message, IntPtr requestPointer, IntPtr unused)
 	{
@@ -429,6 +473,7 @@ internal static unsafe partial class Xlate
 		WGPU.wgpuQueueOnSubmittedWorkDone(queue, info);
 	}
 
+	// Also registered in the browser, where `message` arrives by address (see OnAdapterInBrowser): don't read it.
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnWorkDone(WGPUQueueWorkDoneStatus status, WGPUStringView message, IntPtr callback, IntPtr userdata)
 	{
@@ -443,7 +488,9 @@ internal static unsafe partial class Xlate
 		var info = new WGPUPopErrorScopeCallbackInfo
 		{
 			Mode = Spontaneous,
-			Callback = (IntPtr)(delegate* unmanaged[Cdecl]<WGPUPopErrorScopeStatus, WGPUErrorType, WGPUStringView, IntPtr, IntPtr, void>)&OnErrorScopePopped,
+			Callback = OperatingSystem.IsBrowser()
+				? (IntPtr)(delegate* unmanaged[Cdecl]<WGPUPopErrorScopeStatus, WGPUErrorType, WGPUStringView*, IntPtr, IntPtr, void>)&OnErrorScopePoppedInBrowser
+				: (IntPtr)(delegate* unmanaged[Cdecl]<WGPUPopErrorScopeStatus, WGPUErrorType, WGPUStringView, IntPtr, IntPtr, void>)&OnErrorScopePopped,
 			Userdata1 = callback,
 			Userdata2 = userdata,
 		};
@@ -452,6 +499,13 @@ internal static unsafe partial class Xlate
 
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnErrorScopePopped(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView message, IntPtr callback, IntPtr userdata)
+		=> ReportErrorScope(status, type, message, callback, userdata);
+
+	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+	private static void OnErrorScopePoppedInBrowser(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView* message, IntPtr callback, IntPtr userdata)
+		=> ReportErrorScope(status, type, Read(message), callback, userdata);
+
+	private static void ReportErrorScope(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView message, IntPtr callback, IntPtr userdata)
 	{
 		// The old callback has no status: a failed pop (an empty scope stack) reports an Unknown error.
 		var t = (int)type;
@@ -525,6 +579,7 @@ internal static unsafe partial class Xlate
 		public IntPtr Message;
 	}
 
+	// Reads `message` by value: only registered by CreatePipelineNow, which the browser never runs.
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnScopeCaptured(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView message, IntPtr capture, IntPtr unused)
 	{
@@ -654,7 +709,7 @@ internal static unsafe partial class Xlate
 		var info = new WGPUCreateComputePipelineAsyncCallbackInfo
 		{
 			Mode = Spontaneous,
-			Callback = (IntPtr)(delegate* unmanaged[Cdecl]<WGPUCreatePipelineAsyncStatus, IntPtr, WGPUStringView, IntPtr, IntPtr, void>)&OnPipelineCreated,
+			Callback = (IntPtr)(delegate* unmanaged[Cdecl]<WGPUCreatePipelineAsyncStatus, IntPtr, WGPUStringView*, IntPtr, IntPtr, void>)&OnPipelineCreated,
 			Userdata1 = callback,
 			Userdata2 = userdata,
 		};
@@ -681,7 +736,7 @@ internal static unsafe partial class Xlate
 		var info = new WGPUCreateRenderPipelineAsyncCallbackInfo
 		{
 			Mode = Spontaneous,
-			Callback = (IntPtr)(delegate* unmanaged[Cdecl]<WGPUCreatePipelineAsyncStatus, IntPtr, WGPUStringView, IntPtr, IntPtr, void>)&OnPipelineCreated,
+			Callback = (IntPtr)(delegate* unmanaged[Cdecl]<WGPUCreatePipelineAsyncStatus, IntPtr, WGPUStringView*, IntPtr, IntPtr, void>)&OnPipelineCreated,
 			Userdata1 = callback,
 			Userdata2 = userdata,
 		};
@@ -689,11 +744,12 @@ internal static unsafe partial class Xlate
 		a.Dispose();
 	}
 
-	// Compute and render pipeline callbacks share a shape in both headers.
+	// Compute and render pipeline callbacks share a shape in both headers. Only the browser creates pipelines
+	// asynchronously, so the message always arrives by address (see OnAdapterInBrowser).
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-	private static void OnPipelineCreated(WGPUCreatePipelineAsyncStatus status, IntPtr pipeline, WGPUStringView message, IntPtr callback, IntPtr userdata)
+	private static void OnPipelineCreated(WGPUCreatePipelineAsyncStatus status, IntPtr pipeline, WGPUStringView* message, IntPtr callback, IntPtr userdata)
 	{
-		var text = CString(message);
+		var text = CString(Read(message));
 		((delegate* unmanaged[Cdecl]<int, IntPtr, IntPtr, IntPtr, void>)callback)(OldPipelineStatus(status), pipeline, text, userdata);
 		Free(text);
 	}

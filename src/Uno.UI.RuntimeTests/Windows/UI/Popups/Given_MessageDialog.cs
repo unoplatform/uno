@@ -24,7 +24,7 @@ using Uno.UI.WinRT.Extensions.UI.Popups;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Popups
 {
 	[TestClass]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public class Given_MessageDialog
 	{
 		[TestMethod]

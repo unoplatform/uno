@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Foundation;
+using DirectUI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Controls;
 using Uno.Extensions;
@@ -22,6 +23,42 @@ namespace Microsoft.UI.Xaml.Media;
 public partial class CompositionTarget
 {
 	internal static (bool invertNativeElementClipPath, bool applyScalingToNativeElementClipPath) FrameRenderingOptions { get; set; } = (false, true);
+
+	/// <summary>
+	/// Set by a host that masks each native element on its own: each recorded frame then also carries every native
+	/// element's own visible area, handed to the host with the frame in <see cref="PresentedNativeElementRegions"/>.
+	/// </summary>
+	internal static bool CollectNativeElementRegions { get; set; }
+
+	// Only read and set from the native rendering thread, like the clip geometry fields below.
+	private FrameHold? _presentedRegionsFrame;
+	private float _presentedRegionsScale;
+	private List<(Visual Visual, IGeometry Region)>? _presentedNativeElementRegions;
+
+	/// <summary>
+	/// Releases the areas of the last present. For a host closing its window, once its presenting thread has stopped.
+	/// </summary>
+	internal void ReleasePresentedNativeElementRegions()
+	{
+		if (_presentedNativeElementRegions is { } presented)
+		{
+			foreach (var (_, region) in presented)
+			{
+				region.Release();
+			}
+		}
+
+		_presentedNativeElementRegions = null;
+		_presentedRegionsFrame = null;
+		PresentedNativeElementRegions = null;
+	}
+
+	/// <summary>
+	/// The native element areas of the frame the last <see cref="OnNativePlatformFrameRequested"/> presented, scaled as
+	/// its returned clip is, or null when that call presented no frame or <see cref="CollectNativeElementRegions"/> is off.
+	/// Owned by this target and valid until the next call on the same thread.
+	/// </summary>
+	internal List<(Visual Visual, IGeometry Region)>? PresentedNativeElementRegions { get; private set; }
 
 	// Per-window backend factory: each CompositionTarget presents through the factory bound to its OWN window's
 	// graphics context. This must be per-window (not a process-wide static) because a GRContext is bound to the
@@ -164,6 +201,8 @@ public partial class CompositionTarget
 	private IGeometry? _lastNativeClipPath;
 	private float _lastRasterizationScale = 1;
 	private IGeometry? _lastScaledNativeClipPath;
+	// Weak: only compared by identity, so it must not keep a swapchain the host has torn down alive.
+	private readonly WeakReference<ISwapChain?> _lastSwapChain = new(null);
 
 	// only set on the UI thread and under _frameGate, only read under _frameGate
 	// UNO_FORCE_FULL_REPAINT=1 disables damage-clipped partial repaints (benchmarking: measures true full-frame cost).
@@ -246,9 +285,6 @@ public partial class CompositionTarget
 			if (!_isRenderingActive)
 			{
 				_isRenderingActive = true;
-				// Ask the backend to keep a handable frame object from now on; it costs a wrapper per recording,
-				// so nothing pays for it until something subscribes.
-				global::Uno.UI.Composition.Drawing.RenderRecordingOptions.CaptureFrameData = true;
 				foreach (var (target, _) in _targets)
 				{
 					((ICompositionTarget)target).RequestNewFrame();
@@ -262,7 +298,6 @@ public partial class CompositionTarget
 			if (_rendering == null)
 			{
 				_isRenderingActive = false;
-				global::Uno.UI.Composition.Drawing.RenderRecordingOptions.CaptureFrameData = false;
 				foreach (var (target, _) in _targets)
 				{
 					var held = target._renderingFrame;
@@ -325,6 +360,7 @@ public partial class CompositionTarget
 			: null;
 		IGeometry path;
 		List<Visual> nativeVisualsInZOrder;
+		var nativeElementRegions = CollectNativeElementRegions ? new List<(Visual Visual, IGeometry Region)>() : null;
 		try
 		{
 			(path, nativeVisualsInZOrder) = FrameRenderHelper.RecordFrame(
@@ -333,14 +369,26 @@ public partial class CompositionTarget
 				(float)bounds.Height,
 				rootElement.Visual,
 				FrameRenderingOptions.invertNativeElementClipPath,
-				frameDamage);
+				frameDamage,
+				nativeElementRegions);
 		}
 		finally
 		{
 			compositor.FrameTimestampInTicks = null;
 		}
 		var phaseT1 = _logFramePhases ? Stopwatch.GetTimestamp() : 0;
-		var frame = recording.Finish();
+		// Only the frame itself is handed to Rendering subscribers: the visuals' own recordings, finished during the
+		// walk above, keep the cheaper native form.
+		global::Uno.UI.Composition.Drawing.RenderRecordingOptions.CaptureFrameData = _isRenderingActive;
+		IRenderRecord frame;
+		try
+		{
+			frame = recording.Finish();
+		}
+		finally
+		{
+			global::Uno.UI.Composition.Drawing.RenderRecordingOptions.CaptureFrameData = false;
+		}
 		if (_logFramePhases)
 		{
 			var phaseT2 = Stopwatch.GetTimestamp();
@@ -380,7 +428,7 @@ public partial class CompositionTarget
 
 			frameDamage.ClampTo(frameRect);
 
-			_lastRenderedFrame = (new FrameHold(frame) { Sequence = ++_recordSequence }, path, frameDamage.Detach(damageScale));
+			_lastRenderedFrame = (new FrameHold(frame) { Sequence = ++_recordSequence, NativeElementRegions = nativeElementRegions }, path, frameDamage.Detach(damageScale));
 		}
 
 		_fpsHelper.OnFrameRecorded();
@@ -468,6 +516,7 @@ public partial class CompositionTarget
 	{
 		presentDamage = null;
 		this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(Draw)}");
+		PresentedNativeElementRegions = null;
 		var phaseDrawT0 = _logFramePhases ? Stopwatch.GetTimestamp() : 0;
 
 		// Before borrowing the frame: if the backend was replaced, this drops the frame recorded for the old one.
@@ -518,7 +567,16 @@ public partial class CompositionTarget
 				ReturnFrame(lastRenderedFrame);
 				return lastRenderedFrame.nativeElementClipPath;
 			}
-			var resized = _lastCanvasSize != xamlRootBounds || _lastRasterizationScale != rasterizationScale;
+			// A new swapchain at the same size (an Android surface re-created on resume) holds none of the previous
+			// frame's pixels, whatever its PreservesContents says, so it is repainted whole like a resize.
+			var swapChainRecreated = !_lastSwapChain.TryGetTarget(out var lastSwapChain) || lastSwapChain != swapChain;
+			if (swapChainRecreated)
+			{
+				_lastSwapChain.SetTarget(swapChain);
+			}
+			// Tolerance, not exact equality: DPI scales are floats, and a sub-epsilon difference is not a resize.
+			var scaleChanged = !DoubleUtil.AreWithinTolerance(_lastRasterizationScale, rasterizationScale, 0.0001);
+			var resized = swapChainRecreated || _lastCanvasSize != xamlRootBounds || scaleChanged;
 			if (resized)
 			{
 				_lastCanvasSize = xamlRootBounds;
@@ -603,6 +661,13 @@ public partial class CompositionTarget
 
 			// This frame's damage is now presented; drop it so Render's carry-forward doesn't re-damage it next frame.
 			lastRenderedFrame.damage = null;
+
+			// While the frame is still borrowed: once returned, the UI thread may release it and its areas.
+			if (lastRenderedFrame.frame.NativeElementRegions is { } regions)
+			{
+				PresentNativeElementRegions(lastRenderedFrame.frame, regions, FrameRenderingOptions.applyScalingToNativeElementClipPath ? rasterizationScale : 1);
+			}
+
 			ReturnFrame(lastRenderedFrame);
 
 			if (_logFramePhases)
@@ -629,6 +694,37 @@ public partial class CompositionTarget
 		}
 	}
 
+
+	// Copies the frame's areas at the present's scale, once per frame: the copies are this target's own, so they stay
+	// valid for the host after the UI thread releases the frame.
+	private void PresentNativeElementRegions(FrameHold frame, List<(Visual Visual, IGeometry Region)> regions, float scale)
+	{
+		if (ReferenceEquals(_presentedRegionsFrame, frame) && _presentedRegionsScale == scale && _presentedNativeElementRegions is { } current)
+		{
+			PresentedNativeElementRegions = current;
+			return;
+		}
+
+		if (_presentedNativeElementRegions is { } previous)
+		{
+			foreach (var (_, region) in previous)
+			{
+				region.Release();
+			}
+		}
+
+		var matrix = Matrix3x2.CreateScale(scale, scale);
+		var presented = new List<(Visual Visual, IGeometry Region)>(regions.Count);
+		foreach (var (visual, region) in regions)
+		{
+			presented.Add((visual, region.Transform(matrix)));
+		}
+
+		_presentedRegionsFrame = frame;
+		_presentedRegionsScale = scale;
+		_presentedNativeElementRegions = presented;
+		PresentedNativeElementRegions = presented;
+	}
 
 	private void ReturnFrame((FrameHold frame, IGeometry nativeElementClipPath, Rect[]? damage) frame)
 	{
@@ -725,6 +821,9 @@ public partial class CompositionTarget
 
 		public long Sequence { get; init; }
 
+		/// <summary>Each native element's own visible area, when <see cref="CollectNativeElementRegions"/> is set.</summary>
+		public List<(Visual Visual, IGeometry Region)>? NativeElementRegions { get; init; }
+
 		public void Retain()
 		{
 			lock (_gate)
@@ -747,6 +846,7 @@ public partial class CompositionTarget
 			if (dispose)
 			{
 				Record.Dispose();
+				ReleaseNativeElementRegions();
 			}
 		}
 
@@ -763,6 +863,18 @@ public partial class CompositionTarget
 			if (dispose)
 			{
 				Record.Dispose();
+				ReleaseNativeElementRegions();
+			}
+		}
+
+		private void ReleaseNativeElementRegions()
+		{
+			if (NativeElementRegions is { } regions)
+			{
+				foreach (var (_, region) in regions)
+				{
+					region.Release();
+				}
 			}
 		}
 

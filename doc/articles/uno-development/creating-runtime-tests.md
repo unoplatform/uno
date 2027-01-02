@@ -43,7 +43,7 @@ The `PlatformConditionAttribute` allows you to specify which platforms a test sh
 ```csharp
 // Exclude test from WinUI
 [TestMethod]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public void When_Test_That_Fails_On_WinUI()
 {
     // Test implementation
@@ -51,15 +51,15 @@ public void When_Test_That_Fails_On_WinUI()
 
 // Run test only on specific platforms
 [TestMethod]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Skia)]
-public void When_Test_Only_For_Wasm_And_Skia()
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Desktop)]
+public void When_Test_Only_For_Wasm_And_Desktop()
 {
     // Test implementation
 }
 
 // Exclude from multiple platforms
 [TestMethod]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeAndroid | RuntimeTestPlatforms.NativeIOS)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 public void When_Test_Not_Supported_On_Mobile()
 {
     // Test implementation
@@ -70,18 +70,34 @@ public void When_Test_Not_Supported_On_Mobile()
 
 The `RuntimeTestPlatforms` enum includes the following platforms:
 
-- **Native platforms**: `NativeWinUI`, `NativeWasm`, `NativeAndroid`, `NativeIOS`, `NativeTvOS`
-- **Skia platforms**: `SkiaWin32`, `SkiaX11`, `SkiaMacOS`, `SkiaIslands`, `SkiaWasm`, `SkiaAndroid`, `SkiaIOS`, `SkiaTvOS`, `SkiaFrameBuffer`
+- **WinAppSDK**: `WinAppSDK`, the WinUI head, where WinUI itself draws the UI. Exclude it for tests of Uno Platform-specific behavior.
+- **Uno Platform targets**: `Win32`, `X11`, `Wayland`, `MacOS`, `Islands`, `FrameBuffer`, `Wasm`, `Android`, `IOS`, `TvOS`
 - **Combined platforms**:
-  - `NativeUIKit` (NativeIOS | NativeTvOS)
-  - `SkiaUIKit` (SkiaIOS | SkiaTvOS)
-  - `SkiaMobile` (SkiaAndroid | SkiaUIKit)
-  - `SkiaDesktop` (SkiaWin32 | SkiaX11 | SkiaMacOS | SkiaIslands | SkiaFrameBuffer)
-  - `Skia` (SkiaDesktop | SkiaWasm | SkiaMobile)
-  - `Native` (NativeWasm | NativeAndroid | NativeIOS | NativeTvOS | NativeWinUI)
-  - `Wasm` (NativeWasm | SkiaWasm)
-  - `Android` (NativeAndroid | SkiaAndroid)
-  - `IOS` (NativeIOS | SkiaIOS)
+  - `UIKit` (IOS | TvOS)
+  - `Mobile` (Android | UIKit)
+  - `Desktop` (Win32 | X11 | Wayland | MacOS | Islands | FrameBuffer)
+  - `UnoPlatform` (Desktop | Wasm | Mobile): every target where Uno Platform draws the UI
+
+#### Drawing backends
+
+A platform says nothing about the renderer: every Uno Platform target draws through Skia or WebGPU, selected at startup. When a test depends on the renderer, condition it on the backend with `[BackendCondition]` and `RuntimeTestBackends`:
+
+- `Skia`, `WebGpu`: the Uno Platform renderers
+- `WinAppSDK`: WinUI's own compositor, on the WinAppSDK head
+- `UnoPlatform` (Skia | WebGpu), `All` (UnoPlatform | WinAppSDK)
+
+For a feature that is broken on one renderer, exclude that renderer, so the test keeps running everywhere else, WinAppSDK included. `[BackendCondition]` combines with `[PlatformCondition]`:
+
+```csharp
+// Run on WebAssembly, but not under the WebGPU backend
+[TestMethod]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
+public void When_Test_Needs_Skia_On_Wasm()
+{
+    // Test implementation
+}
+```
 
 When using platform exclusions, always add a comment or issue reference explaining why the test is excluded, to help track and resolve platform-specific issues.
 

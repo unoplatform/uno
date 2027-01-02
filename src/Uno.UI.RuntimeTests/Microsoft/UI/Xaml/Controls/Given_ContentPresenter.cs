@@ -11,6 +11,7 @@ using Microsoft.UI;
 using Windows.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
@@ -85,7 +86,7 @@ public partial class Given_ContentPresenter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Content_Presenter_Empty()
 	{
 		var sut = new ContentPresenter_Content_DataContext();
@@ -100,7 +101,7 @@ public partial class Given_ContentPresenter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Content_Presenter_Priority()
 	{
 		var sut = new ContentPresenter_Content_DataContext();
@@ -120,7 +121,7 @@ public partial class Given_ContentPresenter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Content_Presenter_SameValue()
 	{
 		var sut = new ContentPresenter_Content_DataContext();
@@ -131,7 +132,7 @@ public partial class Given_ContentPresenter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Content_Presenter_Inheritance()
 	{
 		var sut = new ContentPresenter_Content_DataContext();
@@ -154,7 +155,7 @@ public partial class Given_ContentPresenter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Inside_ContentControl_Template()
 	{
 		var control = new CP_InCCTemplate();
@@ -194,7 +195,7 @@ public partial class Given_ContentPresenter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Content_Presenter_SameValue_Changing()
 	{
 		var sut = new ContentPresenter_Content_DataContext();
@@ -205,7 +206,7 @@ public partial class Given_ContentPresenter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Content_Presenter_Null_Content_Changed()
 	{
 		var sut = new ContentPresenter_Content_DataContext();
@@ -216,7 +217,7 @@ public partial class Given_ContentPresenter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ContentPresenter_ContentBindingNonPath()
 	{
 		var setup = new ContentPresenter_ContentBindings();
@@ -448,7 +449,7 @@ public partial class Given_ContentPresenter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Content_Unset_Release()
 	{
 		var SUT = new ContentPresenter();
@@ -470,6 +471,27 @@ public partial class Given_ContentPresenter
 			SUT.Content = o;
 			return new(o);
 		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24354")]
+	// On WinUI the presenter keeps showing the old content after the content changes, and once a layout is forced it
+	// has no child at all. Uno shows the new content's template.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_ContentTemplate_Bound_To_Content_And_Content_Changed()
+	{
+		var SUT = new ContentPresenter();
+		SUT.SetBinding(ContentPresenter.ContentTemplateProperty, new Binding { Path = new PropertyPath(nameof(TemplatedItem.Template)) });
+		SUT.Content = new TemplatedItem(CreateTextTemplate("A"));
+
+		await UITestHelper.Load(SUT);
+		Assert.AreEqual("A", ((TextBlock)VisualTreeHelper.GetChild(SUT, 0)).Text);
+
+		// The new content changes ContentTemplate through the binding once it becomes the DataContext.
+		SUT.Content = new TemplatedItem(CreateTextTemplate("B"));
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual("B", ((TextBlock)VisualTreeHelper.GetChild(SUT, 0)).Text);
 	}
 
 #if __SKIA__
@@ -503,6 +525,15 @@ public partial class Given_ContentPresenter
 {
 	private static string GetTextBlockText(FrameworkElement sut, string v)
 		=> (sut.FindName(v) as TextBlock)?.Text ?? "";
+
+	private static DataTemplate CreateTextTemplate(string text)
+		=> (DataTemplate)XamlReader.Load($"""<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="{text}" /></DataTemplate>""");
+
+	[Bindable]
+	public class TemplatedItem(DataTemplate template)
+	{
+		public DataTemplate Template { get; } = template;
+	}
 
 	private async Task AssertCollectedReference(WeakReference reference)
 	{

@@ -36,9 +36,9 @@ namespace Uno.UI.Tests.Resources
 			}
 			.AsReadOnly();
 
-			var resourceCandidate = new ResourceCandidate(qualifiers, null, logicalPath);
+			var resourceCandidate = new ResourceCandidate(qualifiers, null, NativePath.From(logicalPath));
 			var actualPath = iOSResourceConverter.Convert(resourceCandidate, DefaultLanguage);
-			Assert.AreEqual(expectedPath, actualPath);
+			Assert.AreEqual(NativePath.From(expectedPath), actualPath);
 		}
 	}
 }

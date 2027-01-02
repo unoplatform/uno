@@ -147,7 +147,7 @@
 				 HelpLink="https://aka.platform.uno/UNOB0034"
 				 File="%(_UnoLottieXaml.Identity)"
 				 Condition="'@(_UnoLottieXaml)' != ''"
-				 Text="This XAML uses the CommunityToolkit.WinUI.Lottie namespace, which on WinAppSDK ($(TargetFramework)) comes from the CommunityToolkit.WinUI.Lottie NuGet package. Lottie is built into Uno Platform on the other targets, but not on Windows: add a PackageReference to CommunityToolkit.WinUI.Lottie for the Windows target framework. (See https://aka.platform.uno/UNOB0034)" />
+				 Text="This XAML uses the CommunityToolkit.WinUI.Lottie namespace, which on WinAppSDK ($(TargetFramework)) comes from the CommunityToolkit.WinUI.Lottie NuGet package. Lottie is built into Uno Platform on the other targets, but not on Windows: add PackageReferences to CommunityToolkit.WinUI.Lottie and Microsoft.Graphics.Win2D (1.3.1 or later) for the Windows target framework. The direct Win2D reference is needed because the older Win2D that the Lottie package depends on does not provide its native DLL to a win-x64 build, so animations would not load. (See https://aka.platform.uno/UNOB0034)" />
 	</Target>
 
 	<Import Project="Uno.UI.SourceGenerators.WinAppSdk.props" />

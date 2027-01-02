@@ -605,7 +605,7 @@ namespace Uno.UI.Runtime {
 
 		private onPointerEventReceived(evt: PointerEvent | WheelEvent): void {
 			let id = (evt.target as HTMLElement)?.id;
-			if (id === "uno-enable-accessibility") {
+			if (id === "uno-enable-accessibility" || id === "uno-enable-accessibility-end") {
 				// We have a div to enable accessibility (see enableA11y in WebAssemblyWindowWrapper).
 				// Pressing space on keyboard to click it will trigger pointer event which we want to ignore.
 				return;
@@ -655,7 +655,7 @@ namespace Uno.UI.Runtime {
 				BrowserPointerInputSource._exports.OnNativeEventAsync(
 					this._source,
 					event, evt.timeStamp, pointerType, pointerId,
-					evt.clientX, evt.clientY, evt.ctrlKey, evt.shiftKey,
+					evt.clientX, evt.clientY, evt.ctrlKey, evt.shiftKey, evt.altKey, evt.metaKey,
 					evt.buttons, evt.button, pressure,
 					wheelDeltaX, wheelDeltaY, evt.relatedTarget !== null
 				);
@@ -681,6 +681,8 @@ namespace Uno.UI.Runtime {
 				evt.clientY, //double y,
 				evt.ctrlKey, //bool ctrl,
 				evt.shiftKey, //bool shift,
+				evt.altKey, //bool alt,
+				evt.metaKey, //bool meta,
 				evt.buttons, //int buttons,
 				evt.button, //int buttonUpdate,
 				pressure, //double pressure,

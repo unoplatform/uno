@@ -116,7 +116,7 @@ partial class PowerManager
 		var remainingCharge = NativeMethods.GetRemainingChargePercent();
 		if (!double.IsNaN(remainingCharge))
 		{
-			return (int)(remainingCharge * 100);
+			return (int)Math.Round(remainingCharge * 100);
 		}
 
 		return 100;

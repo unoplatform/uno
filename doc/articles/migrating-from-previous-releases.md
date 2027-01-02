@@ -6,6 +6,21 @@ uid: Uno.Development.MigratingFromPreviousReleases
 
 To upgrade to the latest version of Uno Platform, [follow our guide](xref:Uno.Development.UpgradeUnoNuget).
 
+## Uno Platform 7.2
+
+### Adding an element that already has a parent throws
+
+`Panel.Children` and `ItemsControl.Items` now reject an element that still has a parent, as on WinUI: `Add`, `Insert` and the indexer throw an `InvalidOperationException`. Before, the element was moved silently.
+
+Remove the element from its old parent first, even if that parent is no longer in the visual tree:
+
+```csharp
+oldPanel.Children.Remove(element);
+newPanel.Children.Add(element);
+```
+
+This change is tracked by [issue #26954](https://github.com/unoplatform/uno/issues/26954).
+
 ## Uno Platform 7.1
 
 ### Removal of `StackLayout.DisableVirtualization`
@@ -40,6 +55,20 @@ The other changes are:
 - `BinderReferenceHolder.GetInactiveChildViewBinders()` and `GetInactiveChildInstancesOfType<T>()` are removed. They threw `NotImplementedException` as soon as a tracked view was active.
 
 See [Inspecting the runtime visual tree](xref:Uno.Contributing.InspectVisualTree) for how to use `TreeGraph`.
+
+### `MaxLength` limits only user input
+
+`MaxLength` on `TextBox` and `PasswordBox` now limits only user input, as on WinUI:
+
+- **Text set from code is kept whole.** Before, a `Text` or `Password` value longer than `MaxLength`, set from code or through a binding, was rejected and the box kept its previous text; with a two-way binding, the next edit could then write that previous text into the new source. Now the value is kept whole, and a `PasswordBox` masks all of it. The user still can't type or paste past `MaxLength`, and can now delete from text that is over it. Code that relied on `MaxLength` to reject the values it sets should check their length itself.
+- **UI Automation refuses an over-long value.** Setting a value longer than `MaxLength` through the Value pattern now fails with an error and leaves the text unchanged, as on WinUI; a value that fits is applied like text set from code.
+
+### Uno Themes 9.1 and Uno Toolkit 11.1
+
+The `Uno.Sdk` moves Uno Themes to 9.1 and Uno Toolkit to 11.1 with this release. Both have a few changes that may need action:
+
+- [Uno Themes 9.1](xref:Uno.Themes.Migration#upgrading-to-uno-themes-v91): some C# Markup resource helpers changed their `ThemeResourceKey<T>` type.
+- [Uno Toolkit 11.1](xref:Toolkit.Migration#upgrading-to-uno-toolkit-111): the obsolete `SystemThemeHelper` members and the Material v2 `MaterialNavigationBarHeight` resource are removed, and the default styles of `Chip`, `ChipGroup`, `TabBar` and `NavigationBar` are redesigned.
 
 ## Uno Platform 7.0
 

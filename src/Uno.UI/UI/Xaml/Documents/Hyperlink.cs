@@ -229,6 +229,9 @@ namespace Microsoft.UI.Xaml.Documents
 			}
 		}
 
+		// Whether a pointer is pressed on or hovering this link.
+		internal bool HasPointerState => _pressedPointer is not null || _hoveredPointer is not null;
+
 		internal void AbortAllPointerState()
 		{
 			_pressedPointer = null;
@@ -253,7 +256,12 @@ namespace Microsoft.UI.Xaml.Documents
 			// element's effective theme, preferring the Hyperlink* keys with the SystemControl*
 			// fallbacks, and apply at Animations precedence (SetAnimatedValue).
 			var core = Uno.UI.Xaml.Core.CoreServices.Instance;
-			var ownerTheme = ThemeResolution.ResolveOwnerTheme(GetContainingFrameworkElement());
+
+			// During a theme walk, resolve in the theme being applied, as CHyperlink::NotifyThemeChangedCore does
+			// (Hyperlink.cpp:712-715): the containing element only persists its theme once its walk completes.
+			var ownerTheme = IsProcessingThemeWalk
+				? WalkTheme
+				: ThemeResolution.ResolveOwnerTheme(GetContainingFrameworkElement());
 
 			// HYPERLINK_PRESSED covers both a held pointer and a held navigation key.
 			if (_pressedPointer is { } || _isLinkNavigationKeyDown)

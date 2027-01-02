@@ -24,7 +24,7 @@ To run the SamplesApp locally:
 1. Ensure [your environment is configured](xref:Uno.GetStarted.vs2022) for the platform you want to run on.
 2. Open Uno.UI with the [correct target override and solution filter](building-uno-ui.md) for the platform you want to run on.
 3. Select `SamplesApp` as the startup app. This is a single multi-targeted head that covers every platform.
-4. Pick the platform from the target framework dropdown next to the run button — `net10.0-desktop`, `net10.0-browserwasm`, `net10.0-android`, `net10.0-ios`, `net10.0-tvos`, or the `windows10.0` (WinUI) target. Select the target explicitly the first time: `net10.0-browserwasm` comes first in the list, so it is what a fresh checkout defaults to.
+4. Pick the platform from the target framework dropdown next to the run button — `net11.0-desktop`, `net11.0-browserwasm`, `net11.0-android`, `net11.0-ios`, `net11.0-tvos`, or the `windows10.0` (WinUI) target. The version prefix follows the `NetCurrent` property in `Directory.Build.props`, so it changes when the repository moves to a newer .NET release. Select the target explicitly the first time: `net11.0-browserwasm` comes first in the list, so it is what a fresh checkout defaults to.
 5. If you're testing on a mobile platform, a phone works too: the app adapts its layout to the window width.
 6. Run SamplesApp.
 
@@ -95,6 +95,29 @@ The `UNO_SHOW_FPS`, `UNO_LOG_FPS` and `UNO_PERF_*` environment variables turn on
 ### Running-debugging the WebAssembly app on a mobile device
 
 By default, SamplesApp starts in debugging mode on localhost, making it inaccessible from external devices, even if they are on the same network. To remedy this, you can utilize Visual Studio Dev Tunnels to establish an externally accessible URL for your application. For more details, refer to the [Microsoft Learn documentation](https://learn.microsoft.com/aspnet/core/test/dev-tunnels). If the option doesn't appear initially, consider running a rebuild of the `SamplesApp.Wasm` project.
+
+### The WebAssembly AOT build and its profile
+
+`-p:UnoWasmAot=true` publishes SamplesApp for WebAssembly with AOT compilation, for performance work. No CI job builds it.
+
+The build is profile-guided: Uno.Sdk uses `Platforms/WebAssembly/aot.profile`, and only the methods that profile lists are compiled. The rest run in the interpreter. Methods added or renamed after the profile was recorded are interpreted too, so re-record the profile when the code it should cover changes. Native callbacks are the exception: one that the profile doesn't list isn't interpreted, and the app stops with `null function` when native code calls it. Record the profile again after a HarfBuzzSharp update:
+
+1. Publish a profiling build:
+
+   ```bash
+   dotnet publish src/SamplesApp/SamplesApp/SamplesApp.csproj -c Release -f net11.0-browserwasm -p:UnoTargetFrameworkOverride=net11.0-browserwasm -p:WasmShellGenerateAOTProfile=true
+   ```
+
+2. Serve `bin/Release/net11.0-browserwasm/publish/wwwroot`, and run the workload in it. The checked-in profile was recorded over these runtime tests, opened with `?--runtime-tests=<results file>&--runtime-test-filter=<filter>`, where the filter is base64 with `=` replaced by `!`:
+
+   ```text
+   Given_RichTextBlock|Given_TextFormatter|Given_BlockLayoutEngine|Given_HyperlinkAutomation|Given_TextBlock|Given_TextBox|Given_RichEditBox|Given_PasswordBox|Given_ScrollViewer|Given_ItemsRepeater|Given_ListView
+   ```
+
+3. When the tests have finished, press Shift+Alt+P in the page: the bootstrapper downloads `aot.profile`. Replace `Platforms/WebAssembly/aot.profile` with it.
+4. Delete the `obj/Release/net11.0-browserwasm/wasm/for-publish` and `obj/Release/net11.0-browserwasm/webcil` folders before the next AOT publish. The AOT step doesn't notice a new profile. The IL stripping and Webcil steps after it reuse their earlier output for an assembly that hasn't changed, so deleting only the compiled output can publish methods with neither IL nor compiled code, and the app aborts with `NIY encountered`.
+
+To check that a method is compiled, list the symbols of the published object file: `llvm-nm --defined-only obj/Release/net11.0-browserwasm/wasm/for-publish/Uno.UI.dll.o | grep <method>`.
 
 ## Sample organization
 

@@ -9,14 +9,54 @@ namespace Uno.Globalization.NumberFormatting;
 
 internal static class MathExtensions
 {
-	public static int GetLength(this int input)
+	public static int GetLength(this ulong input)
 	{
-		if (input == 0)
+		var length = 1;
+		while (input >= 10)
 		{
-			return 1;
+			input /= 10;
+			length++;
 		}
 
-		return (int)Math.Floor(Math.Log10(Math.Abs(input))) + 1;
+		return length;
+	}
+
+	// Plain (never scientific) shortest round-trip decimal text of a non-negative finite double.
+	public static string ToPlainString(double value)
+	{
+		var text = value.ToString("R", CultureInfo.InvariantCulture);
+		var exponentIndex = text.IndexOf('E');
+
+		if (exponentIndex == -1)
+		{
+			return text;
+		}
+
+		var mantissa = text.Substring(0, exponentIndex);
+		var exponent = int.Parse(text.Substring(exponentIndex + 1), CultureInfo.InvariantCulture);
+		var pointIndex = mantissa.IndexOf('.');
+		var digits = pointIndex == -1 ? mantissa : mantissa.Remove(pointIndex, 1);
+		var integerLength = (pointIndex == -1 ? mantissa.Length : pointIndex) + exponent;
+
+		if (integerLength <= 0)
+		{
+			return "0." + new string('0', -integerLength) + digits;
+		}
+
+		if (integerLength >= digits.Length)
+		{
+			return digits + new string('0', integerLength - digits.Length);
+		}
+
+		return string.Concat(digits.AsSpan(0, integerLength), ".", digits.AsSpan(integerLength));
+	}
+
+	// Digits of the integer part of a finite double ("0" when |value| < 1), without any range limit.
+	public static string GetIntegerDigits(double value)
+	{
+		var plain = ToPlainString(Math.Abs(value));
+		var pointIndex = plain.IndexOf('.');
+		return pointIndex == -1 ? plain : plain.Substring(0, pointIndex);
 	}
 
 	public static double MultiplyByPow10(this double value, int pow10)

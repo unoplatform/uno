@@ -36,7 +36,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RunsOnUIThread]
 		[RequiresScaling(1f)]
 		// WinUI: the image's color bands land 1px off these bounds (green 20,41,19,18 at 250% display scale).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Parent_Has_BorderThickness()
 		{
 			var image = new Image()
@@ -146,7 +146,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void TargetNullValue_Is_Correctly_Applied()
 		{
 			var SUT = new ImageSource_TargetNullValue();
@@ -205,7 +205,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[PlatformSensitive]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIOS | RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.IOS | RuntimeTestPlatforms.Android)]
 		public async Task When_Path_Contains_Space()
 		{
 			var img = new Image { Source = "ms-appx:///Assets/image with space in path.png" };
@@ -233,7 +233,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[PlatformSensitive]
 		public async Task When_Explicit_BitmapImage_Relative_NonRooted()
 		{
@@ -248,7 +248,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[PlatformSensitive]
 		public async Task When_Relative_NonRooted()
 		{
@@ -325,12 +325,33 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 			catch (TimeoutException)
 			{
+				// The default HttpClient timeout is 100s, so a stalled connection raises neither event within 30s.
+				// Only fail if the host answers a plain request quickly, which points at the image pipeline.
+				if (!await IsHostResponsive(decoded_url))
+				{
+					Assert.Inconclusive($"The network is too slow or unreachable to load {decoded_url}.");
+				}
+
 				Assert.Fail($"Neither ImageOpened nor ImageFailed was raised within 30s for {decoded_url}.");
 			}
 
 			await TestServices.WindowHelper.WaitFor(() => img.ActualHeight > 0, 3000);
 
 			Assert.IsGreaterThan(0, img.ActualHeight);
+		}
+
+		private static async Task<bool> IsHostResponsive(string url)
+		{
+			try
+			{
+				using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+				using var response = await client.GetAsync(url, System.Net.Http.HttpCompletionOption.ResponseHeadersRead);
+				return response.IsSuccessStatusCode;
+			}
+			catch (Exception)
+			{
+				return false;
+			}
 		}
 
 		[TestMethod]
@@ -462,7 +483,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[PlatformSensitive]
 		public async Task When_BitmapImage_Should_Have_Correct_Event_Sequence()
 		{
@@ -500,7 +521,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[PlatformSensitive]
 		public async Task When_Loaded_From_AppData_LocalFolder()
 		{
@@ -534,7 +555,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[PlatformSensitive]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // No sockets in the browser
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // No sockets in the browser
 		public async Task When_SVGImageSource_Assigned_While_Opening()
 		{
 			// The source starts opening as soon as its UriSource is set, so an Image given the source in the same tick
@@ -825,7 +846,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // No sockets in the browser
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // No sockets in the browser
 		public async Task When_SVGImageSource_SetSourceAsync_Replaced_Before_Published()
 		{
 			// The Opened handler queues a new UriSource that runs after the load completed and before it is published, and
@@ -893,7 +914,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RunsOnUIThread]
 		[DataRow(false, DisplayName = "Same Image")]
 		[DataRow(true, DisplayName = "Another Image")]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.NativeWinUI)] // Loopback image server
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop | RuntimeTestPlatforms.WinAppSDK)] // Loopback image server
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25114")]
 		public async Task When_Source_Shown_Again_While_It_Opens_Again_Then_AutoSized_Image_Keeps_Its_Size(bool anotherImage)
 		{

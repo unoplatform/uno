@@ -35,7 +35,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// those in dxaml generic.xaml with Normal 40x40 / Small 32x32, and that is what native WinUI
 		// renders in every release (verified identical at 1.6.9, 1.7.3 and 1.8.2), so no WindowsAppSDK
 		// bump makes this pass at 40x36. Re-enable if WinUI promotes the controls/dev sizes to generic.xaml.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_NavigationViewButtonStyles()
 		{
 			var normalBtn = (Button)XamlReader.Load("""
@@ -113,7 +113,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Command_Executing_IsEnabled()
 		{
 			var command = new IsExecutingCommand(true);
@@ -121,7 +121,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Command_Executing_With_Delay_IsEnabled()
 		{
 			var command = new IsExecutingCommand(false);
@@ -175,7 +175,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Command_Never_Stops()
 		{
 			var command = new NeverEndingCommand();
@@ -556,6 +556,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.AreEqual(defaultButton.Padding, accentButton.Padding, "Padding should match between default and AccentButtonStyle buttons");
 			Assert.AreEqual(defaultButton.ActualHeight, accentButton.ActualHeight, "ActualHeight should match between default and AccentButtonStyle buttons");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
+		public async Task When_Style_Leaves_Padding_Unset()
+		{
+			// The default style's {StaticResource ButtonPadding} takes the application's value (XamlControlsResources: 11,5,11,6), as on WinUI.
+			// RepeatButton, because SamplesApp creates its first Button and ToggleButton before it merges XamlControlsResources.
+			var SUT = new RepeatButton { Content = "Repeat", Style = new Style(typeof(RepeatButton)) };
+
+			await UITestHelper.Load(SUT);
+
+			Assert.AreEqual(new Thickness(11, 5, 11, 6), Application.Current.Resources["ButtonPadding"]);
+			Assert.AreEqual(new Thickness(11, 5, 11, 6), SUT.Padding);
 		}
 
 #if !HAS_INPUT_INJECTOR

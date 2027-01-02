@@ -22,7 +22,7 @@ namespace Uno.UI.Runtime;
 ///   * AutomationPeer.AutomationPeerListener
 ///   * AccessibilityAnnouncer.AccessibilityImpl
 ///   * UIElementAccessibilityHelper.ExternalOnChildAdded / ExternalOnChildRemoved / ExternalOnTextControlStateChanged
-///   * VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged
+///   * VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged / ExternalOnVisualTransformChanged
 ///     (these once a bridge is enabled, see <see cref="EnsureTreeNotifications"/>)
 ///
 /// Per-window instances MUST NOT write to these slots directly; they receive
@@ -80,6 +80,7 @@ internal static class AccessibilityRouter
 		UIElementAccessibilityHelper.ExternalOnChildRemoved = OnChildRemoved;
 		UIElementAccessibilityHelper.ExternalOnTextControlStateChanged = OnTextControlStateChanged;
 		VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged = OnVisualOffsetOrSizeChanged;
+		VisualAccessibilityHelper.ExternalOnVisualTransformChanged = OnVisualTransformChanged;
 	}
 
 	/// <summary>Updates the sticky active-owner reference.</summary>
@@ -207,6 +208,14 @@ internal static class AccessibilityRouter
 		if (visual is ContainerVisual { Owner.Target: UIElement owner })
 		{
 			Resolve(owner)?.RouteVisualOffsetOrSizeChanged(visual);
+		}
+	}
+
+	private static void OnVisualTransformChanged(Visual visual)
+	{
+		if (visual is ContainerVisual { Owner.Target: UIElement owner })
+		{
+			Resolve(owner)?.RouteVisualTransformChanged(visual);
 		}
 	}
 

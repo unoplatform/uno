@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Reflection;
@@ -53,7 +54,7 @@ public partial class Given_DependencyPropertyDetailsCollection
 		// How many properties a bare Border sets in its ctor varies, so set one explicitly.
 		Border SUT = new() { Name = "b" };
 		var entries = GetEntries(SUT);
-		var count = entries.Count(e => e is not null);
+		var count = GetStoredCount(SUT);
 		var maxSlots = Math.Max(4, (int)BitOperations.RoundUpToPowerOf2((uint)(count * 2)));
 
 		Assert.IsTrue(count >= 1, "Name should be stored.");
@@ -120,7 +121,7 @@ public partial class Given_DependencyPropertyDetailsCollection
 			Assert.AreEqual(i + 1, SUT.GetValue(GetPaddedProperty(i)));
 		}
 
-		Assert.AreEqual(PaddedPropertyCount, GetEntries(SUT).Count(e => e is not null));
+		Assert.AreEqual(PaddedPropertyCount, GetStoredCount(SUT));
 	}
 
 	[TestMethod]
@@ -229,7 +230,7 @@ public partial class Given_DependencyPropertyDetailsCollection
 		}
 
 		// Clearing keeps the details (and their callbacks); it must not leave duplicates behind on re-set.
-		Assert.AreEqual(Count, GetEntries(SUT).Count(e => e is not null));
+		Assert.AreEqual(Count, GetStoredCount(SUT));
 	}
 
 	[TestMethod]
@@ -265,7 +266,14 @@ public partial class Given_DependencyPropertyDetailsCollection
 			SUT.SetValue(property, 1);
 		}
 
-		var listed = GetCollection(SUT).GetAllDetails().Where(d => d is not null).Select(d => d!.Property).ToList();
+		var listed = new List<DependencyProperty>();
+		foreach (var details in GetCollection(SUT).GetAllDetails())
+		{
+			if (details is not null)
+			{
+				listed.Add(details.Property);
+			}
+		}
 
 		CollectionAssert.AllItemsAreUnique(listed);
 		CollectionAssert.AreEquivalent(expected, listed);
@@ -307,8 +315,23 @@ public partial class Given_DependencyPropertyDetailsCollection
 		return DependencyProperty.GetProperty(typeof(PaddedObject), $"Pad{index}")!;
 	}
 
-	private static DependencyPropertyDetails?[] GetEntries(DependencyObject o)
-		=> GetCollection(o).GetAllDetails();
+	private static object?[] GetEntries(DependencyObject o)
+		=> (object?[])GetStorageField(o, "_entries")!;
+
+	// The first two properties are stored inline, outside the table, until a third one moves them into it.
+	private static int GetStoredCount(DependencyObject o)
+		=> GetEntries(o).Count(e => e is not null)
+			+ (GetStorageField(o, "_slot0") is null ? 0 : 1)
+			+ (GetStorageField(o, "_slot1") is null ? 0 : 1);
+
+	private static object? GetStorageField(DependencyObject o, string name)
+	{
+		var properties = GetCollection(o);
+
+		return properties.GetType()
+			.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
+			.GetValue(properties);
+	}
 }
 
 public partial class PaddedObject : DependencyObject

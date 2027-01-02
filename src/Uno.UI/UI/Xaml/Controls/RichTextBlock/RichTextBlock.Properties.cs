@@ -13,6 +13,7 @@ using Windows.UI.Text;
 using Windows.Foundation;
 using Microsoft.UI.Input;
 using Uno;
+using Uno.UI.Xaml;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Uno.UI.Dispatching;
 using Uno.UI.Helpers.Boxes;
@@ -408,6 +409,20 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#endregion
 
+		#region TextReadingOrder Dependency Property
+
+		/// <summary>
+		/// Gets or sets a value that indicates how the reading order of each paragraph is determined: from its content
+		/// (the default), or from the <see cref="FrameworkElement.FlowDirection"/>.
+		/// </summary>
+		// CRichTextBlock::CRichTextBlock defaults it to DetectFromContent, and a change invalidates the content.
+		[GeneratedDependencyProperty(DefaultValue = TextReadingOrder.DetectFromContent, Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
+		public partial TextReadingOrder TextReadingOrder { get; set; }
+
+		private void OnTextReadingOrderChanged() => InvalidateRichTextBlock();
+
+		#endregion
+
 		#region Padding Dependency Property
 
 		public Thickness Padding
@@ -633,13 +648,9 @@ namespace Microsoft.UI.Xaml.Controls
 			DependencyProperty.Register(
 				nameof(SelectedText), typeof(string),
 				typeof(RichTextBlock),
-				new FrameworkPropertyMetadata(string.Empty));
+				new FrameworkPropertyMetadata(string.Empty) { PropMethodCall = SelectedTextCache.PropertyMethod });
 
-		public string SelectedText
-		{
-			get => (string)GetValue(SelectedTextProperty);
-			private set => SetValue(SelectedTextProperty, value);
-		}
+		public string SelectedText => (string)GetValue(SelectedTextProperty);
 
 		#endregion
 

@@ -6,6 +6,7 @@
 
 using System;
 using System.Globalization;
+using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents.RichTextServices;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
@@ -36,16 +37,16 @@ internal static class BlockLayoutHelpers
 		MUX_ASSERT(pLayoutOwner != null);
 
 		// NOTE (Uno): WinUI vended a per-control TextFormatter (RichTextBlock/TextBlock::GetTextFormatter,
-		// LineServices-backed). On Uno the formatter wraps the Skia ParsedText engine and is a shared
+		// LineServices-backed). On Uno the formatter wraps the UnicodeText engine and is a shared
 		// stateless singleton, so the owner-type dispatch collapses to the single instance.
 		if (pLayoutOwner is RichTextBlock || pLayoutOwner is RichTextBlockOverflow || pLayoutOwner is TextBlock)
 		{
-			ppTextFormatter = SkiaTextFormatter.Instance;
+			ppTextFormatter = UnicodeTextFormatter.Instance;
 		}
 		else
 		{
 			MUX_ASSERT(false);
-			ppTextFormatter = SkiaTextFormatter.Instance;
+			ppTextFormatter = UnicodeTextFormatter.Instance;
 		}
 	}
 
@@ -121,7 +122,7 @@ internal static class BlockLayoutHelpers
 		var characterSpacing = GetCharacterSpacing(pEffectiveParagraph);
 
 		// TODO Uno (integrate): font context -> FontDetailsCache.GetFont(...).details (see note above).
-		pFontTypeface = FontDetailsCache.GetFont(fontFamilySource, (float)fontSize, fontWeight, fontStretch, fontStyle).details;
+		pFontTypeface = ResolveFont(fontFamilySource, fontSize, fontWeight, fontStretch, fontStyle);
 
 		pDefaultTextRunProperties = new TextRunProperties(
 			pFontTypeface,
@@ -197,7 +198,7 @@ internal static class BlockLayoutHelpers
 		var textDecorations = GetTextDecorations(pEffectiveParagraph);
 		var characterSpacing = GetCharacterSpacing(pEffectiveParagraph);
 
-		pFontTypeface = FontDetailsCache.GetFont(fontFamilySource, (float)fontSize, fontWeight, fontStretch, fontStyle).details;
+		pFontTypeface = ResolveFont(fontFamilySource, fontSize, fontWeight, fontStretch, fontStyle);
 
 		pDefaultTextRunProperties = new TextRunProperties(
 			pFontTypeface,
@@ -542,7 +543,7 @@ internal static class BlockLayoutHelpers
 			var fontStyle = GetFontStyle(pEffectiveParagraph);
 			var fontStretch = GetFontStretch(pEffectiveParagraph);
 
-			var details = FontDetailsCache.GetFont(fontFamilySource, (float)fontSize, fontWeight, fontStretch, fontStyle).details;
+			var details = ResolveFont(fontFamilySource, fontSize, fontWeight, fontStretch, fontStyle);
 
 			// CFontFamily::GetTextLineBoundsMetrics — default baseline / line advance for the resolved
 			// font, constrained by the owner's TextLineBounds.
@@ -933,11 +934,14 @@ internal static class BlockLayoutHelpers
 		TextReadingOrder textReadingOrder = TextReadingOrder.Default;
 		MUX_ASSERT(pLayoutOwner != null);
 
-		// TODO Uno (integrate): TextReadingOrder — RichTextBlock/TextBlock expose TextReadingOrder in WinUI but there
-		// is no Uno DP for it yet. All branches currently return the WinUI default (Default). Wire to the DP once
-		// TextReadingOrder is ported.
-		if (pLayoutOwner is RichTextBlock || pLayoutOwner is TextBlock)
+		if (pLayoutOwner is RichTextBlock pRichTextBlock)
 		{
+			textReadingOrder = pRichTextBlock.TextReadingOrder;
+		}
+		else if (pLayoutOwner is TextBlock)
+		{
+			// TODO Uno (integrate): TextBlock.TextReadingOrder is not implemented, and TextBlock doesn't lay out
+			// through this path.
 			textReadingOrder = TextReadingOrder.Default;
 		}
 		else
@@ -974,10 +978,43 @@ internal static class BlockLayoutHelpers
 
 	#region Inherited-formatting resolution helpers (Uno)
 
+	// NOTE (Uno): the loaded font once its load completed, as Inline.FontInfo reads it; GetFont's details can stay the
+	// provisional font that stood in while it loaded (WebAssembly loads fonts asynchronously).
+	private static FontDetails ResolveFont(string? fontFamilySource, double fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle)
+	{
+		var (details, task) = FontDetailsCache.GetFont(fontFamilySource, (float)fontSize, fontWeight, fontStretch, fontStyle);
+		return task.IsCompletedSuccessfully ? task.Result : details;
+	}
+
 	// TODO Uno (integrate): inherited TextFormatting resolution. These read the individual inherited DPs off the
 	// "effective paragraph" element to stand in for the not-yet-ported GetFormatting(...) struct. They cover the
 	// RichTextBlock / TextBlock / Block / TextElement cases that can act as the effective paragraph. Replace with a
 	// single resolved TextFormatting read once that is brought over.
+
+	/// <summary>
+	/// Resolves the default font of a paragraph, or of the layout owner when there is no paragraph,
+	/// the same way <see cref="GetParagraphProperties"/> does.
+	/// </summary>
+	/// <remarks>
+	/// The details are the fallback font while the font is still loading; the loaded font is the task's result.
+	/// </remarks>
+	internal static (FontDetails details, Task<FontDetails> loadedTask) GetDefaultFont(DependencyObject? pParagraph, DependencyObject pLayoutOwner)
+	{
+		var pEffectiveParagraph = pParagraph ?? pLayoutOwner;
+
+		// WinUI builds the default run properties with the scaled font size, as the text runs (Inline.FontInfo) are.
+		var fontSize = Uno.UI.Xaml.Core.TextScaleHelper.GetScaledFontSize(
+			GetFontSize(pEffectiveParagraph),
+			Uno.UI.Xaml.Core.CoreServices.Instance.FontScale,
+			GetIsTextScaleFactorEnabled(pEffectiveParagraph) && !Uno.UI.FeatureConfiguration.Font.IgnoreTextScaleFactor);
+
+		return FontDetailsCache.GetFont(
+			GetFontFamilySource(pEffectiveParagraph),
+			(float)fontSize,
+			GetFontWeight(pEffectiveParagraph),
+			GetFontStretch(pEffectiveParagraph),
+			GetFontStyle(pEffectiveParagraph));
+	}
 
 	private static string? GetFontFamilySource(DependencyObject element) => element switch
 	{
@@ -993,6 +1030,14 @@ internal static class BlockLayoutHelpers
 		TextBlock tb => tb.FontSize,
 		TextElement te => te.FontSize,
 		_ => 14.0,
+	};
+
+	private static bool GetIsTextScaleFactorEnabled(DependencyObject element) => element switch
+	{
+		RichTextBlock rtb => rtb.IsTextScaleFactorEnabled,
+		TextBlock tb => tb.IsTextScaleFactorEnabled,
+		TextElement te => te.IsTextScaleFactorEnabled,
+		_ => true,
 	};
 
 	private static FontWeight GetFontWeight(DependencyObject element) => element switch

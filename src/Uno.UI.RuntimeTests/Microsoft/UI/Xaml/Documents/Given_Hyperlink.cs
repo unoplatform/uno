@@ -9,6 +9,7 @@ using Windows.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Uno.Extensions;
@@ -28,7 +29,7 @@ public class Given_Hyperlink
 	[DataRow(false, false, "#FF0078D7")]
 	[DataRow(true, true, "#FFA6D8FF")]
 	[DataRow(false, true, "#FF004275")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task TestSimpleHyperlink(bool useDark, bool useFluent, string expectedColorCode)
 	{
 		using var _ = new AccentColorOverride();
@@ -167,7 +168,7 @@ public class Given_Hyperlink
 	[DataRow(false, false, "#FF0078D7")]
 	[DataRow(true, true, "#FFA6D8FF")]
 	[DataRow(false, true, "#FF004275")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task TestNotInheritedFromTextBlock(bool useDark, bool useFluent, string expectedColorCode)
 	{
 		using var _ = new AccentColorOverride();
@@ -228,6 +229,73 @@ public class Given_Hyperlink
 			Assert.AreEqual(TextDecorations.Underline, hyperlinkRun.TextDecorations);
 
 		}
+	}
+
+	private static (Hyperlink link, RichTextBlock rtb) CreateLink()
+	{
+		var link = new Hyperlink();
+		link.Inlines.Add(new Run { Text = "link" });
+		var paragraph = new Paragraph();
+		paragraph.Inlines.Add(link);
+		var rtb = new RichTextBlock();
+		rtb.Blocks.Add(paragraph);
+		return (link, rtb);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24720")]
+	public async Task When_Host_Collapsed_Focus_Moves_Off_Hyperlink()
+	{
+		var (link, rtb) = CreateLink();
+		var host = new Border { Child = rtb };
+		var after = new Button { Content = "after" };
+		await UITestHelper.Load(new StackPanel { Children = { host, after } });
+
+		Assert.IsTrue(link.Focus(FocusState.Keyboard));
+		await WindowHelper.WaitForIdle();
+		Assert.AreSame(link, FocusManager.GetFocusedElement(WindowHelper.XamlRoot!));
+
+		host.Visibility = Visibility.Collapsed;
+		await WindowHelper.WaitForIdle();
+
+		Assert.IsNotNull(FocusManager.GetFocusedElement(WindowHelper.XamlRoot!), "Focus should move to another element when the host is collapsed");
+		Assert.AreNotSame(link, FocusManager.GetFocusedElement(WindowHelper.XamlRoot!));
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24720")]
+	public async Task When_Host_Disabled_Focus_Moves_Off_Hyperlink()
+	{
+		var (link, rtb) = CreateLink();
+		var host = new ContentControl { Content = rtb, IsTabStop = false };
+		var after = new Button { Content = "after" };
+		await UITestHelper.Load(new StackPanel { Children = { host, after } });
+
+		Assert.IsTrue(link.Focus(FocusState.Keyboard));
+		await WindowHelper.WaitForIdle();
+
+		host.IsEnabled = false;
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreSame(after, FocusManager.GetFocusedElement(WindowHelper.XamlRoot!));
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24720")]
+	public async Task When_Host_FocusEngaged_With_Focused_Hyperlink()
+	{
+		var (link, rtb) = CreateLink();
+		var host = new ContentControl { Content = rtb, IsFocusEngagementEnabled = true };
+		await UITestHelper.Load(host);
+
+		Assert.IsTrue(link.Focus(FocusState.Keyboard));
+		await WindowHelper.WaitForIdle();
+
+		host.IsFocusEngaged = true;
+		Assert.IsTrue(host.IsFocusEngaged);
 	}
 
 #if HAS_UNO

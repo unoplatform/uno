@@ -181,12 +181,12 @@ jobs:
       - name: Investigate and fix
         id: agent
         continue-on-error: true
-        uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         env:
           BASH_DEFAULT_TIMEOUT_MS: '1800000'
           BASH_MAX_TIMEOUT_MS: '2400000'
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_CODEREVIEW_KEY }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY_MASTER_HEALTH || secrets.ANTHROPIC_CODEREVIEW_KEY }}
           # The job's read-only token; without it the action would mint an app token via OIDC.
           github_token: ${{ github.token }}
           prompt: ${{ steps.prompt.outputs.prompt }}

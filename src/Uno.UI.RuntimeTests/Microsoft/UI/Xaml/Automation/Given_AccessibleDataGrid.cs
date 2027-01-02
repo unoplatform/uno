@@ -35,7 +35,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	///
 	/// Two layers are covered:
 	///   - HAS_UNO: the AriaMapper type resolution (runs on all Skia, incl. Desktop / CI).
-	///   - SkiaWasm: the full C# -> JSImport -> TS -> semantic-DOM emission, asserted against the
+	///   - Wasm: the full C# -> JSImport -> TS -> semantic-DOM emission, asserted against the
 	///     real <c>#uno-semantics-root</c> overlay (the same tree an external runner inspects).
 	/// </summary>
 	[TestClass]
@@ -79,6 +79,42 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 				AriaMapper.GetSemanticElementType(peer),
 				"A Custom peer exposing the GridItem pattern must map to GridCell (role=gridcell), not a role-less generic node.");
 		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(AutomationControlType.Text, true, SemanticElementType.GridCell)]
+		[DataRow(AutomationControlType.CheckBox, true, SemanticElementType.GridCell)]
+		[DataRow(AutomationControlType.Button, false, SemanticElementType.Button)]
+		[DataRow(AutomationControlType.DataItem, false, SemanticElementType.GridRow)]
+		public async Task When_Typed_Peer_Exposes_GridItem_Then_It_Is_A_GridCell_Only_In_A_DataGrid(AutomationControlType controlType, bool inDataGrid, SemanticElementType expected)
+		{
+			// A CalendarView item (Button / DataItem) exposes GridItem too, but outside a grid a gridcell is invalid ARIA.
+			var cell = new ConfiguredGridCellControl { ControlType = controlType };
+			Panel host = inDataGrid ? new GridPanelControl() : new StackPanel();
+			host.Children.Add(cell);
+			await UITestHelper.Load(host, x => x.IsLoaded);
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(cell);
+
+			Assert.AreEqual(expected, AriaMapper.GetSemanticElementType(peer, cell));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_CalendarView_Day_Items_Then_SemanticType_Is_Not_GridCell()
+		{
+			var calendar = new CalendarView();
+			await UITestHelper.Load(calendar);
+
+			var dayItems = MUXControlsTestApp.Utilities.VisualTreeUtils.FindVisualChildrenByType<CalendarViewDayItem>(calendar);
+			Assert.IsTrue(dayItems.Count > 0, "The CalendarView must realize its day items.");
+
+			foreach (var item in dayItems)
+			{
+				var peer = FrameworkElementAutomationPeer.CreatePeerForElement(item);
+				Assert.AreNotEqual(SemanticElementType.GridCell, AriaMapper.GetSemanticElementType(peer, item), "A CalendarView day item is not in a grid row.");
+			}
+		}
 #endif
 
 #if __SKIA__
@@ -94,7 +130,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Grid_Then_Dom_Emits_Grid_Role_Counts_And_Multiselectable()
 		{
 			var control = new GridContainerControl();
@@ -119,7 +155,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_Then_Dom_Role_Is_ColumnHeader()
 		{
 			var control = new ColumnHeaderControl();
@@ -142,7 +178,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_Sorted_Then_Dom_Emits_Aria_Sort()
 		{
 			var control = new SortedColumnHeaderControl();
@@ -166,7 +202,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Cell_Then_Dom_Emits_GridCell_Role_Indices_And_Selected()
 		{
 			var control = new GridCellControl();
@@ -194,7 +230,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Row_Then_Dom_Emits_Row_Role_Selected_And_No_Bogus_RowIndex()
 		{
 			var control = new GridRowControl();
@@ -218,7 +254,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_SingleSelect_Grid_Then_No_Multiselectable()
 		{
 			var control = new GridContainerControl { CanSelectMultipleValue = false };
@@ -242,7 +278,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Empty_Grid_Then_No_Counts_But_Role_Grid()
 		{
 			var control = new GridContainerControl { RowCountValue = 0, ColumnCountValue = 0 };
@@ -266,7 +302,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Cell_Not_Selectable_Then_No_Aria_Selected()
 		{
 			var control = new UnselectableGridCellControl();
@@ -290,7 +326,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_Unsorted_Then_No_Sort_Or_ColIndex()
 		{
 			var control = new ColumnHeaderControl();
@@ -310,7 +346,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Grid_Counts_Change_After_Creation_Then_Aria_Counts_Follow()
 		{
 			var grid = new GridPanelControl { RowCountValue = 0, ColumnCountValue = 0 };
@@ -335,7 +371,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Toolkit_Column_Is_Sorted_Then_Aria_Sort_Follows()
 		{
 			var header = new ToolkitColumnHeaderControl();
@@ -361,7 +397,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Grid_Rebinds_In_Place_Then_Counts_And_Sort_Follow()
 		{
 			var header = new ToolkitColumnHeaderControl();
@@ -389,7 +425,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Toolkit_Column_Starts_Sorted_Then_Sort_Is_Not_Also_A_Description()
 		{
 			var header = new ToolkitColumnHeaderControl { SortHelpText = "Descending" };
@@ -404,7 +440,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_Has_FullDescription_Then_It_Is_Kept()
 		{
 			// Only a HelpText fallback can be the toolkit's sort direction; an authored FullDescription is not a sort.
@@ -425,7 +461,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_ItemStatus_Changes_Then_Aria_Sort_Follows()
 		{
 			var header = new ColumnHeaderControl();
@@ -453,7 +489,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_Descending_Then_Aria_Sort_Descending()
 		{
 			var control = new DescendingColumnHeaderControl();
@@ -475,7 +511,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_Unknown_Status_Then_No_Aria_Sort()
 		{
 			var control = new BusyColumnHeaderControl();
@@ -498,7 +534,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Row_With_Position_Then_Aria_RowIndex()
 		{
 			var control = new PositionedGridRowControl();
@@ -520,7 +556,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Cell_With_Name_Then_Aria_Label()
 		{
 			var control = new GridCellControl();
@@ -544,7 +580,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Cell_Selection_Toggled_Then_Aria_Selected_Updates()
 		{
 			var control = new MutableGridCellControl();
@@ -561,6 +597,168 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 			peer.SetSelected(false);
 			await UITestHelper.WaitFor(() => GetSemanticAttribute(control, "aria-selected") == "false", timeoutMS: 3000, message: "aria-selected did not update to false after a runtime selection change.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		[DataRow(AutomationControlType.Text)]
+		[DataRow(AutomationControlType.CheckBox)]
+		[DataRow(AutomationControlType.ComboBox)]
+		[DataRow(AutomationControlType.Custom)]
+		public async Task When_Cell_Control_Type_Varies_Then_Dom_Emits_GridCell(AutomationControlType controlType)
+		{
+			// The toolkit cell peer reports Text, CheckBox, ComboBox or Custom depending on its column.
+			var cell = new ConfiguredGridCellControl { ControlType = controlType, Row = 2, Column = 3, CellName = "Research" };
+			var grid = new GridPanelControl { Children = { cell } };
+
+			await UITestHelper.Load(grid, x => x.IsLoaded);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(cell), timeoutMS: 5000, message: "Timed out waiting for the cell semantic element.");
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreEqual("gridcell", GetSemanticAttribute(cell, "role"), $"A {controlType} cell must be a gridcell, not a bare text, checkbox or combobox node.");
+			Assert.AreEqual("3", GetSemanticAttribute(cell, "aria-rowindex"));
+			Assert.AreEqual("4", GetSemanticAttribute(cell, "aria-colindex"));
+			Assert.AreEqual("Research", GetSemanticAttribute(cell, "aria-label"));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Column_Headers_Presenter_Has_No_Peer_Then_Headers_Are_In_A_Header_Row()
+		{
+			var firstHeader = new ColumnHeaderControl();
+			var secondHeader = new ColumnHeaderControl();
+			var presenter = new StackPanel { Orientation = Orientation.Horizontal, Children = { firstHeader, secondHeader } };
+			var grid = new GridPanelControl { Children = { presenter } };
+
+			await UITestHelper.Load(grid, x => x.IsLoaded);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(secondHeader), timeoutMS: 5000, message: "Timed out waiting for the column header semantic elements.");
+			await UITestHelper.WaitForIdle();
+
+			AssertHeaderRow(grid, presenter, firstHeader, secondHeader);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Column_Headers_Are_Added_After_Accessibility_Is_On_Then_They_Are_In_A_Header_Row()
+		{
+			await EnsureAccessibilityEnabledAsync();
+
+			var presenter = new StackPanel { Orientation = Orientation.Horizontal };
+			var grid = new GridPanelControl { Children = { presenter } };
+			await UITestHelper.Load(grid, x => x.IsLoaded);
+			await UITestHelper.WaitFor(() => SemanticElementExists(grid), timeoutMS: 5000, message: "Timed out waiting for the grid semantic element.");
+
+			// The toolkit creates its headers after the grid is in the tree.
+			var firstHeader = new ColumnHeaderControl();
+			var secondHeader = new ColumnHeaderControl();
+			presenter.Children.Add(firstHeader);
+			presenter.Children.Add(secondHeader);
+			await UITestHelper.WaitFor(() => SemanticElementExists(secondHeader), timeoutMS: 5000, message: "Timed out waiting for the column header semantic elements.");
+			await UITestHelper.WaitForIdle();
+
+			AssertHeaderRow(grid, presenter, firstHeader, secondHeader);
+		}
+
+		private static void AssertHeaderRow(UIElement grid, UIElement presenter, UIElement firstHeader, UIElement secondHeader)
+		{
+			Assert.IsTrue(SemanticElementExists(presenter), "The header presenter must be emitted as the header row.");
+			Assert.AreEqual("row", GetSemanticAttribute(presenter, "role"));
+			Assert.AreEqual(GetSemanticElementId(presenter), GetSemanticParentId(firstHeader), "Column headers must be children of the header row, not of the grid.");
+			Assert.AreEqual(GetSemanticElementId(presenter), GetSemanticParentId(secondHeader));
+			Assert.AreEqual(GetSemanticElementId(grid), GetSemanticParentId(presenter), "The header row must be a child of the grid.");
+			Assert.IsFalse(SemanticElementHasAttribute(presenter, "aria-selected"), "A header row is not selectable.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Raw_Column_Headers_Presenter_Has_Header_Peer_Then_It_Is_The_Header_Row()
+		{
+			var firstHeader = new ColumnHeaderControl();
+			var secondHeader = new ColumnHeaderControl();
+			var presenter = new HeaderPresenterPanel { Orientation = Orientation.Horizontal, Children = { firstHeader, secondHeader } };
+			AutomationProperties.SetAccessibilityView(presenter, AccessibilityView.Raw);
+			var grid = new GridPanelControl { Children = { presenter } };
+
+			await UITestHelper.Load(grid, x => x.IsLoaded);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(secondHeader), timeoutMS: 5000, message: "Timed out waiting for the column header semantic elements.");
+			await UITestHelper.WaitForIdle();
+
+			AssertHeaderRow(grid, presenter, firstHeader, secondHeader);
+			Assert.IsFalse(SemanticElementHasAttribute(presenter, "aria-rowindex"), "A header row has no data row index.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Column_Headers_Are_Outside_A_Grid_Then_Their_Panel_Is_Not_A_Row()
+		{
+			var header = new ColumnHeaderControl();
+			var presenter = new StackPanel { Orientation = Orientation.Horizontal, Children = { header } };
+
+			await UITestHelper.Load(new StackPanel { Children = { presenter } }, x => x.IsLoaded);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(header), timeoutMS: 5000, message: "Timed out waiting for the column header semantic element.");
+			await UITestHelper.WaitForIdle();
+
+			Assert.IsFalse(SemanticElementExists(presenter), "A row is only valid inside a grid, so a plain panel of headers stays structural.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Row_Peer_Has_No_Position_Or_Selection_Then_Row_Takes_Them_From_Its_Cells()
+		{
+			var cell = new ConfiguredGridCellControl { ControlType = AutomationControlType.Text, Row = 4, Column = 0, CellName = "Row 005", CellSelected = true };
+			var row = new PlainGridRowPanel { Children = { cell } };
+			var grid = new GridPanelControl { Children = { row } };
+
+			await UITestHelper.Load(grid, x => x.IsLoaded);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(row), timeoutMS: 5000, message: "Timed out waiting for the row semantic element.");
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreEqual("row", GetSemanticAttribute(row, "role"));
+			Assert.AreEqual("5", GetSemanticAttribute(row, "aria-rowindex"), "The row reports no position, so it takes its first cell's row.");
+			Assert.AreEqual("true", GetSemanticAttribute(row, "aria-selected"), "The row reports no selection, so it is selected when its cells are.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Grid_Recycles_Rows_In_Place_Then_Row_And_Cells_Follow_The_Grid_Scrolling()
+		{
+			var cell = new ConfiguredGridCellControl { ControlType = AutomationControlType.Text, Row = 0, Column = 0, CellName = "Row 001" };
+			var row = new PlainGridRowPanel { Children = { cell } };
+			var grid = new GridPanelControl { Children = { row } };
+
+			await UITestHelper.Load(grid, x => x.IsLoaded);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(cell), timeoutMS: 5000, message: "Timed out waiting for the cell semantic element.");
+			await UITestHelper.WaitForIdle();
+			Assert.AreEqual("Row 001", GetSemanticAttribute(cell, "aria-label"));
+			Assert.AreEqual("false", GetSemanticAttribute(cell, "aria-selected"));
+
+			// A virtualized grid reuses the row container for another item and only reports the scroll.
+			cell.Row = 70;
+			cell.CellName = "Row 071";
+			cell.CellSelected = true;
+			((GridPeer)grid.GetOrCreateAutomationPeer()).RaiseScrolled();
+
+			await UITestHelper.WaitFor(
+				() => GetSemanticAttribute(cell, "aria-label") == "Row 071"
+					&& GetSemanticAttribute(cell, "aria-rowindex") == "71"
+					&& GetSemanticAttribute(cell, "aria-selected") == "true"
+					&& GetSemanticAttribute(row, "aria-rowindex") == "71"
+					&& GetSemanticAttribute(row, "aria-selected") == "true",
+				timeoutMS: 5000,
+				message: "The recycled row and cell must report the new item's name, index and selection.");
 		}
 #endif
 
@@ -634,6 +832,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			public bool CanSelectMultiple => _owner.CanSelectMultipleValue;
 			public bool IsSelectionRequired => false;
 			public IRawElementProviderSimple[] GetSelection() => System.Array.Empty<IRawElementProviderSimple>();
+
+			// The toolkit grid reports scrolling as property changes on its own peer, and nothing else when it recycles rows.
+			public void RaiseScrolled()
+				=> RaisePropertyChangedEvent(ScrollPatternIdentifiers.VerticalScrollPercentProperty, 0d, 10d);
 		}
 
 		// A control whose peer matches the toolkit's DataGridColumnHeaderAutomationPeer shape.
@@ -843,9 +1045,77 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			}
 		}
 
+
+		// A cell whose peer reports a configurable control type, name, position and selection, as the
+		// toolkit cell peer does for text, checkbox, combo box and template columns.
+		private sealed partial class ConfiguredGridCellControl : SizedMockControl
+		{
+			public AutomationControlType ControlType { get; set; } = AutomationControlType.Custom;
+			public int Row { get; set; }
+			public int Column { get; set; }
+			public string CellName { get; set; } = string.Empty;
+			public bool CellSelected { get; set; }
+
+			protected override AutomationPeer OnCreateAutomationPeer() => new ConfiguredGridCellPeer(this);
+		}
+
+		private sealed partial class ConfiguredGridCellPeer : FrameworkElementAutomationPeer, IGridItemProvider, ISelectionItemProvider
+		{
+			private readonly ConfiguredGridCellControl _cell;
+
+			public ConfiguredGridCellPeer(ConfiguredGridCellControl owner) : base(owner) => _cell = owner;
+
+			protected override AutomationControlType GetAutomationControlTypeCore() => _cell.ControlType;
+
+			protected override string GetNameCore() => _cell.CellName;
+
+			protected override object GetPatternCore(PatternInterface patternInterface)
+				=> patternInterface is PatternInterface.GridItem or PatternInterface.SelectionItem
+					? this
+					: base.GetPatternCore(patternInterface);
+
+			public int Row => _cell.Row;
+			public int Column => _cell.Column;
+			public int RowSpan => 1;
+			public int ColumnSpan => 1;
+			public IRawElementProviderSimple ContainingGrid => null;
+
+			public bool IsSelected => _cell.CellSelected;
+			public IRawElementProviderSimple SelectionContainer => null;
+			public void AddToSelection() { }
+			public void RemoveFromSelection() { }
+			public void Select() { }
+		}
+
+		// A row shaped like DataGridRowAutomationPeer: DataItem control type, with neither a position nor SelectionItem.
+		private sealed partial class PlainGridRowPanel : StackPanel
+		{
+			protected override AutomationPeer OnCreateAutomationPeer() => new PlainGridRowPeer(this);
+		}
+
+		private sealed partial class PlainGridRowPeer : FrameworkElementAutomationPeer
+		{
+			public PlainGridRowPeer(FrameworkElement owner) : base(owner) { }
+
+			protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.DataItem;
+		}
+
+		// Shaped like the toolkit's DataGridColumnHeadersPresenter: a Header peer, made Raw by the DataGrid template.
+		private sealed partial class HeaderPresenterPanel : StackPanel
+		{
+			protected override AutomationPeer OnCreateAutomationPeer() => new HeaderPresenterPeer(this);
+		}
+
+		private sealed partial class HeaderPresenterPeer : FrameworkElementAutomationPeer
+		{
+			public HeaderPresenterPeer(FrameworkElement owner) : base(owner) { }
+
+			protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Header;
+		}
+
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 		public async Task When_GridCell_On_Mobile_Then_Native_CollectionItem_Details_Match_Provider()
 		{
 			var control = new GridCellControl();

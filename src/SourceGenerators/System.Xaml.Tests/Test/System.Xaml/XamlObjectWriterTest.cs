@@ -917,7 +917,7 @@ namespace MonoTests.Uno.Xaml
 
 		XamlReader GetReader (string filename)
 		{
-			var directory = Path.GetDirectoryName(new Uri(GetType().Assembly.CodeBase).LocalPath);
+			var directory = Path.GetDirectoryName(GetType().Assembly.Location);
 
 			string xml = File.ReadAllText (Path.Combine (directory, "Test/XmlFiles", filename)).Replace ("System.Xaml_test_net_4_0", "Uno.Xaml.Tests");
 			return new XamlXmlReader (XmlReader.Create (new StringReader (xml)));

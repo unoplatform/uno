@@ -14,6 +14,8 @@ namespace Microsoft.UI.Composition
 	{
 		private Vector2 _size;
 		private Vector3 _offset;
+		private Vector2 _relativeSizeAdjustment;
+		private Vector3 _relativeOffsetAdjustment;
 		private Vector3 _arrangeOffset;
 		private Vector3 _scale = new Vector3(1, 1, 1);
 		private Vector3 _centerPoint;
@@ -41,8 +43,17 @@ namespace Microsoft.UI.Composition
 		public Matrix4x4 TransformMatrix
 		{
 			get => _transformMatrix;
-			set => SetProperty(ref _transformMatrix, value);
+			set
+			{
+				var oldValue = _transformMatrix;
+				if (SetProperty(ref _transformMatrix, value))
+				{
+					OnTransformMatrixChanged(oldValue, value);
+				}
+			}
 		}
+
+		partial void OnTransformMatrixChanged(Matrix4x4 oldValue, Matrix4x4 newValue);
 
 		public Vector3 Offset
 		{
@@ -95,7 +106,13 @@ namespace Microsoft.UI.Composition
 		public Vector3 CenterPoint
 		{
 			get => _centerPoint;
-			set { SetProperty(ref _centerPoint, value); OnCenterPointChanged(value); }
+			set
+			{
+				if (SetProperty(ref _centerPoint, value))
+				{
+					OnCenterPointChanged(value);
+				}
+			}
 		}
 
 		partial void OnCenterPointChanged(Vector3 value);
@@ -103,7 +120,13 @@ namespace Microsoft.UI.Composition
 		public Vector3 Scale
 		{
 			get => _scale;
-			set { SetProperty(ref _scale, value); OnScaleChanged(value); }
+			set
+			{
+				if (SetProperty(ref _scale, value))
+				{
+					OnScaleChanged(value);
+				}
+			}
 		}
 
 		partial void OnScaleChanged(Vector3 value);
@@ -111,7 +134,14 @@ namespace Microsoft.UI.Composition
 		public Quaternion Orientation
 		{
 			get => _orientation;
-			set { SetProperty(ref _orientation, value); OnOrientationChanged(value); }
+			set
+			{
+				if (!_orientation.Equals(value))
+				{
+					SetProperty(ref _orientation, value);
+					OnOrientationChanged(value);
+				}
+			}
 		}
 
 		partial void OnOrientationChanged(Quaternion value);
@@ -125,7 +155,14 @@ namespace Microsoft.UI.Composition
 		public float RotationAngle
 		{
 			get => _rotationAngle;
-			set { SetProperty(ref _rotationAngle, value); OnRotationAngleChanged(value); }
+			set
+			{
+				if (!_rotationAngle.Equals(value))
+				{
+					SetProperty(ref _rotationAngle, value);
+					OnRotationAngleChanged(value);
+				}
+			}
 		}
 
 		partial void OnRotationAngleChanged(float value);
@@ -144,6 +181,34 @@ namespace Microsoft.UI.Composition
 
 		partial void OnSizeChanged(Vector2 value);
 
+		public Vector2 RelativeSizeAdjustment
+		{
+			get => _relativeSizeAdjustment;
+			set
+			{
+				if (SetProperty(ref _relativeSizeAdjustment, value))
+				{
+					OnRelativeSizeAdjustmentChanged();
+				}
+			}
+		}
+
+		partial void OnRelativeSizeAdjustmentChanged();
+
+		public Vector3 RelativeOffsetAdjustment
+		{
+			get => _relativeOffsetAdjustment;
+			set
+			{
+				if (SetProperty(ref _relativeOffsetAdjustment, value))
+				{
+					OnRelativeOffsetAdjustmentChanged();
+				}
+			}
+		}
+
+		partial void OnRelativeOffsetAdjustmentChanged();
+
 		public float Opacity
 		{
 			get => _opacity;
@@ -155,7 +220,13 @@ namespace Microsoft.UI.Composition
 		public Vector3 RotationAxis
 		{
 			get => _rotationAxis;
-			set { SetProperty(ref _rotationAxis, value); OnRotationAxisChanged(value); }
+			set
+			{
+				if (SetProperty(ref _rotationAxis, value))
+				{
+					OnRotationAxisChanged(value);
+				}
+			}
 		}
 
 		partial void OnRotationAxisChanged(Vector3 value);
@@ -180,6 +251,14 @@ namespace Microsoft.UI.Composition
 				_parent = value;
 #if __SKIA__
 				SetMatrixDirty();
+				if (_relativeSizeAdjustment != Vector2.Zero)
+				{
+					OnRelativeSizeAdjustmentChanged();
+				}
+				if (value is not null)
+				{
+					Compositor.TrackPendingAnimations();
+				}
 				SetAsNativeHostVisual(value?.IsNativeHostVisual ?? false, inherited: true);
 #endif
 			}
@@ -188,12 +267,21 @@ namespace Microsoft.UI.Composition
 		internal ICompositionTarget? CompositionTarget
 		{
 			get => _compositionTarget ?? Parent?.CompositionTarget; // TODO: can this be cached?
-			set => _compositionTarget = value;
+			set
+			{
+				_compositionTarget = value;
+#if __SKIA__
+				if (value is not null)
+				{
+					Compositor.TrackPendingAnimations();
+				}
+#endif
+			}
 		}
 
 		private protected override void OnPropertyChangedCore(string? propertyName, bool isSubPropertyChange)
 		{
-			Compositor.InvalidateRender(this, translationOnly: propertyName is nameof(Offset) or nameof(ArrangeOffset) or nameof(AnchorPoint));
+			Compositor.InvalidateRender(this, translationOnly: propertyName is nameof(Offset) or nameof(ArrangeOffset) or nameof(AnchorPoint) or nameof(RelativeOffsetAdjustment));
 #if __SKIA__
 			if (propertyName == nameof(Opacity))
 			{
@@ -256,6 +344,14 @@ namespace Microsoft.UI.Composition
 			{
 				return GetVector2(subPropertyName, Size);
 			}
+			else if (propertyName.Equals(nameof(RelativeSizeAdjustment), StringComparison.OrdinalIgnoreCase))
+			{
+				return GetVector2(subPropertyName, RelativeSizeAdjustment);
+			}
+			else if (propertyName.Equals(nameof(RelativeOffsetAdjustment), StringComparison.OrdinalIgnoreCase))
+			{
+				return GetVector3(subPropertyName, RelativeOffsetAdjustment);
+			}
 			else if (propertyName.Equals(nameof(TransformMatrix), StringComparison.OrdinalIgnoreCase))
 			{
 				return GetMatrix4x4(subPropertyName, TransformMatrix);
@@ -316,6 +412,14 @@ namespace Microsoft.UI.Composition
 			else if (propertyName.Equals(nameof(Size), StringComparison.OrdinalIgnoreCase))
 			{
 				Size = UpdateVector2(subPropertyName, Size, propertyValue);
+			}
+			else if (propertyName.Equals(nameof(RelativeSizeAdjustment), StringComparison.OrdinalIgnoreCase))
+			{
+				RelativeSizeAdjustment = UpdateVector2(subPropertyName, RelativeSizeAdjustment, propertyValue);
+			}
+			else if (propertyName.Equals(nameof(RelativeOffsetAdjustment), StringComparison.OrdinalIgnoreCase))
+			{
+				RelativeOffsetAdjustment = UpdateVector3(subPropertyName, RelativeOffsetAdjustment, propertyValue);
 			}
 			else if (propertyName.Equals(nameof(TransformMatrix), StringComparison.OrdinalIgnoreCase))
 			{

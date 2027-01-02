@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using SkiaSharp;
+using Uno.Foundation.Logging;
 using Windows.UI.Text;
 
 namespace Uno.UI.Composition.Drawing;
@@ -30,6 +31,9 @@ internal sealed class SkiaFontProvider : IFontProvider
 	// grayscale masks lighter and softer than WinUI's. Other scalers keep their edging until measured.
 	internal static readonly SKFontEdging TextEdging = OperatingSystem.IsWindows() ? SKFontEdging.Antialias : SKFontEdging.SubpixelAntialias;
 
+	// Skia's font manager and scaler on Apple platforms (Mac Catalyst counts as iOS).
+	internal static readonly bool UsesCoreText = OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS();
+
 	// Caches codepoint fallback resolution: the SKFontManager.MatchCharacter lookup is comparatively expensive,
 	// and a stable IFont instance lets the FontDetails cache dedupe. Keyed by codepoint + requested style + size.
 	private readonly Dictionary<(int Codepoint, int Weight, FontStretch Stretch, FontStyle Style, float Size), IFont?> _matchCharacterCache = new();
@@ -38,6 +42,9 @@ internal sealed class SkiaFontProvider : IFontProvider
 	// shaping (e.g. Arabic joining).
 	private readonly Dictionary<(string Family, int Weight, FontStretch Stretch, FontStyle Style, float Size), IFont> _matchedFamilyCache = new();
 	private readonly object _matchCharacterGate = new();
+	// Codepoints whose installed match is a face without sfnt tables: later lookups go straight to the shared fallback.
+	private readonly HashSet<int> _tableLessMatches = new();
+	private readonly HashSet<string> _loggedTableLessFamilies = new();
 	// Typefaces don't depend on the size, so a new FontSize only costs an SKFont. A miss is cached too: the
 	// "still loading" path probes a family that isn't installed once per size.
 	private readonly Dictionary<(string Family, int Weight, FontStretch Stretch, FontStyle Style), SkiaFontFace?> _familyFaces = new();
@@ -110,7 +117,9 @@ internal sealed class SkiaFontProvider : IFontProvider
 			? SKTypeface.FromData(skData, 0)
 			: SelectFaceByFamily(skData, familyNameHint);
 
-		return typeface is null ? null : new SkiaFontFace(ApplyVariableFontAxes(typeface, weight, stretch, style));
+		return typeface is null || !SkiaFontFace.HasFontTables(typeface)
+			? null
+			: new SkiaFontFace(ApplyVariableFontAxes(typeface, weight, stretch, style));
 	}
 
 	public IFont? MatchFamily(string familyName, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
@@ -126,15 +135,36 @@ internal sealed class SkiaFontProvider : IFontProvider
 		{
 			if (!_familyFaces.TryGetValue(key, out var face))
 			{
-				// FromFamilyName may return null (https://github.com/mono/SkiaSharp/issues/1058) or an empty typeface
-				// on some platforms when the family isn't found; treat both as "not found".
-				var typeface = SKTypeface.FromFamilyName(familyName, weight.ToSkiaWeight(), stretch.ToSkiaWidth(), style.ToSkiaSlant());
-				face = typeface is null || typeface.IsEmpty ? null : new SkiaFontFace(ApplyVariableFontAxes(typeface, weight, stretch, style));
+				// FromFamilyName substitutes the font manager's default typeface for an unknown family rather than
+				// failing (on WASM that is Skia's embedded monospace font), so ask the font manager first. It may also
+				// return null (https://github.com/mono/SkiaSharp/issues/1058) or an empty typeface on some platforms when
+				// the family isn't found; treat both as "not found".
+				var typeface = FamilyExists(familyName)
+					? SKTypeface.FromFamilyName(familyName, weight.ToSkiaWeight(), stretch.ToSkiaWidth(), style.ToSkiaSlant())
+					: null;
+				// A face without sfnt tables (a Type 1 file of the family, as fontconfig may pick) can't be shaped either.
+				face = typeface is null || typeface.IsEmpty || !SkiaFontFace.HasFontTables(typeface)
+					? null
+					: new SkiaFontFace(ApplyVariableFontAxes(typeface, weight, stretch, style));
 				_familyFaces[key] = face;
 			}
 
 			return face;
 		}
+	}
+
+	private static bool FamilyExists(string familyName)
+	{
+		// CoreText's FromFamilyName maps these CSS generic names to Helvetica, Times and Courier, but its family
+		// lookup doesn't (map_css_names in SkFontMgr_mac_ct.cpp), so they count as present there.
+		if ((OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsMacCatalyst())
+			&& familyName is "sans-serif" or "serif" or "monospace")
+		{
+			return true;
+		}
+
+		using var styles = SKFontManager.Default.GetFontStyles(familyName);
+		return styles is { Count: > 0 };
 	}
 
 	public async ValueTask<IFont?> MatchFamilyAsync(string familyName, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
@@ -149,15 +179,34 @@ internal sealed class SkiaFontProvider : IFontProvider
 		}
 
 		var key = (codepoint, weight.Weight, stretch, style, fontSize);
+		bool tableLess;
 		lock (_matchCharacterGate)
 		{
 			if (_matchCharacterCache.TryGetValue(key, out var cached))
 			{
 				return new ValueTask<IFont?>(cached);
 			}
+
+			tableLess = _tableLessMatches.Contains(codepoint);
 		}
 
-		var typeface = SKFontManager.Default.MatchCharacter(codepoint);
+		var typeface = tableLess ? null : SKFontManager.Default.MatchCharacter(codepoint);
+		if (typeface is not null && !SkiaFontFace.HasFontTables(typeface))
+		{
+			// A face without sfnt tables (a Type 1 or bitmap font, which fontconfig matches on Linux) can't be shaped:
+			// HarfBuzz reads every table from it. Look further, as for a character no installed font covers.
+			lock (_matchCharacterGate)
+			{
+				_tableLessMatches.Add(codepoint);
+				if (_loggedTableLessFamilies.Add(typeface.FamilyName) && this.Log().IsEnabled(LogLevel.Debug))
+				{
+					this.Log().Debug($"Font fallback skips '{typeface.FamilyName}' (first for U+{codepoint:X4}): it has no sfnt tables to shape with.");
+				}
+			}
+
+			typeface = null;
+		}
+
 		if (typeface is null)
 		{
 			// Not among the installed fonts — hand off to the shared platform fallback (browser Noto / Android system).
@@ -256,7 +305,9 @@ internal sealed class SkiaFontProvider : IFontProvider
 
 	private static IFont MakeFont(SkiaFontFace face, float fontSize) => new SkiaFont(CreateSKFont(face, fontSize), face);
 
-	private static SKFont CreateSKFont(SkiaFontFace face, float fontSize) => new(face.Typeface, fontSize)
+	private static SKFont CreateSKFont(SkiaFontFace face, float fontSize) => CreateSKFont(face.Typeface, fontSize);
+
+	internal static SKFont CreateSKFont(SKTypeface typeface, float fontSize) => new(typeface, fontSize)
 	{
 		Edging = TextEdging,
 		Subpixel = true,
