@@ -262,7 +262,7 @@ public class Given_PlaneProjection
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_RotationY_Changes_Rendering()
 	{
 #if HAS_UNO

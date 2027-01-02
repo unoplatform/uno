@@ -16,7 +16,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation;
 // Expected values come from ThemeTransitions.cpp / NavigateTransitionHelper.h (winui3/release/2.5.1).
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public class Given_NavigationTransitionInfo
 {
 	private static readonly Point SlideInCP1 = new(0.1, 0.9);

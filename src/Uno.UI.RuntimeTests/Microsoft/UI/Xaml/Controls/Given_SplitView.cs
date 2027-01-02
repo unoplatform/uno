@@ -630,7 +630,7 @@ public class Given_SplitView
 #endif
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Overlay_Pane_Opened_By_Click_First_Visible_Frame_Is_Not_Open()
 	{
 #if __SKIA__ && HAS_INPUT_INJECTOR
