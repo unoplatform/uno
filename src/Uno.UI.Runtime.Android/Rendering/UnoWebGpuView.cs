@@ -29,6 +29,8 @@ internal sealed partial class UnoWebGpuView : SurfaceView, ISurfaceHolderCallbac
 	public UnoExploreByTouchHelper ExploreByTouchHelper { get; }
 	public TextInputPlugin TextInputPlugin { get; }
 
+	private static readonly TimeSpan RenderRetryDelay = TimeSpan.FromMilliseconds(100);
+
 	private Thread? _renderThread;
 	private volatile bool _renderRequested;
 	private volatile bool _surfaceReady;
@@ -159,7 +161,8 @@ internal sealed partial class UnoWebGpuView : SurfaceView, ISurfaceHolderCallbac
 		{
 			while (_surfaceReady && !_disposed && ReferenceEquals(Volatile.Read(ref _renderThread), Thread.CurrentThread))
 			{
-				_renderEvent.Wait();
+				// A request RenderFrame couldn't serve yet has no event coming for it, so it is retried on a delay.
+				_renderEvent.Wait(_renderRequested ? RenderRetryDelay : Timeout.InfiniteTimeSpan);
 				_renderEvent.Reset();
 
 				if (!_surfaceReady || _disposed || !_renderRequested)
