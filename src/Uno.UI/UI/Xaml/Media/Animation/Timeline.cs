@@ -215,7 +215,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				// Don't use the cached _propertyInfo if TargetProperty or Target has the changed.
 				var targetPropertyPath = Storyboard.GetTargetProperty(this);
 				InitTarget();
-				var target = Target ?? GetTargetFromName();
+				var target = Target ?? GetTargetFromParentTimelines() ?? GetTargetFromName();
 
 				if (_propertyInfo == null || _propertyInfo.Path != targetPropertyPath)
 				{
@@ -244,6 +244,21 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 				return _propertyInfo;
 			}
+		}
+
+		// MUX Reference: CTimeline::ResolveLocalTarget (Timeline.cpp), which takes a manually set target from the parent chain.
+		private DependencyObject GetTargetFromParentTimelines()
+		{
+			object current = this;
+			while ((current = current.GetParent()) is Timeline or TimelineCollection)
+			{
+				if (current is Timeline { Target: { } target })
+				{
+					return target;
+				}
+			}
+
+			return null;
 		}
 
 		/// <summary>
