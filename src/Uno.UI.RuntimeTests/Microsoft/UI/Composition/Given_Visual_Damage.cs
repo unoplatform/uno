@@ -699,6 +699,57 @@ public class Given_Visual_Damage
 #endif
 	}
 
+	// A gradient border brush forces the drop-shadow fallback, whose shadow reaches past the rounded outline.
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28287")]
+	public async Task When_Rounded_Shadow_Fallback_Is_Scrolled_Then_Its_Shadow_Is_Damaged()
+	{
+#if __SKIA__
+		var compositor = Compositor.GetSharedCompositor();
+
+		var root = compositor.CreateContainerVisual();
+		root.Size = new Vector2(200, 200);
+
+		var scroller = compositor.CreateContainerVisual();
+		scroller.Size = new Vector2(200, 200);
+		root.Children.InsertAtTop(scroller);
+
+		var brush = compositor.CreateLinearGradientBrush();
+		brush.ColorStops.Add(compositor.CreateColorGradientStop(0, Colors.Magenta));
+		brush.ColorStops.Add(compositor.CreateColorGradientStop(1, Colors.Magenta));
+
+		var border = compositor.CreateBorderVisual();
+		border.Size = new Vector2(100, 40);
+		border.Offset = new Vector3(50, 20, 0);
+		border.CornerRadius = new CornerRadius(8);
+		border.BorderThickness = new Thickness(1);
+		border.BorderBrush = brush;
+		border.ShadowState = new Uno.UI.Composition.Composition.ShadowState(0, 8, 4, 4, Colors.Black);
+		scroller.Children.InsertAtTop(border);
+
+		using var damage = new DamageRegion();
+		for (var frame = 0; frame < 3; frame++)
+		{
+			damage.Reset();
+			RenderFrame(root, damage);
+		}
+
+		scroller.Offset = new Vector3(0, 100, 0);
+		damage.Reset();
+		RenderFrame(root, damage);
+
+		Assert.IsNotNull(border.ShadowFallbackContentForTesting, "The border should have been drawn through the shadow fallback recording.");
+
+		using var reported = SnapshotDamage(damage);
+		Assert.IsTrue(reported.FillContains(new Vector2(100, 66)), $"The vacated shadow was not damaged (damage bounds: {reported.Bounds}).");
+		Assert.IsTrue(reported.FillContains(new Vector2(100, 166)), $"The new shadow was not damaged (damage bounds: {reported.Bounds}).");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
 	// A visual that repaints every frame changes without raising any of the flags that invalidate a cached children
 	// picture. Once its subtree is stable long enough to be collapsed into one, it would no longer be walked: frozen
 	// on screen and never damaged again. Painting it has to keep its ancestors from collapsing.
