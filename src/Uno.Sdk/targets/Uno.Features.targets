@@ -79,7 +79,7 @@
 			<_UnoMauiEmbeddingPlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_UnoMauiEmbeddingPlatform>
 		</PropertyGroup>
 		<ItemGroup>
-			<_UnoNativeMauiReference Include="@(PackageReference)" Condition="$([System.String]::Copy('%(Identity)').StartsWith('Uno.Extensions.Maui'))" />
+			<_UnoNativeMauiReference Include="@(PackageReference)" Condition="$([System.String]::Copy('%(Identity)').ToLowerInvariant().StartsWith('uno.extensions.maui'))" />
 		</ItemGroup>
 		<Warning Condition="'@(_UnoNativeMauiReference)' != ''" Code="UNOB0036"
 				 HelpLink="https://aka.platform.uno/UNOB0036"
