@@ -2664,7 +2664,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			{
 				Text = "FirstLine\r\n Second",
 				IsTextSelectionEnabled = true,
-				FontFamily = "Arial" // to remain consistent between platforms with different default fonts
+				FontFamily = new FontFamily("ms-appx:///Assets/Fonts/OpenSans/OpenSans.ttf") // WinUI doesn't use the app-wide OpenSans default
 			};
 
 			await UITestHelper.Load(SUT);
