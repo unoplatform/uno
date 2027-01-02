@@ -1,21 +1,25 @@
 #nullable enable
 
 using System;
+using System.IO;
 using Android.App;
 using Android.Content;
 using Android.Database;
 using Android.OS;
 using Android.Provider;
 using Android.Webkit;
+using Windows.Storage;
 
 namespace Uno.Storage.Internal;
 
 /// <summary>
 /// Serves local files to the app <see cref="Windows.System.Launcher.LaunchFileAsync(Windows.Storage.IStorageFile)"/>
-/// hands them to, as Android 7+ refuses <c>file://</c> URIs across apps.
+/// hands them to, as Android 7+ refuses <c>file://</c> URIs across apps, and to the camera app that
+/// <see cref="Windows.Media.Capture.CameraCaptureUI"/> asks to write its capture.
 /// </summary>
 /// <remarks>
-/// The provider is not exported: another app can only read a URI it was explicitly granted.
+/// The provider is not exported: another app can only open a URI it was explicitly granted,
+/// and only a capture target in <see cref="CaptureFolder"/> can be written (<see cref="LauncherFileAccess"/>).
 /// </remarks>
 [ContentProvider(
 	new[] { "${applicationId}" + AuthoritySuffix },
@@ -27,6 +31,8 @@ internal sealed class LauncherFileProvider : ContentProvider
 	internal const string AuthoritySuffix = ".uno.launcherfileprovider";
 
 	private const string FallbackMimeType = "*/*";
+
+	internal static string CaptureFolder => Path.Combine(ApplicationData.Current.TemporaryFolder.Path, "CameraCapture");
 
 	internal static Android.Net.Uri GetUri(Context context, string path) =>
 		new Android.Net.Uri.Builder()
@@ -50,12 +56,10 @@ internal sealed class LauncherFileProvider : ContentProvider
 
 	public override ParcelFileDescriptor? OpenFile(Android.Net.Uri uri, string mode)
 	{
-		if (mode != "r")
-		{
-			throw new Java.Lang.SecurityException("Files shared by the launcher are read-only.");
-		}
+		var path = LauncherFileAccess.GetPathToOpen(GetFile(uri).Path, mode, CaptureFolder)
+			?? throw new Java.Lang.SecurityException("Only a camera capture target can be written.");
 
-		return ParcelFileDescriptor.Open(GetFile(uri), ParcelFileMode.ReadOnly);
+		return ParcelFileDescriptor.Open(new Java.IO.File(path), ParcelFileDescriptor.ParseMode(mode));
 	}
 
 	public override string? GetType(Android.Net.Uri uri) => GetMimeType(GetFile(uri).Name, null);

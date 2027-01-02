@@ -13,7 +13,9 @@
     <StackPanel>
         <Button Click="CaptureImage_Click" Content="Capture Image" />
         <Button Click="CaptureVideo_Click" Content="Capture Video" />
+        <Button Click="CaptureImageCancel_Click" Content="Capture Image (cancel after 5 s)" />
+        <Button Click="CaptureVideoCancel_Click" Content="Capture Video (cancel after 5 s)" />
+        <TextBlock x:Name="ResultText" TextWrapping="WrapWholeWords" />
         <Image x:Name="ImageControl" />
-        <TextBlock x:Name="videoSize" TextWrapping="WrapWholeWords" />
     </StackPanel>
 </Page>
