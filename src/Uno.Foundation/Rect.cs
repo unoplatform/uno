@@ -201,7 +201,7 @@ public partial struct Rect : IFormattable
 		return sb.ToString();
 	}
 
-	public override string ToString() => (string)this;
+	public override string ToString() => ConvertToString(null, null);
 
 	public string ToString(IFormatProvider provider) => ConvertToString(null, provider);
 

@@ -75,7 +75,7 @@ public partial struct Point : IFormattable
 		=> new Point(-a.X, -a.Y);
 
 	public override string ToString()
-		=> "[{0}, {1}]".InvariantCultureFormat(X, Y);
+		=> ConvertToString(null, null);
 
 	public string ToString(IFormatProvider provider)
 		=> ConvertToString(null, provider);

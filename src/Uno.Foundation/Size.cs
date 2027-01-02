@@ -65,6 +65,11 @@ public partial struct Size
 
 	public override string ToString()
 	{
+		if (IsEmpty)
+		{
+			return "Empty";
+		}
+
 		var sb = new StringBuilder(8);
 		sb.Append(Width.ToStringInvariant());
 		sb.Append(',');
