@@ -5,7 +5,7 @@ using Uno.UI.Xaml.Core.NameScoping;
 
 namespace Uno.UI.Tests.Windows_UI_Xaml
 {
-	[TestClass]
+	[UITestClass]
 	public class Given_NameScopeRoot
 	{
 		[TestInitialize]
