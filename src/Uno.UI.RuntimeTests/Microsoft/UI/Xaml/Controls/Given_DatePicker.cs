@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using AwesomeAssertions.Execution;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -13,9 +14,12 @@ using MUXControlsTestApp.Utilities;
 using Private.Infrastructure;
 using SamplesApp.UITests;
 using Uno.Disposables;
+using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.RuntimeTests.MUX.Helpers;
 using Windows.Globalization;
+using Windows.System;
+using Windows.UI.Input.Preview.Injection;
 
 #if HAS_UNO && !HAS_UNO_WINUI
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -450,6 +454,42 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				TestServices.WindowHelper.WindowContent = null;
 			}
 		}
+
+#if HAS_UNO
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28079")]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
+		[DataRow(VirtualKey.Down)]
+		[DataRow(VirtualKey.Up)]
+		public async Task When_Alt_And_Arrow_DatePicker_Opens(VirtualKey key)
+		{
+			var picker = new DatePicker { UseNativeStyle = false };
+			await UITestHelper.Load(picker);
+			picker.FindFirstDescendant<Button>()!.Focus(FocusState.Keyboard);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var injector = InputInjector.TryCreate()!;
+			void Inject(VirtualKey k, InjectedInputKeyOptions options) => injector.InjectKeyboardInput(new[] { new InjectedInputKeyboardInfo { VirtualKey = (ushort)k, KeyOptions = options } });
+			Inject(VirtualKey.Menu, InjectedInputKeyOptions.None);
+			Inject(key, InjectedInputKeyOptions.None);
+			Inject(key, InjectedInputKeyOptions.KeyUp);
+			Inject(VirtualKey.Menu, InjectedInputKeyOptions.KeyUp);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(picker.XamlRoot);
+			try
+			{
+				Assert.AreEqual(1, popups.Count);
+			}
+			finally
+			{
+				foreach (var popup in popups)
+				{
+					popup.IsOpen = false;
+				}
+			}
+		}
+#endif
 
 		private static void CheckDateTimeTextBlockPartPosition(DatePicker datePicker, string id, int expectedColumn)
 		{

@@ -13,6 +13,7 @@ using Uno.UI.Helpers.WinUI;
 using Windows.Foundation;
 using Windows.Globalization;
 using Windows.Globalization.DateTimeFormatting;
+using Windows.System;
 using Windows.UI.Core;
 
 namespace Microsoft.UI.Xaml.Controls
@@ -290,21 +291,18 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			base.OnKeyDown(pArgs);
 
-			//VirtualKeyModifiers nModifierKeys = pArgs
-			//VirtualKey key = VirtualKey.None;
+			var key = pArgs.Key;
+			var nModifierKeys = PlatformHelpers.GetKeyboardModifiers();
 
-			//key = (pArgs.Key);
-			//// Input_GetKeyboardModifiers(&nModifierKeys);
-
-			//// Alt+Up or Alt+Down opens the DatePickerFlyout
-			//// but only if a FlyoutButton is present (we don't want to be able to trigger the flyout with the keyboard but not the mouse)
-			//if ((key == VirtualKey.Up || key == VirtualKey.Down)
-			//	&& (0 != (nModifierKeys & VirtualKeyModifiers.Menu))
-			//	&& m_tpFlyoutButton != null)
-			//{
-			//	pArgs.Handled = true;
-			//	ShowPickerFlyout();
-			//}
+			// Alt+Up or Alt+Down opens the DatePickerFlyout
+			// but only if a FlyoutButton is present (we don't want to be able to trigger the flyout with the keyboard but not the mouse)
+			if ((key == VirtualKey.Up || key == VirtualKey.Down)
+				&& (0 != (nModifierKeys & VirtualKeyModifiers.Menu))
+				&& m_tpFlyoutButton is not null)
+			{
+				pArgs.Handled = true;
+				ShowPickerFlyout();
+			}
 		}
 
 		// Get DatePicker template parts and create the sources if they are not already there
@@ -851,6 +849,13 @@ namespace Microsoft.UI.Xaml.Controls
 			object pSender,
 			RoutedEventArgs pArgs)
 		{
+			ShowPickerFlyout();
+		}
+
+		async void ShowPickerFlyout()
+		{
+			// Sync the flyout here so the keyboard path (Alt+Up/Alt+Down in
+			// OnKeyDown) opens it with the same values as a FlyoutButton click.
 			_flyout.CalendarIdentifier = CalendarIdentifier;
 			_flyout.DayFormat = DayFormat;
 			_flyout.MonthFormat = MonthFormat;
@@ -867,12 +872,6 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				nativeFlyout.UseNativeMinMaxDates = UseNativeMinMaxDates;
 			}
-
-			ShowPickerFlyout();
-		}
-
-		async void ShowPickerFlyout()
-		{
 
 			if (m_tpAsyncSelectionInfo == null)
 			{
