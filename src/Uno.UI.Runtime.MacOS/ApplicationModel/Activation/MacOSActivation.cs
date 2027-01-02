@@ -30,6 +30,8 @@ internal static class MacOSActivation
 		}
 		catch (Exception ex)
 		{
+			// No message: an app's exception could repeat the URL. Application is null before launch, so always log.
+			typeof(MacOSActivation).Log().LogError($"Reporting an activation URL failed with {ex.GetType().FullName}:{Environment.NewLine}{ex.StackTrace}");
 			Application.Current?.RaiseRecoverableUnhandledException(ex);
 		}
 	}
