@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Linq;
 using System.Runtime.CompilerServices;
 
@@ -1616,6 +1617,125 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			finally
 			{
 				reversed.Detach();
+			}
+#endif
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public void When_ReversedVector_Source_Changes_By_Range_Listeners_Stay_In_Sync()
+		{
+#if HAS_UNO
+			var source = new RangeObservableCollection { "first", "last" };
+			var items = new ItemCollection();
+			items.SetItemsSource(source);
+			var reversed = new ReversedVector(items);
+			var mirror = reversed.ToList();
+
+			// Applies what the change says, as a list does with its containers.
+			reversed.VectorChanged += (_, args) =>
+			{
+				var change = args.ToNotifyCollectionChangedEventArgs();
+				switch (change.Action)
+				{
+					case NotifyCollectionChangedAction.Add:
+						mirror.InsertRange(change.NewStartingIndex, reversed.Skip(change.NewStartingIndex).Take(change.NewItems.Count));
+						break;
+					case NotifyCollectionChangedAction.Remove:
+						mirror.RemoveRange(change.OldStartingIndex, change.OldItems.Count);
+						break;
+					default:
+						mirror = reversed.ToList();
+						break;
+				}
+			};
+
+			try
+			{
+				source.InsertRange(1, "a", "b");
+				CollectionAssert.AreEqual(new[] { "last", "b", "a", "first" }, reversed.ToArray());
+				CollectionAssert.AreEqual(reversed.ToArray(), mirror);
+
+				source.RemoveRange(1, 2);
+				CollectionAssert.AreEqual(new[] { "last", "first" }, reversed.ToArray());
+				CollectionAssert.AreEqual(reversed.ToArray(), mirror);
+			}
+			finally
+			{
+				reversed.Detach();
+			}
+#endif
+		}
+
+#if HAS_UNO
+		private class RangeObservableCollection : ObservableCollection<object>
+		{
+			public void InsertRange(int index, params object[] items)
+			{
+				for (var i = 0; i < items.Length; i++)
+				{
+					Items.Insert(index + i, items[i]);
+				}
+
+				OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, items, index));
+			}
+
+			public void RemoveRange(int index, int count)
+			{
+				var items = Items.Skip(index).Take(count).ToArray();
+				for (var i = 0; i < count; i++)
+				{
+					Items.RemoveAt(index);
+				}
+
+				OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, items, index));
+			}
+		}
+#endif
+
+		[TestMethod]
+		[RequiresFullWindow]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_Window_Has_Top_Inset_Then_List_Opens_Where_Room_Is()
+		{
+#if HAS_UNO
+			const double Inset = 200;
+			using var _ = ScreenHelper.OverrideVisibleBounds(new Thickness(0, Inset, 0, 0), skipIfHasNativeUnsafeArea: false);
+
+			var SUT = new AutoSuggestBox
+			{
+				ItemsSource = Enumerable.Range(0, 30).Select(i => $"Suggestion {i}").ToList(),
+				VerticalAlignment = VerticalAlignment.Top,
+			};
+			try
+			{
+				await UITestHelper.Load(new Grid { Children = { SUT } });
+
+				// 100 more below than above, which is less than the inset.
+				var windowHeight = WindowHelper.XamlRoot.Size.Height;
+				SUT.Margin = new Thickness(0, (windowHeight - SUT.ActualHeight + Inset - 100) / 2, 0, 0);
+				await WindowHelper.WaitForIdle();
+				var boxTop = SUT.TransformToVisual(null).TransformPoint(default).Y;
+				Assert.AreEqual(100, windowHeight - (boxTop + SUT.ActualHeight) - (boxTop - Inset), 1, "Test setup: more room below.");
+
+				SUT.Focus(FocusState.Programmatic);
+				SUT.IsSuggestionListOpen = true;
+				FrameworkElement list = null;
+				await WindowHelper.WaitFor(() =>
+				{
+					list = VisualTreeHelper.GetOpenPopupsForXamlRoot(SUT.XamlRoot).FirstOrDefault()?.Child as FrameworkElement;
+					return list?.ActualHeight > 50;
+				}, message: "The suggestion list did not open with its items.");
+				await WindowHelper.WaitForIdle();
+
+				var listTop = list.TransformToVisual(null).TransformPoint(default).Y;
+				Assert.IsGreaterThanOrEqualTo(boxTop, listTop, "The list should open below.");
+				Assert.IsLessThanOrEqualTo(windowHeight + 0.5, listTop + list.ActualHeight, "The list should end inside the window.");
+			}
+			finally
+			{
+				SUT.IsSuggestionListOpen = false;
+				WindowHelper.WindowContent = null;
 			}
 #endif
 		}

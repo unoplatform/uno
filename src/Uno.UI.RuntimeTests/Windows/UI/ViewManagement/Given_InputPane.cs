@@ -385,6 +385,47 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	public async Task When_AutoSuggestBox_Loses_Focus_Then_App_ScrollViewer_Keeps_Offset()
+	{
+		var autoSuggestBox = new AutoSuggestBox();
+		var button = new Button { Content = "Next" };
+		var scrollViewer = new ScrollViewer
+		{
+			Content = new StackPanel { Children = { new Border { Height = 300 }, autoSuggestBox, button, new Border { Height = 2000 } } },
+		};
+
+		var inputPane = InputPane.GetForCurrentView();
+		try
+		{
+			await UITestHelper.Load(scrollViewer);
+			scrollViewer.ChangeView(null, 200, null, disableAnimation: true);
+			await WindowHelper.WaitFor(() => scrollViewer.VerticalOffset == 200, message: "Test setup: the ScrollViewer did not scroll.");
+
+			var textBox = (TextBox)autoSuggestBox.GetTemplateChild("TextBox");
+			textBox.PreventKeyboardDisplayOnProgrammaticFocus = true;
+			Assert.IsTrue(textBox.Focus(FocusState.Programmatic), "The TextBox failed to take focus.");
+			await WindowHelper.WaitForIdle();
+
+			var occludedTop = OccludeBelow(inputPane, WindowHeight * 0.6);
+			using var keepOcclusion = KeepOcclusion(inputPane, occludedTop);
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(button.Focus(FocusState.Programmatic), "The Button failed to take focus.");
+			await WindowHelper.WaitForIdle();
+			await Task.Delay(500); // A scroll back is animated
+
+			Assert.AreEqual(200, scrollViewer.VerticalOffset, 1);
+		}
+		finally
+		{
+			await ClearOcclusion(inputPane);
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.IOS)] // iOS CI: the content does not scroll back once the occlusion clears
 	public async Task When_OccludedRect_Cleared_Then_Content_Restored()
 	{
