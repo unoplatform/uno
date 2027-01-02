@@ -1,6 +1,4 @@
 #nullable enable
-using System;
-using System.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Windows.UI.Core;
 using Windows.UI.Input.Preview.Injection;
@@ -12,7 +10,7 @@ public class Given_InputInjector_KeyboardTarget
 {
 	[TestMethod]
 	public void When_Original_Window_Closed_Then_Keys_Go_To_Shown_Window()
-		=> RunOnFreshThread(() =>
+		=> InputInjectorTestThread.Run(() =>
 		{
 			var closed = Register(isVisible: false);
 			var shown = Register(isVisible: true);
@@ -22,7 +20,7 @@ public class Given_InputInjector_KeyboardTarget
 
 	[TestMethod]
 	public void When_No_Window_Active_Then_Shown_Original_Is_Kept()
-		=> RunOnFreshThread(() =>
+		=> InputInjectorTestThread.Run(() =>
 		{
 			var original = Register(isVisible: true);
 			Register(isVisible: true);
@@ -32,7 +30,7 @@ public class Given_InputInjector_KeyboardTarget
 
 	[TestMethod]
 	public void When_A_Window_Is_Active_Then_It_Wins()
-		=> RunOnFreshThread(() =>
+		=> InputInjectorTestThread.Run(() =>
 		{
 			var original = Register(isVisible: true);
 			var active = Register(isVisible: true, isActive: true);
@@ -42,7 +40,7 @@ public class Given_InputInjector_KeyboardTarget
 
 	[TestMethod]
 	public void When_No_Window_Shown_Then_Original_Is_Kept()
-		=> RunOnFreshThread(() =>
+		=> InputInjectorTestThread.Run(() =>
 		{
 			var original = Register(isVisible: false);
 			Register(isVisible: false);
@@ -55,30 +53,6 @@ public class Given_InputInjector_KeyboardTarget
 		var target = new FakeTarget(isVisible, isActive);
 		InputInjector.SetTargetForCurrentThread(target);
 		return target;
-	}
-
-	// Targets are registered per thread, so a fresh thread starts from an empty list.
-	private static void RunOnFreshThread(Action test)
-	{
-		Exception? failure = null;
-		var thread = new Thread(() =>
-		{
-			try
-			{
-				test();
-			}
-			catch (Exception e)
-			{
-				failure = e;
-			}
-		});
-		thread.Start();
-		thread.Join();
-
-		if (failure is not null)
-		{
-			System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
-		}
 	}
 
 	private sealed class FakeTarget(bool isVisible, bool isActive) : IInputInjectorTarget

@@ -50,6 +50,9 @@ internal class InjectedInputState
 		FrameId = (uint)(Timestamp / 1000);
 	}
 
+	// Advances only the frame id, leaving the timestamp as the caller set it.
+	public void AdvanceFrameId() => FrameId++;
+
 	public void Update(PointerEventArgs args)
 	{
 		PointerId = args.CurrentPoint.PointerId;
