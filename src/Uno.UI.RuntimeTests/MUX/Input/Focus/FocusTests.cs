@@ -622,6 +622,50 @@ namespace Uno.UI.RuntimeTests.MUX.Input.Focus
 		}
 
 		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
+		public async Task VerifyShiftTabLeavesOnceScopeWithTwoPanels()
+		{
+			const string rootPanelXaml =
+					@"<StackPanel xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+		                      <Button x:Name='before' Content='before'/>
+		                      <ScrollViewer TabFocusNavigation='Once'>
+		                          <StackPanel>
+		                              <StackPanel>
+		                                  <Button x:Name='btnA' Content='a'/>
+		                              </StackPanel>
+		                              <StackPanel>
+		                                  <Button x:Name='btnB' Content='b'/>
+		                              </StackPanel>
+		                          </StackPanel>
+		                      </ScrollViewer>
+		                  </StackPanel>";
+
+			StackPanel rootPanel = null;
+			Button before = null;
+			Button buttonB = null;
+
+			UIExecutor.Execute(() =>
+			{
+				rootPanel = (StackPanel)XamlReader.Load(rootPanelXaml);
+				before = (Button)rootPanel.FindName("before");
+				buttonB = (Button)rootPanel.FindName("btnB");
+
+				TestServices.WindowHelper.WindowContent = rootPanel;
+			});
+
+			await TestServices.WindowHelper.WaitForIdle();
+			await FocusHelper.EnsureFocusAsync(buttonB, FocusState.Keyboard);
+
+			await SimulateShiftTabAsync(rootPanel);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			UIExecutor.Execute(() =>
+			{
+				Verify.AreEqual(before, FocusManager.GetFocusedElement(rootPanel.XamlRoot));
+			});
+		}
+
+		[TestMethod]
 		public async Task VerifyTabNavigationAndTabFocusNavigationIdentical()
 		{
 			const string rootPanelXaml =
