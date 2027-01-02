@@ -16,6 +16,7 @@ namespace Microsoft.UI.Composition
 
 		private IGeometry? _geometryWithTransformations;
 		private IGeometry? _fillGeometryWithTransformations;
+		private bool _hasNoFilledFigure;
 
 		// A transform that gets baked into the geometry without affecting stroke thickness or
 		// the canvas. Set by Microsoft.UI.Xaml.Shapes.Shape to apply Stretch sizing — WinUI's
@@ -49,6 +50,15 @@ namespace Microsoft.UI.Composition
 			set => SetProperty(ref _fillGeometry, value);
 		}
 
+		/// <summary>
+		/// Set when none of the figures is filled. A null <see cref="FillGeometry"/> can't express it: it means the whole geometry is filled.
+		/// </summary>
+		internal bool HasNoFilledFigure
+		{
+			private get => _hasNoFilledFigure;
+			set => SetProperty(ref _hasNoFilledFigure, value);
+		}
+
 		internal void SetGeometryTransform(Matrix3x2 transform)
 		{
 			_geometryTransform = transform;
@@ -62,7 +72,11 @@ namespace Microsoft.UI.Composition
 				_geometryWithTransformations = _geometryTransform.IsIdentity
 					? geometry
 					: geometry.Transform(_geometryTransform);
-				if (FillGeometry?.BuildGeometry() is IGeometry fillGeometry)
+				if (HasNoFilledFigure)
+				{
+					_fillGeometryWithTransformations = null;
+				}
+				else if (FillGeometry?.BuildGeometry() is IGeometry fillGeometry)
 				{
 					_fillGeometryWithTransformations = _geometryTransform.IsIdentity
 						? fillGeometry
@@ -217,7 +231,7 @@ namespace Microsoft.UI.Composition
 
 			switch (propertyName)
 			{
-				case nameof(Geometry) or nameof(FillGeometry):
+				case nameof(Geometry) or nameof(FillGeometry) or nameof(HasNoFilledFigure):
 					RebuildGeometryWithTransformations();
 					break;
 			}
@@ -229,7 +243,8 @@ namespace Microsoft.UI.Composition
 			{
 				point = CombinedTransformMatrix.Inverse().Transform(point);
 
-				if (FillBrush is { } && geometryWithTransformations.FillContains(new Vector2((float)point.X, (float)point.Y)))
+				// The fill area is the one painted: it excludes the figures that are not filled (PathFigure.IsFilled = false).
+				if (FillBrush is { } && _fillGeometryWithTransformations is { } fillGeometry && fillGeometry.FillContains(new Vector2((float)point.X, (float)point.Y)))
 				{
 					return true;
 				}
