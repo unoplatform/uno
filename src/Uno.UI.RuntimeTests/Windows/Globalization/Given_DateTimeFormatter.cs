@@ -41,7 +41,7 @@ public class Given_DateTimeFormatter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_SettingNumeralSystem_ShouldUpdateProperty()
 	{
 		var formatter = new DateTimeFormatter("longdate");
@@ -59,7 +59,7 @@ public class Given_DateTimeFormatter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_CallingFormatWithTimeZone_ShouldThrowNotSupportedException()
 	{
 		var formatter = new DateTimeFormatter("longdate");
@@ -78,7 +78,7 @@ public class Given_DateTimeFormatter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_FormattingDateVariants_ShouldProduceExpectedFormats()
 	{
 		var expectedResults = new Dictionary<string, string>
@@ -139,7 +139,7 @@ public class Given_DateTimeFormatter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23718")]
 	public void When_CreatingWithHourPattern_ShouldNotThrowFirstChanceException()
 	{
@@ -184,7 +184,7 @@ public class Given_DateTimeFormatter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23718")]
 	public void When_CreatingWithHourPattern_ShouldFormatCorrectly()
 	{
@@ -198,7 +198,7 @@ public class Given_DateTimeFormatter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23718")]
 	public void When_TimeThenSpecificDate_ShouldKeepDatePortion()
 	{
@@ -210,7 +210,7 @@ public class Given_DateTimeFormatter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23718")]
 	public void When_LongTimeTemplate_ShouldNormalizeTemplate()
 	{
@@ -218,5 +218,17 @@ public class Given_DateTimeFormatter
 		var formatter = new DateTimeFormatter("longtime");
 
 		Assert.AreEqual("longtime", formatter.Template);
+	}
+
+	// "it-US" is well-formed BCP-47, but runtimes with strict culture data (iOS in #12423) have no culture for it.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/12423")]
+	public void When_Languages_Contains_Unsupported_Culture_Should_Not_Throw()
+	{
+		var formatter = new DateTimeFormatter("longdate", new[] { "it-US", "en-US" });
+
+		Assert.IsNotNull(formatter);
+		var formatted = formatter.Format(new DateTimeOffset(2024, 1, 15, 0, 0, 0, TimeSpan.Zero));
+		Assert.IsFalse(string.IsNullOrEmpty(formatted), "Formatter should produce a non-empty string even when the preferred language is unsupported.");
 	}
 }

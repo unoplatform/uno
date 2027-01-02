@@ -75,6 +75,8 @@ internal class HealthService(
 				: null,
 			forceRootsFallback: ForceRootsFallback,
 			rootsProvided: RootsProvided,
-			hostRespondedNoMcp: devServerMonitor.HostRespondedNoMcp);
+			hostRespondedNoMcp: devServerMonitor.HostRespondedNoMcp,
+			tokenIssue: devServerMonitor.TokenIssue,
+			selectionIssue: DiscoveryIssueMapper.MapSelectionIssue(CurrentSelection, devServerMonitor.SolutionNotFound));
 	}
 }

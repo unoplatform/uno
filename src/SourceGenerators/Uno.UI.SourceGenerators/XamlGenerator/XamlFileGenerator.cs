@@ -671,10 +671,22 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 						where sym != null
 						from attribute in sym.GetAllAttributes()
 						where SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, apiExtensionAttributeSymbol)
-						select attribute.ConstructorArguments;
+						select (Assembly: sym, Registration: attribute.ConstructorArguments);
 
-			foreach (var registration in query)
+			foreach (var (assembly, registration) in query)
 			{
+				// The registration is emitted into this project's code, which can only name types it can see.
+				if (FindInaccessibleType(registration) is { } inaccessibleType)
+				{
+					_generatorContext.ReportDiagnostic(Diagnostic.Create(
+						XamlCodeGenerationDiagnostics.InaccessibleApiExtensionRule,
+						Location.None,
+						registration.ElementAt(0).Value,
+						assembly.Name,
+						inaccessibleType.ToDisplayString()));
+					continue;
+				}
+
 				if (registration.Length == 2)
 				{
 					writer.AppendLineIndented($"global::Uno.Foundation.Extensibility.ApiExtensibility.Register(typeof(global::{registration.ElementAt(0).Value}), o => new global::{registration.ElementAt(1).Value}(o));");
@@ -705,6 +717,20 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 					throw new InvalidOperationException($"ApiExtensionAttribute should takes 2 to 4 arguments.");
 				}
 			}
+		}
+
+		private ITypeSymbol? FindInaccessibleType(ImmutableArray<TypedConstant> registration)
+		{
+			foreach (var argument in registration)
+			{
+				if (argument.Value is ITypeSymbol type
+					&& !_metadataHelper.Compilation.IsSymbolAccessibleWithin(type, _metadataHelper.Compilation.Assembly))
+				{
+					return type;
+				}
+			}
+
+			return null;
 		}
 
 		private void InitializeRemoteControlClient(IIndentedStringBuilder writer)
@@ -2336,6 +2362,22 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			return null;
 		}
 
+		/// <summary>
+		/// Finds the x:Name or Name of an element, skipping attached properties such as AutomationProperties.Name.
+		/// </summary>
+		private XamlMemberDefinition? FindNameMember(XamlObjectDefinition xamlObjectDefinition)
+		{
+			foreach (var member in xamlObjectDefinition.Members)
+			{
+				if (member.Member.Name == "Name" && !IsAttachedProperty(member))
+				{
+					return member;
+				}
+			}
+
+			return null;
+		}
+
 		private XamlMemberDefinition? FindMember(XamlObjectDefinition xamlObjectDefinition, string memberName, string ns)
 		{
 			foreach (var member in xamlObjectDefinition.Members)
@@ -2589,6 +2631,9 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 													writer.AppendLineIndented(",");
 												}
 											}
+
+											// Other initializer members (e.g. from x:Uid) can follow the collection.
+											writer.AppendLineIndented(",");
 										}
 										else
 										{
@@ -3529,8 +3574,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 							var value = member.Value?.ToString();
 
 							if (
-								member.Member.Name == "Name"
-								&& member.Member.PreferredXamlNamespace == XamlConstants.XamlXmlNamespace
+								IsXNameMember(member, objectDefinition.Type)
 								&& !isMemberInsideResourceDictionary.isInside
 							)
 							{
@@ -3555,13 +3599,23 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 								}
 
 								writer.AppendLineInvariantIndented("__that.{0} = {1};", value, writer.AppliedParameterName);
+
+								if (IsXNameMember(member, objectDefinition.Type) && IsXNameProvider(objectDefinition.Type))
+								{
+									BuildSetXName(writer, value);
+								}
+
 								// value is validated as non-null in ValidateName call above.
 								RegisterBackingField(type, value!, FindObjectFieldAccessibility(objectDefinition));
 							}
-							else if (member.Member.Name == "Name"
-								&& member.Member.PreferredXamlNamespace == XamlConstants.XamlXmlNamespace)
+							else if (IsXNameMember(member, objectDefinition.Type))
 							{
 								writer.AppendLineInvariantIndented("// x:Name {0}", member.Value, member.Value);
+
+								if (IsXNameProvider(objectDefinition.Type))
+								{
+									BuildSetXName(writer, value);
+								}
 							}
 							else if (member.Member.Name == "Key")
 							{
@@ -3619,6 +3673,10 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 									memberGlobalizedType,
 									member.Value,
 									writer.AppliedParameterName);
+
+								// WinUI resolves TargetName when the storyboard begins (VSM tolerates a miss), so a name missing
+								// from this scope gets a runtime-bound subject instead of failing the build.
+								CurrentScope.ReferencedElementNames.Add(member.Value.ToString() ?? "");
 							}
 							else if (
 								member.Member.Name == "TargetName" &&
@@ -3923,7 +3981,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 					? "(__rootInstance as global::Uno.UI.DataBinding.IWeakReferenceProvider).WeakReference"
 					: $"({targetInstance} as global::Uno.UI.DataBinding.IWeakReferenceProvider).WeakReference";
 
-				var method = ResolveXBindMethod(targetType, path, bind);
+				var method = ResolveXBindMethod(targetType, path, bind, canReferenceNamedElements: !template.isInside);
 				var invokeTarget = (method.isStatic, template.isInside) switch
 				{
 					(true, _) => method.declaringType.GetFullyQualifiedTypeIncludingGlobal(), // If the method is static, the target onto which the method should be invoked is the declaringType itself
@@ -3992,7 +4050,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			}
 		}
 
-		private (string path, ITypeSymbol declaringType, IMethodSymbol symbol, bool isStatic) ResolveXBindMethod(INamedTypeSymbol contextType, string path, IXamlLocation location)
+		private (string path, ITypeSymbol declaringType, IMethodSymbol symbol, bool isStatic) ResolveXBindMethod(INamedTypeSymbol contextType, string path, IXamlLocation location, bool canReferenceNamedElements)
 		{
 			if (path.Contains("."))
 			{
@@ -4013,10 +4071,16 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 					var memberName = RewriteNamespaces(parts[i]);
 					var next = currentType.GetAllMembersWithName(memberName).FirstOrDefault();
 
+					// x:Name fields are generated alongside this code, so they are not yet members of the context type.
+					var namedElement = next is null && i == 0 && !isStatic && canReferenceNamedElements
+						? FindSubElementByName(_fileDefinition.Objects.First(), memberName)
+						: null;
+
 					currentType = next switch
 					{
 						IFieldSymbol fs => fs.Type,
 						IPropertySymbol ps => ps.Type,
+						null when namedElement is not null => GetType(namedElement.Type),
 						null => throw new XamlGenerationException($"Unable to find member {parts[i]} on type {currentType}", location),
 						_ => throw new XamlGenerationException($"The field {next.Name} is not supported for x:Bind event binding", location)
 					};
@@ -4316,6 +4380,20 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 					}
 					else
 					{
+						// Binding by name on the host would silently target an unrelated property of the same name.
+						if (declaringType is null
+							&& member.Member.DeclaringType is { } unresolvedOwnerType
+							&& member.Owner is { } hostObject
+							&& FindType(hostObject.Type) is not null
+							&& IsRelevantNamespace(member.Member.PreferredXamlNamespace)
+							&& IsRelevantProperty(member.Member))
+						{
+							GenerateError(
+								writer,
+								$"Property '{unresolvedOwnerType.Name}.{member.Member.Name}' cannot be bound: the type '{unresolvedOwnerType.Name}' could not be found in '{unresolvedOwnerType.PreferredXamlNamespace}'",
+								member);
+						}
+
 						var target = isOwnerDependencyObject ? bindingTarget : $"{bindingTarget}.GetDependencyObjectForXBind()";
 
 						using (writer.Indent($"global::Uno.UI.Xaml.BindingHelper.SetBinding({target},", $"){postfix}"))
@@ -4508,6 +4586,11 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 			var modeMember = bindNode.Members.FirstOrDefault(m => m.Member.Name == "Mode")?.Value?.ToString() ?? GetDefaultBindMode();
 			var rawBindBack = bindNode.Members.FirstOrDefault(m => m.Member.Name == "BindBack")?.Value?.ToString();
+			var hasConverter = bindNode.Members.Any(m => m.Member.Name == "Converter");
+
+			// Declared type of the source the value is written back to, passed as ConvertBack's targetType
+			// (WinUI's compiler uses PathStep.ValueType, see BindAssignment.GetConverterExpression).
+			string? convertBackTargetType = null;
 
 			var sourceInstance = CurrentResourceOwner switch
 			{
@@ -4585,7 +4668,8 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 						{
 							if (!string.IsNullOrWhiteSpace(rawBindBack))
 							{
-								return $"(___ctx, __value) => {{ if(___ctx is {dataType} ___tctx) {{ ___tctx.{rawBindBack}(({propertyType})__value); }} }}";
+								var bindBackValueType = GetXBindBackValueType(rawBindBack!, dataTypeSymbol);
+								return $"(___ctx, __value) => {{ if(___ctx is {dataType} ___tctx) {{ ___tctx.{rawBindBack}(({bindBackValueType})__value); }} }}";
 							}
 							else
 							{
@@ -4597,6 +4681,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 							if (contextFunction.Properties.Length == 1)
 							{
 								var targetPropertyType = GetXBindPropertyPathType(contextFunction.Properties[0], dataTypeSymbol, bindNode).GetFullyQualifiedTypeIncludingGlobal();
+								convertBackTargetType = hasConverter ? targetPropertyType : null;
 								var contextFunctionLValue = XBindExpressionParser.Rewrite("___tctx", rawFunction, dataTypeSymbol, _metadataHelper.Compilation.GlobalNamespace, isRValue: false, _xBindCounter, FindType, targetPropertyType);
 								if (contextFunctionLValue.MethodDeclaration is not null)
 								{
@@ -4620,7 +4705,9 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 					}
 				}
 
-				return $".BindingApply(___b => /*defaultBindMode{GetDefaultBindMode()}*/ global::Uno.UI.Xaml.BindingHelper.SetBindingXBindProvider(___b, null, ___ctx => ___ctx is {GetType(dataType).GetFullyQualifiedTypeIncludingGlobal()} ___tctx ? ({contextFunction.Expression}) : (false, default), {buildBindBack()} {pathsArray}))";
+				var bindBack = buildBindBack();
+
+				return $".BindingApply(___b => /*defaultBindMode{GetDefaultBindMode()}*/ global::Uno.UI.Xaml.BindingHelper.SetBindingXBindProvider(___b, null, ___ctx => ___ctx is {GetType(dataType).GetFullyQualifiedTypeIncludingGlobal()} ___tctx ? ({contextFunction.Expression}) : (false, default), {bindBack}{GetConvertBackTargetTypeArgument()} {pathsArray}))";
 			}
 			else
 			{
@@ -4646,7 +4733,8 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 						{
 							if (!string.IsNullOrWhiteSpace(rawBindBack))
 							{
-								return $"(___tctx, __value) => {rawBindBack}(({propertyType})__value)";
+								var bindBackValueType = GetXBindBackValueType(rawBindBack!, xBindSymbol);
+								return $"(___tctx, __value) => {rawBindBack}(({bindBackValueType})__value)";
 							}
 							else
 							{
@@ -4658,6 +4746,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 							if (rewrittenRValue.Properties.Length == 1)
 							{
 								var targetPropertyType = GetXBindPropertyPathType(rewrittenRValue.Properties[0], rootType: null, bindNode).GetFullyQualifiedTypeIncludingGlobal();
+								convertBackTargetType = hasConverter ? targetPropertyType : null;
 
 								if (string.IsNullOrEmpty(rawFunction))
 								{
@@ -4710,8 +4799,44 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 					? ", new [] {" + string.Join(", ", formattedPaths) + "}"
 					: "";
 
-				return $".BindingApply({sourceInstance}, (___b, ___t) =>  /*defaultBindMode{GetDefaultBindMode()} {rawFunction}*/ global::Uno.UI.Xaml.BindingHelper.SetBindingXBindProvider(___b, ___t, ___ctx => {bindFunction}, {buildBindBack()} {pathsArray}))";
+				var bindBack = buildBindBack();
+
+				return $".BindingApply({sourceInstance}, (___b, ___t) =>  /*defaultBindMode{GetDefaultBindMode()} {rawFunction}*/ global::Uno.UI.Xaml.BindingHelper.SetBindingXBindProvider(___b, ___t, ___ctx => {bindFunction}, {bindBack}{GetConvertBackTargetTypeArgument()} {pathsArray}))";
 			}
+
+			string GetConvertBackTargetTypeArgument()
+				=> convertBackTargetType is null ? "" : $", typeof({convertBackTargetType})";
+
+			// WinUI rejects a Converter on a function binding; Uno supports it, so ConvertBack targets
+			// the BindBack parameter type, which is also what the converted value gets cast to.
+			string? GetXBindBackValueType(string bindBack, ITypeSymbol? rootType)
+			{
+				if (hasConverter && FindXBindBackParameterType(bindBack, rootType) is { } parameterType)
+				{
+					return convertBackTargetType = parameterType.GetFullyQualifiedTypeIncludingGlobal();
+				}
+
+				return propertyType?.ToString();
+			}
+		}
+
+		private static ITypeSymbol? FindXBindBackParameterType(string bindBack, ITypeSymbol? rootType)
+		{
+			var parts = bindBack.Split('.');
+			var ownerType = rootType;
+
+			for (var i = 0; i < parts.Length - 1 && ownerType is not null; i++)
+			{
+				ownerType = ownerType.TryGetPropertyOrFieldType(parts[i]);
+			}
+
+			var candidates = ownerType
+				.GetAllMembersWithName(parts[parts.Length - 1])
+				.OfType<IMethodSymbol>()
+				.Where(m => m.Parameters.Length == 1 && !m.IsOverride)
+				.ToArray();
+
+			return candidates.Length == 1 ? candidates[0].Parameters[0].Type : null;
 		}
 
 		private ITypeSymbol GetXBindPropertyPathType(string propertyPath, INamedTypeSymbol? rootType, IXamlLocation location)
@@ -5149,7 +5274,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			{
 				if (string.IsNullOrWhiteSpace(memberValue))
 				{
-					throw new XamlGenerationException("The property value is invalid", owner);
+					throw new XamlGenerationException($"The property value is invalid for {memberName} of type {propertyType.Name}", owner);
 				}
 
 				return memberValue!;
@@ -5187,7 +5312,10 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 						return GetMemberValue();
 					case SpecialType.System_Single:
 					case SpecialType.System_Double:
-						return GetFloatingPointLiteral(GetMemberValue(), propertyType, owner, owner);
+						// WinUI (CDouble::CreateCValue) parses an empty or whitespace-only value as 0.
+						return string.IsNullOrWhiteSpace(memberValue)
+							? GetFloatingPointLiteral("0", propertyType, owner, owner)
+							: GetFloatingPointLiteral(memberValue!, propertyType, owner, owner);
 					case SpecialType.System_String:
 						return "\"" + DoubleEscape(memberValue) + "\"";
 					case SpecialType.System_Boolean:
@@ -5360,11 +5488,11 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				{
 					if (isTemplateBindingAttachedProperty)
 					{
-						return "@\"(" + memberValue + ")\"";
+						return "\"(" + DoubleEscape(memberValue) + ")\"";
 					}
 					else
 					{
-						return "@\"" + memberValue + "\"";
+						return "\"" + DoubleEscape(memberValue) + "\"";
 					}
 				}
 
@@ -5539,7 +5667,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				var targetElement = FindSubElementByName(ownerControl, elementName);
 				if (targetElement != null)
 				{
-					var propertyName = target.Substring(separatorIndex + 1);
+					var propertyName = ParenthesizeBareAttachedProperty(target.Substring(separatorIndex + 1));
 					// Attached properties need to be expanded using the namespace, otherwise the resolution will be
 					// performed at runtime at a higher cost.
 					propertyName = RewriteAttachedPropertyPath(propertyName);
@@ -5563,7 +5691,10 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				.Replace("\"", "\\\"")
 				.Replace("\n", "\\n")
 				.Replace("\r", "\\r")
-				.Replace("\t", "\\t");
+				.Replace("\t", "\\t")
+				.Replace("\u0085", "\\u0085")
+				.Replace("\u2028", "\\u2028")
+				.Replace("\u2029", "\\u2029");
 		}
 
 		private static string ParseTimeSpan(string memberValue)
@@ -5987,7 +6118,9 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				var explicitCast = string.Empty;
 				if (propertyType?.SpecialType == SpecialType.System_Object &&
 					!isPositionalParameter &&
-					FindType(m.Owner?.Type) is { } actualValueType)
+					FindType(m.Owner?.Type) is { } actualValueType &&
+					// In attribute syntax the owner is the Binding (or TemplateBinding) itself, not a typed value.
+					!IsType(actualValueType, Generation.DataBindingSymbol.Value))
 				{
 					targetValueType = actualValueType;
 
@@ -6020,6 +6153,24 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 				return value;
 			}
+		}
+
+		/// <summary>
+		/// WinUI also accepts an attached property in a setter target without parentheses
+		/// (e.g. <c>ContentRoot.Grid.Column</c>), which the property path syntax would read as a sub-property.
+		/// </summary>
+		private string ParenthesizeBareAttachedProperty(string propertyName)
+		{
+			if (propertyName.IndexOf('(') >= 0)
+			{
+				return propertyName;
+			}
+
+			var parts = propertyName.Split(_dotArray);
+
+			return parts.Length == 2 && FindType(parts[0]) is { } ownerType && IsAttachedProperty(ownerType, parts[1])
+				? "(" + propertyName + ")"
+				: propertyName;
 		}
 
 		private string RewriteAttachedPropertyPath(string value)
@@ -6080,6 +6231,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 					&& !IsAttachedProperty(type, member.Member.Name)
 					&& !IsLazyVisualStateManagerProperty(member)
 					&& _metadataHelper.FindEventType(type, member.Member.Name) == null
+					&& !IsXNameMember(member, objectDefinition.Type)
 					&& member.Member.Name != "_UnknownContent"; // We are defining the elements of a collection explicitly declared in XAML
 			}
 
@@ -6264,7 +6416,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 						// but is considered of an unknown type. This can happen when providing the
 						// name of a control using x:Name instead of Name.
 						var hasNameProperty = HasProperty(objectDefinition.Type, "Name");
-						if (hasNameProperty)
+						if (hasNameProperty && !IsXNameProvider(objectDefinition.Type))
 						{
 							writer.AppendLineInvariantIndented("{0} = \"{1}\"{2}", fullValueSetter, member.Value, closingPunctuation);
 						}
@@ -6272,6 +6424,10 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				}
 			}
 		}
+
+		// WinUI sets x:Name on types like VisualState whose Name is get-only.
+		private static void BuildSetXName(XamlLazyApplyBlockIIndentedStringBuilder writer, string? name)
+			=> writer.AppendLineIndented($"{GlobalPrefix}Uno.UI.Helpers.MarkupHelper.SetXName({writer.AppliedParameterName}, \"{name}\");");
 
 		private bool IsLazyVisualStateManagerProperty(XamlMemberDefinition member)
 			=> member.Owner != null
@@ -6719,7 +6875,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		{
 			foreach (var element in EnumerateSubElements(topLevelControl))
 			{
-				var nameMember = FindMember(element, "Name");
+				var nameMember = FindNameMember(element);
 
 				if (nameMember?.Value is string name)
 				{
@@ -6738,7 +6894,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			var list = new List<string>();
 			foreach (var element in EnumerateSubElements(xamlObjectDefinition, stoppingCondition: IsNewScope))
 			{
-				var nameMember = FindMember(element, "Name");
+				var nameMember = FindNameMember(element);
 
 				if (nameMember?.Value is string name)
 				{
@@ -6852,7 +7008,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				|| loadMember?.Value?.ToString()?.ToLowerInvariant() == "false"
 				|| hasLoadMarkup)
 			{
-				var nameMember = FindMember(definition, "Name");
+				var nameMember = FindNameMember(definition);
 				var nameField = nameMember is { Value: string name } ? SanitizeResourceName(name) : null;
 
 				if (loadMember != null && nameMember == null)

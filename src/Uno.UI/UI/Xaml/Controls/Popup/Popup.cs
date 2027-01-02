@@ -28,6 +28,8 @@ public partial class Popup
 
 	internal bool IsSubMenu { get; set; }
 
+	internal bool IsContentDialog { get; set; }
+
 	internal bool IsForFlyout => AssociatedFlyout != null;
 
 	private ManagedWeakReference _associatedFlyoutWeakRef;
@@ -87,8 +89,8 @@ public partial class Popup
 		// we set the anchor point of the child in PopupPanel.ArrangeOverride, so even though RenderTransform normally doesn't
 		// AffectArrange, in this situation, it does.
 		var callback = new EventHandler((_, _) => PopupPanel.InvalidateArrange());
-		renderTransform.Changed += callback;
-		_renderTransformChangedRegistration = Disposable.Create(() => renderTransform.Changed -= callback);
+		// Weak registration: a transform shared through a Style must not root discarded popups and their content.
+		_renderTransformChangedRegistration = renderTransform.RegisterChanged(callback);
 	}
 
 	private void OnKeyDown(object sender, KeyRoutedEventArgs args)
@@ -201,7 +203,7 @@ public partial class Popup
 	DependencyProperty.Register(
 		"LightDismissOverlayMode", typeof(LightDismissOverlayMode),
 		typeof(Popup),
-		new FrameworkPropertyMetadata(defaultValue: default(LightDismissOverlayMode), propertyChangedCallback: (o, e) => ((Popup)o).ApplyLightDismissOverlayMode()));
+		new FrameworkPropertyMetadata(defaultValue: LightDismissOverlayMode.Off, propertyChangedCallback: (o, e) => ((Popup)o).ApplyLightDismissOverlayMode()));
 
 	/// <summary>
 	/// Gets or sets the element to use as the popup's placement target.
@@ -259,7 +261,7 @@ public partial class Popup
 	public PopupPlacementMode ActualPlacement
 	{
 		get => _actualPlacement;
-		set
+		internal set
 		{
 			if (_actualPlacement != value)
 			{

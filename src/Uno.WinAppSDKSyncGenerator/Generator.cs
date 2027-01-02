@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
@@ -16,7 +16,7 @@ namespace Uno.WinAppSDKSyncGenerator
 {
 	abstract class Generator
 	{
-		internal const string CSharpLangVersion = "12.0";
+		internal const string CSharpLangVersion = "13.0";
 		private static IEnumerable<PortableExecutableReference> _winuiReferences;
 
 		protected const string AndroidDefine = "__ANDROID__";
@@ -65,6 +65,14 @@ namespace Uno.WinAppSDKSyncGenerator
 		{
 			// Uno inserts CalendarViewBaseItem, which WinUI does not project, between the item and Control.
 			BaseXamlNamespace + ".Controls.CalendarViewDayItem",
+			// Uno inserts hidden public abstract ListViewBaseItem / ListViewBaseItemPresenter / ListViewBaseItemTemplateSettings
+			// bases, which WinUI hides from its IDL (same shape as CalendarViewBaseItem).
+			BaseXamlNamespace + ".Controls.ListViewItem",
+			BaseXamlNamespace + ".Controls.GridViewItem",
+			BaseXamlNamespace + ".Controls.Primitives.ListViewItemPresenter",
+			BaseXamlNamespace + ".Controls.Primitives.GridViewItemPresenter",
+			BaseXamlNamespace + ".Controls.Primitives.ListViewItemTemplateSettings",
+			BaseXamlNamespace + ".Controls.Primitives.GridViewItemTemplateSettings",
 			// Uno's RelativeSource is not a DependencyObject and carries Mode as a plain property.
 			BaseXamlNamespace + ".Data.RelativeSource",
 			// Uno's WebView2 derives from Control to reuse templating; WinUI derives from FrameworkElement.
@@ -306,7 +314,8 @@ namespace Uno.WinAppSDKSyncGenerator
 					"IWeakReference" or
 					"IWeakReferenceSource" or
 					"IActivationFactory" or
-					"IAgileObject" ||
+					"IAgileObject" or
+					"ProjectionIID" ||
 					namedTypeSymbol.Name[0] == '_';
 			}
 
@@ -348,7 +357,10 @@ namespace Uno.WinAppSDKSyncGenerator
 			}
 
 			var @namespace = type.ContainingNamespace.ToString();
-			if (@namespace.StartsWith("Microsoft.UI.Composition", StringComparison.Ordinal))
+			// Microsoft.UI.Content shares Composition's WinAppSDK assembly (Microsoft.InteractiveExperiences.Projection),
+			// and ContentIsland depends on Composition types, so both are hosted in Uno.UI.Composition.
+			if (@namespace.StartsWith("Microsoft.UI.Composition", StringComparison.Ordinal) ||
+				@namespace.StartsWith("Microsoft.UI.Content", StringComparison.Ordinal))
 			{
 				return @"..\..\..\Uno.UI.Composition\Generated\3.0.0.0";
 			}
@@ -378,21 +390,6 @@ namespace Uno.WinAppSDKSyncGenerator
 				@namespace.StartsWith("Windows.Foundation.Metadata", StringComparison.Ordinal))
 			{
 				return @"..\..\..\Uno.Foundation\Generated\2.0.0.0";
-			}
-
-			// INTENTIONALLY RETAINED REDIRECTS:
-			// These namespaces' WinUI-correct assembly cannot host their hand-written implementations
-			// without a dedicated seam, so their generated stubs stay in the legacy location for now.
-			// Tracked by https://github.com/unoplatform/uno/issues/22927
-
-			// Microsoft.UI.Content: WinAppSDK sources these from Microsoft.InteractiveExperiences.Projection
-			// (would route to Uno.WinRT), but ContentIsland/ContentSite and their stubs depend on
-			// Uno.UI.Composition types (Compositor, Visual, ICompositionSupportsSystemBackdrop, IClosableNotifier),
-			// which Uno.WinRT cannot reference. The stubs therefore stay in Uno.UI for now; the eventual
-			// Uno home is Uno.UI.Composition, which requires a layering seam not yet in place.
-			else if (@namespace.StartsWith("Microsoft.UI.Content", StringComparison.Ordinal))
-			{
-				return @"..\..\..\Uno.UI\Generated\3.0.0.0";
 			}
 
 			if (type.Name.Contains("AsyncAction", StringComparison.Ordinal) ||
@@ -471,9 +468,11 @@ namespace Uno.WinAppSDKSyncGenerator
 
 			private readonly bool _emitNonSkiaDefines;
 
-			private ImplementedFor _implementedFor;
-			public ImplementedFor ImplementedFor => _implementedFor;
-			public ImplementedFor ImplementedForMain => ImplementedFor & ImplementedFor.Main;
+			/// <summary>
+			/// Whether the symbol lives in a library built once per flavor (the WinRT layer), rather than in the
+			/// single Skia build of the UI layer.
+			/// </summary>
+			public bool IsPerFlavorLibrary => _emitNonSkiaDefines;
 
 			public PlatformSymbols(
 				T androidType,
@@ -494,31 +493,24 @@ namespace Uno.WinAppSDKSyncGenerator
 				this.NetStdReferenceSymbol = netStdRerefenceType;
 				this.WasmSymbol = wasmType;
 				this.SkiaSymbol = skiaType;
+			}
 
-				if (IsImplemented(AndroidSymbol))
+			/// <summary>
+			/// The build flavors whose compilation defines the symbol in hand-written code, with the symbol there.
+			/// </summary>
+			public IEnumerable<(ImplementedFor flavor, T symbol)> GetDefinitions()
+			{
+				var all = new (ImplementedFor flavor, T symbol)[]
 				{
-					_implementedFor |= ImplementedFor.Android;
-				}
-				if (IsImplemented(IOSSymbol))
-				{
-					_implementedFor |= ImplementedFor.iOS;
-				}
-				if (IsImplemented(TvOSSymbol))
-				{
-					_implementedFor |= ImplementedFor.tvOS;
-				}
-				if (IsImplemented(NetStdReferenceSymbol))
-				{
-					_implementedFor |= ImplementedFor.NetStdReference;
-				}
-				if (IsImplemented(WasmSymbol))
-				{
-					_implementedFor |= ImplementedFor.WASM;
-				}
-				if (IsImplemented(SkiaSymbol))
-				{
-					_implementedFor |= ImplementedFor.Skia;
-				}
+					(ImplementedFor.Android, AndroidSymbol),
+					(ImplementedFor.iOS, IOSSymbol),
+					(ImplementedFor.tvOS, TvOSSymbol),
+					(ImplementedFor.NetStdReference, NetStdReferenceSymbol),
+					(ImplementedFor.WASM, WasmSymbol),
+					(ImplementedFor.Skia, SkiaSymbol),
+				};
+
+				return all.Where(d => !IsNotDefinedByUno(d.symbol));
 			}
 
 			public bool HasUndefined => GetRelevantPlatforms().Any(p => p.symbol is null);
@@ -592,15 +584,6 @@ namespace Uno.WinAppSDKSyncGenerator
 
 				return false;
 			}
-
-			private static bool IsImplemented(ISymbol symbol)
-			{
-				if (symbol == null) { return false; }
-				if (symbol.GetAttributes().Any(a => a.AttributeClass.Name == "NotImplementedAttribute")) { return false; }
-				if (IsNotDefinedByUno(symbol)) { return false; }
-
-				return true;
-			}
 		}
 
 		protected PlatformSymbols<INamedTypeSymbol> GetAllSymbols(INamedTypeSymbol uapType)
@@ -648,7 +631,7 @@ namespace Uno.WinAppSDKSyncGenerator
 				wasmType: filter(wasm),
 				skiaType: filter(skia),
 				uapType: uapSymbol,
-				emitNonSkiaDefines: CurrentTypeEmitsNonSkiaDefines
+				emitNonSkiaDefines: types.IsPerFlavorLibrary
 			);
 		}
 
@@ -661,7 +644,7 @@ namespace Uno.WinAppSDKSyncGenerator
 				wasmType: FindMatchingMethod(types.WasmSymbol, method),
 				skiaType: FindMatchingMethod(types.SkiaSymbol, method),
 				uapType: method,
-				emitNonSkiaDefines: CurrentTypeEmitsNonSkiaDefines
+				emitNonSkiaDefines: types.IsPerFlavorLibrary
 			);
 
 		protected PlatformSymbols<IPropertySymbol> GetAllMatchingPropertyMember(PlatformSymbols<INamedTypeSymbol> types, IPropertySymbol property)
@@ -673,7 +656,7 @@ namespace Uno.WinAppSDKSyncGenerator
 				wasmType: GetMatchingPropertyMember(types.WasmSymbol, property),
 				skiaType: GetMatchingPropertyMember(types.SkiaSymbol, property),
 				uapType: property,
-				emitNonSkiaDefines: CurrentTypeEmitsNonSkiaDefines
+				emitNonSkiaDefines: types.IsPerFlavorLibrary
 			);
 
 		protected PlatformSymbols<ISymbol> GetAllMatchingEvents(PlatformSymbols<INamedTypeSymbol> types, IEventSymbol eventMember)
@@ -1023,11 +1006,9 @@ namespace Uno.WinAppSDKSyncGenerator
 
 		private static bool ShouldSkipInterface(INamedTypeSymbol iface)
 		{
-			// Skip for now.
-			// For IFormattable and IEquatable, this should be fixed in the future. Currently, just removing this condition doesn't work as the implementation isn't generated properly.
-			// Note that no types implement these interfaces in UWP, but there are types that implement it in WinUI.
-			// For IDynamicInterfaceCastable, ICustomQueryInterface, or IUnmanagedVirtualMethodTableProvider, they are WinRT projection infrastructure and not important for Uno.
-			return iface.Name is "IFormattable" or "IEquatable" or "IDynamicInterfaceCastable" or "ICustomQueryInterface" or "IUnmanagedVirtualMethodTableProvider";
+			// IEquatable<T> on WinRT classes is CsWinRT COM-identity plumbing (struct equality is handled by
+			// IsSelfEquatableStructInterface). The others are WinRT projection infrastructure, not part of the API.
+			return iface.Name is "IEquatable" or "IDynamicInterfaceCastable" or "ICustomQueryInterface" or "IUnmanagedVirtualMethodTableProvider";
 		}
 
 		// IEquatable<T> on a WinRT struct is backed by the memberwise members from BuildStructEquality.
@@ -1035,6 +1016,11 @@ namespace Uno.WinAppSDKSyncGenerator
 			=> HasProjectedStructEquality(type)
 				&& iface is { Name: "IEquatable", TypeArguments.Length: 1 }
 				&& SymbolEqualityComparer.Default.Equals(iface.TypeArguments[0], type);
+
+		// A struct CsWinRT doesn't generate (WinUI hand-writes it over private fields), so BuildStructEquality skips it.
+		private static bool IsHandProjectedStruct(INamedTypeSymbol type)
+			=> type.TypeKind == TypeKind.Struct
+				&& !type.GetMembers().OfType<IFieldSymbol>().Any(f => !f.IsStatic && f.DeclaredAccessibility == Accessibility.Public);
 
 		private static bool HasProjectedStructEquality(INamedTypeSymbol type)
 			=> type.TypeKind == TypeKind.Struct && !type.GetMembers(WellKnownMemberNames.EqualityOperatorName).IsEmpty;
@@ -1088,7 +1074,7 @@ namespace Uno.WinAppSDKSyncGenerator
 					wasmType: FindDeclaredMethod(types.WasmSymbol, method),
 					skiaType: FindDeclaredMethod(types.SkiaSymbol, method),
 					uapType: method,
-					emitNonSkiaDefines: CurrentTypeEmitsNonSkiaDefines
+					emitNonSkiaDefines: types.IsPerFlavorLibrary
 				);
 
 				if (declared.HasUndefined)
@@ -1350,6 +1336,50 @@ namespace Uno.WinAppSDKSyncGenerator
 			}
 		}
 
+		/// <summary>
+		/// Reports hand-written overrides whose return or property type differs from the overridden member (C# covariant returns).
+		/// WinUI members are only visited on the type that declares them, so such an override would otherwise go unnoticed,
+		/// while WinRT has no covariant returns and any further override with the WinUI signature fails with CS0508.
+		/// </summary>
+		protected void BuildOverrideTypeMismatchErrors(IndentedStringBuilder b, PlatformSymbols<INamedTypeSymbol> types)
+		{
+			var errors = new[] { types.AndroidSymbol, types.IOSSymbol, types.TvOSSymbol, types.NetStdReferenceSymbol, types.WasmSymbol, types.SkiaSymbol }
+				.Where(t => t is not null)
+				.SelectMany(t => t.GetMembers())
+				.Where(m => m.IsOverride
+					&& m.DeclaredAccessibility is Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal
+					&& m.Locations.All(l => l.SourceTree is { } tree && !PlatformSymbols<ISymbol>.IsGeneratedFile(tree.FilePath)))
+				.Select(GetOverrideTypeMismatch)
+				.Where(e => e is not null)
+				.Distinct()
+				.ToList();
+
+			foreach (var error in errors)
+			{
+				using (b.Indent(-b.CurrentLevel))
+				{
+					b.AppendLineInvariant($"#error {error}. Update the hand-written source file to match WinUI.");
+				}
+			}
+
+			static string GetOverrideTypeMismatch(ISymbol member)
+			{
+				var (type, overriddenType, overridden) = member switch
+				{
+					IMethodSymbol { MethodKind: MethodKind.Ordinary, OverriddenMethod: { } o } m => (m.ReturnType, o.ReturnType, (ISymbol)o),
+					IPropertySymbol { OverriddenProperty: { } o } p => (p.Type, o.Type, o),
+					_ => default,
+				};
+
+				if (overridden is null || SymbolEqualityComparer.Default.Equals(type, overriddenType))
+				{
+					return null;
+				}
+
+				return $"{member.ToDisplayString()} returns {type.ToDisplayString()} but overrides {overridden.ToDisplayString()} which returns {overriddenType.ToDisplayString()}";
+			}
+		}
+
 		protected void BuildEvents(INamedTypeSymbol type, IndentedStringBuilder b, PlatformSymbols<INamedTypeSymbol> types)
 		{
 			foreach (var eventMember in type.GetMembers().OfType<IEventSymbol>())
@@ -1511,7 +1541,7 @@ namespace Uno.WinAppSDKSyncGenerator
 				}
 
 				if (
-						method.MethodKind == MethodKind.Ordinary
+						(method.MethodKind == MethodKind.Ordinary || (method.MethodKind is MethodKind.UserDefinedOperator or MethodKind.Conversion && IsHandProjectedStruct(type)))
 						&& !SkipMethod(type, method)
 						&& IsNotWinAppSDKMapping(type, method)
 						&& (
@@ -1540,7 +1570,12 @@ namespace Uno.WinAppSDKSyncGenerator
 							genericParameters = $"<{string.Join(", ", method.TypeParameters.Select(p => p.Name))}>";
 						}
 
-						var declaration = $"{SanitizeType(method.ReturnType)} {method.Name}{genericParameters}({parameters})";
+						var declaration = method.MethodKind switch
+						{
+							MethodKind.UserDefinedOperator => $"{SanitizeType(method.ReturnType)} operator {SyntaxFacts.GetText(SyntaxFacts.GetOperatorKind(method.Name))}({parameters})",
+							MethodKind.Conversion => $"{(method.Name == WellKnownMemberNames.ImplicitConversionName ? "implicit" : "explicit")} operator {SanitizeType(method.ReturnType)}({parameters})",
+							_ => $"{SanitizeType(method.ReturnType)} {method.Name}{genericParameters}({parameters})",
+						};
 
 						if (type.TypeKind == TypeKind.Interface || type.Name == "DependencyObject")
 						{
@@ -1644,7 +1679,13 @@ namespace Uno.WinAppSDKSyncGenerator
 				}
 			}
 
-			if (method.Name is "FromAbi" or "IsOverridableInterface" or "IsInterfaceImplemented" or "GetInterfaceImplementation" or "GetInterface" or "GetHashCode" or "Equals")
+			if (method.Name is "FromAbi" or "IsOverridableInterface" or "IsInterfaceImplemented" or "GetInterfaceImplementation" or "GetInterface")
+			{
+				return true;
+			}
+
+			// On runtime classes these are CsWinRT COM-identity plumbing; on hand-projected structs they are real API.
+			if (method.Name is "GetHashCode" or "Equals" && !IsHandProjectedStruct(type))
 			{
 				return true;
 			}
@@ -1748,6 +1789,9 @@ namespace Uno.WinAppSDKSyncGenerator
 
 			return false;
 		}
+
+		private static string GetAccessModifier(IPropertySymbol property)
+			=> property.DeclaredAccessibility is Accessibility.Protected or Accessibility.ProtectedOrInternal ? "protected " : "public ";
 
 		private static string GetParameterRefKind(IParameterSymbol p)
 			=> p.RefKind != RefKind.None ? $"{p.RefKind.ToString().ToLowerInvariant()} " : "";
@@ -1963,7 +2007,7 @@ namespace Uno.WinAppSDKSyncGenerator
 								var propertyType = getAttached?.ReturnType ?? getLocal?.Type;
 								var propertyDisplayType = MapWinAppSDKTypes(propertyType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
 
-								b.AppendLineInvariant($"public {staticQualifier}{SanitizeType(property.Type)} {property.Name} {{{{ get; }}}} =");
+								b.AppendLineInvariant($"{GetAccessModifier(property)}{staticQualifier}{SanitizeType(property.Type)} {property.Name} {{{{ get; }}}} =");
 
 								b.AppendLineInvariant($"{BaseXamlNamespace}.DependencyProperty.Register{attachedModifier}(");
 
@@ -2001,7 +2045,7 @@ namespace Uno.WinAppSDKSyncGenerator
 							&& property.ContainingType.GetMembers(property.Name + "Property").Any()
 						)
 						{
-							using (b.BlockInvariant($"public {staticQualifier}{MapWinAppSDKTypes(SanitizeType(property.Type))} {property.Name}"))
+							using (b.BlockInvariant($"{GetAccessModifier(property)}{staticQualifier}{MapWinAppSDKTypes(SanitizeType(property.Type))} {property.Name}"))
 							{
 								if (property.GetMethod != null)
 								{
@@ -2026,7 +2070,7 @@ namespace Uno.WinAppSDKSyncGenerator
 						}
 						else
 						{
-							string accessModifier = property.ExplicitInterfaceImplementations.IsEmpty ? "public " : string.Empty;
+							string accessModifier = property.ExplicitInterfaceImplementations.IsEmpty ? GetAccessModifier(property) : string.Empty;
 							string propertyName;
 
 							if (property.IsIndexer)
@@ -2243,8 +2287,10 @@ namespace Uno.WinAppSDKSyncGenerator
 				yield return memberSymbol;
 			}
 
+			// Constructors are not inherited: a base type's ctor must not satisfy a derived type's.
 			if (
-				symbol?.BaseType != null
+				name != WellKnownMemberNames.InstanceConstructorName
+				&& symbol?.BaseType != null
 				&& !SymbolEqualityComparer.Default.Equals(symbol.BaseType, _iOSBaseSymbol)
 				&& !SymbolEqualityComparer.Default.Equals(symbol.BaseType, _tvOSBaseSymbol)
 				&& !SymbolEqualityComparer.Default.Equals(symbol.BaseType, _androidBaseSymbol)
@@ -2397,30 +2443,27 @@ namespace Uno.WinAppSDKSyncGenerator
 			}
 
 			var compilation = await project.GetCompilationAsync();
-			return RunMixinGenerators(compilation, project.ParseOptions as CSharpParseOptions);
+			return RunMemberGenerators(compilation, project.ParseOptions as CSharpParseOptions);
 		}
 
-		private static ISourceGenerator[] _mixinGenerators;
+		private const string MixinGeneratorsNamespace = "Uno.UI.SourceGenerators.Mixins";
+
+		private static ISourceGenerator[] _memberGenerators;
 
 		/// <summary>
-		/// Runs the mixin source generators from Uno.UI.SourceGenerators.Internal so the
-		/// members they emit (Border.Background, Popup.IsOpen, etc.) are present in the
-		/// compilation consumed by GetNonGeneratedMembers. Without this, the sync tool
-		/// would re-emit NotImplemented stubs that conflict with the generator output.
+		/// Runs the source generators from Uno.UI.SourceGenerators.Internal that emit members
+		/// (the mixins, e.g. Popup.IsOpen, and [GeneratedDependencyProperty] DPs, e.g. Canvas.LeftProperty)
+		/// so they are present in the compilation consumed by GetNonGeneratedMembers. Without this,
+		/// the sync tool would re-emit NotImplemented stubs that conflict with the generator output.
 		/// </summary>
-		private static Compilation RunMixinGenerators(Compilation compilation, CSharpParseOptions parseOptions)
+		private static Compilation RunMemberGenerators(Compilation compilation, CSharpParseOptions parseOptions)
 		{
 			if (compilation is not CSharpCompilation)
 			{
 				return compilation;
 			}
 
-			var generators = _mixinGenerators ??= LoadMixinGenerators();
-			if (generators.Length == 0)
-			{
-				return compilation;
-			}
-
+			var generators = _memberGenerators ??= LoadMemberGenerators();
 			var driver = CSharpGeneratorDriver.Create(generators, parseOptions: parseOptions);
 			driver.RunGeneratorsAndUpdateCompilation(compilation, out var updatedCompilation, out var diagnostics);
 
@@ -2428,23 +2471,26 @@ namespace Uno.WinAppSDKSyncGenerator
 			{
 				if (diagnostic.Severity >= DiagnosticSeverity.Warning)
 				{
-					Console.WriteLine($"[mixin] {diagnostic}");
+					Console.WriteLine($"[generator] {diagnostic}");
 				}
 			}
 
 			return updatedCompilation;
 		}
 
-		private static ISourceGenerator[] LoadMixinGenerators()
+		private static ISourceGenerator[] LoadMemberGenerators()
 		{
-			// Pull the generator assembly via a known type. Uno.UI.SourceGenerators.Internal
-			// is referenced from Uno.WinAppSDKSyncGenerator.csproj so this type is resolvable.
-			var mixinAssembly = Assembly.Load("Uno.UI.SourceGenerators.Internal");
+			// Referenced at compile time, so renaming or moving the generator breaks this build rather than the stubs.
+			var dependencyPropertyGeneratorType = typeof(global::Uno.UI.SourceGenerators.DependencyObject.DependencyPropertyGenerator);
 
 			var generators = new List<ISourceGenerator>();
-			foreach (var type in mixinAssembly.GetTypes())
+			var hasDependencyPropertyGenerator = false;
+			var hasMixinGenerator = false;
+			foreach (var type in dependencyPropertyGeneratorType.Assembly.GetTypes())
 			{
-				if (type.Namespace != "Uno.UI.SourceGenerators.Mixins")
+				// The assembly also contains generators that must not run here (e.g. TSBindingsGenerator).
+				var isDependencyPropertyGenerator = type == dependencyPropertyGeneratorType;
+				if (type.Namespace != MixinGeneratorsNamespace && !isDependencyPropertyGenerator)
 				{
 					continue;
 				}
@@ -2463,6 +2509,24 @@ namespace Uno.WinAppSDKSyncGenerator
 				{
 					generators.Add(sourceGen);
 				}
+				else
+				{
+					continue;
+				}
+
+				hasDependencyPropertyGenerator |= isDependencyPropertyGenerator;
+				hasMixinGenerator |= !isDependencyPropertyGenerator;
+			}
+
+			// Without them, every generated member looks undeclared and would be stubbed again, which breaks Uno.UI.
+			if (!hasDependencyPropertyGenerator)
+			{
+				throw new InvalidOperationException($"The source generator '{dependencyPropertyGeneratorType.FullName}' could not be loaded from '{dependencyPropertyGeneratorType.Assembly.Location}'.");
+			}
+
+			if (!hasMixinGenerator)
+			{
+				throw new InvalidOperationException($"No source generator was found in the '{MixinGeneratorsNamespace}' namespace of '{dependencyPropertyGeneratorType.Assembly.Location}'.");
 			}
 
 			return generators.ToArray();

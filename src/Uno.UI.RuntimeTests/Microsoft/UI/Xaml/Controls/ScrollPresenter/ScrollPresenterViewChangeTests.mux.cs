@@ -35,7 +35,7 @@ partial class ScrollPresenterTests : MUXApiTestBase
 		ZoomFactorChangeByZoomFactorChange,
 	}
 
-	private const int c_MaxWaitDuration = 5000;
+	private const int c_MaxWaitDuration = 10000; // UNO: 5000 upstream, too short for a software-rendered emulator
 	private const int c_MaxStockOffsetsChangeDuration = 1000;
 	private const int c_MaxStockZoomFactorChangeDuration = 1000;
 
@@ -43,7 +43,6 @@ partial class ScrollPresenterTests : MUXApiTestBase
 
 	[TestMethod]
 	[TestProperty("Description", "Changes ScrollPresenter offsets using ScrollTo, ScrollBy, AddScrollVelocity and AnimationMode/SnapPointsMode enum values.")]
-	[Ignore("ScrollingAnimationMode.Enabled requires InteractionTracker's CustomAnimation state")]
 	public async Task BasicOffsetChanges()
 	{
 		ScrollPresenter scrollPresenter = null;
@@ -60,39 +59,51 @@ partial class ScrollPresenterTests : MUXApiTestBase
 
 		await WaitForEvent("Waiting for Loaded event", scrollPresenterLoadedEvent);
 
-		// Jump to absolute offsets
-		await ScrollTo(scrollPresenter, 11.0, 22.0, ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Ignore);
-		await ScrollTo(scrollPresenter, 22.0, 11.0, ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore, hookViewChanged: false, isAnimationsEnabledOverride: false);
+		// UNO: a 22px animated scroll lasts 110ms by default, which one slow frame (macOS WebGPU CI) skips
+		// entirely, landing on the final offset with a single ViewChanged. Stretch the shortest animations.
+		ScrollPresenterTestHooks.GetOffsetsChangeVelocityParameters(out var msPerUnit, out var minMs, out var maxMs);
+		ScrollPresenterTestHooks.SetOffsetsChangeVelocityParameters(msPerUnit, 500, maxMs);
 
-		// Jump to relative offsets
-		await ScrollBy(scrollPresenter, -4.0, 15.0, ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Ignore, hookViewChanged: false);
-		await ScrollBy(scrollPresenter, 15.0, 4.0, ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore, hookViewChanged: false, isAnimationsEnabledOverride: false);
+		try
+		{
+			// Jump to absolute offsets
+			await ScrollTo(scrollPresenter, 11.0, 22.0, ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Ignore);
+			await ScrollTo(scrollPresenter, 22.0, 11.0, ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore, hookViewChanged: false, isAnimationsEnabledOverride: false);
 
-		// Animate to absolute offsets
-		await ScrollTo(scrollPresenter, 55.0, 25.0, ScrollingAnimationMode.Enabled, ScrollingSnapPointsMode.Ignore, hookViewChanged: false);
-		await ScrollTo(scrollPresenter, 5.0, 75.0, ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore, hookViewChanged: false, isAnimationsEnabledOverride: true);
+			// Jump to relative offsets
+			await ScrollBy(scrollPresenter, -4.0, 15.0, ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Ignore, hookViewChanged: false);
+			await ScrollBy(scrollPresenter, 15.0, 4.0, ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore, hookViewChanged: false, isAnimationsEnabledOverride: false);
 
-		// Jump or animate to absolute offsets based on UISettings.AnimationsEnabled
-		await ScrollTo(scrollPresenter, 55.0, 25.0, ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore, hookViewChanged: false);
+			// Animate to absolute offsets
+			await ScrollTo(scrollPresenter, 55.0, 25.0, ScrollingAnimationMode.Enabled, ScrollingSnapPointsMode.Ignore, hookViewChanged: false);
+			await ScrollTo(scrollPresenter, 5.0, 75.0, ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore, hookViewChanged: false, isAnimationsEnabledOverride: true);
 
-		// Animate to relative offsets
-		await ScrollBy(scrollPresenter, 700.0, -8.0, ScrollingAnimationMode.Enabled, ScrollingSnapPointsMode.Ignore, hookViewChanged: false);
-		await ScrollBy(scrollPresenter, -80.0, 200.0, ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore, hookViewChanged: false, isAnimationsEnabledOverride: true);
+			// Jump or animate to absolute offsets based on UISettings.AnimationsEnabled
+			await ScrollTo(scrollPresenter, 55.0, 25.0, ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore, hookViewChanged: false);
 
-		// Jump or animate to relative offsets based on UISettings.AnimationsEnabled
-		await ScrollBy(scrollPresenter, 80.0, -200.0, ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore, hookViewChanged: false);
+			// Animate to relative offsets
+			await ScrollBy(scrollPresenter, 700.0, -8.0, ScrollingAnimationMode.Enabled, ScrollingSnapPointsMode.Ignore, hookViewChanged: false);
+			await ScrollBy(scrollPresenter, -80.0, 200.0, ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore, hookViewChanged: false, isAnimationsEnabledOverride: true);
 
-		// Flick with additional offsets velocity
-		await AddScrollVelocity(scrollPresenter, horizontalVelocity: -65.0f, verticalVelocity: 80.0f, horizontalInertiaDecayRate: null, verticalInertiaDecayRate: null, hookViewChanged: false);
+			// Jump or animate to relative offsets based on UISettings.AnimationsEnabled
+			await ScrollBy(scrollPresenter, 80.0, -200.0, ScrollingAnimationMode.Auto, ScrollingSnapPointsMode.Ignore, hookViewChanged: false);
 
-		// Flick with additional offsets velocity and custom scroll inertia decay rate
-		await AddScrollVelocity(scrollPresenter, horizontalVelocity: 65.0f, verticalVelocity: -80.0f, horizontalInertiaDecayRate: 0.7f, verticalInertiaDecayRate: 0.8f, hookViewChanged: false);
+			// Flick with additional offsets velocity
+			await AddScrollVelocity(scrollPresenter, horizontalVelocity: -65.0f, verticalVelocity: 80.0f, horizontalInertiaDecayRate: null, verticalInertiaDecayRate: null, hookViewChanged: false);
 
-		// Do it all again while respecting snap points
-		await ScrollTo(scrollPresenter, 11.0, 22.0, ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Default, hookViewChanged: false);
-		await ScrollBy(scrollPresenter, -4.0, 15.0, ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Default, hookViewChanged: false);
-		await ScrollTo(scrollPresenter, 55.0, 25.0, ScrollingAnimationMode.Enabled, ScrollingSnapPointsMode.Default, hookViewChanged: false);
-		await ScrollBy(scrollPresenter, 700.0, -8.0, ScrollingAnimationMode.Enabled, ScrollingSnapPointsMode.Default, hookViewChanged: false);
+			// Flick with additional offsets velocity and custom scroll inertia decay rate
+			await AddScrollVelocity(scrollPresenter, horizontalVelocity: 65.0f, verticalVelocity: -80.0f, horizontalInertiaDecayRate: 0.7f, verticalInertiaDecayRate: 0.8f, hookViewChanged: false);
+
+			// Do it all again while respecting snap points
+			await ScrollTo(scrollPresenter, 11.0, 22.0, ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Default, hookViewChanged: false);
+			await ScrollBy(scrollPresenter, -4.0, 15.0, ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Default, hookViewChanged: false);
+			await ScrollTo(scrollPresenter, 55.0, 25.0, ScrollingAnimationMode.Enabled, ScrollingSnapPointsMode.Default, hookViewChanged: false);
+			await ScrollBy(scrollPresenter, 700.0, -8.0, ScrollingAnimationMode.Enabled, ScrollingSnapPointsMode.Default, hookViewChanged: false);
+		}
+		finally
+		{
+			ScrollPresenterTestHooks.SetOffsetsChangeVelocityParameters(msPerUnit, minMs, maxMs);
+		}
 	}
 
 	[TestMethod]
@@ -303,7 +314,6 @@ partial class ScrollPresenterTests : MUXApiTestBase
 
 	[TestMethod]
 	[TestProperty("Description", "Cancels an animated offsets change.")]
-	[Ignore("ScrollingAnimationMode.Enabled requires InteractionTracker's CustomAnimation state")]
 	public async Task BasicOffsetsChangeCancelation()
 	{
 		ScrollPresenter scrollPresenter = null;
@@ -511,7 +521,6 @@ partial class ScrollPresenterTests : MUXApiTestBase
 
 	[TestMethod]
 	[TestProperty("Description", "Performs an animated offsets change with an overridden duration.")]
-	[Ignore("ScrollingAnimationMode.Enabled requires InteractionTracker's CustomAnimation state")]
 	public async Task OffsetsChangeWithCustomDuration()
 	{
 		//using (PrivateLoggingHelper privateLoggingHelper = new PrivateLoggingHelper("ScrollPresenter"))
@@ -701,7 +710,6 @@ partial class ScrollPresenterTests : MUXApiTestBase
 
 	[TestMethod]
 	[TestProperty("Description", "Interrupts an animated offsets change with another one.")]
-	[Ignore("ScrollingAnimationMode.Enabled requires InteractionTracker's CustomAnimation state")]
 	public async Task InterruptOffsetsChangeWithOffsetsChange()
 	{
 		await InterruptViewChange(ViewChangeInterruptionKind.OffsetsChangeByOffsetsChange);
@@ -1329,7 +1337,6 @@ partial class ScrollPresenterTests : MUXApiTestBase
 
 	[TestMethod]
 	[TestProperty("Description", "Requests an animated offsets change before loading scrollPresenter.")]
-	[Ignore("ScrollingAnimationMode.Enabled requires InteractionTracker's CustomAnimation state")]
 	public async Task AnimateOffsetsBeforeLoading()
 	{
 		await ChangeOffsetsBeforeLoading(true /*animate*/);

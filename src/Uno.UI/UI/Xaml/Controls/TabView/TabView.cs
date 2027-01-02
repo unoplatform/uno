@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference TabView.cpp, tag winui3/release/2.5.1, commit ba3a8d59e
+// MUX Reference TabView.cpp
 
 #pragma warning disable 105 // remove when moving to WinUI tree
 
@@ -102,6 +102,7 @@ public partial class TabView : Control
 	{
 		base.OnApplyTemplate();
 
+		var oldListView = m_listView;
 		UnhookEventsAndClearFields();
 
 		m_isItemBeingDragged = false;
@@ -208,6 +209,13 @@ public partial class TabView : Control
 			return listView;
 		}
 		m_listView = GetListView();
+
+		// Uno specific: OnListViewLoaded hands the tabs to the new template's list while the old one still shows them; the old
+		// list lets go of them first, as WinUI's would once its template is freed.
+		if (oldListView is not null && !ReferenceEquals(oldListView, m_listView))
+		{
+			ReleaseTabs(oldListView);
+		}
 
 		Button GetAddButton()
 		{
@@ -580,6 +588,30 @@ public partial class TabView : Control
 	private void OnUnloaded(object sender, RoutedEventArgs e)
 	{
 		UpdateTabViewWithTearOutList();
+	}
+
+	private static void ReleaseTabs(ListView oldListView)
+	{
+		foreach (var item in oldListView.Items)
+		{
+			if (item is UIElement tab && IsShownBy(tab, oldListView))
+			{
+				tab.RemoveFromParentElement();
+			}
+		}
+
+		static bool IsShownBy(UIElement element, UIElement ancestor)
+		{
+			for (var parent = element.GetParentElement(); parent is not null; parent = parent.GetParentElement())
+			{
+				if (ReferenceEquals(parent, ancestor))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
 	}
 
 	private void OnListViewLoaded(object sender, RoutedEventArgs args)
@@ -1257,7 +1289,9 @@ public partial class TabView : Control
 			if (addButtonColumn != null)
 			{
 				var addButtonColumnWidth = addButtonColumn.ActualWidth;
-				if (addButtonColumn.ActualWidth == 0 && m_addButton?.Visibility == Visibility.Visible && m_previousAvailableSize.Width > 0)
+				// IsAddTabButtonVisible is bound to the Visibility of the Border around the button in the
+				// template, not to the button itself, so the property has to be checked here as well.
+				if (addButtonColumn.ActualWidth == 0 && IsAddTabButtonVisible && m_addButton?.Visibility == Visibility.Visible && m_previousAvailableSize.Width > 0)
 				{
 					// Uno workaround: We may arrive here before the AddButton has been measured, and if there are enough tabs to take
 					// all the space, the Grid will not assign any to the button. As a workaround we measure the button directly and use

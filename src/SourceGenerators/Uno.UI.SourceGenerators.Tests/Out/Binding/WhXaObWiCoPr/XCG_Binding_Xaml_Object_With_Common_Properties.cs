@@ -29,9 +29,9 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls
 	partial class Binding_Xaml_Object_With_Common_Properties : global::Microsoft.UI.Xaml.Controls.Page
 	{
 		[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-		private const string __baseUri_prefix_Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bf = "ms-appx:///TestProject/";
+		private const string __baseUri_prefix_Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9db = "ms-appx:///TestProject/";
 		[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-		private const string __baseUri_Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bf = "ms-appx:///TestProject/0/Binding_Xaml_Object_With_Common_Properties.xaml";
+		private const string __baseUri_Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9db = "ms-appx:///TestProject/0/Binding_Xaml_Object_With_Common_Properties.xaml";
 		private global::Microsoft.UI.Xaml.NameScope __nameScope = new global::Microsoft.UI.Xaml.NameScope();
 		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Generated code")]
 		[global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Generated code")]
@@ -62,10 +62,10 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls
 							{
 								IsParsing = true,
 								Name = "topLevel",
-								Tag = @"42",
+								Tag = "42",
 								// Source Binding_Xaml_Object_With_Common_Properties.xaml (Line 14:10)
 							}
-							.Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bf_XamlApply((Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bfXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
+							.Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9db_XamlApply((Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9dbXamlApplyExtensions.XamlApplyHandler0)(__p1 => 
 							{
 							/* _isTopLevelDictionary:False */
 							__that._component_0 = __p1;
@@ -76,31 +76,32 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls
 								global::Microsoft.UI.Xaml.Controls.TextBlock.TextProperty,
 								new Microsoft.UI.Xaml.Data.Binding()
 								{
-									Path = @"Tag",
+									Path = "Tag",
 									ElementName = "topLevel",
 									ElementNameSubject = _topLevelSubject,
 									Converter = (global::Microsoft.UI.Xaml.Data.IValueConverter)global::Uno.UI.ResourceResolverSingleton.Instance.ResolveResourceStatic("Binding_Xaml_Object_With_Common_Properties_Return_Value_Converter", typeof(global::Microsoft.UI.Xaml.Data.IValueConverter), context: global::MyProject.GlobalStaticResources.__ParseContext_),
-									ConverterParameter = @"topLevel",
+									ConverterParameter = "topLevel",
 									ConverterLanguage = "topLevel",
 									UpdateSourceTrigger = global::Microsoft.UI.Xaml.Data.UpdateSourceTrigger.Default,
-									TargetNullValue = @"TargetNullValue",
-									FallbackValue = @"FallbackValue",
+									TargetNullValue = "TargetNullValue",
+									FallbackValue = "FallbackValue",
 									Mode = global::Microsoft.UI.Xaml.Data.BindingMode.OneWay,
 									RelativeSource = new RelativeSource(RelativeSourceMode.None),
-									Source = @"Source",
+									Source = "Source",
 								}
 							);
-							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bf);
+							global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9db);
 							__p1.CreationComplete();
 							}
 							))
 						)
 						,
 					}
+					,
 				}
-				.Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bf_XamlApply((Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bfXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
+				.Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9db_XamlApply((Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9dbXamlApplyExtensions.XamlApplyHandler1)(__p1 => 
 				{
-				global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bf);
+				global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9db);
 				__p1.CreationComplete();
 				}
 				))
@@ -108,17 +109,17 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls
 			;
 			
 			this
-			.Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bf_XamlApply((Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bfXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
+			.Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9db_XamlApply((Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9dbXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
 			{
 			// Source Binding_Xaml_Object_With_Common_Properties.xaml (Line 1:2)
 			
 			// [WARNING] //Project/0/Binding_Xaml_Object_With_Common_Properties.xaml(1,2): Property 'base' does not exist on 'Page', this error was however considered irrelevant by the XamlFileGenerator.
 			}
 			))
-			.Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bf_XamlApply((Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bfXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
+			.Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9db_XamlApply((Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9dbXamlApplyExtensions.XamlApplyHandler2)(__p1 => 
 			{
 			// Class Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls.Binding_Xaml_Object_With_Common_Properties
-			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bf);
+			global::Uno.UI.FrameworkElementHelper.SetBaseUri(__p1, __baseUri_Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9db);
 			__p1.CreationComplete();
 			}
 			))
@@ -191,25 +192,25 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Data.BindingTests.Controls
 }
 namespace MyProject
 {
-	static class Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bfXamlApplyExtensions
+	static class Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9dbXamlApplyExtensions
 	{
 		public delegate void XamlApplyHandler0(global::Microsoft.UI.Xaml.Controls.TextBlock instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.TextBlock Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bf_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, XamlApplyHandler0 handler)
+		public static global::Microsoft.UI.Xaml.Controls.TextBlock Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9db_XamlApply(this global::Microsoft.UI.Xaml.Controls.TextBlock instance, XamlApplyHandler0 handler)
 		{
 			handler(instance);
 			return instance;
 		}
 		public delegate void XamlApplyHandler1(global::Microsoft.UI.Xaml.Controls.Grid instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.Grid Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bf_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyHandler1 handler)
+		public static global::Microsoft.UI.Xaml.Controls.Grid Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9db_XamlApply(this global::Microsoft.UI.Xaml.Controls.Grid instance, XamlApplyHandler1 handler)
 		{
 			handler(instance);
 			return instance;
 		}
 		public delegate void XamlApplyHandler2(global::Microsoft.UI.Xaml.Controls.Page instance);
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public static global::Microsoft.UI.Xaml.Controls.Page Binding_Xaml_Object_With_Common_Properties_32c9951cc1e205007e0c313480b9e8bf_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyHandler2 handler)
+		public static global::Microsoft.UI.Xaml.Controls.Page Binding_Xaml_Object_With_Common_Properties_32a19ebad8b6954ee67543ecc79ea9db_XamlApply(this global::Microsoft.UI.Xaml.Controls.Page instance, XamlApplyHandler2 handler)
 		{
 			handler(instance);
 			return instance;

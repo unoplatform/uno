@@ -61,6 +61,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Rendered_At_Progress_Zero()
 	{
@@ -109,6 +110,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Hosted_In_AnimatedVisualPlayer()
 	{
@@ -151,6 +153,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Player_Smaller_Than_Natural_Size()
 	{
@@ -200,6 +203,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Inside_Button()
 	{
@@ -245,6 +249,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_SetProgress_Updates_Visual()
 	{
@@ -295,6 +300,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Foreground_Changes_Color_Updates()
 	{
@@ -350,7 +356,7 @@ public class Given_AnimatedBackVisualSource
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ExpressionAnimation_References_PropertySet()
 	{
 		// End-to-end check: an ExpressionAnimation referencing `_.Progress` should re-evaluate
@@ -386,6 +392,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_PlayAsync_Renders_Final_State()
 	{
@@ -559,7 +566,7 @@ public class Given_AnimatedBackVisualSource
 		await TestServices.WindowHelper.WaitForIdle();
 		await TestServices.WindowHelper.WaitForIdle();
 
-		var rotateShape = WalkForSpriteShape(ElementCompositionPreview.GetElementVisual(icon));
+		var rotateShape = WalkForSpriteShape(GetAnimatedRootVisual(icon));
 		Assert.IsNotNull(rotateShape, "Should have located the chevron's rotated SpriteShape under the AnimatedIcon.");
 
 		var collapsedRotation = rotateShape.RotationAngleInDegrees;
@@ -567,10 +574,8 @@ public class Given_AnimatedBackVisualSource
 		icon.SetValue(AnimatedIcon.StateProperty, "NormalOn");
 
 		// Lottie source duration is ~2.6s; the NormalOffToNormalOn segment is ~11% of that ≈ 310ms.
-		// 1500ms is comfortably more than enough for the play (and the deferred Completed event)
-		// to settle.
-		await Task.Delay(TimeSpan.FromMilliseconds(1500));
-		await TestServices.WindowHelper.WaitForIdle();
+		// Wait for the play to land rather than for a fixed time: a software-rendered frame can take most of a second.
+		await TestServices.WindowHelper.WaitFor(() => MathF.Abs(rotateShape.RotationAngleInDegrees - 180f) < 5f, timeoutMS: 5000);
 		await TestServices.WindowHelper.WaitForIdle();
 
 		var expandedRotation = rotateShape.RotationAngleInDegrees;
@@ -603,7 +608,7 @@ public class Given_AnimatedBackVisualSource
 		AnimatedIcon chevron = FindAnimatedIcon(expander);
 		Assert.IsNotNull(chevron, "Should have located the AnimatedIcon chevron in the Expander template.");
 
-		var rotateShape = WalkForSpriteShape(ElementCompositionPreview.GetElementVisual(chevron));
+		var rotateShape = WalkForSpriteShape(GetAnimatedRootVisual(chevron));
 		Assert.IsNotNull(rotateShape, "Should have located the chevron's rotated SpriteShape.");
 
 		var collapsedRotation = rotateShape.RotationAngleInDegrees;
@@ -673,7 +678,7 @@ public class Given_AnimatedBackVisualSource
 		await TestServices.WindowHelper.WaitForIdle();
 		await TestServices.WindowHelper.WaitForIdle();
 
-		var rotateShape = WalkForSpriteShape(ElementCompositionPreview.GetElementVisual(icon));
+		var rotateShape = WalkForSpriteShape(GetAnimatedRootVisual(icon));
 		Assert.IsNotNull(rotateShape);
 
 		// Drive the chevron through the same state transitions a Toggle visual-state machine
@@ -694,6 +699,15 @@ public class Given_AnimatedBackVisualSource
 
 		Assert.IsTrue(MathF.Abs(finalRotation - 180f) < 5f,
 			$"After rapid state transitions ending at NormalOn, chevron rotation should be ~180°. final={finalRotation}.");
+	}
+
+	// The icon's root panel also holds the collapsed Path WinUI's AnimatedIcon inherits from PathIcon,
+	// so start from the animated visual hosted on that panel.
+	private static Visual GetAnimatedRootVisual(AnimatedIcon icon)
+	{
+		var panel = (Panel)VisualTreeHelper.GetChild(icon, 0);
+		var elementVisuals = panel.Children.Select(ElementCompositionPreview.GetElementVisual).ToHashSet();
+		return ((ContainerVisual)ElementCompositionPreview.GetElementVisual(panel)).Children.First(v => !elementVisuals.Contains(v));
 	}
 
 	private static CompositionSpriteShape WalkForSpriteShape(Visual v)
@@ -723,6 +737,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_ChevronUpDownSmall_Strokes_With_Default_Thickness()
 	{
@@ -770,6 +785,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_AnimatedIcon_State_Changes_Plays_Animation()
 	{
@@ -901,6 +917,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_PlayAsync_From_Button_Click()
 	{
@@ -1035,6 +1052,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_ContainerShape_Renders_Children()
 	{

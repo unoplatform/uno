@@ -75,6 +75,7 @@ namespace Windows.UI.Input
 			private ManipulationStatus _status = ManipulationStatus.Starting;
 			private Points _origins;
 			private Points _currents;
+			private readonly Point _originTapRangePosition;
 			private (ushort onStart, ushort current) _contacts;
 			private ManipulationCommit _head = new(ManipulationDelta.Empty, default, 0);
 
@@ -96,6 +97,12 @@ namespace Windows.UI.Input
 			/// Gets the inertia processor if the manipulation is in the inertia state.
 			/// </summary>
 			public InertiaProcessor? Inertia => _inertia;
+
+			/// <summary>
+			/// Timestamp (in microseconds) of the pointer samples behind the update being raised.
+			/// This is input time, unlike a clock read taken while dispatching the event on the UI thread.
+			/// </summary>
+			internal ulong CurrentTimestampInMicroseconds => _head.Timestamp;
 
 			public GestureSettings Settings => _settings;
 			public bool IsTranslateXEnabled => _isTranslateXEnabled;
@@ -144,6 +151,7 @@ namespace Windows.UI.Input
 				_deviceType = (PointerDeviceType)pointer1.PointerDevice.PointerDeviceType;
 
 				_origins = _currents = pointer1;
+				_originTapRangePosition = recognizer.GetTapRangePosition(pointer1);
 				_contacts = (0, 1);
 
 				switch (_deviceType)
@@ -426,6 +434,7 @@ namespace Windows.UI.Input
 						break;
 
 					case ManipulationStatus.Started when pointerAdded:
+					case ManipulationStatus.Started when _recognizer.ReportsUnquantizedDeltas:
 					case ManipulationStatus.Started when changeSet.Delta.IsSignificant(_deltaThresholds):
 					case ManipulationStatus.Inertia: // No IsSignificant check for inertia, we prefer smooth animations!
 						CommitChanges(changeSet);
@@ -690,7 +699,7 @@ namespace Windows.UI.Input
 				//		 those thresholds are lower than a Tap, which does not match the UWP behavior.
 				var down = _origins.Pointer1;
 				var current = _currents.Pointer1;
-				var isOutOfRange = IsOutOfTapRange(down.Position, current.Position);
+				var isOutOfRange = IsOutOfTapRange(_originTapRangePosition, _recognizer.GetTapRangePosition(current));
 
 				switch (_deviceType)
 				{

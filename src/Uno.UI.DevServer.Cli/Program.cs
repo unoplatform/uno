@@ -7,6 +7,7 @@ using Uno.UI.DevServer.Cli.Helpers;
 using Uno.UI.DevServer.Cli.Logging;
 using Uno.UI.DevServer.Cli.Mcp;
 using Uno.UI.DevServer.Cli.Mcp.Setup;
+using Uno.UI.RemoteControl.Host;
 
 namespace Uno.UI.DevServer.Cli;
 
@@ -14,8 +15,21 @@ internal class Program
 {
 	private static async Task<int> Main(string[] args)
 	{
+		// See PlatformToken: only the host this CLI starts, and the settings app running an account command, get it back.
+		if (!PlatformToken.TryCapture())
+		{
+			await Console.Error.WriteLineAsync(PlatformToken.NotATokenMessage);
+			return 1;
+		}
+
 		if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
 		{
+			if (IsAppCommand(args))
+			{
+				Console.WriteLine(AppCommandHandler.HelpText);
+				return 0;
+			}
+
 			Console.WriteLine("Usage: dnx -y uno.devserver [options] [command]");
 			Console.WriteLine();
 			Console.WriteLine("Global options:");
@@ -23,6 +37,7 @@ internal class Program
 			WriteOption("--log-level, -l <level>", "Set the log level (Trace, Debug, Information, Warning, Error, Critical, None). Default is Information.");
 			WriteOption("--file-log, -fl <path>", "Enable file logging to the provided file path (supports {Date} token). Required path argument.");
 			WriteOption("--solution-dir <path>", "Explicit solution root when priming tools without client-provided roots");
+			WriteOption("--solution <path>", "The .sln/.slnx to work with, wherever it is; takes precedence over --solution-dir. start, stop, disco and health use its workspace; MCP mode serves it (uno_app_select_solution can change it)");
 			Console.WriteLine();
 			Console.WriteLine("Disco options:");
 			WriteOption("--json", "Emit JSON output");
@@ -40,6 +55,21 @@ internal class Program
 			WriteCommand("list", "List active DevServer instances");
 			WriteCommand("disco", "Discover environment and SDK details");
 			WriteCommand("health", "Report Uno DevServer health for the current workspace");
+			Console.WriteLine();
+			Console.WriteLine("App commands (call one App MCP tool from a shell, with an exit code; starts the DevServer when needed):");
+			WriteCommand("app --help", "Full reference: verbs, parameters, exit codes, examples");
+			WriteCommand("app tools", "List the tools the DevServer offers and their verbs (--json for the parameter schemas)");
+			WriteCommand("app <verb|tool> [--param value]... [--json] [--out <file>] [--no-start]", "Verbs: start, close, restart, info, wait, hot-reload-status, screenshot, tree, find, assert, invoke, action, click, key, type, datacontext, memory, diag");
+			Console.WriteLine();
+			Console.WriteLine("Account commands (run by the Uno Platform settings app):");
+			WriteCommand("login [--headless]", "Sign in; --headless signs in through the browser without opening the app");
+			WriteCommand("login --with-token", "Sign this machine in with a personal access token read from standard input; exits 7 when the settings app is too old for tokens");
+			WriteCommand("logout", "Sign out and revoke the access token");
+			WriteCommand("status", "Report which user is signed in, and against what");
+			WriteCommand("token create [--name <name>] [--expires 7d|30d|90d|1y|yyyy-MM-dd|never]", "Create a personal access token and write it to standard output; exits 7 when the settings app is too old for tokens");
+			Console.WriteLine();
+			Console.WriteLine("Environment:");
+			WriteOption("UNO_PLATFORM_TOKEN", "A personal access token to sign in with instead of the machine's saved sign-in. With it, start and app exit 7 when the host or licensing add-in is too old for tokens. With or without it, they exit 8 when the DevServer runs with a different sign-in");
 			Console.WriteLine();
 			Console.WriteLine("MCP setup commands:");
 			WriteCommand("mcp serve", "Start the MCP STDIO proxy (alias: --mcp-app)");
@@ -81,7 +111,8 @@ internal class Program
 		// structured output (e.g. `disco --json`, `health --json`). The default
 		// LogToStandardErrorThreshold is LogLevel.None, which would send everything
 		// (including errors) to stdout and corrupt JSON output.
-		var isMcpMode = IsMcpMode(args);
+		// `app` prints the tool result and `token create` the token on stdout, so their logs go to stderr too.
+		var logsToStderr = KeepsStdoutForData(args);
 
 		var services = new ServiceCollection();
 		services.AddLogging(builder =>
@@ -89,7 +120,7 @@ internal class Program
 			builder.AddConsole(options =>
 			{
 				options.FormatterName = "clean";
-				options.LogToStandardErrorThreshold = isMcpMode ? LogLevel.Trace : LogLevel.Error;
+				options.LogToStandardErrorThreshold = logsToStderr ? LogLevel.Trace : LogLevel.Error;
 			});
 			builder.AddConsoleFormatter<CleanConsoleFormatter, ConsoleFormatterOptions>();
 
@@ -176,6 +207,19 @@ internal class Program
 		}
 		return null;
 	}
+
+	internal static bool IsAppCommand(string[] args)
+		=> AppCommandHandler.AppVerbIndex(args) >= 0;
+
+	/// <summary>The index of an account command's verb (login, logout, status, token), after any global options; -1 otherwise.</summary>
+	internal static int SettingsVerbIndex(string[] args)
+		=> AppCommandHandler.CommandIndex(args) is var i and >= 0 && SettingsCommand.IsSettingsVerb(args[i]) ? i : -1;
+
+	/// <summary>
+	/// Commands whose standard output is data (MCP messages, a tool result, a token), so every log goes to standard error.
+	/// </summary>
+	internal static bool KeepsStdoutForData(string[] args)
+		=> IsMcpMode(args) || IsAppCommand(args) || SettingsVerbIndex(args) >= 0;
 
 	internal static bool IsMcpMode(string[] args)
 	{

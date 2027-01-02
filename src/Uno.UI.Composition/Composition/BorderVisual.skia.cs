@@ -25,9 +25,10 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 	// State set and used inside the class
 	private bool _borderPathValid;
 	private bool _backgroundPathValid;
+	private bool _isRebuildingPaths;
 	private CompositionSpriteShape? _backgroundShape; // Never null after _backgroundBrush is set
 	private CompositionSpriteShape? _borderShape; // Never null after _borderBrush is set
-	private CompositionClip? _backgroundClip;
+	private RectangleClip? _backgroundClip;
 	private RoundRectangle? _borderPathOuterRect;
 	// The pre-painting round-rect geometry, keyed on the round rect it was built from.
 	private (RoundRectangle rect, IGeometry geometry)? _prePaintingRoundRect;
@@ -74,6 +75,13 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 
 	private protected override void OnPropertyChangedCore(string? propertyName, bool isSubPropertyChange)
 	{
+		// The paths are rebuilt lazily, often mid-render, from inputs whose change already invalidated this visual.
+		// Raising it again would drop the ancestors' cached children pictures and request a frame for nothing.
+		if (_isRebuildingPaths)
+		{
+			return;
+		}
+
 		// Call base implementation - Visual calls Compositor.InvalidateRender().
 		base.OnPropertyChangedCore(propertyName, isSubPropertyChange);
 
@@ -130,12 +138,21 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 
 		if (_backgroundShape is { } backgroundShape)
 		{
-			session.Session.Save();
-			// it's necessary to clip the background because not all backgrounds are simple rounded rectangles with a solid color.
-			// E.g. effect brushes will draw outside the intended area if they're not clipped.
-			_backgroundClip?.ApplyClip(this, session.Session);
+			// It's necessary to clip the background because not all backgrounds are simple rounded rectangles with a solid
+			// color: e.g. effect brushes would draw outside the intended area. A solid one filled as the very rounded
+			// rect it is clipped to can't, so it skips the clip.
+			var clipped = _backgroundClip is not null
+				&& !(backgroundShape.FillBrush is CompositionColorBrush && backgroundShape.RoundedRectFillHint is not null);
+			if (clipped)
+			{
+				session.Session.Save();
+				_backgroundClip!.ApplyClip(this, session.Session);
+			}
 			backgroundShape.Render(in session);
-			session.Session.Restore();
+			if (clipped)
+			{
+				session.Session.Restore();
+			}
 		}
 
 		base.Paint(in session);
@@ -147,7 +164,7 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 	{
 		UpdatePathsAndCornerClip();
 		base.ApplyPrePaintingClipping(session);
-		if (_cornerRadius != CornerRadius.None && _borderPathOuterRect is { } rect)
+		if (_cornerRadius != default(CornerRadius) && _borderPathOuterRect is { } rect)
 		{
 			session.ClipRoundRect(rect);
 		}
@@ -160,7 +177,7 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 		UpdatePathsAndCornerClip();
 
 		var baseClip = base.GetPrePaintingClipping();
-		if (_cornerRadius != CornerRadius.None && _borderPathOuterRect is { } rect)
+		if (_cornerRadius != default(CornerRadius) && _borderPathOuterRect is { } rect)
 		{
 			// Not rebuilt per frame: this runs for every rounded border on every frame.
 			var roundRect = GetOrBuildPrePaintingRoundRectGeometry(rect);
@@ -207,10 +224,19 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 			return;
 		}
 
-		// clear old state
-		_childClipCausedByCornerRadius = null;
-		_backgroundClip = null;
+		_isRebuildingPaths = true;
+		try
+		{
+			RebuildPathsAndCornerClip();
+		}
+		finally
+		{
+			_isRebuildingPaths = false;
+		}
+	}
 
+	private void RebuildPathsAndCornerClip()
+	{
 		var borderLeft = (float)_borderThickness.Left;
 		var borderTop = (float)_borderThickness.Top;
 		var innerWidth = (float)Math.Max(0, Size.X - (_borderThickness.Left + _borderThickness.Right));
@@ -327,23 +353,33 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 		//         a non-empty CornerRadius will clip the child(ren). This matches WinUI even though it's not intuitive.
 		if (!fullCornerRadius.IsEmpty)
 		{
-			_childClipCausedByCornerRadius = Compositor.CreateRectangleClip(
-				(float)innerArea.Left, (float)innerArea.Top, (float)innerArea.Right, (float)innerArea.Bottom,
-				fullCornerRadius.Inner.TopLeft, fullCornerRadius.Inner.TopRight, fullCornerRadius.Inner.BottomRight, fullCornerRadius.Inner.BottomLeft);
-
-			if (_useInnerBorderBoundsAsAreaForBackground)
-			{
-				_backgroundClip = Compositor.CreateRectangleClip(
-					(float)innerArea.Left, (float)innerArea.Top, (float)innerArea.Right, (float)innerArea.Bottom,
-					fullCornerRadius.Inner.TopLeft, fullCornerRadius.Inner.TopRight, fullCornerRadius.Inner.BottomRight, fullCornerRadius.Inner.BottomLeft);
-			}
-			else
-			{
-				_backgroundClip = Compositor.CreateRectangleClip(
-					(float)outerArea.Left, (float)outerArea.Top, (float)outerArea.Right, (float)outerArea.Bottom,
-					fullCornerRadius.Outer.TopLeft, fullCornerRadius.Outer.TopRight, fullCornerRadius.Outer.BottomRight, fullCornerRadius.Outer.BottomLeft);
-			}
+			_childClipCausedByCornerRadius = SetClip(_childClipCausedByCornerRadius, innerArea, fullCornerRadius.Inner);
+			_backgroundClip = _useInnerBorderBoundsAsAreaForBackground
+				? SetClip(_backgroundClip, innerArea, fullCornerRadius.Inner)
+				: SetClip(_backgroundClip, outerArea, fullCornerRadius.Outer);
 		}
+		else
+		{
+			_childClipCausedByCornerRadius?.Dispose();
+			_childClipCausedByCornerRadius = null;
+			_backgroundClip?.Dispose();
+			_backgroundClip = null;
+		}
+	}
+
+	// The clips are updated in place, so that a resize keeps them and the path each caches for an unchanged shape.
+	private RectangleClip SetClip(RectangleClip? clip, Rect area, NonUniformCornerRadius radii)
+	{
+		clip ??= Compositor.CreateRectangleClip();
+		clip.Left = (float)area.Left;
+		clip.Top = (float)area.Top;
+		clip.Right = (float)area.Right;
+		clip.Bottom = (float)area.Bottom;
+		clip.TopLeftRadius = radii.TopLeft;
+		clip.TopRightRadius = radii.TopRight;
+		clip.BottomRightRadius = radii.BottomRight;
+		clip.BottomLeftRadius = radii.BottomLeft;
+		return clip;
 	}
 
 	private static IGeometry BuildRoundRectGeometry(RoundRectangle roundRect)
@@ -371,6 +407,10 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 	{
 		_prePaintingRoundRect?.geometry.Release();
 		_prePaintingRoundRect = null;
+		_childClipCausedByCornerRadius?.Dispose();
+		_childClipCausedByCornerRadius = null;
+		_backgroundClip?.Dispose();
+		_backgroundClip = null;
 		base.DisposeInternal();
 	}
 
@@ -387,6 +427,43 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 		(BackgroundBrush?.CanPaint() ?? false) ||
 		(BorderBrush?.CanPaint() ?? false) ||
 		base.CanPaint();
+
+	private protected override bool TryBuildPaintedGeometry(out IGeometry? geometry)
+	{
+		geometry = null;
+		UpdatePathsAndCornerClip();
+
+		// The shapes' paths are the ones Paint fills: the (rounded) background and the border ring.
+		if (PaintsBackground() && GetPath(_backgroundShape) is { } background)
+		{
+			geometry = background.Transform(Matrix3x2.CreateTranslation(_backgroundShape!.Offset));
+		}
+
+		if ((_borderBrush?.CanPaint() ?? false) && GetPath(_borderShape) is { } ring)
+		{
+			if (geometry is null)
+			{
+				ring.AddRef();
+				geometry = ring;
+			}
+			else
+			{
+				var union = geometry.Combine(ring, GeometryCombineMode.Union);
+				geometry.Release();
+				geometry = union;
+			}
+		}
+
+		return true;
+
+		static IGeometry? GetPath(CompositionSpriteShape? shape)
+			=> (shape?.Geometry as CompositionPathGeometry)?.Path?.GeometrySource as IGeometry;
+	}
+
+	// A brush transition still fills with colors the target brush doesn't have, e.g. while fading towards Transparent.
+	private bool PaintsBackground()
+		=> _backgroundBrush is not null
+			&& (_backgroundBrush.CanPaint() || (_backgroundShape is { } shape && Compositor.TryGetEffectiveBackgroundColor(shape, out _)));
 
 	// The background fill and border ring both live inside (0, 0, Size.X, Size.Y) by construction.
 	internal override bool PaintsWithinOwnSize => true;
@@ -498,7 +575,7 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 
 	// CompositionPath just holds the reference it is handed, so the geometry behind the outgoing path is this
 	// visual's to release — every rebuild would otherwise abandon one per shape.
-	private static void SetPath(CompositionPathGeometry target, IGeometry? geometry)
+	internal static void SetPath(CompositionPathGeometry target, IGeometry? geometry)
 	{
 		if (target.Path is { GeometrySource: IGeometry previous })
 		{
@@ -508,7 +585,7 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 		target.Path = geometry is null ? null : new CompositionPath((IGeometrySource2D)geometry);
 	}
 
-	private static IGeometry BuildRoundRectPath(Rect rect, NonUniformCornerRadius radii)
+	internal static IGeometry BuildRoundRectPath(Rect rect, NonUniformCornerRadius radii)
 	{
 		var builder = GeometryFactory.Current.CreatePrimitiveGeometryBuilder();
 		if (radii.IsEmpty)
@@ -522,7 +599,7 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 		return builder.Build();
 	}
 
-	private static IGeometry BuildRoundRectRingPath(
+	internal static IGeometry BuildRoundRectRingPath(
 		Rect outerRect,
 		NonUniformCornerRadius outerRadii,
 		Rect innerRect,

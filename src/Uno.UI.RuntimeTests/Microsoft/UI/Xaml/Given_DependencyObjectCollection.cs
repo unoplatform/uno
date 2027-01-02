@@ -18,7 +18,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 public class Given_DependencyObjectCollection
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Add_Multiple_And_Invoke()
 	{
 		DependencyObjectCollection c = new();
@@ -39,14 +39,14 @@ public class Given_DependencyObjectCollection
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Indexer_Get_IndexOutOfRange()
 	{
 		Assert.IsNull(new DependencyObjectCollection()[int.MaxValue]);
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Indexer_Get_NegativeIndex()
 	{
 		Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = new DependencyObjectCollection()[-1]);
@@ -95,7 +95,7 @@ public class Given_DependencyObjectCollection
 	}
 
 	/// <remarks>
-	/// Same collections as <see cref="When_Theme_Changes_Then_Items_In_Collections_Are_Updated"/>, but
+	/// Same collections as <see cref="When_Subtree_Reenters_Tree_Then_Items_In_Collections_Are_Updated"/>, but
 	/// resolved by the Enter walk when the subtree joins the tree with a theme already set.
 	/// </remarks>
 	[TestMethod]

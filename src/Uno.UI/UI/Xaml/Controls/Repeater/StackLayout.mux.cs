@@ -116,6 +116,12 @@ partial class StackLayout
 				{
 					stackState.OnElementSizesReset();
 				}
+#if HAS_UNO
+				else if (ShouldResetExtentOriginForItemsChange(stackState.FlowAlgorithm, args))
+				{
+					stackState.ResetExtentOrigin();
+				}
+#endif
 
 				var flowAlgorithm = stackState.FlowAlgorithm;
 				flowAlgorithm.OnItemsSourceChanged(source, args, context);
@@ -360,10 +366,16 @@ partial class StackLayout
 			SetScrollOrientation(scrollOrientation);
 
 			UpdateIndexBasedLayoutOrientation(orientation);
+#if HAS_UNO
+			InvalidateExtentOrigin();
+#endif
 		}
 		else if (property == SpacingProperty)
 		{
 			m_itemSpacing = (double)args.NewValue;
+#if HAS_UNO
+			InvalidateExtentOrigin();
+#endif
 		}
 
 		InvalidateLayout();
@@ -395,7 +407,7 @@ partial class StackLayout
 
 		if (!stackState.AreElementsMeasuredRegular)
 		{
-			averageElementSize = Math.Round(averageElementSize);
+			averageElementSize = Math.Round(averageElementSize, MidpointRounding.AwayFromZero);
 		}
 
 		return averageElementSize;

@@ -7,7 +7,7 @@ using Windows.System;
 namespace Uno.UI.RuntimeTests.Tests.Windows_System
 {
 	[TestClass]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public class Given_BrowserVirtualKeyHelper
 	{
 		[TestMethod]

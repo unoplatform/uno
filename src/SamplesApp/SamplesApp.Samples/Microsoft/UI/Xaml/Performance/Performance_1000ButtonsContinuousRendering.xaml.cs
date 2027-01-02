@@ -11,7 +11,7 @@ namespace UITests.Windows_UI_Xaml.Performance
 	/// <summary>
 	/// An empty page that can be used on its own or navigated to within a Frame.
 	/// </summary>
-	[Sample("Performance")]
+	[Sample("Performance", IgnoreInSnapshotTests = true)]
 	public sealed partial class Performance_1000ButtonsContinuousRendering : Page
 	{
 		private EventHandler<object> _fpsHandler;

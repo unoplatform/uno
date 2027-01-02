@@ -29,6 +29,8 @@ namespace Uno.Helpers
 			}
 		}
 
+		internal static bool IsInitialized => _resolver is not null || _drawablesLookup is not null;
+
 		/// <summary>
 		/// Returns the Id of the bundled image.
 		/// </summary>
@@ -45,7 +47,7 @@ namespace Uno.Helpers
 		/// <returns>Resource's id</returns>
 		internal static int? FindResourceId(string imageName, bool logFailure = true)
 		{
-			var key = AndroidResourceNameEncoder.Encode(System.IO.Path.GetFileNameWithoutExtension(imageName));
+			var key = AndroidResourceNameEncoder.EncodeDrawableResourceName(System.IO.Path.GetFileName(imageName));
 
 			int id;
 
@@ -84,7 +86,7 @@ namespace Uno.Helpers
 		/// <returns>Resource's id</returns>
 		internal static int? FindResourceIdFromPath(string imagePath, bool logFailure = true)
 		{
-			var key = System.IO.Path.GetFileNameWithoutExtension(AndroidResourceNameEncoder.EncodeDrawablePath(imagePath));
+			var key = AndroidResourceNameEncoder.EncodeDrawableResourceName(imagePath);
 			return FindResourceId(key, logFailure: logFailure);
 		}
 

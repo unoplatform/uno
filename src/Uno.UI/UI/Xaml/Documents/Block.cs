@@ -117,7 +117,7 @@ public partial class Block : TextElement
 			typeof(Thickness),
 			typeof(Block),
 			new FrameworkPropertyMetadata(
-				Thickness.Empty,
+				default(Thickness),
 				propertyChangedCallback: (s, e) => ((Block)s).OnBlockPropertyChanged(),
 				coerceValueCallback: CoerceMargin));
 
@@ -139,6 +139,14 @@ public partial class Block : TextElement
 		if (parent is RichTextBlock richTextBlock)
 		{
 			richTextBlock.InvalidateBlockContent();
+		}
+	}
+
+	internal void InvalidateForeground()
+	{
+		if (GetContainingFrameworkElement() is RichTextBlock richTextBlock)
+		{
+			richTextBlock.InvalidateForeground();
 		}
 	}
 

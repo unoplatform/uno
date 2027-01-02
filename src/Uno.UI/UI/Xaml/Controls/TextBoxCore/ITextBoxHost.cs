@@ -72,6 +72,8 @@ internal interface ITextBoxHost
 
 	bool IsSpellCheckEnabled { get; }
 
+	bool PreventKeyboardDisplayOnProgrammaticFocus { get; }
+
 	/// <summary>
 	/// Whether the hosted value is a password. Replaces the <c>this is PasswordBox</c> tests the shared
 	/// implementation used to carry, and is what suppresses clipboard access and IME composition.
@@ -98,13 +100,6 @@ internal interface ITextBoxHost
 	InputScope InputScope { get; }
 
 	TextAlignment TextAlignment { get; }
-
-	/// <summary>
-	/// Whether <see cref="TextAlignment"/> was set rather than left at its default. The display block
-	/// only adjusts its own alignment when the host has an explicit one; a password box has no such
-	/// property, so it answers <c>false</c> and the adjustment is skipped by construction.
-	/// </summary>
-	bool IsTextAlignmentExplicitlySet { get; }
 
 	CharacterCasing CharacterCasing { get; }
 

@@ -58,7 +58,7 @@ namespace Microsoft.UI.Xaml.Controls
 					// NOTE: There's a case we currently don't support: if the Content is a DependencyObject but *not* a FrameworkElement, then
 					// the DataContext won't get propagated and any bindings won't get updated.
 					FrameworkPropertyMetadataOptions.ValueDoesNotInheritDataContext | FrameworkPropertyMetadataOptions.AffectsMeasure,
-					propertyChangedCallback: (s, e) => ((ContentControl)s)?.OnContentChanged(e.OldValue, e.NewValue)
+					propertyChangedCallback: (s, e) => ((ContentControl)s)?.OnContentPropertyChanged(e.OldValue, e.NewValue)
 				)
 			);
 
@@ -106,6 +106,12 @@ namespace Microsoft.UI.Xaml.Controls
 			);
 		#endregion
 
+		private void OnContentPropertyChanged(object oldContent, object newContent)
+		{
+			InvalidateDefaultVisuals(oldContent, newContent);
+			OnContentChanged(oldContent, newContent);
+		}
+
 		protected virtual void OnContentChanged(object oldContent, object newContent)
 		{
 		}
@@ -126,7 +132,22 @@ namespace Microsoft.UI.Xaml.Controls
 		/// The root of the materialized <see cref="ContentTemplate"/>, reported by the
 		/// <see cref="ContentPresenter"/> of the applied <see cref="Control.Template"/>.
 		/// </summary>
-		public UIElement ContentTemplateRoot { get; internal set; }
+		public UIElement ContentTemplateRoot
+		{
+			get => _contentTemplateRoot;
+			internal set
+			{
+				if (!ReferenceEquals(_contentTemplateRoot, value))
+				{
+					_contentTemplateRoot = value;
+					OnContentTemplateRootChanged();
+				}
+			}
+		}
+
+		private UIElement _contentTemplateRoot;
+
+		private protected virtual void OnContentTemplateRootChanged() { }
 
 		#region Transitions Dependency Property
 

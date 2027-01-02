@@ -18,13 +18,10 @@
     <Project Path="AddIns/Uno.UI.GooglePlay/Uno.UI.GooglePlay.netcoremobile.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
-    <Project Path="AddIns/Uno.UI.Lottie/Uno.UI.Lottie.csproj">
-      <BuildType Solution="Release_NoSamples|*" Project="Release" />
-    </Project>
-    <Project Path="AddIns/Uno.UI.MediaPlayer.Skia.Win32/Uno.UI.MediaPlayer.Skia.Win32.csproj">
+    <Project Path="AddIns/Uno.UI.MediaPlayer.Win32/Uno.UI.MediaPlayer.Win32.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Debug" />
     </Project>
-    <Project Path="AddIns/Uno.UI.MediaPlayer.Skia.X11/Uno.UI.MediaPlayer.Skia.X11.csproj">
+    <Project Path="AddIns/Uno.UI.MediaPlayer.X11/Uno.UI.MediaPlayer.X11.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Debug" />
     </Project>
     <Project Path="AddIns/Uno.UI.MSAL/Uno.UI.MSAL.netcoremobile.csproj">
@@ -39,7 +36,7 @@
     <Project Path="AddIns/Uno.UI.Svg/Uno.UI.Svg.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
-    <Project Path="AddIns/Uno.UI.WebView.Skia.X11/Uno.UI.WebView.Skia.X11.csproj">
+    <Project Path="AddIns/Uno.UI.WebView.X11/Uno.UI.WebView.X11.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Debug" />
     </Project>
     <Project Path="AddIns/Uno.WinUI.Graphics2DSK/Uno.WinUI.Graphics2DSK.Crossruntime.csproj">
@@ -49,6 +46,9 @@
       <BuildType Solution="Release_NoSamples|*" Project="Debug" />
     </Project>
     <Project Path="AddIns/Uno.WinUI.Graphics3DGL/Uno.WinUI.Graphics3DGL.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Debug" />
+    </Project>
+    <Project Path="AddIns/Uno.WinUI.Graphics3DWebGpu/Uno.WinUI.Graphics3DWebGpu.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Debug" />
     </Project>
     <Project Path="AddIns/Uno.WinUI.SpellChecking/Uno.WinUI.SpellChecking.csproj">
@@ -137,13 +137,13 @@
   </Folder>
   <Folder Name="/SamplesApp/UnoIslands/">
     <Project Path="SamplesApp/UnoIslands.Shared/UnoIslands.Shared.shproj" />
-    <Project Path="SamplesApp/UnoIslands.Skia/UnoIslands.Skia.csproj">
+    <Project Path="SamplesApp/UnoIslands/UnoIslands.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
     <Project Path="SamplesApp/UnoIslands.WinForms/UnoIslands.WinForms.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
-    <Project Path="SamplesApp/UnoIslandsSamplesApp.Skia/UnoIslandsSamplesApp.Skia.csproj">
+    <Project Path="SamplesApp/UnoIslandsSamplesApp/UnoIslandsSamplesApp.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
   </Folder>
@@ -164,8 +164,14 @@
       <Platform Solution="*|iPhone" Project="x64" />
       <Platform Solution="*|iPhoneSimulator" Project="x64" />
     </Project>
+    <Project Path="Tools/RichEditBoxUiaClient/RichEditBoxUiaClient.csproj">
+      <Build Project="false" />
+    </Project>
     <Project Path="Uno.NUnitTransformTool/Uno.NUnitTransformTool.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
+    </Project>
+    <Project Path="Uno.NUnitTransformTool.Tests/Uno.NUnitTransformTool.Tests.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Debug" />
     </Project>
     <Project Path="Uno.ReferenceImplComparer/Uno.ReferenceImplComparer.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
@@ -176,6 +182,13 @@
     <Project Path="Uno.UI.TestComparer/Uno.UI.TestComparer.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
       <Build Solution="*|ARM64" Project="false" />
+    </Project>
+    <Project Path="Uno.UI.TestComparer.Tests/Uno.UI.TestComparer.Tests.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Debug" />
+      <Build Solution="*|ARM64" Project="false" />
+    </Project>
+    <Project Path="Uno.UI.Runtime.Wayland.Scanner/Uno.UI.Runtime.Wayland.Scanner.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Debug" />
     </Project>
     <Project Path="Uno.WinAppSDKSyncGenerator.References/Uno.WinAppSDKSyncGenerator.References.csproj" Id="44b48aa5-e344-43a7-9919-d12cc2bdc686">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
@@ -189,6 +202,10 @@
       <Build Solution="*|ARM64" Project="false" />
     </Project>
     <Project Path="Uno.WinAppSDKSyncGenerator/Uno.WinAppSDKSyncGenerator.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Release" />
+      <Build Solution="*|ARM64" Project="false" />
+    </Project>
+    <Project Path="Uno.WinAppSDKSyncGenerator.Tests/Uno.WinAppSDKSyncGenerator.Tests.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
       <Build Solution="*|ARM64" Project="false" />
     </Project>
@@ -212,7 +229,7 @@
     <Project Path="Uno.UI.Composition/Uno.UI.Composition.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
-    <Project Path="Uno.UI.Composition.Skia/Uno.UI.Composition.SkiaBackend.csproj">
+    <Project Path="Uno.UI.Composition.Skia/Uno.UI.Composition.Skia.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
     <Project Path="Uno.UI.Composition.Managed/Uno.UI.Composition.Managed.csproj">
@@ -307,40 +324,46 @@
     </Project>
   </Folder>
   <Folder Name="/Uno.UI/Runtime/">
-    <Project Path="Uno.UI.Runtime.Skia.Android/Uno.UI.Runtime.Skia.Android.csproj">
+    <Project Path="Uno.UI.Runtime.Android/Uno.UI.Runtime.Android.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Debug" />
     </Project>
-    <Project Path="Uno.UI.Runtime.Skia.AppleUIKit/Uno.UI.Runtime.Skia.AppleUIKit.csproj">
+    <Project Path="Uno.UI.Runtime.AppleUIKit/Uno.UI.Runtime.AppleUIKit.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
-    <Project Path="Uno.UI.Runtime.Skia.Linux.FrameBuffer/Uno.UI.Runtime.Skia.Linux.FrameBuffer.csproj">
+    <Project Path="Uno.UI.Runtime.Linux.FrameBuffer/Uno.UI.Runtime.Linux.FrameBuffer.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
-    <Project Path="Uno.UI.Runtime.Skia.Headless/Uno.UI.Runtime.Skia.Headless.csproj">
+    <Project Path="Uno.UI.Runtime.Headless/Uno.UI.Runtime.Headless.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
-    <Project Path="Uno.UI.Runtime.Skia.MacOS/Uno.UI.Runtime.Skia.MacOS.csproj">
+    <Project Path="Uno.UI.Runtime.MacOS/Uno.UI.Runtime.MacOS.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
-    <Project Path="Uno.UI.Runtime.Skia.WebAssembly.Browser/Uno.UI.Runtime.Skia.WebAssembly.Browser.csproj">
+    <Project Path="Uno.UI.Runtime.WebAssembly.Browser/Uno.UI.Runtime.WebAssembly.Browser.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
-    <Project Path="Uno.UI.Runtime.Skia.Win32.Support/Uno.UI.Runtime.Skia.Win32.Support.csproj">
+    <Project Path="Uno.UI.Runtime.Win32.Support/Uno.UI.Runtime.Win32.Support.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
-    <Project Path="Uno.UI.Runtime.Skia.Win32/Uno.UI.Runtime.Skia.Win32.csproj">
+    <Project Path="Uno.UI.Runtime.Win32/Uno.UI.Runtime.Win32.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Debug" />
     </Project>
-    <Project Path="Uno.UI.Runtime.Skia.X11/Uno.UI.Runtime.Skia.X11.csproj">
+    <Project Path="Uno.UI.Runtime.Linux/Uno.UI.Runtime.Linux.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Debug" />
     </Project>
-    <Project Path="Uno.UI.Runtime.Skia/Uno.UI.Runtime.Skia.csproj">
+    <Project Path="Uno.UI.Runtime.Wayland/Uno.UI.Runtime.Wayland.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Debug" />
+    </Project>
+    <Project Path="Uno.UI.Runtime.X11/Uno.UI.Runtime.X11.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Debug" />
+    </Project>
+    <Project Path="Uno.UI.Runtime/Uno.UI.Runtime.csproj">
       <BuildDependency Project="Uno.UI/Uno.UI.csproj" />
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
   </Folder>
   <Folder Name="/Uno.UI/RuntimeTests/">
-    <Project Path="Uno.UI.RuntimeTests/Uno.UI.RuntimeTests.Skia.csproj">
+    <Project Path="Uno.UI.RuntimeTests/Uno.UI.RuntimeTests.Generic.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
     <Project Path="Uno.UI.RuntimeTests/Uno.UI.RuntimeTests.Windows.csproj">

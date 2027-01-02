@@ -216,7 +216,6 @@ using Microsoft.UI.Xaml.Controls.Primitives;";
 		{
 			new ClassDefinition("Control", "true", "public", new[]
 			{
-				new PropertyDefinition("BackgroundSizing", "BackgroundSizing", "default"),
 				new PropertyDefinition("HorizontalContentAlignment", "HorizontalAlignment",
 					"HorizontalAlignment.Center",
 					frameworkPropertyOption: "AffectsArrange"),
@@ -250,7 +249,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;";
 			{
 				new PropertyDefinition("AreStickyGroupHeadersEnabled", "bool", "true"),
 				new PropertyDefinition("GroupHeaderPlacement", "GroupHeaderPlacement", "GroupHeaderPlacement.Top"),
-				new PropertyDefinition("GroupPadding", "Thickness", "Thickness.Empty"),
+				new PropertyDefinition("GroupPadding", "Thickness", "default(Thickness)"),
 				new PropertyDefinition("Orientation", "Orientation", "Orientation.Vertical"),
 			}),
 			// https://msdn.microsoft.com/library/windows/apps/windows.ui.xaml.controls.itemswrapgrid.aspx
@@ -258,7 +257,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;";
 			{
 				new PropertyDefinition("AreStickyGroupHeadersEnabled", "bool", "true"),
 				new PropertyDefinition("GroupHeaderPlacement", "GroupHeaderPlacement", "GroupHeaderPlacement.Top"),
-				new PropertyDefinition("GroupPadding", "Thickness", "Thickness.Empty"),
+				new PropertyDefinition("GroupPadding", "Thickness", "default(Thickness)"),
 				new PropertyDefinition("ItemHeight", "double", "Double.NaN"),
 				new PropertyDefinition("ItemWidth", "double", "Double.NaN"),
 				new PropertyDefinition("Orientation", "Orientation", "Orientation.Vertical"),
@@ -268,7 +267,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;";
 			{
 				new PropertyDefinition("AreStickyGroupHeadersEnabled", "bool", "true"),
 				new PropertyDefinition("GroupHeaderPlacement", "GroupHeaderPlacement", "GroupHeaderPlacement.Top"),
-				new PropertyDefinition("GroupPadding", "Thickness", "Thickness.Empty"),
+				new PropertyDefinition("GroupPadding", "Thickness", "default(Thickness)"),
 				new PropertyDefinition("CacheLength", "double", "4.0"),
 			}),
 			new ClassDefinition("DatePickerSelector", "true", "public", new[]

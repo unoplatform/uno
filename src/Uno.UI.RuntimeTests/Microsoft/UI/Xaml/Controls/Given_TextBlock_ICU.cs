@@ -7,6 +7,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
 [RunsOnUIThread]
+[PlatformSensitive]
 public class Given_TextBlock_ICU
 {
 	[TestMethod]
@@ -106,7 +107,7 @@ public class Given_TextBlock_ICU
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_NonBreakingSpace_Is_Not_A_Wrap_Opportunity()
 	{
 		// Per UAX #14, NBSP (U+00A0) is a glue character: line breakers must not

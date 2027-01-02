@@ -368,6 +368,24 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 			}
 		}
 
+		/// <summary>
+		/// WinUI also accepts an attached property in a setter target without parentheses
+		/// (e.g. <c>ContentRoot.Grid.Column</c>), which the property path syntax would read as a sub-property.
+		/// </summary>
+		private string ParenthesizeBareAttachedProperty(string propertyName)
+		{
+			if (propertyName.Contains('('))
+			{
+				return propertyName;
+			}
+
+			var parts = propertyName.Split('.');
+
+			return parts.Length == 2 && TypeResolver.FindType(parts[0]) is { } ownerType && TypeResolver.IsAttachedProperty(ownerType, parts[1])
+				? "(" + propertyName + ")"
+				: propertyName;
+		}
+
 		private string RewriteAttachedPropertyPath(string? value)
 		{
 			value ??= "";
@@ -662,7 +680,7 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 				// This builds property setters for specified member setter.
 				var separatorIndex = targetPath.IndexOf('.');
 				var elementName = targetPath.Substring(0, separatorIndex);
-				var propertyName = targetPath.Substring(separatorIndex + 1);
+				var propertyName = ParenthesizeBareAttachedProperty(targetPath.Substring(separatorIndex + 1));
 
 				if (instance is Setter setter)
 				{
@@ -749,10 +767,11 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 				}
 			}
 
-			// Delay resolve static resources
+			// Delay resolve static resources. Theme resources are resolved here too, so a reference to a sibling
+			// pins this dictionary as its target, like WinUI's ResourceResolver::GetDictionaryForThemeReference.
 			foreach (var provider in delayedResolutionList)
 			{
-				provider.UpdateResourceBindings(ResourceUpdateReason.StaticResourceLoading, containingDictionary: rd);
+				provider.UpdateResourceBindings(ResourceUpdateReason.StaticResourceLoading | ResourceUpdateReason.ThemeResource, containingDictionary: rd);
 			}
 		}
 
@@ -1276,6 +1295,10 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 									{
 										binding.Converter = staticResource as IValueConverter;
 									}
+									else
+									{
+										ResourceResolver.ThrowIfUnresolvedResourceIsFatal(staticResourceName);
+									}
 								}
 
 								_postActions.Enqueue(ResolveResource);
@@ -1662,8 +1685,10 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 				var contentProperty = TypeResolver.FindContentProperty(type);
 				var unknownContent = xamlObjectDefinition.Members.FirstOrDefault(IsNestedChildNode);
 				var initializationMember = xamlObjectDefinition.Members.FirstOrDefault(m => m.Member.Name == "_Initialization");
+				var isConvertibleTextContent = (_genericConvertibles.Contains(type) || type == typeof(Media.Geometry)) && unknownContent?.Value is string;
 
 				if (contentProperty == null &&
+					!isConvertibleTextContent &&
 					xamlObjectDefinition.Type.Name is not ("ResourceDictionary" or "DataTemplate" or "ItemsPanelTemplate" or "ControlTemplate"))
 				{
 					if (xamlObjectDefinition.Members.Any(m => IsNestedChildNode(m)))
@@ -1680,7 +1705,7 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 				{
 					// Skip, always valid
 				}
-				else if (_genericConvertibles.Contains(type) && unknownContent?.Value is string otherContentValue)
+				else if (isConvertibleTextContent)
 				{
 					_ = XamlBindingHelper.ConvertValue(type, unknownContent?.Value);
 				}

@@ -7,8 +7,10 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Foundation;
+using DirectUI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Controls;
+using Uno.Extensions;
 using Uno.Foundation.Logging;
 using Uno.UI.Composition;
 using Uno.UI.Composition.Drawing;
@@ -23,45 +25,134 @@ public partial class CompositionTarget
 	internal static (bool invertNativeElementClipPath, bool applyScalingToNativeElementClipPath) FrameRenderingOptions { get; set; } = (false, true);
 
 	/// <summary>
-	/// The active rendering backend that owns the frame record/present lifecycle. A head may install its own
-	/// (e.g. WebGPU); otherwise it falls back to the registered backend's default, throwing if none is registered.
+	/// Set by a host that masks each native element on its own: each recorded frame then also carries every native
+	/// element's own visible area, handed to the host with the frame in <see cref="PresentedNativeElementRegions"/>.
 	/// </summary>
+	internal static bool CollectNativeElementRegions { get; set; }
+
+	// Only read and set from the native rendering thread, like the clip geometry fields below.
+	private FrameHold? _presentedRegionsFrame;
+	private float _presentedRegionsScale;
+	private List<(Visual Visual, IGeometry Region)>? _presentedNativeElementRegions;
+
+	/// <summary>
+	/// Releases the areas of the last present. For a host closing its window, once its presenting thread has stopped.
+	/// </summary>
+	internal void ReleasePresentedNativeElementRegions()
+	{
+		if (_presentedNativeElementRegions is { } presented)
+		{
+			foreach (var (_, region) in presented)
+			{
+				region.Release();
+			}
+		}
+
+		_presentedNativeElementRegions = null;
+		_presentedRegionsFrame = null;
+		PresentedNativeElementRegions = null;
+	}
+
+	/// <summary>
+	/// The native element areas of the frame the last <see cref="OnNativePlatformFrameRequested"/> presented, scaled as
+	/// its returned clip is, or null when that call presented no frame or <see cref="CollectNativeElementRegions"/> is off.
+	/// Owned by this target and valid until the next call on the same thread.
+	/// </summary>
+	internal List<(Visual Visual, IGeometry Region)>? PresentedNativeElementRegions { get; private set; }
+
 	// Per-window backend factory: each CompositionTarget presents through the factory bound to its OWN window's
 	// graphics context. This must be per-window (not a process-wide static) because a GRContext is bound to the
 	// context it was created on (e.g. one GL/Vulkan context per X11 window), so a single renderer cannot be shared
-	// across windows — doing so crashes when one window's context is torn down. Each head installs it per frame.
+	// across windows — doing so crashes when one window's context is torn down.
 	private IDrawingFactory? _renderer;
 
-	internal IDrawingFactory Renderer
-	{
-		get => _renderer
-			?? DrawingRegistration.DefaultRenderer
-			?? throw new global::System.InvalidOperationException(
-				"No graphics backend registered. Register one through the host builder (.GraphicsBackend) and/or the head must set CompositionTarget.Renderer before the first frame.");
-		set
-		{
-			// Invalidate on ANY change, including the first assignment from null: the getter already falls back to a
-			// default renderer, so frames may have been recorded before a head assigns its own (async on WASM/WebGPU).
-			var changed = !ReferenceEquals(_renderer, value);
-			_renderer = value;
+	// Resolved once, on the UI thread: a window keeps its host, so the render thread can read the host's backend
+	// without walking the visual tree.
+	private IXamlRootHost? _host;
 
-			// The retained frame and cached per-visual recordings belong to the previous backend and can't be replayed
-			// by the new one; discard them and request a fresh frame so the tree re-records under the new renderer.
-			if (changed)
+	/// <summary>
+	/// The rendering backend that owns this window's frame record/present lifecycle.
+	/// </summary>
+	internal IDrawingFactory Renderer
+		=> ResolveRenderer()
+			?? throw new global::System.InvalidOperationException(
+				"No graphics backend registered for this window. The host must negotiate one and expose it as IXamlRootHost.Renderer.");
+
+	/// <summary>
+	/// The backend for this window, read from its host whenever one is needed.
+	/// <para>
+	/// Pulled rather than pushed: a host that assigned it while drawing would be claiming the backend AFTER a frame
+	/// could already have been recorded without one. Reading it here cannot race the recording that needs it, so no
+	/// frame is ever recorded under a backend other than the one that presents it.
+	/// </para>
+	/// <para>
+	/// A host can replace its backend, as Android does when a surface is re-created and the old backend disposed.
+	/// Whatever was recorded for the old one is then dropped.
+	/// </para>
+	/// </summary>
+	private IDrawingFactory? ResolveRenderer()
+	{
+		if (_host is null)
+		{
+			var xamlRoot = ContentRoot.VisualTree.RootElement?.XamlRoot;
+			_host = xamlRoot is not null ? XamlRootMap.GetHostForRoot(xamlRoot) : null;
+			if (_host is null)
 			{
-				InvalidateAllRecordings();
+				return null;
 			}
 		}
+
+		var current = _host.Renderer;
+		var previous = Interlocked.Exchange(ref _renderer, current);
+		if (previous is not null && !ReferenceEquals(previous, current))
+		{
+			OnRendererReplaced();
+		}
+
+		return current;
+	}
+
+	private void OnRendererReplaced()
+	{
+		(FrameHold frame, IGeometry nativeElementClipPath, Rect[]? damage)? staleFrame;
+		lock (_frameGate)
+		{
+			staleFrame = _lastRenderedFrame;
+			_lastRenderedFrame = null;
+		}
+		staleFrame?.frame.OnPipelineReleased();
+
+		// This can be the render thread, and walking the tree from there races the UI thread changing it.
+		if (NativeDispatcher.Main.HasThreadAccess)
+		{
+			InvalidateRecordings();
+		}
+		else
+		{
+			NativeDispatcher.Main.Enqueue(InvalidateRecordings, NativeDispatcherPriority.Normal);
+		}
+	}
+
+	private void InvalidateRecordings()
+	{
+		if (ContentRoot?.VisualTree?.RootElement?.Visual is { } rootVisual)
+		{
+			rootVisual.InvalidatePaintRecursive();
+		}
+
+		((ICompositionTarget)this).RequestNewFrame();
+
+		// A request still latched from before the swap absorbs the one above without asking the host for a frame,
+		// and a swap is exactly when the view that request went to may have stopped drawing.
+		AskHostForFrame();
 	}
 
 	// Non-throwing peek at renderer availability. False while a declared backend initializes asynchronously (WASM
 	// WebGPU device import): Render() must SKIP the frame rather than force the throwing renderer getter.
-	private bool HasRenderer => _renderer is not null || DrawingRegistration.DefaultRenderer is not null;
+	private bool HasRenderer => ResolveRenderer() is not null;
 
-	// Visuals record through their own target's backend rather than the process-wide factory; null before one
-	// is registered, where the caller falls back to that factory.
-	global::Uno.UI.Composition.Drawing.IDrawingFactory? ICompositionTarget.Renderer
-		=> _renderer ?? DrawingRegistration.DefaultRenderer;
+	// Visuals record through their own target's backend rather than the process-wide factory.
+	global::Uno.UI.Composition.Drawing.IDrawingFactory? ICompositionTarget.Renderer => ResolveRenderer();
 
 	// Neutral→typed narrowing for phase-2 present: downcast the target to its bound kind and dispatch to the
 	// backend's typed IDrawingFactory<TTarget>.BeginPresent, keeping the single cast Uno-side.
@@ -77,67 +168,41 @@ public partial class CompositionTarget
 				$"The active backend cannot present onto a render target of type {target.GetType().Name}."),
 		};
 
-	private static void InvalidateAllRecordings()
-	{
-		foreach (var kvp in _targets)
-		{
-			var target = kvp.Key;
-
-			(FrameHold frame, IGeometry nativeElementClipPath, Rect[]? damage)? staleFrame;
-			lock (target._frameGate)
-			{
-				staleFrame = target._lastRenderedFrame;
-				target._lastRenderedFrame = null;
-			}
-			if (staleFrame is { } sf)
-			{
-				sf.frame.OnPipelineReleased();
-			}
-
-			// The hosts assign Renderer from their rendering thread, and walking the tree from there races the UI
-			// thread building and tearing down visuals mid-test (a null child, then a NullReferenceException deep
-			// in the walk). A renderer change is rare, so costing it one frame of stale recordings is cheap.
-			if (NativeDispatcher.Main.HasThreadAccess)
-			{
-				InvalidateRecordingsCore(target);
-			}
-			else
-			{
-				NativeDispatcher.Main.Enqueue(() => InvalidateRecordingsCore(target), NativeDispatcherPriority.Normal);
-			}
-		}
-	}
-
-	private static void InvalidateRecordingsCore(CompositionTarget target)
-	{
-		if (target.ContentRoot?.VisualTree?.RootElement?.Visual is { } rootVisual)
-		{
-			rootVisual.InvalidatePaintRecursive();
-		}
-
-		((ICompositionTarget)target).RequestNewFrame();
-	}
-
-	private static readonly long _start = Stopwatch.GetTimestamp();
+	private static readonly long _startTimestamp = Compositor.GetSharedCompositor().TimestampInTicks;
 	// We're using this table as a set with weakref keys. values are always null
 	private static readonly ConditionalWeakTable<CompositionTarget, object> _targets = new();
 	private static bool _isRenderingActive;
 
 	static CompositionTarget()
 	{
-		// A closing window stops calling Draw; fail its pending render jobs so awaiters fall
-		// back to software rendering instead of hanging.
+		// Some hosts unregister from a background thread (X11 does from a task continuation).
+		XamlRootMap.Unregistered += static (_, xamlRoot) =>
+		{
+			if (NativeDispatcher.Main.HasThreadAccess)
+			{
+				xamlRoot.VisualTree.ContentRoot.CompositionTarget.OnHostGone();
+			}
+			else
+			{
+				NativeDispatcher.Main.Enqueue(() => xamlRoot.VisualTree.ContentRoot.CompositionTarget.OnHostGone(), NativeDispatcherPriority.High);
+			}
+		};
 	}
 
 	private readonly FrameRenderHelper.FpsHelper _fpsHelper = new();
 	private readonly Lock _frameGate = new();
 	private readonly Lock _xamlRootBoundsGate = new();
 
-	// Only read and set from the native rendering thread in OnNativePlatformFrameRequested
+	// Only read and set from the native rendering thread in OnNativePlatformFrameRequested.
+	// The two clip geometry fields must not be static: each composition target (window) has its own
+	// clip, keyed on its own frame, so a static cache lets one window overwrite another's.
+	// On hosts that render each window on its own thread it is also a data race.
 	private Size _lastCanvasSize = Size.Empty;
-	private static IGeometry? _lastNativeClipPath;
+	private IGeometry? _lastNativeClipPath;
 	private float _lastRasterizationScale = 1;
-	private static IGeometry? _lastScaledNativeClipPath;
+	private IGeometry? _lastScaledNativeClipPath;
+	// Weak: only compared by identity, so it must not keep a swapchain the host has torn down alive.
+	private readonly WeakReference<ISwapChain?> _lastSwapChain = new(null);
 
 	// only set on the UI thread and under _frameGate, only read under _frameGate
 	// UNO_FORCE_FULL_REPAINT=1 disables damage-clipped partial repaints (benchmarking: measures true full-frame cost).
@@ -186,6 +251,29 @@ public partial class CompositionTarget
 
 	internal event Action? FrameRendered;
 
+	/// <summary>
+	/// Raised on the presenting thread once a frame reached the swapchain. Diagnostics only (scroll smoothness probe);
+	/// a repeated <see cref="FramePresentedInfo.Sequence"/> means the previous frame was shown again.
+	/// </summary>
+	internal event EventHandler<FramePresentedInfo>? FramePresented;
+
+	private long _recordSequence;
+
+	// Set by Draw, raised once the swapchain presented; only touched from the presenting thread.
+	private (long Sequence, bool Unchanged, bool Partial)? _pendingPresent;
+
+	private void RaiseFramePresented()
+	{
+		if (_pendingPresent is { } pending)
+		{
+			_pendingPresent = null;
+			FramePresented?.Invoke(this, new FramePresentedInfo(pending.Sequence, Stopwatch.GetTimestamp(), pending.Unchanged, pending.Partial));
+		}
+	}
+
+	/// <summary>Sequence number of the frame most recently recorded by <see cref="Render"/>; UI thread only.</summary>
+	internal long LastRecordedSequence => _recordSequence;
+
 	private static event EventHandler<object>? _rendering;
 
 	public static event EventHandler<object>? Rendering
@@ -197,9 +285,6 @@ public partial class CompositionTarget
 			if (!_isRenderingActive)
 			{
 				_isRenderingActive = true;
-				// Ask the backend to keep a handable frame object from now on; it costs a wrapper per recording,
-				// so nothing pays for it until something subscribes.
-				global::Uno.UI.Composition.Drawing.RenderRecordingOptions.CaptureFrameData = true;
 				foreach (var (target, _) in _targets)
 				{
 					((ICompositionTarget)target).RequestNewFrame();
@@ -213,7 +298,6 @@ public partial class CompositionTarget
 			if (_rendering == null)
 			{
 				_isRenderingActive = false;
-				global::Uno.UI.Composition.Drawing.RenderRecordingOptions.CaptureFrameData = false;
 				foreach (var (target, _) in _targets)
 				{
 					var held = target._renderingFrame;
@@ -233,7 +317,7 @@ public partial class CompositionTarget
 		if (!HasRenderer)
 		{
 			// Declared backend still initializing (async WebGPU device import on WASM); skip the frame rather than
-			// fall back to another backend — a fresh frame is requested once the head installs CompositionTarget.Renderer.
+			// fall back to another backend — a fresh frame is requested once the host has one to expose.
 			return;
 		}
 
@@ -268,15 +352,43 @@ public partial class CompositionTarget
 			_phaseLastRenderStart = phaseT0;
 		}
 		var recording = Renderer.CreateRecording();
-		var (path, nativeVisualsInZOrder) = FrameRenderHelper.RecordFrame(
-			recording,
-			(float)bounds.Width,
-			(float)bounds.Height,
-			rootElement.Visual,
-			FrameRenderingOptions.invertNativeElementClipPath,
-			frameDamage);
+		var compositor = Compositor.GetSharedCompositor();
+		// A record between vsyncs (from the layout tick) reuses the last frame's timestamp, which after an idle
+		// gap is as old as the gap: an animation starting there would play the whole gap out on the next frame.
+		compositor.FrameTimestampInTicks = _frameTimestamp != 0
+			? Math.Max(_frameTimestamp, compositor.TimestampInTicks - FrameIntervalInTicks)
+			: null;
+		IGeometry path;
+		List<Visual> nativeVisualsInZOrder;
+		var nativeElementRegions = CollectNativeElementRegions ? new List<(Visual Visual, IGeometry Region)>() : null;
+		try
+		{
+			(path, nativeVisualsInZOrder) = FrameRenderHelper.RecordFrame(
+				recording,
+				(float)bounds.Width,
+				(float)bounds.Height,
+				rootElement.Visual,
+				FrameRenderingOptions.invertNativeElementClipPath,
+				frameDamage,
+				nativeElementRegions);
+		}
+		finally
+		{
+			compositor.FrameTimestampInTicks = null;
+		}
 		var phaseT1 = _logFramePhases ? Stopwatch.GetTimestamp() : 0;
-		var frame = recording.Finish();
+		// Only the frame itself is handed to Rendering subscribers: the visuals' own recordings, finished during the
+		// walk above, keep the cheaper native form.
+		global::Uno.UI.Composition.Drawing.RenderRecordingOptions.CaptureFrameData = _isRenderingActive;
+		IRenderRecord frame;
+		try
+		{
+			frame = recording.Finish();
+		}
+		finally
+		{
+			global::Uno.UI.Composition.Drawing.RenderRecordingOptions.CaptureFrameData = false;
+		}
 		if (_logFramePhases)
 		{
 			var phaseT2 = Stopwatch.GetTimestamp();
@@ -316,7 +428,7 @@ public partial class CompositionTarget
 
 			frameDamage.ClampTo(frameRect);
 
-			_lastRenderedFrame = (new FrameHold(frame), path, frameDamage.Detach(damageScale));
+			_lastRenderedFrame = (new FrameHold(frame) { Sequence = ++_recordSequence, NativeElementRegions = nativeElementRegions }, path, frameDamage.Detach(damageScale));
 		}
 
 		_fpsHelper.OnFrameRecorded();
@@ -357,7 +469,7 @@ public partial class CompositionTarget
 		if (nativeVisualsZOrderChanged)
 		{
 			_nativeVisualsInZOrder = nativeVisualsInZOrder;
-			ContentPresenter.OnNativeHostsRenderOrderChanged(nativeVisualsInZOrder);
+			ContentPresenter.OnNativeHostsRenderOrderChanged(this, nativeVisualsInZOrder);
 		}
 
 		FrameRendered?.Invoke();
@@ -399,10 +511,19 @@ public partial class CompositionTarget
 		this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(Render)} ends");
 	}
 
-	private IGeometry Draw(ISwapChain swapChain, Matrix4x4? rootTransform = null, Action<IDrawingSession>? overlay = null)
+	// presentDamage receives what the frame repainted, for ISwapChain.Present: null unless the frame was drawn with damage.
+	private IGeometry Draw(ISwapChain swapChain, out Rect[]? presentDamage, Matrix4x4? rootTransform = null, Action<IDrawingSession>? overlay = null)
 	{
+		presentDamage = null;
 		this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(Draw)}");
+		PresentedNativeElementRegions = null;
 		var phaseDrawT0 = _logFramePhases ? Stopwatch.GetTimestamp() : 0;
+
+		// Before borrowing the frame: if the backend was replaced, this drops the frame recorded for the old one.
+		if (ResolveRenderer() is not { } renderer)
+		{
+			return FrameRenderHelper.EmptyClipPath;
+		}
 
 		(FrameHold frame, IGeometry nativeElementClipPath, Rect[]? damage)? lastRenderedFrameNullable;
 		lock (_frameGate)
@@ -441,7 +562,21 @@ public partial class CompositionTarget
 			var target = swapChain.AcquireRenderTarget(
 				(int)Math.Round(xamlRootBounds.Width * rasterizationScale),
 				(int)Math.Round(xamlRootBounds.Height * rasterizationScale));
-			var resized = _lastCanvasSize != xamlRootBounds || _lastRasterizationScale != rasterizationScale;
+			if (target is null)
+			{
+				ReturnFrame(lastRenderedFrame);
+				return lastRenderedFrame.nativeElementClipPath;
+			}
+			// A new swapchain at the same size (an Android surface re-created on resume) holds none of the previous
+			// frame's pixels, whatever its PreservesContents says, so it is repainted whole like a resize.
+			var swapChainRecreated = !_lastSwapChain.TryGetTarget(out var lastSwapChain) || lastSwapChain != swapChain;
+			if (swapChainRecreated)
+			{
+				_lastSwapChain.SetTarget(swapChain);
+			}
+			// Tolerance, not exact equality: DPI scales are floats, and a sub-epsilon difference is not a resize.
+			var scaleChanged = !DoubleUtil.AreWithinTolerance(_lastRasterizationScale, rasterizationScale, 0.0001);
+			var resized = swapChainRecreated || _lastCanvasSize != xamlRootBounds || scaleChanged;
 			if (resized)
 			{
 				_lastCanvasSize = xamlRootBounds;
@@ -467,18 +602,23 @@ public partial class CompositionTarget
 			// and it is applied after the present opens, so damage is skipped while one is set.
 			var useDamage = damageEligible && !overlayEnabled && !_forceFullRepaint && !drawsOutsideDamage && rootTransform is null;
 
-			using var fpsHelperDisposable = _fpsHelper.BeginFrame();
-			using (var present = BeginPresent(Renderer, target, useDamage ? ToDevicePixels(lastRenderedFrame.damage!, rasterizationScale) : default))
-			{
-				// Detach returns null both for "nothing was damaged" and for "no damage information", but a frame
-				// is only ever recorded with tracking on, so on an unresized frame null means nothing changed. The
-				// target still holds the previous frame, so the clear+replay is skipped rather than repainted whole.
-				var nothingChanged = !resized
-					&& lastRenderedFrame.damage is null
-					&& preservesContents
-					&& !overlayEnabled
-					&& !_forceFullRepaint;
+			// Detach returns null both for "nothing was damaged" and for "no damage information", but a frame
+			// is only ever recorded with tracking on, so on an unresized frame null means nothing changed. The
+			// target still holds the previous frame, so the clear+replay is skipped rather than repainted whole.
+			// Not under an overlay: it has to land on a fresh frame, or it blends into its last copy.
+			var nothingChanged = !resized
+				&& lastRenderedFrame.damage is null
+				&& preservesContents
+				&& !overlayEnabled
+				&& !_forceFullRepaint
+				&& !drawsOutsideDamage;
+			var deviceDamage = useDamage ? ToDevicePixels(lastRenderedFrame.damage!, rasterizationScale) : null;
+			presentDamage = nothingChanged ? [] : deviceDamage;
 
+			using var fpsHelperDisposable = _fpsHelper.BeginFrame();
+			var presentedUnchanged = nothingChanged;
+			using (var present = BeginPresent(renderer, target, deviceDamage))
+			{
 				// Scaling (DPI) is applied through the neutral session so it works for any backend.
 				present.Save();
 				// A host may impose an outermost transform (e.g. framebuffer display orientation) that must wrap
@@ -514,8 +654,20 @@ public partial class CompositionTarget
 				present.Restore();
 			}
 
+			if (FramePresented is not null)
+			{
+				_pendingPresent = (lastRenderedFrame.frame.Sequence, presentedUnchanged, useDamage);
+			}
+
 			// This frame's damage is now presented; drop it so Render's carry-forward doesn't re-damage it next frame.
 			lastRenderedFrame.damage = null;
+
+			// While the frame is still borrowed: once returned, the UI thread may release it and its areas.
+			if (lastRenderedFrame.frame.NativeElementRegions is { } regions)
+			{
+				PresentNativeElementRegions(lastRenderedFrame.frame, regions, FrameRenderingOptions.applyScalingToNativeElementClipPath ? rasterizationScale : 1);
+			}
+
 			ReturnFrame(lastRenderedFrame);
 
 			if (_logFramePhases)
@@ -523,8 +675,6 @@ public partial class CompositionTarget
 				_phaseDrawTicks += Stopwatch.GetTimestamp() - phaseDrawT0;
 				_phaseDrawFrames++;
 			}
-
-			InvokeRendering();
 
 			if (FrameRenderingOptions.applyScalingToNativeElementClipPath && rasterizationScale != 1)
 			{
@@ -545,6 +695,37 @@ public partial class CompositionTarget
 	}
 
 
+	// Copies the frame's areas at the present's scale, once per frame: the copies are this target's own, so they stay
+	// valid for the host after the UI thread releases the frame.
+	private void PresentNativeElementRegions(FrameHold frame, List<(Visual Visual, IGeometry Region)> regions, float scale)
+	{
+		if (ReferenceEquals(_presentedRegionsFrame, frame) && _presentedRegionsScale == scale && _presentedNativeElementRegions is { } current)
+		{
+			PresentedNativeElementRegions = current;
+			return;
+		}
+
+		if (_presentedNativeElementRegions is { } previous)
+		{
+			foreach (var (_, region) in previous)
+			{
+				region.Release();
+			}
+		}
+
+		var matrix = Matrix3x2.CreateScale(scale, scale);
+		var presented = new List<(Visual Visual, IGeometry Region)>(regions.Count);
+		foreach (var (visual, region) in regions)
+		{
+			presented.Add((visual, region.Transform(matrix)));
+		}
+
+		_presentedRegionsFrame = frame;
+		_presentedRegionsScale = scale;
+		_presentedNativeElementRegions = presented;
+		PresentedNativeElementRegions = presented;
+	}
+
 	private void ReturnFrame((FrameHold frame, IGeometry nativeElementClipPath, Rect[]? damage) frame)
 	{
 		FrameHold? frameToDelete = null;
@@ -558,6 +739,14 @@ public partial class CompositionTarget
 			}
 			else
 			{
+				// A frame returned unpresented (skipped draw) still owes its damage; fold it into the newer frame.
+				if (frame.damage is { Length: > 0 } skippedDamage)
+				{
+					var newer = _lastRenderedFrame.Value;
+					newer.damage = newer.damage is { Length: > 0 } newerDamage ? [.. newerDamage, .. skippedDamage] : skippedDamage;
+					_lastRenderedFrame = newer;
+				}
+
 				// The damage is a plain rect array now; only the frame holds unmanaged state.
 				frameToDelete = frame.frame;
 			}
@@ -630,6 +819,11 @@ public partial class CompositionTarget
 
 		public IRenderRecord Record { get; } = record;
 
+		public long Sequence { get; init; }
+
+		/// <summary>Each native element's own visible area, when <see cref="CollectNativeElementRegions"/> is set.</summary>
+		public List<(Visual Visual, IGeometry Region)>? NativeElementRegions { get; init; }
+
 		public void Retain()
 		{
 			lock (_gate)
@@ -652,6 +846,7 @@ public partial class CompositionTarget
 			if (dispose)
 			{
 				Record.Dispose();
+				ReleaseNativeElementRegions();
 			}
 		}
 
@@ -668,6 +863,18 @@ public partial class CompositionTarget
 			if (dispose)
 			{
 				Record.Dispose();
+				ReleaseNativeElementRegions();
+			}
+		}
+
+		private void ReleaseNativeElementRegions()
+		{
+			if (NativeElementRegions is { } regions)
+			{
+				foreach (var (_, region) in regions)
+				{
+					region.Release();
+				}
 			}
 		}
 
@@ -680,57 +887,69 @@ public partial class CompositionTarget
 			=> !_disposed && _pipelineReleased && _retainCount <= 0 && !(_publicized && Record.FrameData is not null);
 	}
 
-	internal static void InvokeRendering()
+	/// <summary>
+	/// Raises <see cref="Rendering"/> from the frame tick, after layout and before the record, so what a handler
+	/// writes lands in the frame recorded by the same tick.
+	/// </summary>
+	private static void InvokeRendering(long frameTimestamp)
 	{
-		if (NativeDispatcher.Main.HasThreadAccess)
-		{
-			InvokeRenderingCore();
-		}
-		else
-		{
-			NativeDispatcher.Main.Enqueue(InvokeRenderingCore, NativeDispatcherPriority.High);
-		}
+		var t0 = _logFramePhases ? Stopwatch.GetTimestamp() : 0;
 
-		static void InvokeRenderingCore()
+		// Every live target's latest frame, including targets that did not re-record since the last raise:
+		// a subscriber reading FrameData expects one entry per window, not only the one that just drew.
+		List<FrameHold>? held = null;
+		List<(Window Window, object? Data)>? frameData = null;
+		foreach (var (target, _) in _targets)
 		{
-			var t0 = _logFramePhases ? Stopwatch.GetTimestamp() : 0;
-
-			// Every live target's latest frame, including targets that did not re-record since the last raise:
-			// a subscriber reading FrameData expects one entry per window, not only the one that just drew.
-			List<FrameHold>? held = null;
-			List<(Window Window, object? Data)>? frameData = null;
-			foreach (var (target, _) in _targets)
+			if (target._renderingFrame is not { } frame || target.ContentRoot.GetOwnerWindow() is not { } window)
 			{
-				if (target._renderingFrame is not { } frame || target.ContentRoot.GetOwnerWindow() is not { } window)
-				{
-					continue;
-				}
-
-				frame.Retain();
-				(held ??= new()).Add(frame);
-				(frameData ??= new()).Add((window, frame.Record.FrameData));
+				continue;
 			}
 
-			var args = new RenderingEventArgs(Stopwatch.GetElapsedTime(_start), frameData);
-			try
+			frame.Retain();
+			(held ??= new()).Add(frame);
+			(frameData ??= new()).Add((window, frame.Record.FrameData));
+		}
+
+		var args = new RenderingEventArgs(TimeSpan.FromTicks(frameTimestamp - _startTimestamp), frameData);
+		try
+		{
+			if (_rendering is { } rendering)
 			{
-				_rendering?.Invoke(null, args);
-			}
-			finally
-			{
-				if (held is not null)
+				// Raised from the layout tick: a throwing handler must not skip the layout and record after it.
+				foreach (var handler in Delegate.EnumerateInvocationList(rendering))
 				{
-					foreach (var frame in held)
+					try
 					{
-						frame.Release(args.FrameDataAccessed);
+						handler(null, args);
+					}
+					catch (Exception e) when (!IsFatalException(e))
+					{
+						Application.Current.RaiseRecoverableUnhandledExceptionOrLog(e, typeof(CompositionTarget));
 					}
 				}
-
-				if (_logFramePhases)
+			}
+		}
+		finally
+		{
+			if (held is not null)
+			{
+				foreach (var frame in held)
 				{
-					_phaseTickTicks += Stopwatch.GetTimestamp() - t0;
+					frame.Release(args.FrameDataAccessed);
 				}
+			}
+
+			if (_logFramePhases)
+			{
+				_phaseTickTicks += Stopwatch.GetTimestamp() - t0;
 			}
 		}
 	}
 }
+
+/// <param name="Sequence">The presented frame's <see cref="CompositionTarget.LastRecordedSequence"/>.</param>
+/// <param name="Timestamp">A <see cref="Stopwatch.GetTimestamp"/> taken right after the swapchain presented.</param>
+/// <param name="Unchanged">The frame carried no damage, so the target was left as it was.</param>
+/// <param name="Partial">Only the frame's damage region was repainted; the rest of the target was kept.</param>
+internal readonly record struct FramePresentedInfo(long Sequence, long Timestamp, bool Unchanged, bool Partial);

@@ -28,7 +28,7 @@ public class Given_Visual_Damage
 	// height) hit this whenever the clip grows.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Ancestor_Clip_Grows_Then_Revealed_Region_Is_Damaged()
 	{
 #if __SKIA__
@@ -80,7 +80,7 @@ public class Given_Visual_Damage
 	// nothing would get the chance to report the damage.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Clip_Shape_Changes_Within_Same_Bounds_Then_It_Is_Damaged()
 	{
 #if __SKIA__
@@ -142,7 +142,7 @@ public class Given_Visual_Damage
 	// vacated pixels stale.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Visual_Stops_Moving_Then_Damage_Falls_Silent()
 	{
 #if __SKIA__
@@ -206,7 +206,7 @@ public class Given_Visual_Damage
 	// only on a full repaint (a window resize) and never follows the source afterwards.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24193")]
 	public async Task When_RedirectVisual_Repaints_Then_Its_Own_Region_Is_Damaged()
 	{
@@ -263,7 +263,7 @@ public class Given_Visual_Damage
 	// cheap branch is allowed to answer for it). Moving it must still damage both positions in full.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Visual_With_Content_Path_Moves_Then_Both_Positions_Are_Damaged()
 	{
 #if __SKIA__
@@ -314,7 +314,7 @@ public class Given_Visual_Damage
 	// progress ring, a caret — must not have the two merged, or everything between them repaints as well.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Damage_Is_Far_Apart_Then_It_Is_Not_Merged()
 	{
 #if __SKIA__
@@ -346,7 +346,7 @@ public class Given_Visual_Damage
 	// reported region has to cover what is painted without being widened to the whole visual or to the clip.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Shape_Visual_Moves_Then_Damage_Covers_Its_Shapes()
 	{
 #if __SKIA__
@@ -399,7 +399,7 @@ public class Given_Visual_Damage
 	// survive it.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Many_Visuals_Move_Then_Collapsed_Damage_Is_A_Superset()
 	{
 #if __SKIA__
@@ -459,7 +459,7 @@ public class Given_Visual_Damage
 	// so its own last-rendered bounds can't stand in for its children's.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Container_Is_Hidden_Then_Its_Descendants_Are_Damaged()
 	{
 #if __SKIA__
@@ -498,12 +498,213 @@ public class Given_Visual_Damage
 #endif
 	}
 
+	// Scrolling moves a stable subtree without changing it, so it is replayed from its cached children picture and its
+	// descendants are not walked: their last-rendered bounds stay where they were before the scroll. Removing that
+	// subtree (navigating away from the scrolled page) must still damage where it was painted last.
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25478")]
+	public async Task When_Scrolled_Collapsed_Subtree_Is_Removed_Then_Its_Current_Area_Is_Damaged()
+	{
+#if __SKIA__
+		var compositor = Compositor.GetSharedCompositor();
+
+		var root = compositor.CreateContainerVisual();
+		root.Size = new Vector2(200, 200);
+
+		var target = new DamageRecorder();
+		root.CompositionTarget = target;
+
+		var page = compositor.CreateContainerVisual();
+		page.Size = new Vector2(200, 200);
+		root.Children.InsertAtTop(page);
+
+		var scroller = compositor.CreateContainerVisual();
+		scroller.Size = new Vector2(200, 200);
+		page.Children.InsertAtTop(scroller);
+
+		var content = compositor.CreateContainerVisual();
+		content.Size = new Vector2(200, 200);
+		scroller.Children.InsertAtTop(content);
+
+		// Enough visuals for the content to qualify for collapsing.
+		for (var i = 0; i < Visual.PictureCollapsingOptimizationVisualCountThreshold; i++)
+		{
+			var filler = compositor.CreateSpriteVisual();
+			filler.Brush = compositor.CreateColorBrush(Colors.Magenta);
+			filler.Size = new Vector2(1, 1);
+			content.Children.InsertAtTop(filler);
+		}
+
+		var marker = compositor.CreateSpriteVisual();
+		marker.Brush = compositor.CreateColorBrush(Colors.Magenta);
+		marker.Size = new Vector2(20, 20);
+		marker.Offset = new Vector3(10, 10, 0);
+		content.Children.InsertAtTop(marker);
+
+		using var damage = new DamageRegion();
+		for (var frame = 0; frame <= Visual.PictureCollapsingOptimizationFrameThreshold + 5; frame++)
+		{
+			damage.Reset();
+			RenderFrame(root, damage);
+		}
+
+		// Moving the scroller invalidates its ancestors, so the scroller, whose children are stable, is the one collapsed next.
+		scroller.Offset = new Vector3(0, 1, 0);
+		damage.Reset();
+		RenderFrame(root, damage);
+
+		// Scrolled: the scroller's children are replayed at their new placement without walking the marker.
+		scroller.Offset = new Vector3(0, 100, 0);
+		damage.Reset();
+		RenderFrame(root, damage);
+
+		// Walked instead, the marker would record its new bounds and the removal would pass without the fix.
+		Assert.IsNotNull(scroller.ChildrenContentForTesting, "The scrolled content should have been collapsed and replayed, not walked.");
+
+		damage.Reset();
+		target.Damage.Clear();
+		root.Children.Remove(page);
+		RenderFrame(root, damage);
+
+		// The marker was last painted at (10, 110)-(30, 130).
+		using var reported = SnapshotDamage(damage);
+		Assert.IsTrue(
+			target.Damage.Exists(r => r.Contains(new Point(20, 120))) || reported.FillContains(new Vector2(20, 120)),
+			$"Removing the scrolled page did not damage where its content was last painted (target damage: {string.Join(", ", target.Damage)}).");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
+	// A reordered child keeps its place and content, so only the move itself can report that the overlap changes.
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26952")]
+	public async Task When_Child_Is_Moved_Then_Its_Area_Is_Damaged()
+	{
+#if __SKIA__
+		var compositor = Compositor.GetSharedCompositor();
+
+		var root = compositor.CreateContainerVisual();
+		root.Size = new Vector2(200, 200);
+
+		var target = new DamageRecorder();
+		root.CompositionTarget = target;
+
+		var bottom = compositor.CreateSpriteVisual();
+		bottom.Brush = compositor.CreateColorBrush(Colors.Red);
+		bottom.Size = new Vector2(60, 40);
+		root.Children.InsertAtTop(bottom);
+
+		var top = compositor.CreateSpriteVisual();
+		top.Brush = compositor.CreateColorBrush(Colors.Blue);
+		top.Size = new Vector2(60, 40);
+		top.Offset = new Vector3(40, 0, 0);
+		root.Children.InsertAtTop(top);
+
+		using var damage = new DamageRegion();
+		RenderFrame(root, damage);
+		damage.Reset();
+		RenderFrame(root, damage);
+
+		damage.Reset();
+		target.Damage.Clear();
+		root.Children.Move(bottom, null);
+		RenderFrame(root, damage);
+
+		using var reported = SnapshotDamage(damage);
+		Assert.IsTrue(
+			target.Damage.Exists(r => r.Contains(new Point(50, 20))) || reported.FillContains(new Vector2(50, 20)),
+			$"Moving a child to the top did not damage the overlap (target damage: {string.Join(", ", target.Damage)}, frame damage: {reported.Bounds}).");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
+	// The drop-shadow fallback (taken when the shadow can't be computed analytically, here because a descendant is
+	// projected) replays its own recording of the subtree under a scroll, so the subtree isn't walked either.
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25478")]
+	public async Task When_Scrolled_Shadow_Fallback_Subtree_Is_Removed_Then_Its_Current_Area_Is_Damaged()
+	{
+#if __SKIA__
+		var compositor = Compositor.GetSharedCompositor();
+
+		var root = compositor.CreateContainerVisual();
+		root.Size = new Vector2(200, 200);
+
+		var target = new DamageRecorder();
+		root.CompositionTarget = target;
+
+		var page = compositor.CreateContainerVisual();
+		page.Size = new Vector2(200, 200);
+		root.Children.InsertAtTop(page);
+
+		var scroller = compositor.CreateContainerVisual();
+		scroller.Size = new Vector2(200, 200);
+		page.Children.InsertAtTop(scroller);
+
+		var content = compositor.CreateContainerVisual();
+		content.Size = new Vector2(200, 200);
+		content.ShadowState = new Uno.UI.Composition.Composition.ShadowState(0, 4, 4, 4, Colors.Black);
+		scroller.Children.InsertAtTop(content);
+
+		var projected = compositor.CreateSpriteVisual();
+		projected.Brush = compositor.CreateColorBrush(Colors.Magenta);
+		projected.Size = new Vector2(20, 20);
+		projected.Offset = new Vector3(40, 10, 0);
+		projected.TransformMatrix = new Matrix4x4(
+			1, 0, 0, -0.001f,
+			0, 1, 0, 0,
+			0, 0, 1, 0,
+			0, 0, 0, 1);
+		content.Children.InsertAtTop(projected);
+
+		var marker = compositor.CreateSpriteVisual();
+		marker.Brush = compositor.CreateColorBrush(Colors.Magenta);
+		marker.Size = new Vector2(20, 20);
+		marker.Offset = new Vector3(10, 10, 0);
+		content.Children.InsertAtTop(marker);
+
+		using var damage = new DamageRegion();
+		for (var frame = 0; frame < 3; frame++)
+		{
+			damage.Reset();
+			RenderFrame(root, damage);
+		}
+
+		scroller.Offset = new Vector3(0, 100, 0);
+		damage.Reset();
+		RenderFrame(root, damage);
+
+		Assert.IsNotNull(content.ShadowFallbackContentForTesting, "The content should have been drawn through the shadow fallback recording.");
+
+		damage.Reset();
+		target.Damage.Clear();
+		root.Children.Remove(page);
+		RenderFrame(root, damage);
+
+		// The marker was last painted at (10, 110)-(30, 130).
+		using var reported = SnapshotDamage(damage);
+		Assert.IsTrue(
+			target.Damage.Exists(r => r.Contains(new Point(20, 120))) || reported.FillContains(new Vector2(20, 120)),
+			$"Removing the scrolled page did not damage where its shadowed content was last painted (target damage: {string.Join(", ", target.Damage)}).");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
 	// A visual that repaints every frame changes without raising any of the flags that invalidate a cached children
 	// picture. Once its subtree is stable long enough to be collapsed into one, it would no longer be walked: frozen
 	// on screen and never damaged again. Painting it has to keep its ancestors from collapsing.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Live_Visual_Is_In_A_Stable_Subtree_Then_It_Keeps_Reporting_Damage()
 	{
 #if __SKIA__
@@ -548,10 +749,101 @@ public class Given_Visual_Damage
 #endif
 	}
 
+	// A visual moved by its own translation (Offset; ArrangeOffset, set by arrange; AnchorPoint, set by scrolling) keeps
+	// its recording, so its damage can't come from a re-record: the move itself must damage both placements.
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	[DataRow("Offset")]
+	[DataRow("ArrangeOffset")]
+	[DataRow("AnchorPoint")]
+	public async Task When_Visual_Is_Translated_Then_It_Keeps_Its_Recording_And_Damages_Both_Positions(string property)
+	{
+#if __SKIA__
+		var compositor = Compositor.GetSharedCompositor();
+
+		var root = compositor.CreateContainerVisual();
+		root.Size = new Vector2(200, 200);
+
+		var border = compositor.CreateBorderVisual();
+		border.Size = new Vector2(100, 50);
+		border.BackgroundBrush = compositor.CreateColorBrush(Colors.Magenta);
+		root.Children.InsertAtTop(border);
+
+		using var damage = new DamageRegion();
+		RenderFrame(root, damage);
+		damage.Reset();
+
+		var recorded = border.RecordedContentForTesting;
+		Assert.IsNotNull(recorded, "The first frame should record the border's content.");
+
+		switch (property)
+		{
+			case "Offset":
+				border.Offset = new Vector3(0, 100, 0);
+				break;
+			case "ArrangeOffset":
+				border.ArrangeOffset = new Vector3(0, 100, 0);
+				break;
+			default:
+				border.AnchorPoint = new Vector2(0, 100);
+				break;
+		}
+
+		RenderFrame(root, damage);
+
+		Assert.AreSame(recorded, border.RecordedContentForTesting, $"Changing {property} re-recorded the border's content.");
+
+		using var moved = SnapshotDamage(damage);
+		Assert.IsTrue(moved.FillContains(new Vector2(50, 25)), $"The vacated region is not damaged (damage bounds: {moved.Bounds}).");
+		Assert.IsTrue(moved.FillContains(new Vector2(50, 125)), $"The new region is not damaged (damage bounds: {moved.Bounds}).");
+		Assert.IsTrue(
+			moved.Bounds.Right <= 140,
+			$"Damage is far wider than the moved visual, partial repaint is being defeated (got {moved.Bounds}).");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
+	// Scale is not a translation: brushes and flattened geometry are rasterized at the scale they are drawn under, so
+	// a recording kept across a zoom would come out blurry or coarse.
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	public async Task When_Visual_Is_Scaled_Then_It_Is_Re_Recorded()
+	{
+#if __SKIA__
+		var compositor = Compositor.GetSharedCompositor();
+
+		var root = compositor.CreateContainerVisual();
+		root.Size = new Vector2(200, 200);
+
+		var border = compositor.CreateBorderVisual();
+		border.Size = new Vector2(100, 50);
+		border.BackgroundBrush = compositor.CreateColorBrush(Colors.Magenta);
+		root.Children.InsertAtTop(border);
+
+		using var damage = new DamageRegion();
+		RenderFrame(root, damage);
+
+		var recorded = border.RecordedContentForTesting;
+		Assert.IsNotNull(recorded, "The first frame should record the border's content.");
+
+		border.Scale = new Vector3(1.5f, 1.5f, 1);
+		RenderFrame(root, damage);
+
+		Assert.AreNotSame(recorded, border.RecordedContentForTesting, "Scaling the visual kept the recording made at the old scale.");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
 #if __SKIA__
 	private static void RenderFrame(ContainerVisual root, DamageRegion damage)
 	{
-		var recording = DrawingFactory.Current.CreateRecording();
+		// The detached tree under test renders with the main window's backend: nothing process-wide holds one.
+		var factory = Private.Infrastructure.TestServices.WindowHelper.XamlRoot!.VisualTree.RootElement!.Visual.CompositionTarget!.Renderer!;
+		var recording = factory.CreateRecording();
 		FrameRenderHelper.RecordFrame(recording, 200, 200, root, invertPath: false, damage: damage);
 		recording.Finish()?.Dispose();
 	}
@@ -594,6 +886,14 @@ public class Given_Visual_Damage
 		}
 
 		public void RequestNewFrame() { }
+
+		public event EventHandler<long> FrameStarting
+		{
+			add { }
+			remove { }
+		}
+
+		public long FrameIntervalInTicks => TimeSpan.TicksPerSecond / 60;
 
 		public void AddDamage(Rect bounds) => Damage.Add(bounds);
 

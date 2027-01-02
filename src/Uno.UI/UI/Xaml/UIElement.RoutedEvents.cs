@@ -198,8 +198,9 @@ namespace Microsoft.UI.Xaml
 			internal bool HandledEventsToo { get; }
 		}
 
-		private readonly Dictionary<RoutedEvent, List<RoutedEventHandlerInfo>> _eventHandlerStore
-			= new Dictionary<RoutedEvent, List<RoutedEventHandlerInfo>>();
+		// Created on first subscription: most elements never add a routed-event handler, and an absent
+		// store reads identically to an empty one at every consumer.
+		private Dictionary<RoutedEvent, List<RoutedEventHandlerInfo>> _eventHandlerStore;
 
 		public event RoutedEventHandler LostFocus
 		{
@@ -443,7 +444,7 @@ namespace Microsoft.UI.Xaml
 		/// </summary>
 		private protected void InsertHandler(RoutedEvent routedEvent, object handler, bool handledEventsToo = false)
 		{
-			var handlers = _eventHandlerStore.FindOrCreate(routedEvent, () => new List<RoutedEventHandlerInfo>());
+			var handlers = (_eventHandlerStore ??= new()).FindOrCreate(routedEvent, () => new List<RoutedEventHandlerInfo>());
 			if (handlers.Count > 0)
 			{
 				handlers.Insert(0, new RoutedEventHandlerInfo(handler, handledEventsToo));
@@ -458,7 +459,7 @@ namespace Microsoft.UI.Xaml
 
 		public void AddHandler(RoutedEvent routedEvent, object handler, bool handledEventsToo)
 		{
-			var handlers = _eventHandlerStore.FindOrCreate(routedEvent, () => new List<RoutedEventHandlerInfo>());
+			var handlers = (_eventHandlerStore ??= new()).FindOrCreate(routedEvent, () => new List<RoutedEventHandlerInfo>());
 			handlers.Add(new RoutedEventHandlerInfo(handler, handledEventsToo));
 
 			AddHandler(routedEvent, handlers.Count, handler, handledEventsToo);
@@ -506,7 +507,7 @@ namespace Microsoft.UI.Xaml
 
 		public void RemoveHandler(RoutedEvent routedEvent, object handler)
 		{
-			if (_eventHandlerStore.TryGetValue(routedEvent, out var handlers))
+			if (_eventHandlerStore is { } store && store.TryGetValue(routedEvent, out var handlers))
 			{
 				var matchingHandler = handlers.FirstOrDefault(handlerInfo => (handlerInfo.Handler as Delegate).Equals(handler as Delegate));
 
@@ -564,7 +565,7 @@ namespace Microsoft.UI.Xaml
 		partial void RemoveContextMenuHandler(RoutedEvent routedEvent, int remainingHandlersCount, object handler);
 
 		private int CountHandler(RoutedEvent routedEvent)
-			=> _eventHandlerStore.TryGetValue(routedEvent, out var handlers)
+			=> _eventHandlerStore is { } store && store.TryGetValue(routedEvent, out var handlers)
 				? handlers.Count
 				: 0;
 
@@ -576,6 +577,13 @@ namespace Microsoft.UI.Xaml
 			}
 			catch (Exception e)
 			{
+				if (Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions)
+				{
+					Application.Current.RaiseUnhandledExceptionOrThrow(e, this);
+					// Reached only when an UnhandledException handler set Handled = true.
+					return false;
+				}
+
 				if (this.Log().IsEnabled(LogLevel.Error))
 				{
 					this.Log().Error($"Failed to raise '{routedEvent.Name}': {e}");
@@ -594,6 +602,13 @@ namespace Microsoft.UI.Xaml
 			}
 			catch (Exception e)
 			{
+				if (Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions)
+				{
+					Application.Current.RaiseUnhandledExceptionOrThrow(e, this);
+					// Reached only when an UnhandledException handler set Handled = true.
+					return false;
+				}
+
 				if (this.Log().IsEnabled(LogLevel.Error))
 				{
 					this.Log().Error($"Failed to raise '{routedEvent.Name}': {e}");
@@ -639,7 +654,7 @@ namespace Microsoft.UI.Xaml
 			if (!ctx.ModeHasFlag(BubblingMode.IgnoreElement)
 				&& !ctx.IsInternal
 				&& !ctx.IsCleanup
-				&& _eventHandlerStore.TryGetValue(routedEvent, out var handlers)
+				&& _eventHandlerStore is { } store && store.TryGetValue(routedEvent, out var handlers)
 				&& handlers is { Count: > 0 })
 			{
 				// [4] Invoke local handlers
@@ -682,19 +697,7 @@ namespace Microsoft.UI.Xaml
 				args.CanBubbleNatively = false;
 			}
 
-			UIElement parent = null;
-			if (this is not PopupPanel || this.GetParent() is PopupRoot)
-			{
-				// Sometimes, a PopupPanel will be a parent of an element's template (e.g. ComboBox)
-				// and the parent will not be PopupRoot. In that case, we shouldn't propagate to the element
-				parent = this.GetParent() as UIElement;
-			}
-			else
-			{
-				// Make sure that the visual tree root element still gets notified that the event has reached the top of the tree
-				// This is important to ensure to clear any relevant global state, e.g. for pointers to clear capture on pointer up (cf. InputManager).
-				parent = this.XamlRoot?.VisualTree.RootElement;
-			}
+			var parent = GetManagedBubblingParent();
 
 			// [11] A parent is defined?
 			if (parent is null)
@@ -704,6 +707,21 @@ namespace Microsoft.UI.Xaml
 
 			// [13] Raise on parent
 			return RaiseOnParent(routedEvent, args, parent, ctx);
+		}
+
+		/// <summary>
+		/// Gets the parent that the managed bubbling of a routed event goes to from this element.
+		/// </summary>
+		private UIElement GetManagedBubblingParent()
+		{
+			if (this is not PopupPanel || this.GetParent() is PopupRoot)
+			{
+				return this.GetParent() as UIElement;
+			}
+
+			// A PopupPanel inside a template (e.g. ComboBox) isn't under the PopupRoot: skip its template parent, but let the root
+			// still see the event reach the top (e.g. to clear captures on pointer up, cf. InputManager).
+			return this.XamlRoot?.VisualTree.RootElement;
 		}
 
 		/// <summary>
@@ -732,13 +750,13 @@ namespace Microsoft.UI.Xaml
 					break;
 				}
 
-				if (parent._eventHandlerStore.TryGetValue(routedEvent, out var handlers))
+				if (parent._eventHandlerStore is { } parentStore && parentStore.TryGetValue(routedEvent, out var handlers))
 				{
 					foreach (var handler in handlers.ToArray())
 					{
 						if (!IsHandled(args) || handler.HandledEventsToo)
 						{
-							parent.InvokeHandler(handler.Handler, args);
+							parent.InvokeAppHandler(handler.Handler, args);
 						}
 					}
 				}
@@ -936,7 +954,7 @@ namespace Microsoft.UI.Xaml
 					var handler = handlers[0];
 					if (!isHandled || handler.HandledEventsToo)
 					{
-						InvokeHandler(handler.Handler, args);
+						InvokeAppHandler(handler.Handler, args);
 						isHandled = IsHandled(args);
 					}
 
@@ -949,7 +967,7 @@ namespace Microsoft.UI.Xaml
 					{
 						if (!isHandled || handler.HandledEventsToo)
 						{
-							InvokeHandler(handler.Handler, args);
+							InvokeAppHandler(handler.Handler, args);
 							isHandled = IsHandled(args);
 						}
 					}
@@ -959,6 +977,39 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 #pragma warning restore IDE0055 // Fix formatting
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		private void InvokeAppHandler(object handler, RoutedEventArgs args)
+		{
+			if (Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions)
+			{
+				InvokeAppHandlerReportingErrors(handler, args);
+			}
+			else
+			{
+				InvokeHandler(handler, args);
+			}
+		}
+
+		/// <summary>
+		/// Reports a failing handler through <see cref="Application.UnhandledException"/>, and keeps raising the
+		/// event if the app handles it, like WinUI (DXamlCore::FireEvent reports, CEventManager keeps routing).
+		/// </summary>
+		/// <remarks>
+		/// Kept apart from <see cref="InvokeHandler"/>: methods with a try/catch are significantly slower on
+		/// WebAssembly (https://github.com/dotnet/runtime/issues/56309).
+		/// </remarks>
+		private void InvokeAppHandlerReportingErrors(object handler, RoutedEventArgs args)
+		{
+			try
+			{
+				InvokeHandler(handler, args);
+			}
+			catch (Exception e)
+			{
+				Application.Current.RaiseUnhandledExceptionOrThrow(e, this);
+			}
+		}
 
 		private void InvokeHandler(object handler, RoutedEventArgs args)
 		{

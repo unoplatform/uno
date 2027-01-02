@@ -17,14 +17,13 @@ public partial class ScrollContentPresenter
 	// This value comes from WHEEL_DELTA defined in WinUser.h. It represents the universal default mouse wheel delta.
 	internal const int ScrollViewerDefaultMouseWheelDelta = 120;
 
-	// These macros compute how many integral pixels need to be scrolled based on the viewport size and mouse wheel delta.
-	// - First the maximum between 48 and 15% of the viewport size is picked.
-	// - Then that number is multiplied by (mouse wheel delta/120), 120 being the universal default value.
-	// - Finally if the resulting number is larger than the viewport size, then that viewport size is picked instead.
+	// 15% of the viewport per 120-unit notch, capped at the viewport. WinUI's ScrollViewer_Partial.h macros add a 48px
+	// floor and round each event, but those only apply to its non-DManip fallback: with DManip, which is the normal
+	// path, live WinUI 3 scrolls exactly 0.15 * viewport * delta / 120 (measured at 100 to 800 DIP viewports).
 	private static double GetVerticalScrollWheelDelta(Size size, double delta)
-		=> Math.Min(Math.Floor(size.Height), Math.Round(delta * Math.Max(48.0, Math.Round(size.Height * 0.15, 0)) / ScrollViewerDefaultMouseWheelDelta, 0));
+		=> Math.Clamp(delta * size.Height * 0.15 / ScrollViewerDefaultMouseWheelDelta, -size.Height, size.Height);
 	private static double GetHorizontalScrollWheelDelta(Size size, double delta)
-		=> Math.Min(Math.Floor(size.Width), Math.Round(delta * Math.Max(48.0, Math.Round(size.Width * 0.15, 0)) / ScrollViewerDefaultMouseWheelDelta, 0));
+		=> Math.Clamp(delta * size.Width * 0.15 / ScrollViewerDefaultMouseWheelDelta, -size.Width, size.Width);
 
 	// Minimum value of MinZoomFactor, ZoomFactor and MaxZoomFactor
 	// ZoomFactor can be manipulated to a slightly smaller value, but
@@ -94,8 +93,8 @@ public partial class ScrollContentPresenter
 		double targetZoomedVerticalOffset = 0.0;
 		double appliedOffsetX = 0.0;
 		double appliedOffsetY = 0.0;
-		var viewportWidth = ViewportWidth;
-		var viewportHeight = ViewportHeight;
+		var viewportWidth = Scroller.ViewportWidth;
+		var viewportHeight = Scroller.ViewportHeight;
 		var zoomFactor = Scroller.ZoomFactor;
 
 		// Compute the target offsets based on the provided BringIntoViewRequestedEventArgs.
@@ -121,10 +120,10 @@ public partial class ScrollContentPresenter
 			(float)viewportWidth,
 			(float)viewportHeight);
 
-		var verticalOffset = Scroller.VerticalOffset;
-		var horizontalOffset = Scroller.HorizontalOffset;
-		var zoomedVerticalOffset = verticalOffset;
-		var zoomedHorizontalOffset = horizontalOffset;
+		// Compared with the view the minimal change started from. An animated request goes through ChangeView, as WinUI's goes
+		// through ChangeViewInternal; a non-animated one scrolls only when it differs from the current offsets, as WinUI's
+		// SetHorizontalOffsetPrivate/SetVerticalOffsetPrivate (ScrollContentPresenter::MakeVisibleImpl).
+		var (zoomedHorizontalOffset, zoomedVerticalOffset) = GetBringIntoViewReferenceOffsets(args.AnimationDesired);
 
 		if (targetZoomedHorizontalOffset != zoomedHorizontalOffset ||
 			targetZoomedVerticalOffset != zoomedVerticalOffset)
@@ -152,6 +151,12 @@ public partial class ScrollContentPresenter
 			args.Handled = true;
 		}
 	}
+
+	// The view a bring-into-view request computes its minimal change from. As in WinUI's ScrollContentPresenter::MakeVisibleImpl:
+	// an animated request starts from the target of an animated scroll that hasn't moved the view yet, a non-animated one
+	// from the current offsets.
+	private (double horizontal, double vertical) GetBringIntoViewReferenceOffsets(bool animationDesired)
+		=> animationDesired ? Scroller.GetChangeViewReferenceOffsets() : (Scroller.HorizontalOffset, Scroller.VerticalOffset);
 
 	private void ComputeBringIntoViewTargetOffsets(
 		UIElement content,
@@ -183,8 +188,8 @@ public partial class ScrollContentPresenter
 		double targetY = transformedRect.Y;
 		double targetHeight = transformedRect.Height;
 
-		var viewportWidth = ViewportWidth;
-		var viewportHeight = ViewportHeight;
+		var viewportWidth = Scroller.ViewportWidth;
+		var viewportHeight = Scroller.ViewportHeight;
 		var zoomFactor = Scroller.ZoomFactor;
 
 		if (!double.IsNaN(requestEventArgs.HorizontalAlignmentRatio))
@@ -206,10 +211,7 @@ public partial class ScrollContentPresenter
 			targetHeight = viewportHeight / zoomFactor;
 		}
 
-		var verticalOffset = Scroller.VerticalOffset;
-		var horizontalOffset = Scroller.HorizontalOffset;
-		var zoomedVerticalOffset = verticalOffset;
-		var zoomedHorizontalOffset = horizontalOffset;
+		var (zoomedHorizontalOffset, zoomedVerticalOffset) = GetBringIntoViewReferenceOffsets(requestEventArgs.AnimationDesired);
 
 		double targetZoomedHorizontalOffsetTmp = ComputeZoomedOffsetWithMinimalChange(
 			zoomedHorizontalOffset,
@@ -371,4 +373,14 @@ public partial class ScrollContentPresenter
 				descendantRect.Width,
 				descendantRect.Height));
 	}
+
+	// MUX Reference ScrollContentPresenter_Partial.cpp, lines 2780-2786, tag winui3/release/2.7.2, commit 1b5b1a0cc
+	// register this instance as under control of a semanticzoom control
+	internal void RegisterAsSemanticZoomPresenter()
+	{
+		m_isSemanticZoomPresenter = true;
+	}
+
+	// MUX Reference ScrollContentPresenter_Partial.h, line 63, tag winui3/release/2.7.2, commit 1b5b1a0cc
+	private bool m_isSemanticZoomPresenter;
 }

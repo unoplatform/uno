@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
@@ -39,7 +40,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// Uno-only: WinUI throws ArgumentException here, Uno throws ArgumentNullException.
 		// Measured on the WinAppSDK head.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[TestMethod]
 		public void When_Select_Null_Throws()
 		{
@@ -294,7 +295,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// which bypasses NotifySelectionChanged - the only place that resets m_strSelectedText
 		// (TextSelectionManager.cpp:1235). Uno additionally clears its flat Selection, which recomputes
 		// SelectedText to empty. Measured on the WinAppSDK head.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[TestMethod]
 		public async Task When_Content_Changes_Selection_Is_Cleared()
 		{
@@ -348,7 +349,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Uno-only: WinUI leaves the cached SelectedText intact when selection is disabled, for the same
 		// reason as above - m_strSelectedText is reset only by NotifySelectionChanged. Measured on the
 		// WinAppSDK head.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[TestMethod]
 		public async Task When_IsTextSelectionEnabled_Toggled_Off_Clears_Selection()
 		{
@@ -409,7 +410,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Uno-only: on the WinAppSDK head SelectAll after a reload leaves SelectionStart and SelectionEnd null, with
 		// or without a re-measure, although CRichTextBlock::EnsureBlockLayout reads as recreating the manager.
 		// TODO Uno: find WinUI's actual mechanism and align in a follow-up PR.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[TestMethod]
 		[DataRow(false)]
 		[DataRow(true)]
@@ -603,6 +604,37 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				Assert.IsTrue(master.HasOverflowContent, "Precondition: master should overflow");
 				Assert.IsTrue(master.IsTextTrimmed, "IsTextTrimmed should be true when content flows to an overflow target");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[DataRow(FlowDirection.LeftToRight)]
+		[DataRow(FlowDirection.RightToLeft)]
+		public async Task When_Content_Changes_After_Resize_Then_Old_Lines_Are_Not_Formatted(FlowDirection flowDirection)
+		{
+			// Clearing the selection used to ask the old lines about the new text, which asserts in a Debug build.
+			var lineBreak = new LineBreak();
+			var paragraph = new Paragraph { Inlines = { new Run { Text = "ab" }, lineBreak, new Run { Text = "1." } } };
+			var SUT = new RichTextBlock { Width = 260, FlowDirection = flowDirection, Blocks = { paragraph } };
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitForIdle();
+				var twoLines = SUT.ActualHeight;
+
+				SUT.Width = 225;
+				await WindowHelper.WaitForIdle();
+
+				paragraph.Inlines.Remove(lineBreak);
+				await WindowHelper.WaitFor(() => SUT.ActualHeight < twoLines, message: "The text should be one line");
+
+				Assert.AreEqual("", SUT.SelectedText);
 			}
 			finally
 			{

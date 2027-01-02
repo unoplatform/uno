@@ -47,13 +47,9 @@ namespace Microsoft.UI.Xaml.Media
 		public static LoadedImageSurface StartLoadFromUri(Uri uri) => StartLoadFromUri(uri, null, null);
 		public static LoadedImageSurface StartLoadFromUri(Uri uri, Size desiredMaxSize) => StartLoadFromUri(uri, (int)desiredMaxSize.Width, (int)desiredMaxSize.Height);
 
+		// Subscribers are read on the UI thread: the image can be decoded before the caller has subscribed.
 		private void RaiseLoadCompleted(LoadedImageSourceLoadStatus status)
-		{
-			if (LoadCompleted is not null)
-			{
-				NativeDispatcher.Main.Enqueue(() => LoadCompleted.Invoke(this, new(status)));
-			}
-		}
+			=> NativeDispatcher.Main.Enqueue(() => LoadCompleted?.Invoke(this, new(status)));
 
 		private static LoadedImageSurface StartLoadFromUri(Uri uri, int? width, int? height)
 		{

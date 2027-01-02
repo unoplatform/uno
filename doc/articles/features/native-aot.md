@@ -331,12 +331,12 @@ partial class App
 
 ### Properties
 
-Properties may be referenced via XAML Binding Expressions, and if not preserved by Native AOT then using them will result in messages such as:
+Properties may be referenced via XAML Binding Expressions. If a property is not preserved by Native AOT, a `{Binding}` to it does not provide a value. With `Debug` logging enabled for `Uno.UI.DataBinding.BindingPropertyHelper` (see [Logging](xref:Uno.Development.Logging)), using such a property results in messages such as:
 
 ```text
-fail: Uno.UI.DataBinding.BindingPropertyHelper[0]
+dbug: Uno.UI.DataBinding.BindingPropertyHelper[0]
       The [ListenButtonContent] property getter does not exist on type [Uno.Gallery.Views.Samples.ClipboardSamplePageViewModel]
-fail: Uno.UI.DataBinding.BindingPropertyHelper[0]
+dbug: Uno.UI.DataBinding.BindingPropertyHelper[0]
       The [Message] property getter does not exist on type [Uno.Gallery.Views.Samples.ClipboardSamplePageViewModel]
 ```
 
@@ -361,6 +361,14 @@ partial class ClipboardSamplePageViewModel {
     public ClipboardSamplePageViewModel() {…}
 }
 ```
+
+### Dependency property registration
+
+`DependencyProperty.Register` and `RegisterAttached` put no trimming requirement on `propertyType` or `ownerType`, as in WinUI: a property typed or owned by a generic parameter, by `System.Type` or by a `Type` obtained at runtime registers without IL2087, IL2111 or IL2072.
+
+Reflection metadata for an owner's members comes from the generated `BindableMetadata`, not from registration. It covers every public, non-generic, non-abstract type marked `[Bindable]`, which every `DependencyObject` is, together with its base classes, generic ones included, and it names the type of each of their dependency properties, so the members a binding path continues into (`Margin.Left`, `Payload.Name`) and the values a string converts to for an enum property stay available. Owners outside that metadata keep nothing through registration: a generic `DependencyObject` bound by property name, or a static class that only holds attached properties, needs `[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicFields)]` on the class and on any type reached only through its properties, or `[Bindable]` on that type; the accessors themselves are covered in [XAML Attached Properties](#xaml-attached-properties).
+
+A property registered without a default value gets the WinUI default for its type from a fixed table: the zero value for the WinUI primitives and structs and for the enums of WinUI's XAML metadata, `1*` for `GridLength`, `null` for anything else, so nothing reflects over the property type. With Debug logging enabled for `Microsoft.UI.Xaml.DependencyProperty`, every registration that gets a `null` default is listed at startup.
 
 ### XAML Attached Properties
 

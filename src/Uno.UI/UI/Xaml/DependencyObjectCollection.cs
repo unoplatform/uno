@@ -39,8 +39,6 @@ namespace Microsoft.UI.Xaml
 	public partial class DependencyObjectCollection<T> : DependencyObjectCollectionBase, IList<T>, IEnumerable<T>, IEnumerable, IObservableVector<T>
 		where T : DependencyObject
 	{
-		private object _vectorChangedHandlersLock = new();
-
 		// Explicit handlers list to avoid the cost of generic multicast
 		// delegates handling on mono's AOT.
 		private List<VectorChangedEventHandler<T>> _vectorChangedHandlers;
@@ -49,7 +47,7 @@ namespace Microsoft.UI.Xaml
 		{
 			add
 			{
-				lock (_vectorChangedHandlersLock)
+				lock (_list)
 				{
 					(_vectorChangedHandlers ??= new()).Add(value);
 				}
@@ -57,7 +55,7 @@ namespace Microsoft.UI.Xaml
 
 			remove
 			{
-				lock (_vectorChangedHandlersLock)
+				lock (_list)
 				{
 					var list = _vectorChangedHandlers ??= new();
 
@@ -104,13 +102,9 @@ namespace Microsoft.UI.Xaml
 		private void Initialize()
 		{
 			IndexedItems = _list;
-
-			((DependencyObject)this).RegisterSelfParentChangedCallback(
-				(instance, k, handler) => UpdateParent(handler.NewParent)
-			);
-
-			VectorChanged += (s, e) => OnCollectionChanged();
 		}
+
+		private protected override void OnParentChangedCore(object parent) => UpdateParent(parent);
 
 		/// <summary>
 		/// An internal direct access to the internal list to be able to do allocation-free enumeration
@@ -193,6 +187,69 @@ namespace Microsoft.UI.Xaml
 			RaiseVectorChanged(CollectionChange.ItemRemoved, index);
 		}
 
+		internal void ReplaceRange(int index, int count, IReadOnlyList<T> replacement)
+		{
+			ArgumentNullException.ThrowIfNull(replacement);
+			if ((uint)index > (uint)_list.Count)
+			{
+				throw new ArgumentOutOfRangeException(nameof(index));
+			}
+			if (count < 0 || count > _list.Count - index)
+			{
+				throw new ArgumentOutOfRangeException(nameof(count));
+			}
+
+			EnsureNotLocked();
+			for (var i = 0; i < replacement.Count; i++)
+			{
+				ValidateItem(replacement[i]);
+			}
+
+			var commonCount = Math.Min(count, replacement.Count);
+			for (var i = 0; i < commonCount; i++)
+			{
+				var oldItem = _list[index + i];
+				var newItem = replacement[i];
+				if (!ReferenceEquals(oldItem, newItem))
+				{
+					OnRemoved(oldItem);
+					_list[index + i] = newItem;
+					OnItemsMutated();
+					OnAdded(newItem);
+				}
+			}
+
+			if (count > commonCount)
+			{
+				for (var i = commonCount; i < count; i++)
+				{
+					OnRemoved(_list[index + i]);
+				}
+				_list.RemoveRange(index + commonCount, count - commonCount);
+				OnItemsMutated();
+			}
+			else if (replacement.Count > commonCount)
+			{
+				var inserted = new T[replacement.Count - commonCount];
+				for (var i = 0; i < inserted.Length; i++)
+				{
+					var item = replacement[commonCount + i];
+					inserted[i] = item;
+				}
+				_list.InsertRange(index + commonCount, inserted);
+				OnItemsMutated();
+				for (var i = 0; i < inserted.Length; i++)
+				{
+					OnAdded(inserted[i]);
+				}
+			}
+
+			if (count != 0 || replacement.Count != 0)
+			{
+				RaiseVectorChanged(CollectionChange.Reset, 0);
+			}
+		}
+
 		public void Add(T item)
 		{
 			EnsureNotLocked();
@@ -257,10 +314,12 @@ namespace Microsoft.UI.Xaml
 
 		private void RaiseVectorChanged(CollectionChange change, int index)
 		{
+			OnCollectionChanged();
+
 			// Gets an executable list that does not need to be locked
 			int GetInvocationList(out VectorChangedEventHandler<T> single, out VectorChangedEventHandler<T>[] array)
 			{
-				lock (_vectorChangedHandlersLock)
+				lock (_list)
 				{
 					if (_vectorChangedHandlers is { Count: > 0 })
 					{

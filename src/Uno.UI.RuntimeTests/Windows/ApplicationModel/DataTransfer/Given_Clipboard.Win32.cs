@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Windows.ApplicationModel.DataTransfer;
 using static Microsoft.VisualStudio.TestTools.UnitTesting.ConditionMode;
-using static Microsoft.VisualStudio.TestTools.UnitTesting.RuntimeTestPlatforms;
 
 namespace Uno.UI.RuntimeTests.Tests;
 
@@ -33,7 +32,7 @@ partial class Given_Clipboard // Win32 contention
 	/// </remarks>
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(Include, SkiaWin32)]
+	[PlatformCondition(Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Clipboard_Contended_Then_Content_Is_Still_Visible()
 	{
 		using var held = new ManualResetEventSlim();

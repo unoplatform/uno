@@ -10,7 +10,7 @@ namespace Windows.Foundation;
 
 [DebuggerDisplay("[Rect {Size}@{Location}]")]
 [Uno.Foundation.Internals.Bindable]
-public partial struct Rect
+public partial struct Rect : IFormattable
 {
 	// These are public in WinUI (with the underscore!), but we don't want to expose it for now at least.
 	private float _x;
@@ -203,6 +203,25 @@ public partial struct Rect
 
 	public override string ToString() => (string)this;
 
+	public string ToString(IFormatProvider provider) => ConvertToString(null, provider);
+
+	string IFormattable.ToString(string? format, IFormatProvider? provider) => ConvertToString(format, provider);
+
+	private string ConvertToString(string? format, IFormatProvider? provider)
+	{
+		if (IsEmpty)
+		{
+			return "Empty.";
+		}
+
+		return string.Join(
+			TokenizerHelper.GetNumericListSeparator(provider),
+			_x.ToString(format, provider),
+			_y.ToString(format, provider),
+			_width.ToString(format, provider),
+			_height.ToString(format, provider));
+	}
+
 	internal string ToDebugString()
 		=> IsEmpty ? "--empty--"
 			: IsInfinite ? "--infinite--"
@@ -310,6 +329,18 @@ public partial struct Rect
 	/// <param name="rect">The rectangle to union with the current rectangle.</param>
 	public void Union(Rect rect)
 	{
+		// Empty has infinite edges whose sum is NaN, so it must not take part in the min/max below.
+		if (IsEmpty)
+		{
+			this = rect;
+			return;
+		}
+
+		if (rect.IsEmpty)
+		{
+			return;
+		}
+
 		var left = Math.Min(Left, rect.Left);
 		var right = Math.Max(Left + Width, rect.Right);
 		var top = Math.Min(Top, rect.Top);

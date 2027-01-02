@@ -109,7 +109,7 @@ public class StackPanelIntegrationTests
 
 	[TestMethod]
 	[RequiresScaling(1.0f)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task CanChangeOrientation()
 	{
 		WindowHelper.SetWindowSizeOverride(new Size(400, 400));
@@ -185,7 +185,7 @@ public class StackPanelIntegrationTests
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task VerifyDesiredSize_AutoLayout()
 	{
 		var stackPanel = await VerifyDesiredSize_Setup();
@@ -209,7 +209,7 @@ public class StackPanelIntegrationTests
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task VerifyDesiredSize_MinWidthHeight()
 	{
 		var stackPanel = await VerifyDesiredSize_Setup();
@@ -244,7 +244,7 @@ public class StackPanelIntegrationTests
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task VerifyDesiredSize_MaxWidthHeight()
 	{
 		var stackPanel = await VerifyDesiredSize_Setup();
@@ -434,7 +434,7 @@ public class StackPanelIntegrationTests
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task VerifySnapPoints()
 	{
 		LOG_OUTPUT("Validating horizontal SnapPoints.");
@@ -554,6 +554,7 @@ public class StackPanelIntegrationTests
 		await TestServices.WindowHelper.WaitForIdle();
 	}
 
+	// TODO Uno: NOT PORTED - needs InputHelper.PressHoldAndPanFromCenter (press-and-hold drag injection).
 	//[TestMethod]
 	//public async Task ValidateReorderListViewWithStackPanel()
 	//{
@@ -677,6 +678,7 @@ public class StackPanelIntegrationTests
 		TestServices.Utilities.VerifyMockDCompOutput(MockDComp.SurfaceComparison.NoComparison);
 	}
 
+	// TODO Uno: NOT PORTED - ValidateBoundingRectangle* need a UIA client (IUIAutomation) and OneCoreTransforms.
 	//[TestMethod]
 	//public async Task ValidateBoundingRectangle()
 	//{

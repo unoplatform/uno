@@ -27,9 +27,8 @@ using Combinatorial.MSTest;
 
 using Colors = Microsoft.UI.Colors;
 
-#if WINAPPSDK
 using Uno.UI.Extensions;
-#elif __SKIA__
+#if __SKIA__
 using Uno.ApplicationModel.DataTransfer;
 using Uno.Foundation.Extensibility;
 #endif
@@ -46,6 +45,7 @@ using CorePhysicalKeyStatus = Windows.UI.Core.CorePhysicalKeyStatus;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 {
 	[TestClass]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public partial class Given_TextBox
 	{
@@ -63,6 +63,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(UpdateSourceTrigger.LostFocus, false)]
 		[DataRow(UpdateSourceTrigger.Default, true)]
 		[DataRow(UpdateSourceTrigger.LostFocus, true)]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_TwoWay_Text_Binding(UpdateSourceTrigger trigger, bool xBind)
 		{
 			var SUT = new When_TwoWay_Text_Binding();
@@ -126,6 +128,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_BorderThickness_Zero()
 		{
 			var grid = new Grid
@@ -158,6 +161,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_IsEnabled_With_Text_Changes()
 		{
 			var grid = new Grid
@@ -179,7 +183,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await UITestHelper.Load(grid);
 
 			// Get element marked "ContentElement" from template of textBox
-			var contentElement = textBox.FindFirstChild<ScrollViewer>(tb => tb.Name == "ContentElement");
+			var contentElement = textBox.FindFirstDescendant<ScrollViewer>(tb => tb.Name == "ContentElement");
 
 			var enabledScreenshot = await UITestHelper.ScreenShot(contentElement);
 
@@ -230,7 +234,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			WindowHelper.WindowContent = textBox;
 			await WindowHelper.WaitForLoaded(textBox);
 
-			var placeholderTextContentPresenter = textBox.FindFirstChild<TextBlock>(tb => tb.Name == "PlaceholderTextContentPresenter");
+			var placeholderTextContentPresenter = textBox.FindFirstDescendant<TextBlock>(tb => tb.Name == "PlaceholderTextContentPresenter");
 			Assert.IsNotNull(placeholderTextContentPresenter);
 
 			var lightThemeForeground = TestsColorHelper.ToColor("#9E000000");
@@ -277,7 +281,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Calling_Select_With_In_Range_Values()
 		{
 			var textBox = new TextBox
@@ -303,7 +307,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Calling_Select_With_Out_Of_Range_Length()
 		{
 			var textBox = new TextBox
@@ -329,7 +333,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Calling_Select_With_Out_Of_Range_Start()
 		{
 			var textBox = new TextBox
@@ -355,6 +359,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_SelectionStart_Set()
 		{
 			var textBox = new TextBox
@@ -390,6 +396,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Focus_Changes_SelectionStart_Preserved()
 		{
 			var textBox = new TextBox
@@ -428,7 +436,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_IsEnabled_Set()
 		{
 			var foregroundColor = new SolidColorBrush(Colors.Red);
@@ -466,6 +474,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_SelectedText_StartZero()
 		{
 			var textBox = new TextBox
@@ -489,6 +499,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_SelectedText_EndOfText()
 		{
 			var textBox = new TextBox
@@ -508,6 +520,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_SelectedText_MiddleOfText()
 		{
 			var textBox = new TextBox
@@ -528,6 +542,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_SelectedText_AllTextToEmpty()
 		{
 			var textBox = new TextBox
@@ -650,6 +666,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ReadOnly_Toggled_Repeatedly()
 		{
 			var textBox = new TextBox
@@ -702,6 +720,38 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/12839")]
+		public async Task When_Implicit_Style_Preserves_Default_Template()
+		{
+			var style = new Style(typeof(TextBox))
+			{
+				Setters =
+				{
+					new Setter(FrameworkElement.MarginProperty, new Thickness(8)),
+				},
+			};
+			var textBox = new TextBox { Text = "Hi" };
+			var host = new Grid
+			{
+				Children = { textBox },
+			};
+			host.Resources.Add(typeof(TextBox), style);
+
+			try
+			{
+				await UITestHelper.Load(host);
+
+				Assert.AreEqual(new Thickness(8), textBox.Margin);
+				Assert.IsNotNull(textBox.Template);
+				Assert.IsTrue(VisualTreeHelper.GetChildrenCount(textBox) > 0);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
 #if __SKIA__
 		[Ignore("Fails on Skia")]
 #endif
@@ -734,7 +784,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// Clipboard is currently not available on skia-WASM
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Paste()
 		{
 #if __SKIA__
@@ -767,7 +817,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_GotFocus_BringIntoView()
 		{
 			var tb = new TextBox();
@@ -801,6 +851,30 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitForIdle();
 
 			Assert.AreEqual(0, SUT.VerticalOffset);
+		}
+
+		[TestMethod]
+		// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_Focus_Moves_Away_Before_GotFocus_Then_Not_Brought_Into_View()
+		{
+			var tb = new TextBox();
+			var other = new Button { Content = "other" };
+			var SUT = new ScrollViewer
+			{
+				Width = 300,
+				Height = 150,
+				Content = new StackPanel { Children = { new Border { Height = 1000 }, tb } }
+			};
+
+			await UITestHelper.Load(new StackPanel { Children = { other, SUT } });
+			Assert.AreEqual(0, SUT.VerticalOffset);
+
+			tb.Focus(FocusState.Programmatic);
+			other.Focus(FocusState.Programmatic); // Same tick: the GotFocus of the TextBox, raised asynchronously, comes after this
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(0, SUT.VerticalOffset, "A TextBox that lost the focus before its GotFocus was raised must not be brought into view.");
 		}
 
 		[TestMethod]
@@ -867,7 +941,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if HAS_UNO
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Desktop | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Android | RuntimeTestPlatforms.TvOS)]
 		public async Task When_Focus_Immediately()
 		{
 			var inputPaneShown = false;
@@ -895,7 +969,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		private void Given_TextBox_Showing(InputPane sender, InputPaneVisibilityEventArgs args) => throw new NotImplementedException();
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Size_Zero_Default()
 		{
 			using var uwpStyles = StyleHelper.UseUwpStyles();
@@ -923,7 +997,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
 		// Skia-WASM: a single click raises GotFocus three times for the same element, see https://github.com/unoplatform/uno/issues/24144
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Clicking_Outside_ContentElement_Should_Focus()
 		{
 			var tb1 = new TextBox() { Tag = "First" };
@@ -1147,6 +1221,118 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitFor(() => loaded);
 			await WindowHelper.WaitForIdle(); // Needed to account for lifecycle differences on mobile
 			return textBox;
+		}
+
+		[TestMethod]
+		[PlatformSensitive]
+		[DataRow(14)]
+		[DataRow(20)]
+		public async Task When_SpellCheck_Squiggle_Is_Below_Descenders(double fontSize)
+		{
+			var SUT = new TextBox
+			{
+				Width = 300,
+				FontSize = fontSize,
+				Text = "gfxygib", // misspelled, with descenders
+				IsSpellCheckEnabled = true,
+				Foreground = new SolidColorBrush(Colors.Black),
+				Background = new SolidColorBrush(Colors.White),
+				BorderThickness = new Thickness(0),
+			};
+
+			await UITestHelper.Load(SUT);
+			await WindowHelper.WaitForIdle();
+
+			var (lowestTextRow, highestSquiggleRow) = FindTextAndSquiggleRows(await UITestHelper.ScreenShot(SUT));
+
+			if (highestSquiggleRow is null)
+			{
+				Assert.Inconclusive("No spell-check squiggle was drawn (spell-check service unavailable on this host?).");
+			}
+
+			Assert.IsNotNull(lowestTextRow, "the text should be drawn");
+			Assert.IsTrue(
+				highestSquiggleRow > lowestTextRow,
+				$"the squiggle (top row {highestSquiggleRow}) should be below the text's descenders (bottom row {lowestTextRow})");
+		}
+
+		[TestMethod]
+		[PlatformSensitive]
+		public async Task When_SpellCheck_Squiggle_Scrolled_Out_Of_View()
+		{
+			var SUT = new TextBox
+			{
+				Width = 120,
+				Text = "gfxygib and then enough correctly spelled words to scroll past it",
+				IsSpellCheckEnabled = true,
+				Foreground = new SolidColorBrush(Colors.Black),
+				Background = new SolidColorBrush(Colors.White),
+				BorderThickness = new Thickness(0),
+			};
+
+			await UITestHelper.Load(SUT);
+			await WindowHelper.WaitForIdle();
+
+			if (FindTextAndSquiggleRows(await UITestHelper.ScreenShot(SUT)).highestSquiggleRow is null)
+			{
+				Assert.Inconclusive("No spell-check squiggle was drawn (spell-check service unavailable on this host?).");
+			}
+
+			var scrollViewer = SUT.FindVisualChildByType<ScrollViewer>();
+			scrollViewer.ChangeView(scrollViewer.ScrollableWidth, null, null, disableAnimation: true);
+			await WindowHelper.WaitForIdle();
+
+			// The squiggle follows the word out of view, and isn't drawn outside the text box.
+			Assert.IsNull(
+				FindTextAndSquiggleRows(await UITestHelper.ScreenShot(SUT)).highestSquiggleRow,
+				"the misspelled word's squiggle should scroll out of view with it");
+		}
+
+		// Red pixels are the squiggle; dark ones are the text. The outermost columns are skipped: they hold the
+		// anti-aliased rounded corners.
+		internal static (int? lowestTextRow, int? highestSquiggleRow) FindTextAndSquiggleRows(RawBitmap bitmap)
+		{
+			int? lowestTextRow = null, highestSquiggleRow = null;
+			for (var y = 0; y < bitmap.Height; y++)
+			{
+				for (var x = 3; x < bitmap.Width - 3; x++)
+				{
+					var c = bitmap.GetPixel(x, y);
+					if (c.R > c.G + 60 && c.R > c.B + 60)
+					{
+						highestSquiggleRow ??= y;
+					}
+					else if (Math.Max(c.R, Math.Max(c.G, c.B)) < 100)
+					{
+						lowestTextRow = y;
+					}
+				}
+			}
+
+			return (lowestTextRow, highestSquiggleRow);
+		}
+
+		[TestMethod]
+		public async Task When_XBind_TwoWay_PropertyChanged_ViewModel_Nulled()
+		{
+			var page = new TextBox_XBind_TwoWay_Null_ViewModel();
+
+			WindowHelper.WindowContent = page;
+			await WindowHelper.WaitForLoaded(page);
+
+			var viewModel = page.ViewModel;
+			Assert.IsNotNull(viewModel);
+
+			page.TextBox.Text = "Something";
+			Assert.AreEqual("Something", viewModel.Text);
+
+			page.ViewModel = null;
+			page.UpdateBindings();
+
+			page.TextBox.Text = "Something else";
+
+			Assert.AreEqual("Something else", page.TextBox.Text);
+			Assert.AreEqual("Something", viewModel.Text, "The detached ViewModel must not receive updates.");
 		}
 	}
 }

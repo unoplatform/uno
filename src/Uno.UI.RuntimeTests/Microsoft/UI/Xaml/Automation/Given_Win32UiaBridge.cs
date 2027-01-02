@@ -14,13 +14,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// <summary>
 	/// Win32 UIA bridge parity tests (W32-07 / W32-09). They exercise the native bridge from the
 	/// outside — the window's <c>WM_GETOBJECT</c> contract and the UIA reserved-value interop —
-	/// because the provider types themselves are internal to <c>Uno.UI.Runtime.Skia.Win32</c>.
+	/// because the provider types themselves are internal to <c>Uno.UI.Runtime.Win32</c>.
 	/// </summary>
 	[TestClass]
 	public class Given_Win32UiaBridge
 	{
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 		[DataRow(AutomationTextEditChangeType.None, false)]
 		[DataRow(AutomationTextEditChangeType.AutoCorrect, true)]
 		[DataRow(AutomationTextEditChangeType.Composition, true)]
@@ -30,7 +30,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			AutomationTextEditChangeType changeType, bool expected)
 		{
 			var interopType = Type.GetType(
-				"Uno.UI.Runtime.Skia.Win32.Win32UIAutomationInterop, Uno.UI.Runtime.Skia.Win32");
+				"Uno.UI.Runtime.Win32.Win32UIAutomationInterop, Uno.UI.Runtime.Win32");
 			Assert.IsNotNull(interopType);
 
 			var method = interopType.GetMethod("IsTextEditChangeTypeSupported", BindingFlags.Static | BindingFlags.NonPublic);
@@ -66,7 +66,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 		public async Task When_WmGetObject_For_MsaaClient_Then_Provider_Is_Served()
 		{
 			nint uiaWindow = 0;
@@ -96,13 +96,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 		public void When_ReservedNotSupportedValue_Requested_Then_Same_Sentinel_Is_Returned()
 		{
 			var interopType = Type.GetType(
-				"Uno.UI.Runtime.Skia.Win32.Win32UIAutomationInterop, Uno.UI.Runtime.Skia.Win32",
+				"Uno.UI.Runtime.Win32.Win32UIAutomationInterop, Uno.UI.Runtime.Win32",
 				throwOnError: false);
-			Assert.IsNotNull(interopType, "Unable to locate Uno.UI.Runtime.Skia.Win32.Win32UIAutomationInterop at runtime.");
+			Assert.IsNotNull(interopType, "Unable to locate Uno.UI.Runtime.Win32.Win32UIAutomationInterop at runtime.");
 
 			var method = interopType!.GetMethod(
 				"GetReservedNotSupportedValue",

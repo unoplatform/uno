@@ -2,7 +2,6 @@
   "solution": {
     "path": "Uno.UI.slnx",
     "projects": [
-      "AddIns\\Uno.UI.Lottie\\Uno.UI.Lottie.csproj",
       "SourceGenerators\\System.Xaml.Tests\\Uno.Xaml.Tests.csproj",
       "SourceGenerators\\System.Xaml\\Uno.Xaml.csproj",
       "SourceGenerators\\Uno.UI.SourceGenerators.Internal\\Uno.UI.SourceGenerators.Internal.csproj",
@@ -28,11 +27,16 @@
       "Uno.UI.RemoteControl.DevServer.Tests\\Fixtures\\AddInWithSharedContractProvider\\AddInWithSharedContractProvider.csproj",
       "Uno.UI.RemoteControl.DevServer.Tests\\Fixtures\\AddInWithSharedContractConsumer\\AddInWithSharedContractConsumer.csproj",
       "SourceGenerators\\Uno.UI.Tasks.Tests\\Uno.UI.Tasks.Tests.csproj",
+      "Uno.NUnitTransformTool\\Uno.NUnitTransformTool.csproj",
+      "Uno.NUnitTransformTool.Tests\\Uno.NUnitTransformTool.Tests.csproj",
       "Uno.ReferenceImplComparer\\Uno.ReferenceImplComparer.csproj",
       "Uno.ReferenceImplComparer.Tests\\Uno.ReferenceImplComparer.Tests.csproj",
+      "Uno.UI.TestComparer\\Uno.UI.TestComparer.csproj",
+      "Uno.UI.TestComparer.Tests\\Uno.UI.TestComparer.Tests.csproj",
       "Uno.UI.Tests.ViewLibraryProps\\Uno.UI.Tests.ViewLibraryProps.csproj",
       "Uno.UI.Tests.ViewLibrary\\Uno.UI.Tests.ViewLibrary.csproj",
       "Uno.UI.UnitTests\\Uno.UI.UnitTests.csproj",
+      "Uno.WinAppSDKSyncGenerator.Tests\\Uno.WinAppSDKSyncGenerator.Tests.csproj",
       "Uno.UI.Extras\\Uno.UI.Extras.Generic.csproj",
       "Uno.UI\\Uno.UI.csproj",
       "Uno.WinRT\\Uno.WinRT.Reference.csproj"

@@ -28,13 +28,7 @@ declare namespace Windows.ApplicationModel.Core {
      * Support file for the Windows.ApplicationModel.Core
      * */
     class CoreApplication {
-        private static _initializedExportsResolve;
-        private static _initializedExports;
         static initialize(): void;
-        /**
-         * Provides a promised that resolves when CoreApplication is initialized
-         */
-        static waitForInitialized(): Promise<void>;
         static initializeExports(): Promise<void>;
     }
 }
@@ -228,7 +222,7 @@ declare namespace Uno.UI.Dispatching {
     class NativeDispatcher {
         static _dispatcherCallback: any;
         static _isReady: boolean;
-        static init(isReady: Promise<boolean>): void;
+        static initialize(): void;
         static WakeUp(force: boolean): void;
     }
 }
@@ -258,8 +252,7 @@ declare namespace Windows.Graphics.Display {
         private static readonly DpiCheckInterval;
         private static lastDpi;
         private static dpiWatcher;
-        private static dispatchOrientationChanged;
-        private static dispatchDpiChanged;
+        private static dispatchDisplayMetricsChanged;
         private static lockingSupported;
         static getDevicePixelRatio(): number;
         static getScreenWidth(): number;
@@ -299,20 +292,25 @@ interface Window {
 }
 declare namespace Windows.Media {
     class SpeechRecognizer {
-        private static dispatchResult;
-        private static dispatchHypothesis;
-        private static dispatchStatus;
-        private static dispatchError;
         private static instanceMap;
+        private static dispatchers;
         private managedId;
+        private culture;
         private recognition;
+        private completed;
+        private disposed;
         private constructor();
         static initialize(managedId: string, culture: string): void;
         static recognize(managedId: string): boolean;
         static removeInstance(managedId: string): void;
+        private startAsync;
+        private tryEnableOnDeviceRecognition;
         private onResult;
         private onSpeechStart;
+        private onNoMatch;
         private onError;
+        private onEnd;
+        private static getExports;
     }
 }
 declare namespace Windows.Networking.Connectivity {
@@ -341,9 +339,11 @@ declare namespace Windows.Phone.Devices.Notification {
 }
 declare namespace Windows.Security.Authentication.Web {
     class WebAuthenticationBroker {
+        private static readonly aborts;
         static getReturnUrl(): string;
-        static authenticateUsingIframe(iframeId: string, urlNavigate: string, urlRedirect: string, timeout: number): Promise<string>;
-        static authenticateUsingWindow(urlNavigate: string, urlRedirect: string, title: string, popUpWidth: number, popUpHeight: number, timeout: number): Promise<string>;
+        static abort(operationId: number): void;
+        static authenticateUsingIframe(operationId: number, iframeId: string, urlNavigate: string, urlRedirect: string, timeout: number): Promise<string>;
+        static authenticateUsingWindow(operationId: number, urlNavigate: string, urlRedirect: string, title: string, popUpWidth: number, popUpHeight: number, timeout: number): Promise<string>;
         private static startMonitoringRedirect;
     }
 }
@@ -430,21 +430,24 @@ declare namespace Uno.Storage {
         static getFilesAsync(folderGuid: string): Promise<string>;
         static getPrivateRootAsync(): Promise<string>;
         private static getEntriesAsync;
+        private static isDirectoryEntry;
+        private static isPlainName;
+        private static readEntriesAsync;
     }
 }
 declare namespace Uno.Storage {
     class NativeStorageItem {
-        private static generateGuidBinding;
         private static _guidToItemMap;
         private static _itemToGuidMap;
-        static addItem(guid: string, item: FileSystemHandle | File): void;
+        static addItem(guid: string, item: FileSystemHandle | WebkitFileSystemEntry | File): void;
         static removeItem(guid: string): void;
-        static getItem(guid: string): FileSystemHandle | File;
+        static getItem(guid: string): FileSystemHandle | WebkitFileSystemEntry | File;
         static getFile(guid: string): Promise<File>;
-        static getGuid(item: FileSystemHandle | File): string;
-        static getInfos(...items: Array<FileSystemHandle | File>): NativeStorageItemInfo[];
+        static getGuid(item: FileSystemHandle | WebkitFileSystemEntry | File): string;
+        static getInfos(...items: Array<FileSystemHandle | WebkitFileSystemEntry | File>): NativeStorageItemInfo[];
         private static storeItems;
         private static generateGuids;
+        private static newGuid;
     }
 }
 declare namespace Uno.Storage {
@@ -453,6 +456,7 @@ declare namespace Uno.Storage {
         name: string;
         path: string;
         isFile: boolean;
+        isReadOnly?: boolean;
     }
 }
 declare namespace Windows.Storage {
@@ -603,12 +607,22 @@ declare namespace Windows.System.Display {
 }
 declare namespace Windows.System {
     class Launcher {
+        private static readonly fileUrlLifetimeMs;
         /**
         * Load the specified URL into a new tab or window
         * @param url URL to load
         * @returns "True" or "False", depending on whether a new window could be opened or not
         */
         static open(url: string): string;
+        /**
+        * Opens file content in a new tab, so the browser displays it (PDF, images, text, media)
+        * or downloads it. Falls back to a plain download when the new tab is blocked.
+        * @param content File content
+        * @param contentType MIME type of the content
+        * @param fileName Name used when the file is downloaded
+        * @returns "True" once the file has been handed to the browser
+        */
+        static openFile(content: ArrayLike<number>, contentType: string, fileName: string): string;
     }
 }
 declare class BatteryManager {

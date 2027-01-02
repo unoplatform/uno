@@ -17,7 +17,7 @@ using static Uno.UI.Tests.Windows_UI_Input.GestureRecognizerTestExtensions;
 
 namespace Uno.UI.Tests.Windows_UI_Input
 {
-	[TestClass]
+	[UITestClass]
 	public class Given_GestureRecognizer
 	{
 		private const int MicrosecondsPerMillisecond = 1000;
@@ -64,6 +64,76 @@ namespace Uno.UI.Tests.Windows_UI_Input
 			sut.CanBeDoubleTap(GetPoint(28, 28)).Should().BeFalse();
 			sut.ProcessUpEvent(27, 27, ts: long.MaxValue); // No matter the duration
 			taps.Should().BeEquivalentTo([Tap(25, 25)]);
+		}
+
+		[TestMethod]
+		[DataRow(PointerDeviceType.Touch, false)]
+		[DataRow(PointerDeviceType.Pen, false)]
+		[DataRow(PointerDeviceType.Mouse, true)]
+		public void Tapped_Duration_When_SuppressesTapOnHold(PointerDeviceType device, bool isTap)
+		{
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Tap, SuppressesTapOnHold = true };
+			var taps = new List<TappedEventArgs>();
+			sut.Tapped += (snd, e) => taps.Add(e);
+
+			sut.ProcessDownEvent(25, 25, ts: 1, device: device);
+			sut.ProcessUpEvent(25, 25, ts: GestureRecognizer.HoldMinDelayMicroseconds + 2, device: device);
+
+			taps.Should().HaveCount(isTap ? 1 : 0);
+		}
+
+		[TestMethod]
+		public void DoubleTapped_After_Hold_When_SuppressesTapOnHold()
+		{
+			using var _ = Touch();
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Tap | GestureSettings.DoubleTap, SuppressesTapOnHold = true };
+			var taps = new List<TappedEventArgs>();
+			sut.Tapped += (snd, e) => taps.Add(e);
+
+			const ulong holdEnd = GestureRecognizer.HoldMinDelayMicroseconds + 2;
+			sut.ProcessDownEvent(25, 25, ts: 1);
+			sut.ProcessUpEvent(25, 25, ts: holdEnd);
+			sut.ProcessDownEvent(25, 25, ts: holdEnd + 1);
+			sut.ProcessUpEvent(25, 25, ts: holdEnd + 2);
+
+			taps.Should().ContainSingle().Which.TapCount.Should().Be(1u);
+		}
+
+		[TestMethod]
+		public void IsHold_When_Holding_Raised_For_The_Press()
+		{
+			using var _ = Touch();
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Hold, SuppressesTapOnHold = true };
+			const ulong pressed = 7_000_001; // Distinct from other tests: the held press is recorded statically.
+
+			var down = sut.ProcessDownEvent(25, 25, ts: pressed);
+			GestureRecognizer.IsHold(down.Pointer, pressed, pressed + 1).Should().BeFalse();
+
+			sut.ProcessMoveEvent(25, 25, ts: pressed + GestureRecognizer.HoldMinDelayMicroseconds + 1); // Raises Holding
+
+			// Like when the holding timer elapsed before the pointer timestamps did.
+			GestureRecognizer.IsHold(down.Pointer, pressed, pressed + 1).Should().BeTrue();
+			GestureRecognizer.IsHold(down.Pointer, pressed + 2, pressed + 3).Should().BeFalse(); // Another press
+		}
+
+		[TestMethod]
+		public void Tapped_When_Holding_Raised_For_The_Press_By_Another_Recognizer()
+		{
+			using var _ = Touch();
+			var holder = new GestureRecognizer { GestureSettings = GestureSettings.Hold, SuppressesTapOnHold = true };
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Tap, SuppressesTapOnHold = true };
+			var taps = new List<TappedEventArgs>();
+			sut.Tapped += (snd, e) => taps.Add(e);
+			const ulong pressed = 7_100_001; // Distinct from other tests: the held press is recorded statically.
+
+			holder.ProcessDownEvent(25, 25, ts: pressed);
+			sut.ProcessDownEvent(25, 25, ts: pressed);
+			holder.ProcessMoveEvent(25, 25, ts: pressed + GestureRecognizer.HoldMinDelayMicroseconds + 1); // Raises Holding
+
+			// Like a parent which listens to Tapped only, when the child's holding timer elapsed before the pointer timestamps did.
+			sut.ProcessUpEvent(25, 25, ts: pressed + 1);
+
+			taps.Should().BeEmpty();
 		}
 
 		[TestMethod]
@@ -121,6 +191,129 @@ namespace Uno.UI.Tests.Windows_UI_Input
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25731")]
+		[DataRow(false)]
+		[DataRow(true)]
+		public void Tapped_Delta_Raw(bool measuresTapRangeInWindow)
+		{
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Tap, MeasuresTapRangeInWindow = measuresTapRangeInWindow };
+			var taps = new List<TappedEventArgs>();
+			sut.Tapped += (snd, e) => taps.Add(e);
+
+			sut.ProcessDownEvent(25, 25);
+			sut.ProcessUpEvent(GetPointMovedWithElement(25 + GestureRecognizer.TapMaxXDelta + 1, 25));
+
+			taps.Should().HaveCount(measuresTapRangeInWindow ? 0 : 1);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25731")]
+		[DataRow(false)]
+		[DataRow(true)]
+		public void Tapped_Element_Moved_Under_Pointer(bool measuresTapRangeInWindow)
+		{
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Tap, MeasuresTapRangeInWindow = measuresTapRangeInWindow };
+			var taps = new List<TappedEventArgs>();
+			sut.Tapped += (snd, e) => taps.Add(e);
+
+			sut.ProcessDownEvent(25, 25);
+			sut.ProcessUpEvent(GetPoint(25, 25).At(new Point(25 + GestureRecognizer.TapMaxXDelta + 1, 25)));
+
+			taps.Should().HaveCount(measuresTapRangeInWindow ? 1 : 0);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25731")]
+		[DataRow(false)]
+		[DataRow(true)]
+		public void Tapped_Delta_Raw_Back_Over(bool measuresTapRangeInWindow)
+		{
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Tap, MeasuresTapRangeInWindow = measuresTapRangeInWindow };
+			var taps = new List<TappedEventArgs>();
+			sut.Tapped += (snd, e) => taps.Add(e);
+
+			sut.ProcessDownEvent(25, 25);
+			sut.ProcessMoveEvent(GetPointMovedWithElement(25, 25 + GestureRecognizer.TapMaxYDelta + 1));
+			sut.ProcessUpEvent(25, 25); // Release over
+
+			taps.Should().HaveCount(measuresTapRangeInWindow ? 0 : 1);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25731")]
+		[DataRow(false)]
+		[DataRow(true)]
+		public void DoubleTapped_Delta_Raw(bool measuresTapRangeInWindow)
+		{
+			var sut = new GestureRecognizer
+			{
+				GestureSettings = GestureSettings.Tap | GestureSettings.DoubleTap,
+				MeasuresTapRangeInWindow = measuresTapRangeInWindow
+			};
+			var taps = new List<TappedEventArgs>();
+			sut.Tapped += (snd, e) => taps.Add(e);
+
+			sut.ProcessDownEvent(25, 25);
+			sut.ProcessUpEvent(25, 25);
+			sut.ProcessDownEvent(GetPointMovedWithElement(25 + GestureRecognizer.TapMaxXDelta + 1, 25)); // Second tap too far
+
+			taps.Count(tap => tap.TapCount == 2).Should().Be(measuresTapRangeInWindow ? 0 : 1);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25731")]
+		[DataRow(false)]
+		[DataRow(true)]
+		public void Holding_Delta_Raw(bool measuresTapRangeInWindow)
+		{
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Hold, MeasuresTapRangeInWindow = measuresTapRangeInWindow };
+			var holds = new List<HoldingEventArgs>();
+			sut.Holding += (snd, e) => holds.Add(e);
+
+			using var _ = Touch();
+
+			sut.ProcessDownEvent(25, 25, ts: 0);
+			sut.ProcessMoveEvent(GetPointMovedWithElement(25 + GestureRecognizer.TapMaxXDelta + 1, 25, ts: 1));
+			sut.ProcessMoveEvent(GetPointMovedWithElement(25 + GestureRecognizer.TapMaxXDelta + 1, 25, ts: GestureRecognizer.HoldMinDelayMicroseconds + 1));
+
+			holds.Should().HaveCount(measuresTapRangeInWindow ? 0 : 1);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25731")]
+		[DataRow(false)]
+		[DataRow(true)]
+		public void Drag_Started_Mouse_Delta_Raw(bool measuresTapRangeInWindow)
+		{
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Drag, MeasuresTapRangeInWindow = measuresTapRangeInWindow };
+			var drags = new List<DraggingEventArgs>();
+			sut.Dragging += (snd, e) => drags.Add(e);
+
+			using var _ = Mouse();
+
+			sut.ProcessDownEvent(25, 25, ts: 0);
+			sut.ProcessMoveEvent(GetPointMovedWithElement(50, 50, ts: 1));
+
+			drags.Should().HaveCount(measuresTapRangeInWindow ? 1 : 0);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25731")]
+		public void Tapped_RawPosition_Is_The_Press()
+		{
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Tap, MeasuresTapRangeInWindow = true };
+			var taps = new List<TappedEventArgs>();
+			sut.Tapped += (snd, e) => taps.Add(e);
+
+			sut.ProcessDownEvent(GetPoint(25, 25).At(rawPosition: new Point(125, 125), position: new Point(25, 25)));
+			sut.ProcessUpEvent(GetPoint(25, 25).At(rawPosition: new Point(130, 125), position: new Point(25, 25)));
+
+			var tap = taps.Should().ContainSingle().Subject;
+			tap.RawPosition.Should().Be(new Point(125, 125));
+			tap.Position.Should().Be(new Point(25, 25));
+		}
+
+		[TestMethod]
 #if RUNTIME_NATIVE_AOT
 		[Ignore(".BeEquivalentTo() unsupported under NativeAOT; see: https://github.com/AwesomeAssertions/AwesomeAssertions/issues/290")]
 #endif  // RUNTIME_NATIVE_AOT
@@ -160,6 +353,41 @@ namespace Uno.UI.Tests.Windows_UI_Input
 			sut.CanBeDoubleTap(GetPoint(28, 28)).Should().BeFalse();
 			sut.ProcessUpEvent(GetPoint(27, 27, ts: long.MaxValue)); // No matter the duration
 			taps.Should().BeEquivalentTo([Tap(25, 25)]);
+		}
+
+		[TestMethod]
+		public void DoubleTapped_When_DoubleTap_Enabled_After_Tap()
+		{
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Tap };
+			var taps = new List<TappedEventArgs>();
+			sut.Tapped += (snd, e) => taps.Add(e);
+
+			sut.ProcessDownEvent(25, 25, ts: 0);
+			sut.ProcessUpEvent(26, 26, ts: 1);
+			sut.GestureSettings |= GestureSettings.DoubleTap;
+
+			sut.CanBeDoubleTap(GetPoint(25, 25, ts: 2)).Should().BeTrue();
+			sut.ProcessDownEvent(25, 25, ts: 2);
+			sut.ProcessUpEvent(25, 25, ts: 3);
+
+			taps.Select(t => t.TapCount).Should().Equal(1u, 2u);
+		}
+
+		[TestMethod]
+		public void DoubleTapped_When_DoubleTap_Enabled_During_First_Tap()
+		{
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Tap };
+			var taps = new List<TappedEventArgs>();
+			sut.Tapped += (snd, e) => taps.Add(e);
+
+			sut.ProcessDownEvent(25, 25, ts: 0);
+			sut.GestureSettings |= GestureSettings.DoubleTap;
+			sut.ProcessUpEvent(26, 26, ts: 1);
+
+			sut.ProcessDownEvent(25, 25, ts: 2);
+			sut.ProcessUpEvent(25, 25, ts: 3);
+
+			taps.Select(t => t.TapCount).Should().Equal(1u, 2u);
 		}
 
 		[TestMethod]
@@ -2176,14 +2404,32 @@ namespace Uno.UI.Tests.Windows_UI_Input
 			return new PointerPoint(frameId, ts.Value, pointer, id.Value, location, location, isInContact.GetValueOrDefault(), properties);
 		}
 
+		// The point of a pointer which moved to the given raw position, with an element that moved along with it.
+		public static PointerPoint GetPointMovedWithElement(double rawX, double rawY, ulong? ts = null)
+			=> GetPoint(25, 25, ts: ts).At(rawPosition: new Point(rawX, rawY), position: new Point(25, 25));
+
 		public static TappedEventArgs Tap(double x, double y, uint tapCount = 1, PointerDeviceType? device = null)
-			=> new TappedEventArgs(1, device ?? (PointerDeviceType?)_currentPointer.Value.device?.PointerDeviceType ?? PointerDeviceType.Touch, new Point(x, y), tapCount);
+			=> new TappedEventArgs(
+				1,
+				device ?? (PointerDeviceType?)_currentPointer.Value.device?.PointerDeviceType ?? PointerDeviceType.Touch,
+				new Point(x, y),
+				new Point(x, y),
+				tapCount);
 
 		public static RightTappedEventArgs RightTap(double x, double y, PointerDeviceType? device = null)
-			=> new RightTappedEventArgs(1, device ?? (PointerDeviceType?)_currentPointer.Value.device?.PointerDeviceType ?? PointerDeviceType.Touch, new Point(x, y));
+			=> new RightTappedEventArgs(
+				1,
+				device ?? (PointerDeviceType?)_currentPointer.Value.device?.PointerDeviceType ?? PointerDeviceType.Touch,
+				new Point(x, y),
+				new Point(x, y));
 
 		public static HoldingEventArgs Hold(double x, double y, HoldingState state, PointerDeviceType? device = null, uint? ptId = null)
-			=> new HoldingEventArgs(ptId ?? 1, device ?? (PointerDeviceType?)_currentPointer.Value.device?.PointerDeviceType ?? PointerDeviceType.Touch, new Point(x, y), state);
+			=> new HoldingEventArgs(
+				ptId ?? 1,
+				device ?? (PointerDeviceType?)_currentPointer.Value.device?.PointerDeviceType ?? PointerDeviceType.Touch,
+				new Point(x, y),
+				new Point(x, y),
+				state);
 
 		public static DraggingEventArgs Drag(PointerPoint point, DraggingState state)
 			=> new DraggingEventArgs(point, state, 1);

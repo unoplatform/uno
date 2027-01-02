@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 using System.Numerics;
 using System.Threading.Tasks;
 using Microsoft.UI;
@@ -21,7 +22,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Composition;
 
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public partial class Given_InteractionTracker
 {
 	private static InteractionTracker SetupTracker(Compositor compositor)
@@ -39,18 +40,20 @@ public partial class Given_InteractionTracker
 
 	private async Task<string> WaitTrackerLogs(TrackerOwner owner)
 	{
-		string logs = owner.GetLogs();
-		while (true)
+		// Every motion ends in IdleStateEntered. Waiting for the logs to go quiet instead returned mid-motion
+		// whenever a frame took longer than the poll interval, as it does on the software-rendered lanes.
+		var timeout = Stopwatch.StartNew();
+		while (!owner.GetLogs().TrimEnd().Split('\n')[^1].StartsWith("IdleStateEntered:", StringComparison.Ordinal))
 		{
-			await Task.Delay(100);
-			var currentLogs = owner.GetLogs();
-			if (logs == currentLogs)
+			if (timeout.Elapsed > TimeSpan.FromSeconds(10))
 			{
-				return logs;
+				Assert.Fail($"The tracker did not return to idle. Logs:\n{owner.GetLogs()}");
 			}
 
-			logs = currentLogs;
+			await Task.Delay(50);
 		}
+
+		return owner.GetLogs();
 	}
 
 	[TestMethod]
@@ -115,7 +118,7 @@ public partial class Given_InteractionTracker
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaIOS)] // Flaky on Skia iOS #9080
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.IOS)] // Flaky on Skia iOS #9080
 	public async Task When_TryUpdatePositionWithAdditionalVelocity_TwoCalls()
 	{
 		var border = new Border()
@@ -184,7 +187,7 @@ public partial class Given_InteractionTracker
 	[Ignore("Test fails on Windows. For some reason, Drag isn't doing what we expect it to for an unknown reason.")]
 #endif
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaUIKit)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.UIKit)]
 	public async Task When_UserInteraction()
 	{
 		var border = new Border()
@@ -341,9 +344,9 @@ public partial class Given_InteractionTracker
 			TrackerLogsConstructingHelper.GetInertiaStateEntered(
 				trackerPosition: new(0.0f, 0.0f, 0.0f),
 				requestId: 0,
-				naturalRestingPosition: new(0.0f, 48.0f, 0.0f),
-				modifiedRestingPosition: new(0.0f, 48.0f, 0.0f),
-				positionVelocityInPixelsPerSecond: new(0.0f, 192.0f, 0.0f)),
+				naturalRestingPosition: new(0.0f, 32.0f, 0.0f),
+				modifiedRestingPosition: new(0.0f, 32.0f, 0.0f),
+				positionVelocityInPixelsPerSecond: new(0.0f, 32f * (MathF.PI / 2 / 0.25f), 0.0f)),
 			helper.Current);
 
 		helper.Advance();
@@ -354,16 +357,16 @@ public partial class Given_InteractionTracker
 
 		Assert.AreEqual(
 			TrackerLogsConstructingHelper.GetValuesChanged(
-				trackerPosition: new(0.0f, 48.0f, 0.0f),
+				trackerPosition: new(0.0f, 32.0f, 0.0f),
 				requestId: 0,
-				argsPosition: new(0.0f, 48.0f, 0.0f)),
+				argsPosition: new(0.0f, 32.0f, 0.0f)),
 			helper.Current);
 
 		helper.Advance();
 
 		Assert.AreEqual(
 			TrackerLogsConstructingHelper.GetIdleStateEntered(
-				trackerPosition: new(0.0f, 48.0f, 0.0f),
+				trackerPosition: new(0.0f, 32.0f, 0.0f),
 				requestId: 0),
 			helper.Current);
 
