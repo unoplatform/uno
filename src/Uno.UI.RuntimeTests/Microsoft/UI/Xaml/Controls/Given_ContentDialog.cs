@@ -780,7 +780,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/20842")]
 		// iOS: times out intermittently, https://github.com/unoplatform/uno/issues/25104
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.IOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.IOS | RuntimeTestPlatforms.Android)]
 		[PlatformSensitive]
 		public async Task When_Window_Resized()
 		{

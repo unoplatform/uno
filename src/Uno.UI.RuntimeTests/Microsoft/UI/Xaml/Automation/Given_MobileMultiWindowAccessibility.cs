@@ -100,6 +100,7 @@ public class Given_MobileMultiWindowAccessibility
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	public async Task When_Secondary_Window_Is_Created_Then_Roots_Are_Isolated_When_Supported()
 	{
 		var primaryButton = new Button { Content = "Primary" };

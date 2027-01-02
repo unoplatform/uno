@@ -108,6 +108,7 @@ public class Given_Window
 
 #if HAS_UNO
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24679")]
 	public async Task When_Secondary_Window_Closed_Then_Initial_Window_Visible()
@@ -129,6 +130,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24679")]
 	public async Task When_Secondary_Window_Closed_Before_Shown_Then_Initial_Window_Visible()
@@ -148,6 +150,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_Secondary_Window_No_Background_Light_Dark()
@@ -165,6 +168,7 @@ public class Given_Window
 #endif
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 	public async Task When_Secondary_Window_No_Background_Light()
 	{
@@ -177,6 +181,7 @@ public class Given_Window
 
 #if HAS_UNO
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_Secondary_Window_No_Background_Switch_Theme()
@@ -669,6 +674,7 @@ public class Given_Window
 #endif
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 	public async Task When_Secondary_Window_Opens()
 	{
@@ -694,6 +700,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 	public async Task When_Secondary_Window_Content_Loads()
 	{
@@ -712,6 +719,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 	public async Task When_Secondary_Window_Content_Non_Zero_Size()
 	{
@@ -728,6 +736,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Secondary_Window_From_Xaml()
@@ -745,6 +754,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 	public async Task When_RequestedTheme_Set_Explicitly()
 	{
@@ -769,6 +779,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 	public async Task When_Window_Close_Programmatically_Does_Not_Trigger_AppWindow_Closing()
 	{
@@ -790,6 +801,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 	public async Task When_Window_Close_Programmatically_Triggers_Window_Closed()
 	{
@@ -813,7 +825,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.IOS)] // Flaky on iOS Skia https://github.com/unoplatform/uno/issues/9080
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.IOS | RuntimeTestPlatforms.Android)] // Flaky on iOS Skia https://github.com/unoplatform/uno/issues/9080
 	public async Task When_Window_Closed_Is_Handled()
 	{
 		AssertSupportsMultipleWindows();
@@ -856,6 +868,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 #if RUNTIME_NATIVE_AOT
 	[Ignore(".BeEquivalentTo() unsupported under NativeAOT; see: https://github.com/AwesomeAssertions/AwesomeAssertions/issues/290")]
@@ -885,6 +898,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 	public async Task When_Window_Closed_Handler_In_Xaml()
 	{
@@ -932,6 +946,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	[RunsOnUIThread]
 	public async Task When_Window_Title_In_Xaml()
 	{

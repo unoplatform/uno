@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
+using Uno.UI.Hosting;
 using Uno.UI.RuntimeTests.Helpers;
 
 namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Windowing;
@@ -198,6 +199,86 @@ public class Given_AndroidSkiaXamlRootHost
 		finally
 		{
 			AccessibilityBridgeHelper.DisableMobileAccessibility(xamlRoot);
+		}
+	}
+
+	[TestMethod]
+	public void When_Main_Window_Then_Close_Only_Hides_It()
+	{
+		// Android keeps the process after the main task finishes and shows the main window again
+		// on the next launch, so closing it must not be final. Secondary windows go with their task.
+		Assert.IsFalse(TestServices.WindowHelper.CurrentTestWindow.NativeWrapper!.ClosesPermanently);
+
+		var secondary = new Window();
+		try
+		{
+			Assert.IsTrue(secondary.NativeWrapper!.ClosesPermanently);
+		}
+		finally
+		{
+			secondary.Close();
+		}
+	}
+
+	[TestMethod]
+	public void When_Title_Set_Before_Activation_Then_It_Is_Kept()
+	{
+		// A secondary window has no activity until it is activated.
+		var secondary = new Window();
+		try
+		{
+			secondary.Title = "Secondary window";
+
+			Assert.AreEqual("Secondary window", secondary.Title);
+		}
+		finally
+		{
+			secondary.Close();
+		}
+	}
+
+	[TestMethod]
+	public void When_Secondary_Window_Closed_Before_Activation_Then_Host_Is_Released()
+	{
+		var secondary = new Window();
+		var xamlRoot = ((global::Uno.UI.Xaml.Controls.NativeWindowWrapperBase)secondary.NativeWrapper!).XamlRoot!;
+		Assert.IsNotNull(XamlRootMap.GetHostForRoot(xamlRoot));
+
+		secondary.Close();
+
+		// No activity will ever be destroyed for it, so the close itself must drop the registration.
+		Assert.IsNull(XamlRootMap.GetHostForRoot(xamlRoot));
+	}
+
+	[TestMethod]
+#if RUNTIME_NATIVE_AOT
+	// Reads internal host members through reflection, which NativeAOT trims away.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)]
+#endif
+	public void When_Secondary_Window_Launch_Fails_Then_Next_Show_Launches_Again()
+	{
+		var currentActivity = FindType("Uno.UI.BaseActivity")?.GetField("_current", BindingFlags.Static | BindingFlags.NonPublic);
+		var currentContext = FindType("Uno.UI.ContextHelper")?.GetField("_current", BindingFlags.Static | BindingFlags.NonPublic);
+		Assert.IsNotNull(currentActivity);
+		Assert.IsNotNull(currentContext);
+
+		var savedActivity = currentActivity.GetValue(null);
+		var savedContext = currentContext.GetValue(null);
+		var secondary = new Window();
+		try
+		{
+			// No activity is left to start the window's own from.
+			currentActivity.SetValue(null, null);
+			currentContext.SetValue(null, null);
+
+			Assert.ThrowsExactly<InvalidOperationException>(() => secondary.NativeWrapper!.Show(true));
+			Assert.ThrowsExactly<InvalidOperationException>(() => secondary.NativeWrapper!.Show(true), "A failed launch must not count as pending.");
+		}
+		finally
+		{
+			currentActivity.SetValue(null, savedActivity);
+			currentContext.SetValue(null, savedContext);
+			secondary.Close();
 		}
 	}
 
