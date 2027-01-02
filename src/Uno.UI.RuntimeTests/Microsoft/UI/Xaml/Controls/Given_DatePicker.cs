@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Tests.Common;
 using MUXControlsTestApp.Utilities;
 using Private.Infrastructure;
 using SamplesApp.UITests;
@@ -420,6 +421,40 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 #endif
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/28053")]
+		public async Task When_Date_Picked_In_Flyout_Then_DateChanged_Raised_Once()
+		{
+			// The native style opens the platform dialog on Android, which has no LoopingSelectors.
+			var datePicker = new DatePicker
+			{
+				UseNativeStyle = false,
+				SelectedDate = new DateTimeOffset(2026, 6, 15, 12, 0, 0, TimeSpan.Zero)
+			};
+
+			try
+			{
+				await UITestHelper.Load(datePicker);
+
+				var raised = 0;
+				datePicker.DateChanged += (_, _) => raised++;
+
+				await DateTimePickerHelper.OpenDateTimePicker(datePicker);
+				var calendar = new Windows.Globalization.Calendar();
+				calendar.SetDateTime(new DateTimeOffset(2026, 6, 16, 12, 0, 0, TimeSpan.Zero));
+				await DateTimePickerHelper.SelectDateInOpenDatePickerFlyout(calendar, datePicker.MinYear.Year, LoopingSelectorHelper.SelectionMode.UpDownButtons);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(16, datePicker.Date.Day);
+				Assert.AreEqual(1, raised);
+			}
+			finally
+			{
+				VisualTreeHelper.CloseAllPopups(TestServices.WindowHelper.XamlRoot);
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/19420")]

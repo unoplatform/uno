@@ -100,11 +100,6 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				SelectedDate = evt.NewDate;
 				Date = evt.NewDate;
-
-				if (evt.NewDate != evt.OldDate)
-				{
-					DateChanged?.Invoke(this, new DatePickerValueChangedEventArgs(evt.NewDate, evt.OldDate));
-				}
 			}
 
 			DatePickerFlyout CreateManagedDatePickerFlyout()
