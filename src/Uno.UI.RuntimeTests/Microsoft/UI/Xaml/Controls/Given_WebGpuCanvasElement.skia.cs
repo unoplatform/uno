@@ -236,6 +236,11 @@ public class Given_WebGpuCanvasElement
 				context.Api.InstanceProcessEvents(context.Instance);
 			}
 
+			if (_ownAdapter == 0)
+			{
+				throw new InvalidOperationException("The instance returned no second adapter.");
+			}
+
 			var descriptor = new DeviceDescriptor();
 			context.Api.AdapterRequestDevice((Adapter*)_ownAdapter, &descriptor, new PfnRequestDeviceCallback(&OnDevice), null);
 			for (var i = 0; i < 1000 && _ownDevice == 0; i++)
