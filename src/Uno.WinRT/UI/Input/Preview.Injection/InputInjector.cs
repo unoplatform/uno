@@ -41,12 +41,12 @@ public partial class InputInjector
 		managers.Add(new WeakReference<IInputInjectorTarget>(manager));
 	}
 
-	private static IInputInjectorTarget? GetFirstTarget() => FindTarget(activeOnly: false);
+	private static IInputInjectorTarget? GetFirstTarget() => FindTarget(predicate: null);
 
 	/// <summary>
 	/// Finds the first live target, pruning collected ones on the way so closed windows do not pile up.
 	/// </summary>
-	private static IInputInjectorTarget? FindTarget(bool activeOnly)
+	private static IInputInjectorTarget? FindTarget(Func<IInputInjectorTarget, bool>? predicate)
 	{
 		if (_inputManagers is { } managers)
 		{
@@ -58,7 +58,7 @@ public partial class InputInjector
 					continue;
 				}
 
-				if (!activeOnly || target.IsActive)
+				if (predicate is null || predicate(target))
 				{
 					return target;
 				}
@@ -70,7 +70,7 @@ public partial class InputInjector
 		return null;
 	}
 
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__NETSTD_REFERENCE__")]
+	[global::Uno.NotImplemented("__NETSTD_REFERENCE__")]
 	public static InputInjector? TryCreate()
 		=> GetFirstTarget() is { } target ? new InputInjector(target) : null;
 
@@ -88,7 +88,7 @@ public partial class InputInjector
 	/// </param>
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	[global::Uno.UnoOnly]
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__NETSTD_REFERENCE__")]
+	[global::Uno.NotImplemented("__NETSTD_REFERENCE__")]
 	public static InputInjector? TryCreate(object relativeRoot)
 	{
 		var injector = TryCreate();
@@ -130,7 +130,7 @@ public partial class InputInjector
 		_target = target;
 	}
 
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__NETSTD_REFERENCE__")]
+	[global::Uno.NotImplemented("__NETSTD_REFERENCE__")]
 	public void InitializeTouchInjection(InjectedInputVisualizationMode visualMode)
 	{
 		UninitializeTouchInjection();
@@ -138,7 +138,7 @@ public partial class InputInjector
 		_touch = (new InjectedInputState(PointerDeviceType.Touch), isAdded: false);
 	}
 
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__NETSTD_REFERENCE__")]
+	[global::Uno.NotImplemented("__NETSTD_REFERENCE__")]
 	public void UninitializeTouchInjection()
 	{
 		if (_touch is not null)
@@ -158,7 +158,7 @@ public partial class InputInjector
 		}
 	}
 
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__NETSTD_REFERENCE__")]
+	[global::Uno.NotImplemented("__NETSTD_REFERENCE__")]
 	public void InjectTouchInput(IEnumerable<InjectedInputTouchInfo> input)
 	{
 		if (_touch is null)
@@ -223,7 +223,7 @@ public partial class InputInjector
 		}
 	}
 
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__NETSTD_REFERENCE__")]
+	[global::Uno.NotImplemented("__NETSTD_REFERENCE__")]
 	public void InitializePenInjection(InjectedInputVisualizationMode visualMode)
 	{
 		UninitializePenInjection();
@@ -231,7 +231,7 @@ public partial class InputInjector
 		_pen = (new InjectedInputState(PointerDeviceType.Pen), isAdded: false);
 	}
 
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__NETSTD_REFERENCE__")]
+	[global::Uno.NotImplemented("__NETSTD_REFERENCE__")]
 	public void UninitializePenInjection()
 	{
 		if (_pen is not null)
@@ -256,7 +256,7 @@ public partial class InputInjector
 		}
 	}
 
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__NETSTD_REFERENCE__")]
+	[global::Uno.NotImplemented("__NETSTD_REFERENCE__")]
 	public void InjectPenInput(InjectedInputPenInfo input)
 	{
 		if (_pen is null)
@@ -326,7 +326,7 @@ public partial class InputInjector
 	/// <see cref="InjectedInputKeyboardInfo.VirtualKey"/>. The batch is validated before anything is
 	/// dispatched, so no partial input is delivered.
 	/// </exception>
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "IS_UNIT_TESTS", "__WASM__", "__NETSTD_REFERENCE__")]
+	[global::Uno.NotImplemented("__NETSTD_REFERENCE__")]
 	public void InjectKeyboardInput(IEnumerable<InjectedInputKeyboardInfo> input)
 	{
 		foreach (var info in ValidateKeyboardBatch(input))
@@ -355,7 +355,7 @@ public partial class InputInjector
 
 	private void InjectKeyboardInputCore(InjectedInputKeyboardInfo info)
 	{
-		var target = ResolveKeyboardTarget();
+		var target = ResolveKeyboardTarget(_target);
 		var key = info.EffectiveVirtualKey;
 
 		// Real input reads the OS key state after the transition has been applied, so pressing Shift
@@ -421,26 +421,32 @@ public partial class InputInjector
 
 	/// <summary>
 	/// Resolves the target owning the active window, so injected keys reach the focused window's
-	/// focus manager. Falls back to the injector's own target when no window reports as active.
+	/// focus manager. With no active window, falls back to the injector's own target while its window
+	/// is still shown, else to the first shown one.
 	/// </summary>
 	/// <remarks>
 	/// Hosts that never report activation (macOS today) leave every window in the default
 	/// <see cref="CoreWindowActivationState.CodeActivated"/> state, so the first registered target
 	/// wins there and multi-window injection is not yet supported on them.
 	/// </remarks>
-	private IInputInjectorTarget ResolveKeyboardTarget()
+	internal static IInputInjectorTarget ResolveKeyboardTarget(IInputInjectorTarget fallback)
 	{
-		if (FindTarget(activeOnly: true) is { } target)
+		if (FindTarget(static t => t.IsActive) is { } target)
 		{
 			return target;
 		}
 
-		if (this.Log().IsEnabled(LogLevel.Debug))
+		if (!fallback.IsVisible && FindTarget(static t => t.IsVisible) is { } visible)
 		{
-			this.Log().Debug("No active window found for keyboard injection; using the injector's original target.");
+			return visible;
 		}
 
-		return _target;
+		if (typeof(InputInjector).Log().IsEnabled(LogLevel.Debug))
+		{
+			typeof(InputInjector).Log().Debug("No active window found for keyboard injection; using the injector's original target.");
+		}
+
+		return fallback;
 	}
 
 	/// <summary>
@@ -493,7 +499,7 @@ public partial class InputInjector
 
 	private const InjectedInputMouseOptions _mouseButtonDown = InjectedInputMouseOptions.LeftDown | InjectedInputMouseOptions.MiddleDown | InjectedInputMouseOptions.RightDown | InjectedInputMouseOptions.XDown;
 
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__WASM__", "__NETSTD_REFERENCE__")]
+	[global::Uno.NotImplemented("__NETSTD_REFERENCE__")]
 	public void InjectMouseInput(IEnumerable<InjectedInputMouseInfo> input)
 	{
 		foreach (var info in input)

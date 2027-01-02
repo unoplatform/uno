@@ -7,6 +7,7 @@ using System.Runtime.InteropServices.JavaScript;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Web.WebView2.Core;
+using Uno.UI;
 using Uno.UI.Xaml.Controls;
 using Windows.Storage;
 using Windows.Storage.Helpers;
@@ -20,13 +21,16 @@ using ElementId = System.IntPtr;
 
 namespace Microsoft.UI.Xaml.Controls;
 
-internal partial class NativeWebView : ICleanableNativeWebView
+internal partial class NativeWebView : ICleanableNativeWebView, ISupportsClose
 {
 	private readonly CoreWebView2 _coreWebView;
 	private readonly ElementId _elementId;
+	private readonly Action _removeElement;
+	private bool _isDisposed;
 	private static readonly ConcurrentDictionary<ElementId, NativeWebView> _elementIdToNativeWebView = new();
 
-	public NativeWebView(CoreWebView2 coreWebView, ElementId elementId)
+	/// <param name="removeElement">Removes the iframe from the page when the WebView2 is closed or retemplated.</param>
+	public NativeWebView(CoreWebView2 coreWebView, ElementId elementId, Action removeElement)
 	{
 		NativeMethods.BuildImports(
 #if WASM_SKIA
@@ -37,6 +41,12 @@ internal partial class NativeWebView : ICleanableNativeWebView
 			);
 		_coreWebView = coreWebView;
 		_elementId = elementId;
+		_removeElement = removeElement;
+
+		if (FeatureConfiguration.WebView2.Credentialless ?? Uno.Foundation.WebAssemblyThreading.IsThreadingEnabled)
+		{
+			NativeMethods.EnableCredentialless(elementId);
+		}
 
 		NativeMethods.InitializeStyling(elementId);
 		NativeMethods.SetupEvents(elementId);
@@ -65,6 +75,10 @@ internal partial class NativeWebView : ICleanableNativeWebView
 	}
 
 	[JSExport]
+	internal static Task<bool> DispatchNewWindowRequestedAsync(ElementId elementId, string targetUrl, string refererUrl)
+		=> Task.FromResult(DispatchNewWindowRequested(elementId, targetUrl, refererUrl));
+
+	[JSExport]
 	internal static void DispatchLoadEvent(ElementId elementId, string? absoluteUrl)
 	{
 		if (_elementIdToNativeWebView.TryGetValue(elementId, out var nativeWebView))
@@ -74,12 +88,11 @@ internal partial class NativeWebView : ICleanableNativeWebView
 	}
 
 	[JSExport]
-	internal static void DispatchWebMessage(ElementId elementId, string message)
+	internal static Task DispatchLoadEventAsync(ElementId elementId, string? absoluteUrl)
 	{
-		if (_elementIdToNativeWebView.TryGetValue(elementId, out var nativeWebView))
-		{
-			nativeWebView._coreWebView.RaiseWebMessageReceived(message);
-		}
+		DispatchLoadEvent(elementId, absoluteUrl);
+
+		return Task.CompletedTask;
 	}
 
 	public string DocumentTitle => NativeMethods.GetDocumentTitle(_elementId) ?? "";
@@ -107,10 +120,15 @@ internal partial class NativeWebView : ICleanableNativeWebView
 	public async Task<string?> ExecuteScriptAsync(string script, CancellationToken token)
 	{
 		await Task.Yield();
-		var result = NativeMethods.ExecuteScript(_elementId, script);
 
-		// String needs to be wrapped in quotes to match Windows behavior
-		return $"\"{result?.Replace("\"", "\\\"")}\"";
+		// A script still waiting when the WebView2 is closed, or retemplated, completes with an empty string, as WinUI's code
+		// returns once the browser is gone.
+		if (_isDisposed)
+		{
+			return "";
+		}
+
+		return NativeMethods.ExecuteScript(_elementId, script);
 	}
 
 	public Task<string?> InvokeScriptAsync(string script, string[]? arguments, CancellationToken token) =>
@@ -120,9 +138,15 @@ internal partial class NativeWebView : ICleanableNativeWebView
 	{
 		_ = _coreWebView.Owner.Dispatcher.RunAsync(global::Windows.UI.Core.CoreDispatcherPriority.High, () =>
 		{
+			if (_isDisposed)
+			{
+				return;
+			}
+
 			_coreWebView.RaiseNavigationStarting(url, out var cancel);
 
-			if (!cancel)
+			// A NavigationStarting handler may have closed the WebView2.
+			if (!cancel && !_isDisposed)
 			{
 				loadAction?.Invoke();
 			}
@@ -180,10 +204,26 @@ internal partial class NativeWebView : ICleanableNativeWebView
 
 	public void SetScrollingEnabled(bool isScrollingEnabled) { }
 
+	void ISupportsClose.Close() => Dispose();
+
 	public void Dispose()
 	{
-		// Todo call this and reattach if needed
+		if (_isDisposed)
+		{
+			return;
+		}
+
+		_isDisposed = true;
 		_elementIdToNativeWebView.TryRemove(_elementId, out _);
+
+		try
+		{
+			NativeMethods.CleanupEvents(_elementId);
+		}
+		finally
+		{
+			_removeElement();
+		}
 	}
 
 	public void OnLoaded()

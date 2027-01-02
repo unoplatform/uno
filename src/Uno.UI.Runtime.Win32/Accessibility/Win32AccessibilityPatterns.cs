@@ -655,10 +655,20 @@ internal sealed class UiaTextProviderWrapper : IUiaTextProvider
 		return null;
 	}
 
+	// MUX Reference UIAPatternProviderWrapper.cpp, CUIATextProviderWrapper::RangeFromPoint
 	public IUiaTextRangeProvider? RangeFromPoint(UiaPoint point)
 	{
-		var range = _inner.RangeFromPoint(new Windows.Foundation.Point(point.X, point.Y));
+		var range = _inner.RangeFromPoint(ToClientPoint(point, _accessibility));
 		return range is not null ? new UiaTextRangeProviderWrapper(range, _accessibility) : null;
+	}
+
+	// Transform to the client coordinate point from the screen point
+	internal static Windows.Foundation.Point ToClientPoint(UiaPoint screenLocation, Win32Accessibility accessibility)
+	{
+		var clientPoint = new Windows.Foundation.Point(screenLocation.X, screenLocation.Y);
+		var transformed = accessibility.TransformScreenToClient(ref clientPoint);
+		System.Diagnostics.Debug.Assert(transformed); // VERIFY in WinUI: a failure is only asserted, the call goes on.
+		return clientPoint;
 	}
 
 	public IUiaTextRangeProvider? DocumentRange
@@ -744,10 +754,31 @@ internal sealed class UiaTextRangeProviderWrapper : IUiaTextRangeProvider, IUiaT
 			var value => value,
 		};
 
+	// MUX Reference UIAPatternProviderWrapper.cpp, CUIATextRangeProviderWrapper::GetBoundingRectangles
 	public double[] GetBoundingRectangles()
 	{
 		_inner.GetBoundingRectangles(out var rects);
-		return rects ?? Array.Empty<double>();
+		if (rects is null)
+		{
+			return Array.Empty<double>();
+		}
+
+		// Transform X,Y,width,height to the screen coordinate point from the client coordinate
+		for (var i = 0; i + 3 < rects.Length; i += 4)
+		{
+			var rect = new Windows.Foundation.Rect(rects[i], rects[i + 1], rects[i + 2], rects[i + 3]);
+
+			// Transform to the screen coordinate point from the client point
+			var transformed = _accessibility.TransformClientToScreen(ref rect);
+			System.Diagnostics.Debug.Assert(transformed); // VERIFY in WinUI: a failure is only asserted, the call goes on.
+
+			rects[i] = rect.X;
+			rects[i + 1] = rect.Y;
+			rects[i + 2] = rect.Width;
+			rects[i + 3] = rect.Height;
+		}
+
+		return rects;
 	}
 
 	public IRawElementProviderSimple? GetEnclosingElement()
@@ -856,21 +887,29 @@ internal sealed class UiaItemContainerProviderWrapper : IUiaItemContainerProvide
 		_accessibility = accessibility;
 	}
 
+	// MUX Reference UIAPatternProviderWrapper.cpp, CUIAItemContainerProviderWrapper::FindItemByProperty
+	// The property id goes through CUIAWindow::ConvertIdToAPAutomationProperties and, for ControlType, the value
+	// through CUIAWindow::ConvertIdToAPAutomationControlType before the peer is called.
 	public IRawElementProviderSimple? FindItemByProperty(IRawElementProviderSimple? startAfter, int propertyId, object value)
 	{
-		// Resolve propertyId back to the managed AutomationProperty if possible.
-		var property = MapPropertyId(propertyId);
-		if (property is null)
-		{
-			return null;
-		}
-
 		// startAfter arrives as a COM provider — translate via its peer so the
 		// managed ItemContainer can compare item peers.
 		Microsoft.UI.Xaml.Automation.Provider.IRawElementProviderSimple? managedStartAfter = null;
 		if (startAfter is Win32RawElementProvider w32 && w32.RepresentedPeer is { } peer)
 		{
 			managedStartAfter = new Microsoft.UI.Xaml.Automation.Provider.IRawElementProviderSimple(peer);
+		}
+
+		var property = ConvertIdToAutomationProperty(propertyId);
+		if (property == AutomationElementIdentifiers.ControlTypeProperty)
+		{
+			if (value is not int controlTypeId)
+			{
+				// IFCEXPECT_RETURN(val.vt == VT_I4)
+				throw new COMException(null, Win32UIAutomationInterop.E_UNEXPECTED);
+			}
+
+			value = (int)Win32RawElementProvider.MapControlTypeId(controlTypeId);
 		}
 
 		var match = _inner.FindItemByProperty(managedStartAfter, property, value);
@@ -882,13 +921,19 @@ internal sealed class UiaItemContainerProviderWrapper : IUiaItemContainerProvide
 		return null;
 	}
 
-	private static AutomationProperty? MapPropertyId(int propertyId) => propertyId switch
+	// MUX Reference UIAWindow.cpp, CUIAWindow::ConvertIdToAPAutomationProperties, followed by
+	// AutomationPeer_Partial.cpp, AutomationPeer::GetAutomationPropertyFromUIAXcpEnum.
+	private static AutomationProperty? ConvertIdToAutomationProperty(int propertyId) => propertyId switch
 	{
-		Win32UIAutomationInterop.UIA_NamePropertyId => AutomationElementIdentifiers.NameProperty,
-		Win32UIAutomationInterop.UIA_AutomationIdPropertyId => AutomationElementIdentifiers.AutomationIdProperty,
 		Win32UIAutomationInterop.UIA_ControlTypePropertyId => AutomationElementIdentifiers.ControlTypeProperty,
+		Win32UIAutomationInterop.UIA_AutomationIdPropertyId => AutomationElementIdentifiers.AutomationIdProperty,
+		Win32UIAutomationInterop.UIA_NamePropertyId => AutomationElementIdentifiers.NameProperty,
 		Win32UIAutomationInterop.UIA_SelectionItemIsSelectedPropertyId => SelectionItemPatternIdentifiers.IsSelectedProperty,
-		_ => null,
+		// APEmptyProperty: no criterion, the next item matches.
+		0 => null,
+		// Other ids become (APAutomationProperties)0, which GetAutomationPropertyFromUIAXcpEnum rejects with
+		// UIA_E_INVALIDOPERATION, the HRESULT of InvalidOperationException.
+		_ => throw new InvalidOperationException($"FindItemByProperty does not support UIA property id {propertyId}."),
 	};
 }
 
@@ -922,7 +967,7 @@ internal sealed class UiaTextProvider2Wrapper : IUiaTextProvider2
 	}
 
 	public IUiaTextRangeProvider? RangeFromPoint(UiaPoint point)
-		=> Wrap(_inner.RangeFromPoint(new Windows.Foundation.Point(point.X, point.Y)), _accessibility);
+		=> Wrap(_inner.RangeFromPoint(UiaTextProviderWrapper.ToClientPoint(point, _accessibility)), _accessibility);
 
 	public IUiaTextRangeProvider? DocumentRange => Wrap(_inner.DocumentRange, _accessibility);
 	public SupportedTextSelection SupportedTextSelection => _inner.SupportedTextSelection;
@@ -984,7 +1029,7 @@ internal sealed class UiaTextEditProviderWrapper : IUiaTextEditProvider
 	}
 
 	public IUiaTextRangeProvider? RangeFromPoint(UiaPoint point)
-		=> UiaTextProvider2Wrapper.Wrap(_inner.RangeFromPoint(new Windows.Foundation.Point(point.X, point.Y)), _accessibility);
+		=> UiaTextProvider2Wrapper.Wrap(_inner.RangeFromPoint(UiaTextProviderWrapper.ToClientPoint(point, _accessibility)), _accessibility);
 
 	public IUiaTextRangeProvider? DocumentRange => UiaTextProvider2Wrapper.Wrap(_inner.DocumentRange, _accessibility);
 	public SupportedTextSelection SupportedTextSelection => _inner.SupportedTextSelection;

@@ -76,8 +76,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 			if (KeyFrames.Any())
 			{
-				var lastKeyTime = KeyFrames.Max(kf => kf.KeyTime);
-				return lastKeyTime.TimeSpan;
+				return KeyFrameOrdering.MaxKeyTime(KeyFrames, k => k.KeyTime.TimeSpan)!.Value;
 			}
 
 			return base.GetCalculatedDuration();
@@ -267,7 +266,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			_animators = new List<IValueAnimator>(KeyFrames.Count);
 
 			var index = 0;
-			foreach (var keyFrame in KeyFrames.OrderBy(k => k.KeyTime.TimeSpan))
+			foreach (var keyFrame in KeyFrameOrdering.ByKeyTime(KeyFrames, k => k.KeyTime.TimeSpan))
 			{
 				toValue = (ColorOffset)keyFrame.Value;
 				if (index + 1 == KeyFrames.Count)
@@ -351,7 +350,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		private ColorOffset? FindFinalValue()
 		{
-			return (ColorOffset?)KeyFrames.OrderBy(x => x.KeyTime)?.LastOrDefault()?.Value;
+			return (ColorOffset?)KeyFrameOrdering.LastAtMaxKeyTime(KeyFrames, k => k.KeyTime.TimeSpan)?.Value;
 		}
 
 		/// <summary>

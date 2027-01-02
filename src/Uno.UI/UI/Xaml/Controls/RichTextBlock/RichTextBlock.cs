@@ -7,8 +7,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Collections.Specialized;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Uno.Disposables;
@@ -42,6 +40,11 @@ namespace Microsoft.UI.Xaml.Controls
 		private IDisposable? _foregroundBrushChangedSubscription;
 
 		private bool _isPressed;
+
+		// The selection when a touch press found the selection flyout open, or closed it on its way in (a transient flyout
+		// passes that press on once closed, see FlyoutBase.WasDismissedBy). A tap that leaves the selection as it was
+		// just closes the flyout, rather than showing it again.
+		private Range? _selectionAtFlyoutClosingPress;
 		private Range _selectionOnPointerPressed;
 
 		private Hyperlink? _hyperlinkOver; // do not use: use HyperlinkOver instead
@@ -92,8 +95,6 @@ namespace Microsoft.UI.Xaml.Controls
 			Blocks.SetParent(this);
 			Blocks.VectorChanged += OnBlocksChanged;
 
-			_hyperlinks.CollectionChanged += HyperlinksOnCollectionChanged;
-
 			// IsTextSelectionEnabled defaults to true, so its changed callback never fires for the
 			// default value - seed the cursor here or selectable text would keep the arrow.
 			UpdateProtectedCursor();
@@ -143,15 +144,25 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void InvalidateBlockContent()
 		{
-			// Clear selection, since content has changed selection start/end may no longer be valid.
-			ClearSelectionOnContentChangedPartial();
-
 			// Delete the cached collection of focusable children on any content change.
 			// It gets repopulated on the next usage.
 			_focusableChildrenCollection = null;
 
-			UpdateHyperlinks();
+			// The links are found again on first use or at the next measure: a scan of every block per change made
+			// adding N blocks cost N scans. Selectable text takes pointer input whatever its links.
+			HyperlinkOver = null;
+			ReleaseRemovedHyperlinks();
+			_hyperlinksDirty = true;
+			if (IsTextSelectionEnabled)
+			{
+				SubscribeToPointerEvents = true;
+			}
+
 			InvalidateRichTextBlock();
+
+			// Clear selection, since content has changed selection start/end may no longer be valid. After the invalidation, as in
+			// WinUI: before it, the view would format the new text against the old lines.
+			ClearSelectionOnContentChangedPartial();
 		}
 
 		partial void ClearSelectionOnContentChangedPartial();
@@ -170,7 +181,7 @@ namespace Microsoft.UI.Xaml.Controls
 		/// <summary>
 		/// Gets the full plain text content of the RichTextBlock by concatenating all paragraph inlines.
 		/// </summary>
-		internal new string GetPlainText()
+		internal override string GetPlainText()
 		{
 			if (Blocks.Count == 0)
 			{
@@ -235,6 +246,13 @@ namespace Microsoft.UI.Xaml.Controls
 
 			that._isPressed = true;
 
+			if (e.Pointer.PointerDeviceType is PointerDeviceType.Touch or PointerDeviceType.Pen)
+			{
+				that._selectionAtFlyoutClosingPress = that.SelectionFlyout is { } selectionFlyout && (selectionFlyout.IsOpen || selectionFlyout.WasDismissedBy(e))
+					? that.Selection
+					: null;
+			}
+
 			if (that.FindHyperlinkAt(e) is Hyperlink hyperlink)
 			{
 				if (!that.CapturePointer(e.Pointer))
@@ -253,7 +271,7 @@ namespace Microsoft.UI.Xaml.Controls
 			else if (that.IsTextSelectionEnabled && SupportsSelection(e))
 			{
 				var point = e.GetCurrentPoint(that);
-				var index = that.GetCharacterIndexAtPoint(point.Position, true);
+				var index = that.GetCharacterIndexAtPoint(point.Position);
 				that._selectionOnPointerPressed = that.Selection;
 				if (index >= 0)
 				{
@@ -319,7 +337,22 @@ namespace Microsoft.UI.Xaml.Controls
 					that.Selection = that._selectionOnPointerPressed;
 				}
 
+				// A pan that starts with the finger on the text ends the press here, with no release to consume the record.
+				if (e.CanceledByDirectManipulation)
+				{
+					that._selectionAtFlyoutClosingPress = null;
+				}
+
 				e.Handled = that.AbortHyperlinkCaptures(e.Pointer);
+			}
+		};
+
+		// A press the system cancels gets no release either.
+		private static readonly PointerEventHandler OnPointerCanceled = (sender, e) =>
+		{
+			if (sender is RichTextBlock that)
+			{
+				that._selectionAtFlyoutClosingPress = null;
 			}
 		};
 
@@ -347,7 +380,7 @@ namespace Microsoft.UI.Xaml.Controls
 			if (that._isPressed && that.IsTextSelectionEnabled && SupportsSelection(e))
 			{
 				var point = e.GetCurrentPoint(that);
-				var index = that.GetCharacterIndexAtPoint(point.Position, true);
+				var index = that.GetCharacterIndexAtPoint(point.Position);
 				if (index >= 0)
 				{
 					that.Selection = that.Selection with { end = index };
@@ -357,7 +390,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private static readonly PointerEventHandler OnPointerEntered = (sender, e) =>
 		{
-			if (sender is not RichTextBlock { HasHyperlink: true } that)
+			if (sender is not RichTextBlock that || !that.EnsureHasHyperlinks())
 			{
 				return;
 			}
@@ -369,7 +402,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private static readonly PointerEventHandler OnPointerExit = (sender, e) =>
 		{
-			if (sender is not RichTextBlock { HasHyperlink: true } that)
+			if (sender is not RichTextBlock that || !that.EnsureHasHyperlinks())
 			{
 				return;
 			}
@@ -380,6 +413,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private bool AbortHyperlinkCaptures(Pointer pointer)
 		{
+			EnsureHyperlinks();
 			var aborted = false;
 			foreach (var hyperlink in _hyperlinks.ToList())
 			{
@@ -393,49 +427,108 @@ namespace Microsoft.UI.Xaml.Controls
 			return aborted;
 		}
 
-		private readonly ObservableCollection<Hyperlink> _hyperlinks = new();
+		private readonly List<Hyperlink> _hyperlinks = new();
+		private bool _hyperlinksDirty;
 
 		// The linked overflow columns host this element's links, so they need the same list to clear a
 		// press that ended outside the link it started on.
-		internal IReadOnlyList<Hyperlink> GetHyperlinks() => _hyperlinks;
+		internal IReadOnlyList<Hyperlink> GetHyperlinks()
+		{
+			EnsureHyperlinks();
+			return _hyperlinks;
+		}
 
 		// CRichTextBlock::m_focusableChildrenCollection - lazily built, dropped on any content change.
 		private List<DependencyObject>? _focusableChildrenCollection;
 
-		private void HyperlinksOnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => RecalculateSubscribeToPointerEvents();
-
 		private void RecalculateSubscribeToPointerEvents()
 		{
-			SubscribeToPointerEvents = HasHyperlink
-				|| IsTextSelectionEnabled
+			// Selection first, so that a selectable RichTextBlock doesn't look for its links.
+			SubscribeToPointerEvents = IsTextSelectionEnabled
+				|| EnsureHasHyperlinks()
 				;
+		}
+
+		// Every reader of the list calls this, and so does the measure, so that the pointer subscription follows new
+		// content before input can reach it.
+		internal void EnsureHyperlinks()
+		{
+			if (_hyperlinksDirty)
+			{
+				_hyperlinksDirty = false;
+				UpdateHyperlinks();
+			}
+		}
+
+		// A link that left the content loses its pointer state at once, as when the list was rebuilt on every change: the
+		// rebuild now waits for the next read or measure, which a control that isn't laid out again never gets. Only the
+		// links of the last built list are checked, so this never costs more than that rebuild did.
+		private void ReleaseRemovedHyperlinks()
+		{
+			for (var i = _hyperlinks.Count - 1; i >= 0; i--)
+			{
+				var hyperlink = _hyperlinks[i];
+				if (!ReferenceEquals(hyperlink.GetContainingFrameworkElement(), this))
+				{
+					hyperlink.AbortAllPointerState();
+					_hyperlinks.RemoveAt(i);
+				}
+			}
 		}
 
 		private void UpdateHyperlinks()
 		{
-			HyperlinkOver = null;
-			var previousHyperLinks = _hyperlinks.ToHashSet();
-			_hyperlinks.Clear();
-
-			foreach (var block in Blocks)
+			HashSet<Hyperlink>? previousHyperLinks = null;
+			if (_hyperlinks.Count > 0)
 			{
-				if (block is Paragraph paragraph)
+				previousHyperLinks = _hyperlinks.ToHashSet();
+				_hyperlinks.Clear();
+			}
+
+			for (var i = 0; i < Blocks.Count; i++)
+			{
+				if (Blocks[i] is Paragraph paragraph)
 				{
-					foreach (var hyperlink in paragraph.Inlines.TraversedTree.preorderTree.OfType<Hyperlink>())
-					{
-						_hyperlinks.Add(hyperlink);
-						previousHyperLinks.Remove(hyperlink);
-					}
+					AddHyperlinks(paragraph.Inlines, previousHyperLinks);
 				}
 			}
 
-			foreach (var removed in previousHyperLinks)
+			if (previousHyperLinks is not null)
 			{
-				removed.AbortAllPointerState();
+				foreach (var removed in previousHyperLinks)
+				{
+					removed.AbortAllPointerState();
+				}
+			}
+
+			// Also what subscribes for the default IsTextSelectionEnabled, whose changed callback never runs.
+			RecalculateSubscribeToPointerEvents();
+		}
+
+		// In document order, as the paragraph's preorder tree lists them, without building that tree.
+		private void AddHyperlinks(InlineCollection inlines, HashSet<Hyperlink>? previousHyperLinks)
+		{
+			for (var i = 0; i < inlines.Count; i++)
+			{
+				if (inlines[i] is Span span)
+				{
+					if (span is Hyperlink hyperlink)
+					{
+						_hyperlinks.Add(hyperlink);
+						previousHyperLinks?.Remove(hyperlink);
+					}
+
+					AddHyperlinks(span.Inlines, previousHyperLinks);
+				}
 			}
 		}
 
-		private bool HasHyperlink => _hyperlinks.Count > 0;
+		// Rebuilds the list first when the content changed, which can also change the pointer subscription.
+		private bool EnsureHasHyperlinks()
+		{
+			EnsureHyperlinks();
+			return _hyperlinks.Count > 0;
+		}
 
 		// CRichTextBlock::GetFocusableChildrenHelper: navigates through the TextElement collection and
 		// retrieves the list of focusable elements.
@@ -499,6 +592,7 @@ namespace Microsoft.UI.Xaml.Controls
 					InsertHandler(PointerEnteredEvent, OnPointerEntered);
 					InsertHandler(PointerExitedEvent, OnPointerExit);
 					InsertHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					InsertHandler(PointerCanceledEvent, OnPointerCanceled);
 					InsertHandler(RightTappedEvent, OnRightTapped);
 				}
 				else
@@ -509,15 +603,14 @@ namespace Microsoft.UI.Xaml.Controls
 					RemoveHandler(PointerEnteredEvent, OnPointerEntered);
 					RemoveHandler(PointerExitedEvent, OnPointerExit);
 					RemoveHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					RemoveHandler(PointerCanceledEvent, OnPointerCanceled);
 					RemoveHandler(RightTappedEvent, OnRightTapped);
 				}
 			}
 		}
 
-		private Hyperlink? FindHyperlinkAt(PointerRoutedEventArgs e)
-		{
-			return FindHyperlinkAtSkia(e);
-		}
+		// Most text has no link: skip resolving the text position under the pointer.
+		private Hyperlink? FindHyperlinkAt(PointerRoutedEventArgs e) => EnsureHasHyperlinks() ? HitTestLink(e.GetCurrentPoint(this).Position) : null;
 
 		#endregion
 
@@ -545,12 +638,10 @@ namespace Microsoft.UI.Xaml.Controls
 			base.UpdateThemeBindings(updateReason);
 			UpdateLastUsedTheme();
 
-			foreach (var paragraph in Blocks.OfType<Paragraph>())
+			var blocks = Blocks.GetEnumeratorFast();
+			while (blocks.MoveNext())
 			{
-				foreach (var inline in paragraph.Inlines)
-				{
-					UpdateChildThemeBindings(inline, updateReason, this);
-				}
+				UpdateChildThemeBindings(blocks.Current, updateReason, this);
 			}
 		}
 
@@ -559,10 +650,7 @@ namespace Microsoft.UI.Xaml.Controls
 		/// <summary>
 		/// Gets the character index at the given point, searching across all paragraphs.
 		/// </summary>
-		private int GetCharacterIndexAtPoint(Point point, bool extended = false)
-		{
-			return GetCharacterIndexAtPointSkia(point, extended);
-		}
+		private int GetCharacterIndexAtPoint(Point point) => GetCharacterIndexAtPointCore(point);
 
 		/// <summary>
 		/// Copies the current selection to the clipboard.

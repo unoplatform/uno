@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
 using Uno.UI.RuntimeTests.Helpers;
@@ -10,6 +11,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
 [RunsOnUIThread]
+[PlatformSensitive]
 public class Given_WebGpuCanvasElement
 {
 	[TestMethod]
@@ -66,6 +68,57 @@ public class Given_WebGpuCanvasElement
 
 		Assert.AreEqual(1, SUT.DestroyCount);
 		Assert.IsNull(SUT.IsWebGpuInitialized);
+	}
+
+	[TestMethod]
+	[BackendCondition(ConditionMode.Include, RuntimeTestBackends.WebGpu)]
+	public async Task When_Error_Scope_Popped_Then_Message_Is_Readable()
+	{
+		var SUT = new ErrorScopeWebGpuCanvasElement { Width = 10, Height = 10 };
+
+		await UITestHelper.Load(SUT);
+		await UITestHelper.WaitFor(() => ErrorScopeWebGpuCanvasElement.Message is not null, timeoutMS: 5000);
+
+		// In the browser, a callback that read its message struct by value took the struct's address as the text, and
+		// the next argument as its length: the message came back as binary junk, up to ~150 MB of it.
+		var message = ErrorScopeWebGpuCanvasElement.Message;
+		Assert.IsTrue(
+			message.Length is >= 8 and < 4096 && !message.Any(c => c == '\uFFFD' || (char.IsControl(c) && c is not '\n' and not '\r' and not '\t')),
+			$"Expected readable text ({ErrorScopeWebGpuCanvasElement.Type}), got {message.Length} characters: '{message[..System.Math.Min(80, message.Length)]}'");
+	}
+
+	private sealed unsafe class ErrorScopeWebGpuCanvasElement : WebGpuCanvasElement
+	{
+		public static ErrorType Type { get; private set; }
+
+		public static string Message { get; private set; }
+
+		protected override void Init(WebGpuCanvasContext context)
+		{
+			Message = null;
+			var wgpu = context.Api;
+			wgpu.DevicePushErrorScope(context.Device, ErrorFilter.Validation);
+			// Mapping for both reading and writing is invalid.
+			var descriptor = new BufferDescriptor { Size = 16, Usage = BufferUsage.MapRead | BufferUsage.MapWrite };
+			var buffer = wgpu.DeviceCreateBuffer(context.Device, &descriptor);
+			wgpu.DevicePopErrorScope(context.Device, new PfnErrorCallback(&OnPopped), null);
+			wgpu.BufferRelease(buffer);
+		}
+
+		protected override void OnDestroy(WebGpuCanvasContext context)
+		{
+		}
+
+		protected override void RenderOverride(WebGpuCanvasContext context)
+		{
+		}
+
+		[System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+		private static void OnPopped(ErrorType type, byte* message, void* userdata)
+		{
+			Type = type;
+			Message = System.Runtime.InteropServices.Marshal.PtrToStringUTF8((System.IntPtr)message) ?? "";
+		}
 	}
 
 	private sealed unsafe class ClearingWebGpuCanvasElement : WebGpuCanvasElement

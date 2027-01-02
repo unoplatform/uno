@@ -38,6 +38,10 @@ public sealed class ImplicitPackagesResolver_v0 : Task
 
 	public string? UnoExtensionsVersion { get; set; }
 
+	public string? UnoMauiVersion { get; set; }
+
+	public string? UnoRetargetVersion { get; set; }
+
 	public string? UnoToolkitVersion { get; set; }
 
 	public string? UnoThemesVersion { get; set; }
@@ -81,6 +85,8 @@ public sealed class ImplicitPackagesResolver_v0 : Task
 	public string? UnoSettingsVersion { get; set; }
 
 	public string? UnoHotDesignVersion { get; set; }
+
+	public string? UnoHotTestingVersion { get; set; }
 
 	public string? UnoAppMcpVersion { get; set; }
 
@@ -231,6 +237,7 @@ public sealed class ImplicitPackagesResolver_v0 : Task
 			.UpdateManifest(PackageManifest.Group.SdkExtras, UnoSdkExtrasVersion)
 			.UpdateManifest(PackageManifest.Group.Settings, UnoSettingsVersion)
 			.UpdateManifest(PackageManifest.Group.HotDesign, UnoHotDesignVersion)
+			.UpdateManifest(PackageManifest.Group.HotTesting, UnoHotTestingVersion)
 			.UpdateManifest(PackageManifest.Group.AppMcp, UnoAppMcpVersion)
 			.UpdateManifest(PackageManifest.Group.SkiaSharp, SkiaSharpVersion)
 			.UpdateManifest(PackageManifest.Group.HarfBuzzSharp, HarfBuzzSharpVersion)
@@ -263,6 +270,8 @@ public sealed class ImplicitPackagesResolver_v0 : Task
 			.UpdateManifest(PackageManifest.Group.Toolkit, UnoToolkitVersion)
 			.UpdateManifest(PackageManifest.Group.Themes, UnoThemesVersion)
 			.UpdateManifest(PackageManifest.Group.Maui, MauiVersion)
+			.UpdateManifest(PackageManifest.Group.UnoMaui, UnoMauiVersion)
+			.UpdateManifest(PackageManifest.Group.UnoRetarget, UnoRetargetVersion)
 			// MauiCompatibility is a separate group only so the net11 override does not apply
 			// to it - MauiVersion must still move all of the MAUI packages together.
 			.UpdateManifest(PackageManifest.Group.MauiCompatibility, MauiVersion);
@@ -382,7 +391,7 @@ public sealed class ImplicitPackagesResolver_v0 : Task
 			&& !IsAvailable(version, availableSince))
 		{
 			Log.LogMessage(subcategory: null,
-				code: "UNOB0028",
+				code: "UNOB0040",
 				helpKeyword: null,
 				file: null,
 				lineNumber: 0,

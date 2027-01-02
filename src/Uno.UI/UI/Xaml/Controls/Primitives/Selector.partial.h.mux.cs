@@ -15,6 +15,8 @@ partial class Selector
 	// Holds the last focused index just before focusing out of the selector.
 	private int m_lastFocusedIndex;
 
+	private protected int GetLastFocusedIndex() => m_lastFocusedIndex;
+
 	// GetFocusedIndex and SetFocusedIndex are consistently used instead of 
 	// m_focusedIndex to make it easier to track when this field is read & written.
 	private protected int GetFocusedIndex() => m_focusedIndex;
@@ -27,7 +29,7 @@ partial class Selector
 		}
 	}
 
-	private void SetLastFocusedIndex(int lastFocusedIndex)
+	private protected void SetLastFocusedIndex(int lastFocusedIndex)
 	{
 		if (m_lastFocusedIndex != lastFocusedIndex)
 		{

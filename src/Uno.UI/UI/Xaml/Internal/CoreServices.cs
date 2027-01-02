@@ -118,6 +118,15 @@ namespace Uno.UI.Xaml.Core
 
 		private static void UpdateLayoutForAllRoots()
 		{
+			// MUX Reference: xcpcore.cpp:6422-6426 — the layout pass is a synchronous callout to app code,
+			// and applying templates makes a great many elements enter the tree, each of which resolves its
+			// theme references. WinUI caches those lookups for the duration of the pass (its scenario 2,
+			// "spares ~69k ResourceDictionary lookups"). ResourceDictionary already evicts affected entries
+			// when a dictionary is mutated (ResourceDictionary.Set/Remove call ThemeWalkResourceCache.RemoveCacheEntry,
+			// as MUX CResourceDictionary::AddKey/RemoveKey do),
+			// which is what makes caching safe across the callout.
+			using var themeResourceCacheSession = Instance.ThemeWalkResourceCache.BeginCachingThemeResources();
+
 			// NOTE: The below code should really be replaced with just this:
 			// ----------------------------
 			//if (GetXamlRoot()?.VisualTree?.RootElement is { } root)
@@ -176,8 +185,12 @@ namespace Uno.UI.Xaml.Core
 				}
 			}
 
-			foreach (var window in ApplicationHelper.WindowsInternal)
+			// Indexed: a Loaded or layout handler can open or close a window while this runs.
+			var windows = ApplicationHelper.WindowsInternal;
+			for (var i = 0; i < windows.Count; i++)
 			{
+				var window = windows[i];
+
 				// A window without bounds (minimized) would only be laid out at 0x0.
 				if (window.RootElement is not { } root || (root.XamlRoot is { } xamlRoot && !HasBounds(xamlRoot)))
 				{

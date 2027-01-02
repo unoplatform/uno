@@ -1563,7 +1563,7 @@ partial class ComboBox
 		base.OnKeyDown(pArgs);
 
 #if HAS_UNO // TODO Uno: This code is customized version to working navigation handling discrepancies and CharacterReceived support missing.
-		pArgs.Handled = TryHandleKeyDown(pArgs, null);
+		pArgs.Handled = TryHandleKeyDown(pArgs);
 #endif
 
 		var key = pArgs.Key;

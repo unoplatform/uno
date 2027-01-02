@@ -1,16 +1,24 @@
 parameters:
   vmLinuxPool: ''
   XAML_FLAVOR_BUILD: ''
-  jobTimeoutInMinutes: 45
+  # The whole suite runs in one group, so the job gets the time it takes.
+  jobTimeoutInMinutes: 90
+  jobName: 'Android_NativeAOT_Tests'
+  # Names the job and its test run.
+  renderer: 'Skia'
+  # Keeps a renderer lane's artifacts and retry list apart from the default lane's, e.g. '-webgpu'.
+  testResultLabel: ''
+  # Intent extras handed to the app, e.g. '-e UNO_WEBGPU 1'.
+  appExtras: ''
+  apiLevel: 34
 
 jobs:
 ##
-## Android+NativeAOT Skia
+## Android (NativeAOT)
 ##
 
-- job: Android_NativeAOT_Tests
-  displayName: 'Skia' ## Name is concatenated with the matrix group name
-  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+- job: ${{ parameters.jobName }}
+  displayName: '${{ parameters.renderer }}'
   timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
   cancelTimeoutInMinutes: 0
   dependsOn: Skia_Android_NativeAOT_Tests_Build
@@ -24,51 +32,15 @@ jobs:
 
   strategy:
     matrix:
-
-      'Runtime Tests 0':
-        ANDROID_SIMULATOR_APILEVEL: 34
+      # One group: each extra one mostly pays for another emulator boot and app install.
+      'Runtime Tests':
+        ANDROID_SIMULATOR_APILEVEL: ${{ parameters.apiLevel }}
         UITEST_TEST_MODE_NAME: RuntimeTests
         UNO_UITEST_BUCKET_ID: RuntimeTests
         UITEST_RUNTIME_TEST_GROUP: 0
-        UITEST_RUNTIME_TEST_GROUP_COUNT: 5
+        UITEST_RUNTIME_TEST_GROUP_COUNT: 1
         TARGETPLATFORM_NAME: net10
-        UITEST_TEST_TIMEOUT: '2600s'
-
-      'Runtime Tests 1':
-        ANDROID_SIMULATOR_APILEVEL: 34
-        UITEST_TEST_MODE_NAME: RuntimeTests
-        UNO_UITEST_BUCKET_ID: RuntimeTests
-        UITEST_RUNTIME_TEST_GROUP: 1
-        UITEST_RUNTIME_TEST_GROUP_COUNT: 5
-        TARGETPLATFORM_NAME: net10
-        UITEST_TEST_TIMEOUT: '2600s'
-
-      'Runtime Tests 2':
-        ANDROID_SIMULATOR_APILEVEL: 34
-        UITEST_TEST_MODE_NAME: RuntimeTests
-        UNO_UITEST_BUCKET_ID: RuntimeTests
-        UITEST_RUNTIME_TEST_GROUP: 2
-        UITEST_RUNTIME_TEST_GROUP_COUNT: 5
-        TARGETPLATFORM_NAME: net10
-        UITEST_TEST_TIMEOUT: '2600s'
-
-      'Runtime Tests 3':
-        ANDROID_SIMULATOR_APILEVEL: 34
-        UITEST_TEST_MODE_NAME: RuntimeTests
-        UNO_UITEST_BUCKET_ID: RuntimeTests
-        UITEST_RUNTIME_TEST_GROUP: 3
-        UITEST_RUNTIME_TEST_GROUP_COUNT: 5
-        TARGETPLATFORM_NAME: net10
-        UITEST_TEST_TIMEOUT: '2600s'
-
-      'Runtime Tests 4':
-        ANDROID_SIMULATOR_APILEVEL: 34
-        UITEST_TEST_MODE_NAME: RuntimeTests
-        UNO_UITEST_BUCKET_ID: RuntimeTests
-        UITEST_RUNTIME_TEST_GROUP: 4
-        UITEST_RUNTIME_TEST_GROUP_COUNT: 5
-        TARGETPLATFORM_NAME: net10
-        UITEST_TEST_TIMEOUT: '2600s'
+        UITEST_TEST_TIMEOUT: '4800s'
 
   steps:
   - template: ../templates/job-deadline.yml
@@ -95,7 +67,7 @@ jobs:
     continueOnError: true
     displayName: Download previous test runs failed tests
     inputs:
-      artifact: runtime-tests-android-skia-nativeaot-failures
+      artifact: runtime-tests-android-skia-nativeaot${{ parameters.testResultLabel }}-failures
       path: '$(build.sourcesdirectory)/build/uitests-failure-results'
 
   - template: ../templates/dotnet-install.yml
@@ -105,15 +77,19 @@ jobs:
       UNO_UITEST_APP_ID=uno.platform.samplesapp.skia.nativeaot \
         $(build.sourcesdirectory)/build/test-scripts/android-run-skia-runtime-tests.sh
 
-    displayName: Run Android+NativeAOT Skia Runtime Tests
+    displayName: Run Android (NativeAOT) ${{ parameters.renderer }} Runtime Tests
+    env:
+      UNO_TEST_RESULT_LABEL: ${{ parameters.testResultLabel }}
+      UNO_TEST_APP_EXTRAS: ${{ parameters.appExtras }}
 
   - task: PublishTestResults@2
     condition: always()
     inputs:
-      testRunTitle: 'Android+NativeAOT Skia Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
+      testRunTitle: 'Android (NativeAOT) ${{ parameters.renderer }} Runtime Tests'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/*TestResult*.xml'
-      failTaskOnFailedTests: true
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
 
   - task: PublishBuildArtifacts@1
@@ -121,7 +97,7 @@ jobs:
     retryCountOnTaskFailure: 3
     inputs:
       PathtoPublish: $(build.artifactstagingdirectory)
-      ArtifactName: runtime-tests-android-skia-nativeaot-results
+      ArtifactName: runtime-tests-android-skia-nativeaot${{ parameters.testResultLabel }}-results
       ArtifactType: Container
 
   - task: PublishBuildArtifacts@1
@@ -130,5 +106,5 @@ jobs:
     retryCountOnTaskFailure: 3
     inputs:
       PathtoPublish: $(build.sourcesdirectory)/build/uitests-failure-results
-      ArtifactName: runtime-tests-android-skia-nativeaot-failures
+      ArtifactName: runtime-tests-android-skia-nativeaot${{ parameters.testResultLabel }}-failures
       ArtifactType: Container

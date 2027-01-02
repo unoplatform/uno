@@ -22,6 +22,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// must never leak into the resolved label (and therefore never into aria-label).
 	/// </summary>
 	[TestClass]
+	[PlatformSensitive]
 	public class Given_AccessibleAria
 	{
 #if HAS_UNO
@@ -224,7 +225,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_AutomationId_On_Wasm_Then_XamlAutomationId_Attribute_Is_Set()
 		{
 			const string automationId = "wasm-button-automation-id";
@@ -255,7 +256,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Nameless_Control_On_Wasm_Then_No_AriaLabel_Attribute()
 		{
 			// A CheckBox with no Name and no Content — the only nameless case the factory checkbox
@@ -289,7 +290,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LiveRegion_TextBlock_On_Wasm_Then_AriaLive_And_XamlAutomationId_Are_Emitted()
 		{
 			const string automationId = "ButtonsStatus";
@@ -320,7 +321,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LiveRegion_TextBlock_Text_Changes_Then_AriaLabel_Updates()
 		{
 			var textBlock = new TextBlock { Text = "Ready" };
@@ -345,6 +346,391 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 				"A runtime Text change must update the semantic element's aria-label when the accessible name is derived from Text.");
 		}
 
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_LiveSetting_Changes_Then_AriaLive_Updates()
+		{
+			var region = new Grid { Width = 100, Height = 30 };
+			AutomationProperties.SetName(region, "Status");
+			AutomationProperties.SetLiveSetting(region, AutomationLiveSetting.Assertive);
+
+			await UITestHelper.Load(region);
+			region.GetOrCreateAutomationPeer();
+
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(region), timeoutMS: 5000, message: "Timed out waiting for the semantic element to be created.");
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreEqual("assertive", GetSemanticAttribute(region, "aria-live"));
+
+			AutomationProperties.SetLiveSetting(region, AutomationLiveSetting.Polite);
+			await UITestHelper.WaitFor(() => GetSemanticAttribute(region, "aria-live") == "polite", timeoutMS: 5000,
+				message: "aria-live must follow a runtime LiveSetting change to Polite.");
+
+			AutomationProperties.SetLiveSetting(region, AutomationLiveSetting.Off);
+			await UITestHelper.WaitFor(() => !SemanticElementHasAttribute(region, "aria-live"), timeoutMS: 5000,
+				message: "aria-live must be removed when LiveSetting changes to Off.");
+			Assert.IsTrue(SemanticElementExists(region), "The named container must stay in the semantic tree.");
+
+			AutomationProperties.SetLiveSetting(region, AutomationLiveSetting.Assertive);
+			await UITestHelper.WaitFor(() => GetSemanticAttribute(region, "aria-live") == "assertive", timeoutMS: 5000,
+				message: "aria-live must be restored when LiveSetting changes back from Off.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_TextBlock_Becomes_Live_Then_AriaLive_Is_Emitted()
+		{
+			var textBlock = new TextBlock { Text = "Ready" };
+			var root = new StackPanel { Children = { textBlock } };
+
+			await UITestHelper.Load(root);
+			textBlock.GetOrCreateAutomationPeer();
+
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitForIdle();
+
+			AutomationProperties.SetLiveSetting(textBlock, AutomationLiveSetting.Polite);
+			await UITestHelper.WaitFor(() => GetSemanticAttribute(textBlock, "aria-live") == "polite", timeoutMS: 5000,
+				message: "A TextBlock that becomes a live region at runtime must emit aria-live.");
+
+			AutomationProperties.SetLiveSetting(textBlock, AutomationLiveSetting.Off);
+			await UITestHelper.WaitFor(() => !SemanticElementHasAttribute(textBlock, "aria-live"), timeoutMS: 5000,
+				message: "aria-live must be removed when the TextBlock stops being a live region.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_ItemStatus_Changes_Then_AriaBusy_Updates()
+		{
+			var region = new Grid { Width = 100, Height = 30 };
+			AutomationProperties.SetName(region, "Results");
+			AutomationProperties.SetItemStatus(region, "Ready");
+
+			await UITestHelper.Load(region);
+			region.GetOrCreateAutomationPeer();
+
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(region), timeoutMS: 5000, message: "Timed out waiting for the semantic element to be created.");
+			await UITestHelper.WaitForIdle();
+
+			Assert.IsFalse(SemanticElementHasAttribute(region, "aria-busy"));
+
+			AutomationProperties.SetItemStatus(region, "Loading");
+			await UITestHelper.WaitFor(() => GetSemanticAttribute(region, "aria-busy") == "true", timeoutMS: 5000,
+				message: "A busy ItemStatus set at runtime must emit aria-busy=true.");
+
+			AutomationProperties.SetItemStatus(region, "Ready");
+			await UITestHelper.WaitFor(() => !SemanticElementHasAttribute(region, "aria-busy"), timeoutMS: 5000,
+				message: "aria-busy must be removed when ItemStatus is no longer busy.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Peer_Overrides_ItemStatus_Then_AriaBusy_Follows_The_Peer()
+		{
+			var region = new ItemStatusOverrideGrid { Width = 100, Height = 30, PeerItemStatus = "Busy" };
+			AutomationProperties.SetName(region, "Results");
+			AutomationProperties.SetItemStatus(region, "Ready");
+
+			await UITestHelper.Load(region);
+			region.GetOrCreateAutomationPeer();
+
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(region), timeoutMS: 5000, message: "Timed out waiting for the semantic element to be created.");
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreEqual("true", GetSemanticAttribute(region, "aria-busy"), "aria-busy at creation must come from the peer's ItemStatus.");
+
+			// A DP change passes the attached value; the runtime update must still agree with the peer.
+			region.PeerItemStatus = "Ready";
+			AutomationProperties.SetItemStatus(region, "Loading");
+			await UITestHelper.WaitFor(() => !SemanticElementHasAttribute(region, "aria-busy"), timeoutMS: 5000,
+				message: "aria-busy on a runtime change must come from the peer's ItemStatus, like at creation.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Unnamed_Live_Container_Changes_Then_Aria_Follows()
+		{
+			// No Name/LabeledBy: the Grid has no automation peer, yet it is emitted as a live region.
+			var region = new Grid { Width = 100, Height = 30 };
+			AutomationProperties.SetLiveSetting(region, AutomationLiveSetting.Polite);
+
+			await UITestHelper.Load(region);
+			Assert.IsNull(region.GetOrCreateAutomationPeer());
+
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(region), timeoutMS: 5000, message: "Timed out waiting for the live region node.");
+
+			AutomationProperties.SetItemStatus(region, "Loading");
+			await UITestHelper.WaitFor(() => GetSemanticAttribute(region, "aria-busy") == "true", timeoutMS: 5000,
+				message: "aria-busy must follow ItemStatus on a container without a peer.");
+
+			AutomationProperties.SetLiveSetting(region, AutomationLiveSetting.Assertive);
+			await UITestHelper.WaitFor(() => GetSemanticAttribute(region, "aria-live") == "assertive", timeoutMS: 5000,
+				message: "aria-live must follow LiveSetting on a container without a peer.");
+
+			AutomationProperties.SetLiveSetting(region, AutomationLiveSetting.Off);
+			await UITestHelper.WaitFor(() => !SemanticElementExists(region), timeoutMS: 5000,
+				message: "A container that is semantic only as a live region must leave the tree when LiveSetting is Off.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Named_Container_Toggles_LiveSetting_Then_Node_And_Focus_Are_Kept()
+		{
+			var button = new Button { Content = "Inside" };
+			var region = new Grid { Children = { button } };
+			AutomationProperties.SetName(region, "Status");
+
+			await UITestHelper.Load(region);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(button), timeoutMS: 5000, message: "Timed out waiting for the semantic tree.");
+
+			button.Focus(FocusState.Keyboard);
+			var buttonId = GetSemanticElementId(button);
+			await UITestHelper.WaitFor(() => ActiveElementId() == buttonId, timeoutMS: 5000, message: "DOM focus did not reach the button.");
+			InvokeBrowserJs($"(function(){{document.getElementById('{GetSemanticElementId(region)}').dataset.marker='kept';return '';}})()");
+
+			AutomationProperties.SetLiveSetting(region, AutomationLiveSetting.Polite);
+			await UITestHelper.WaitFor(() => GetSemanticAttribute(region, "aria-live") == "polite", timeoutMS: 5000,
+				message: "aria-live must be applied when the named container becomes live.");
+
+			Assert.AreEqual("kept", GetSemanticAttribute(region, "data-marker"), "The container node must be updated in place, not re-created.");
+			Assert.AreEqual(buttonId, ActiveElementId(), "Browser focus must stay on the focused descendant.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Container_Becomes_Live_Then_Reading_Order_And_Focus_Are_Kept()
+		{
+			var first = new Button { Content = "First" };
+			var second = new Button { Content = "Second" };
+			var inner = new Button { Content = "Inner" };
+			var region = new Grid { Children = { inner } };
+			var last = new Button { Content = "Last" };
+			var host = new StackPanel
+			{
+				Children =
+				{
+					first,
+					second,
+					new StackPanel { Children = { region, last } },
+				}
+			};
+			AutomationProperties.SetName(host, "Host");
+
+			await UITestHelper.Load(host);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(last), timeoutMS: 5000, message: "Timed out waiting for the semantic tree.");
+
+			inner.Focus(FocusState.Keyboard);
+			var innerId = GetSemanticElementId(inner);
+			await UITestHelper.WaitFor(() => ActiveElementId() == innerId, timeoutMS: 5000, message: "DOM focus did not reach the inner button.");
+
+			// The unnamed Grid becomes semantic, so it is re-created; its pruned parent and siblings must not move it.
+			AutomationProperties.SetLiveSetting(region, AutomationLiveSetting.Polite);
+			await UITestHelper.WaitFor(() => SemanticElementExists(region), timeoutMS: 5000, message: "The container must join the semantic tree.");
+
+			var order = InvokeBrowserJs($"(function(){{return Array.from(document.getElementById('{GetSemanticElementId(host)}').children).map(c => c.id).join(',');}})()");
+			Assert.AreEqual(
+				string.Join(",", GetSemanticElementId(first), GetSemanticElementId(second), GetSemanticElementId(region), GetSemanticElementId(last)),
+				order,
+				"The re-created container must keep its reading-order position.");
+			Assert.AreEqual(GetSemanticElementId(region), InvokeBrowserJs($"(function(){{return document.getElementById('{innerId}').parentElement.id;}})()"));
+			Assert.AreEqual(innerId, ActiveElementId(), "Browser focus must be restored to the focused descendant.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Detached_Element_Gets_LiveSetting_Then_Tree_And_Focus_Are_Kept()
+		{
+			var button = new Button { Content = "Focused" };
+
+			await UITestHelper.Load(button);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(button), timeoutMS: 5000, message: "Timed out waiting for the semantic tree.");
+
+			button.Focus(FocusState.Keyboard);
+			var buttonId = GetSemanticElementId(button);
+			await UITestHelper.WaitFor(() => ActiveElementId() == buttonId, timeoutMS: 5000, message: "DOM focus did not reach the button.");
+			InvokeBrowserJs($"(function(){{document.getElementById('{buttonId}').dataset.marker='kept';return '';}})()");
+
+			// Neither element is in the tree: attaching them later reads the setting, so nothing may be rebuilt now.
+			AutomationProperties.SetLiveSetting(new Grid(), AutomationLiveSetting.Polite);
+			AutomationProperties.SetLiveSetting(new TextBlock { Text = "Detached" }, AutomationLiveSetting.Assertive);
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreEqual("kept", GetSemanticAttribute(button, "data-marker"), "The semantic tree must not be rebuilt for a detached element.");
+			Assert.AreEqual(buttonId, ActiveElementId(), "Browser focus must stay on the focused button.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Browser_Focus_Is_Outside_App_Then_LiveSetting_Change_Does_Not_Take_It()
+		{
+			var inner = new Button { Content = "Inner" };
+			var region = new Grid { Children = { inner } };
+
+			await UITestHelper.Load(region);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(inner), timeoutMS: 5000, message: "Timed out waiting for the semantic tree.");
+
+			inner.Focus(FocusState.Keyboard);
+			var innerId = GetSemanticElementId(inner);
+			await UITestHelper.WaitFor(() => ActiveElementId() == innerId, timeoutMS: 5000, message: "DOM focus did not reach the inner button.");
+
+			// The user moves to HTML outside the app: XAML focus stays on the inner button.
+			InvokeBrowserJs("(function(){const i=document.createElement('input');i.id='uno-test-outside';document.body.appendChild(i);i.focus();return '';})()");
+			try
+			{
+				Assert.AreEqual("uno-test-outside", ActiveElementId());
+
+				AutomationProperties.SetLiveSetting(region, AutomationLiveSetting.Polite);
+				await UITestHelper.WaitFor(() => SemanticElementExists(region), timeoutMS: 5000, message: "The container must join the semantic tree.");
+				await UITestHelper.WaitForIdle();
+
+				Assert.AreEqual("uno-test-outside", ActiveElementId(), "Re-creating the subtree must not pull browser focus back into the app.");
+			}
+			finally
+			{
+				InvokeBrowserJs("(function(){document.getElementById('uno-test-outside')?.remove();return '';})()");
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_TextBox_Focused_Then_Native_Input_Blur_Keeps_Xaml_Focus()
+		{
+			var textBox = new TextBox { Width = 200 };
+
+			await UITestHelper.Load(textBox);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(textBox), timeoutMS: 5000, message: "Timed out waiting for the semantic tree.");
+
+			textBox.Focus(FocusState.Keyboard);
+			var inputId = GetSemanticElementId(textBox);
+			await UITestHelper.WaitFor(() => ActiveElementId() == inputId, timeoutMS: 5000, message: "DOM focus did not reach the semantic input.");
+			// With WebAssembly threading, the native input's blur is applied later: wait for it.
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreSame(textBox, Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(textBox.XamlRoot), "Moving browser focus to the TextBox's semantic input must not unfocus it.");
+			Assert.AreEqual(inputId, ActiveElementId());
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_TextBox_Is_Composing_Then_Container_ReAdd_Waits_For_CompositionEnd()
+		{
+			var textBox = new TextBox { Width = 200 };
+			var region = new Grid { Children = { textBox } };
+
+			await UITestHelper.Load(region);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(textBox), timeoutMS: 5000, message: "Timed out waiting for the semantic tree.");
+
+			textBox.Focus(FocusState.Keyboard);
+			var inputId = GetSemanticElementId(textBox);
+			await UITestHelper.WaitFor(() => ActiveElementId() == inputId, timeoutMS: 5000, message: "DOM focus did not reach the semantic input.");
+			InvokeBrowserJs($"(function(){{const t=document.getElementById('{inputId}');t.dataset.marker='kept';t.dispatchEvent(new CompositionEvent('compositionstart'));return '';}})()");
+
+			AutomationProperties.SetLiveSetting(region, AutomationLiveSetting.Polite);
+			await UITestHelper.WaitForIdle();
+
+			Assert.IsFalse(SemanticElementExists(region), "The container must not be re-created while the input is composing.");
+			Assert.AreEqual("kept", GetSemanticAttribute(textBox, "data-marker"), "The composing input must not be re-created.");
+			Assert.AreEqual(inputId, ActiveElementId());
+
+			InvokeBrowserJs($"(function(){{document.getElementById('{inputId}').dispatchEvent(new CompositionEvent('compositionend',{{data:''}}));return '';}})()");
+			await UITestHelper.WaitFor(() => SemanticElementExists(region), timeoutMS: 5000, message: "The deferred re-add must run once the composition ends.");
+			Assert.AreEqual(GetSemanticElementId(region), InvokeBrowserJs($"(function(){{return document.getElementById('{inputId}').parentElement.id;}})()"));
+			Assert.AreEqual(inputId, ActiveElementId(), "Browser focus must be restored to the re-created input.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Realized_ListViewItem_AccessibilityView_Changes_Then_Node_Keeps_Its_Position()
+		{
+			var listView = new ListView { ItemsSource = new[] { "Alpha", "Beta" }, Height = 200 };
+			AutomationProperties.SetName(listView, "Items");
+
+			await UITestHelper.Load(listView);
+			await UITestHelper.WaitFor(() => listView.ContainerFromIndex(1) is not null, timeoutMS: 5000, message: "Items were not realized.");
+			var first = (ListViewItem)listView.ContainerFromIndex(0);
+			var second = (ListViewItem)listView.ContainerFromIndex(1);
+
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(first) && SemanticElementExists(second), timeoutMS: 5000, message: "Timed out waiting for the realized item nodes.");
+
+			var order = $"(function(){{return Array.from(document.getElementById('{GetSemanticElementId(listView)}').children).map(c => c.id).join(',');}})()";
+			var expectedOrder = string.Join(",", GetSemanticElementId(first), GetSemanticElementId(second));
+			Assert.AreEqual(expectedOrder, InvokeBrowserJs(order));
+			InvokeBrowserJs($"(function(){{document.getElementById('{GetSemanticElementId(first)}').dataset.marker='kept';return '';}})()");
+
+			AutomationProperties.SetLiveSetting(first, AutomationLiveSetting.Polite);
+			await UITestHelper.WaitForRender();
+			Assert.AreEqual("polite", GetSemanticAttribute(first, "aria-live"));
+
+			Assert.AreEqual(AccessibilityView.Content, AutomationProperties.GetAccessibilityView(first));
+			AutomationProperties.SetAccessibilityView(first, AccessibilityView.Control);
+			await UITestHelper.WaitForRender();
+
+			Assert.AreEqual("kept", GetSemanticAttribute(first, "data-marker"), "A realized item must be updated in place by its region.");
+			Assert.AreEqual(expectedOrder, InvokeBrowserJs(order), "The realized item must keep its reading-order position.");
+			Assert.AreEqual("polite", GetSemanticAttribute(first, "aria-live"));
+
+			AutomationProperties.SetLiveSetting(first, AutomationLiveSetting.Off);
+			await UITestHelper.WaitForRender();
+			Assert.IsFalse(SemanticElementHasAttribute(first, "aria-live"));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_Realized_TextBlock_Toggles_LiveSetting_Then_AriaLive_Updates()
+		{
+			var textBlock = new TextBlock { Text = "Status" };
+			AutomationProperties.SetName(textBlock, "Status");
+			var repeater = new ItemsRepeater { ItemsSource = new[] { textBlock } };
+			AutomationProperties.SetName(repeater, "Statuses");
+			AutomationProperties.SetAccessibilityView(repeater, AccessibilityView.Content);
+
+			await UITestHelper.Load(new ScrollViewer { Content = repeater, Height = 200 });
+			await UITestHelper.WaitForRender();
+			Assert.AreSame(textBlock, repeater.TryGetElement(0));
+
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitForRender(frameCount: 3);
+			await UITestHelper.WaitFor(() => GetSemanticAttribute(textBlock, "aria-posinset") == "1", timeoutMS: 5000,
+				message: "Timed out waiting for the realized text item.");
+
+			AutomationProperties.SetLiveSetting(textBlock, AutomationLiveSetting.Polite);
+			await UITestHelper.WaitForRender();
+			await UITestHelper.WaitFor(() => GetSemanticAttribute(textBlock, "aria-live") == "polite", timeoutMS: 5000,
+				message: "The realized text item must gain aria-live.");
+
+			AutomationProperties.SetLiveSetting(textBlock, AutomationLiveSetting.Off);
+			await UITestHelper.WaitForRender();
+			await UITestHelper.WaitFor(() => SemanticElementExists(textBlock) && !SemanticElementHasAttribute(textBlock, "aria-live"), timeoutMS: 5000,
+				message: "The realized text item must remain present and clear aria-live.");
+		}
+
+		private static string ActiveElementId()
+			=> InvokeBrowserJs("(function(){return document.activeElement ? document.activeElement.id : '';})()");
+
 		/// <summary>
 		/// WASM DOM seam: same Name-from-Text propagation as above, but for a NON-live TextBlock
 		/// (kept as a semantic node via an explicit LandmarkType, which takes the generic path and
@@ -354,7 +740,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_NonLive_TextBlock_Text_Changes_Then_AriaLabel_Updates()
 		{
 			var textBlock = new TextBlock { Text = "Initial" };
@@ -388,7 +774,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_NavigationView_Items_Realized_Before_Enable_Then_Each_Emits_Semantic_Node()
 		{
 			var home = new NavigationViewItem { Content = "Home" };
@@ -419,6 +805,48 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		}
 
 		/// <summary>
+		/// A virtualized region without a selection model (NavigationView's menu ItemsRepeater) must keep
+		/// a selected item's aria-selected, both when it emits the item and when it re-emits it.
+		/// </summary>
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		public async Task When_NavigationView_Item_Is_Selected_Then_Its_Node_Keeps_Aria_Selected()
+		{
+			var home = new NavigationViewItem { Content = "Home" };
+			var settings = new NavigationViewItem { Content = "Settings" };
+			var nav = new NavigationView
+			{
+				PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
+				IsPaneOpen = true,
+				IsSettingsVisible = false,
+				IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
+				Width = 400,
+				Height = 400,
+			};
+			nav.MenuItems.Add(home);
+			nav.MenuItems.Add(settings);
+			nav.SelectedItem = settings;
+
+			await UITestHelper.Load(nav);
+			await UITestHelper.WaitForIdle();
+
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(settings), timeoutMS: 5000, message: "Timed out waiting for the NavigationView item semantic node.");
+			// Let the region's queued item updates run.
+			await UITestHelper.WaitForRender(frameCount: 5);
+
+			Assert.AreEqual("true", GetSemanticAttribute(settings, "aria-selected"), "The region must keep a selected item's aria-selected.");
+
+			AutomationProperties.SetAccessibilityView(settings, AccessibilityView.Raw);
+			AutomationProperties.SetAccessibilityView(settings, AccessibilityView.Content);
+			await UITestHelper.WaitForRender(frameCount: 5);
+
+			Assert.IsTrue(SemanticElementExists(settings), "The item must be emitted again once it is no longer Raw.");
+			Assert.AreEqual("true", GetSemanticAttribute(settings, "aria-selected"), "A re-emitted item must keep its aria-selected.");
+		}
+
+		/// <summary>
 		/// T058 (FR-032, WASM): a Collapsed element must NOT be emitted to the AT tree (WinUI parity —
 		/// Collapsed is absent from UIA), while a Visible sibling still emits. Guards the visibility-prune
 		/// in the semantic-tree walk; the positive guard ensures the prune is not vacuously over-broad.
@@ -426,7 +854,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Element_Collapsed_Then_No_Semantic_Node_While_Visible_Sibling_Emits()
 		{
 			var hidden = new Button { Content = "HiddenBtn", Visibility = Visibility.Collapsed };
@@ -455,7 +883,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_NavigationView_Has_Raw_Separator_Then_It_Is_Not_Emitted()
 		{
 			var item = new NavigationViewItem { Content = "Home" };
@@ -493,7 +921,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Collapsed_Element_Becomes_Visible_Then_Semantic_Node_Is_Emitted()
 		{
 			var visibleSibling = new Button { Content = "VisibleSibling" };
@@ -531,7 +959,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_NavigationViewItem_Focused_Then_Its_Own_Semantic_Node_Receives_DOM_Focus()
 		{
 			var home = new NavigationViewItem { Content = "Home" };
@@ -580,7 +1008,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Repeater_Is_AccessibilityView_Raw_Then_Not_Emitted_As_Listbox()
 		{
 			var sibling = new Button { Content = "Sibling" };
@@ -605,7 +1033,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_AccessibilityView_Changes_Then_Wasm_Semantic_Membership_Is_Rebuilt()
 		{
 			var button = new Button { Content = "Membership target" };
@@ -636,7 +1064,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Unnamed_Main_Landmark_Then_Role_Kept_But_Unnamed_Region_Dropped()
 		{
 			// Explicit sizes on the empty Borders so the StackPanel has a measurable footprint.
@@ -663,7 +1091,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LandmarkType_Changes_Then_Role_Is_Gated_And_Restored()
 		{
 			var button = new Button { Width = 100, Height = 30 };
@@ -694,7 +1122,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LocalizedLandmarkType_Changes_Then_RoleDescription_Updates()
 		{
 			var button = new Button { Content = "Open", Width = 100, Height = 30 };
@@ -743,7 +1171,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LabeledBy_Semantic_Element_Then_AriaLabelledBy_References_Labeller()
 		{
 			// Named TextBlock => kept as a semantic node (IsSemanticElement true). Placed first so its
@@ -780,7 +1208,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LabeledBy_NonSemantic_Element_Then_No_Dangling_AriaLabelledBy()
 		{
 			// AccessibilityView=Raw => excluded from the AT tree (IsSemanticElement false), so it has no
@@ -816,7 +1244,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Named_Landmark_Then_RoleDescription_Emitted_But_Unnamed_Omitted()
 		{
 			// Borders need an explicit footprint — UITestHelper.Load gates on non-zero ActualSize.
@@ -853,7 +1281,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_PositionInSet_On_NonSupporting_Role_Then_Label_Has_No_NofM()
 		{
 			var button = new Button { Content = "Next" };
@@ -881,7 +1309,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LiveRegion_Then_AriaLive_Set_But_No_AriaAtomic()
 		{
 			var status = new TextBlock { Text = "Ready" };
@@ -910,7 +1338,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Named_Control_Without_Authored_LocalizedType_Then_No_RoleDescription()
 		{
 			var button = new Button { Content = "Save" };
@@ -933,7 +1361,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Named_Control_With_Authored_LocalizedType_Then_RoleDescription_Emitted()
 		{
 			var button = new Button { Content = "Play" };
@@ -959,7 +1387,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LabeledBy_Following_Sibling_Then_AriaLabelledBy_Backfilled()
 		{
 			// Labelled control is added FIRST; its labeller is a following sibling built afterwards, so the
@@ -1019,7 +1447,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_IsDataValidForForm_False_On_Wasm_Then_AriaInvalid_Attribute_Is_Set()
 		{
 			var invalidField = new TextBox { Text = "bad" };
@@ -1045,7 +1473,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_IsDataValidForForm_Toggled_On_Wasm_Then_AriaInvalid_Live_Syncs()
 		{
 			var field = new TextBox { Text = "value" };
@@ -1074,6 +1502,17 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 
 
+		private sealed class ItemStatusOverrideGrid : Grid
+		{
+			public string PeerItemStatus { get; set; } = string.Empty;
+
+			protected override AutomationPeer OnCreateAutomationPeer() => new ItemStatusOverridePeer(this);
+		}
+
+		private sealed class ItemStatusOverridePeer(ItemStatusOverrideGrid owner) : FrameworkElementAutomationPeer(owner)
+		{
+			protected override string GetItemStatusCore() => owner.PeerItemStatus;
+		}
 #endif
 	}
 }

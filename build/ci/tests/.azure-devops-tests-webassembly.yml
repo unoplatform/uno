@@ -5,29 +5,41 @@ parameters:
   vmLinuxPool: ''
   XAML_FLAVOR_BUILD: ''
   jobName: 'Skia_Browser_Runtime_Tests_Build'
+  # The build job (.azure-devops-tests-webassembly-build.yml) whose artifact is tested.
+  buildJobName: 'Skia_Tests_Build_Browser'
+  # Serves the app with the COOP/COEP headers that SharedArrayBuffer (WebAssembly threading) requires.
+  crossOriginIsolated: false
   # Names the job and its test run; the job name is concatenated with the matrix group name.
   renderer: 'Skia'
   testResultLabel: ''
   # UNO_* variables handed to the app through the URL's env= parameter, e.g. 'UNO_WEBGPU=1'.
   appEnvironment: ''
   chromeFlags: ''
-  # One matrix job per group; the suite is split evenly across them.
-  testGroups: [0, 1, 2, 3]
   # Browser window (and virtual screen) size, as WIDTHxHEIGHT.
   browserSize: '1920x1080'
+  # One matrix job per group; the suite is split evenly across them. Two groups keep browser starts and app loads
+  # down while each group stays under an hour.
+  testGroups: [0, 1]
   # How long a group may run before it is reported as stalled; the job timeout leaves room for the setup steps.
-  resultsTimeoutMinutes: 35
-  jobTimeoutInMinutes: 60
+  resultsTimeoutMinutes: 60
+  jobTimeoutInMinutes: 80
+  # Pull requests into master run in one group, and the ci/run-all-tests label (only known at run time) puts the
+  # whole suite in it: the full suite takes up to ~70 minutes there (#26904).
+  fullSuiteResultsTimeoutMinutes: 95
+  fullSuiteJobTimeoutInMinutes: 115
   # Overrides the job's run condition, e.g. to skip a lane on pull requests that don't need it.
   condition: ''
 
 jobs:
 ##
-## WebAssembly Skia
+## WebAssembly (Interpreter)
 ##
 - job: ${{ parameters.jobName }}
   displayName: '${{ parameters.renderer }}'
-  timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
+  ${{ if and(eq(variables['Build.Reason'], 'PullRequest'), in(variables['System.PullRequest.TargetBranch'], 'master', 'refs/heads/master')) }}:
+    timeoutInMinutes: ${{ parameters.fullSuiteJobTimeoutInMinutes }}
+  ${{ else }}:
+    timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
   cancelTimeoutInMinutes: 0
 
   ${{ if ne(parameters.vmLinuxPool, '') }}:
@@ -36,19 +48,26 @@ jobs:
     pool:
       vmImage: ${{ parameters.vmLinuxImage }}
 
-  dependsOn: Skia_Tests_Build_Browser
+  dependsOn: ${{ parameters.buildJobName }}
   ${{ if ne(parameters.condition, '') }}:
     condition: ${{ parameters.condition }}
 
   strategy:
     matrix:
-      ${{ each group in parameters.testGroups }}:
-        'Runtime Tests ${{ group }}':
-          UITEST_RUNTIME_TEST_GROUP: ${{ group }}
-          UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
+      # Pull requests into master run one group: each extra one mostly pays for another browser start and app load.
+      # Pull requests into other branches run the full suite (pr-runtime-tests-scope.sh), so they keep the groups.
+      ${{ if and(eq(variables['Build.Reason'], 'PullRequest'), in(variables['System.PullRequest.TargetBranch'], 'master', 'refs/heads/master')) }}:
+        'Runtime Tests':
+          UITEST_RUNTIME_TEST_GROUP: 0
+          UITEST_RUNTIME_TEST_GROUP_COUNT: 1
+      ${{ else }}:
+        ${{ each group in parameters.testGroups }}:
+          'Runtime Tests ${{ group }}':
+            UITEST_RUNTIME_TEST_GROUP: ${{ group }}
+            UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
 
   variables:
-    SamplesAppArtifactName: $[ dependencies.Skia_Tests_Build_Browser.outputs['set_samples_artifact.SamplesAppArtifactName'] ]
+    SamplesAppArtifactName: $[ dependencies.${{ parameters.buildJobName }}.outputs['set_samples_artifact.SamplesAppArtifactName'] ]
     SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
 
     XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
@@ -103,21 +122,27 @@ jobs:
     timeoutInMinutes: 10
 
   - bash: build/test-scripts/wasm-run-skia-runtime-tests.sh
-    displayName: Run WebAssembly ${{ parameters.renderer }} Runtime Tests
+    displayName: Run WebAssembly (Interpreter) ${{ parameters.renderer }} Runtime Tests
     env:
       UNO_TEST_RESULT_LABEL: ${{ parameters.testResultLabel }}
       UNO_TEST_APP_ENVIRONMENT: ${{ parameters.appEnvironment }}
       UNO_TEST_CHROME_FLAGS: ${{ parameters.chromeFlags }}
       UNO_TEST_BROWSER_SIZE: ${{ parameters.browserSize }}
       UNO_TEST_RESULTS_TIMEOUT_MINUTES: ${{ parameters.resultsTimeoutMinutes }}
+      UNO_TEST_FULL_SUITE_RESULTS_TIMEOUT_MINUTES: ${{ parameters.fullSuiteResultsTimeoutMinutes }}
+      UNO_TEST_CROSS_ORIGIN_ISOLATED: ${{ lower(parameters.crossOriginIsolated) }}
 
   - task: PublishTestResults@2
     condition: and(always(), ne(variables['UNO_TESTS_STEP_RAN'], 'false'))
     inputs:
-      testRunTitle: 'WebAssembly ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
+      ${{ if and(eq(variables['Build.Reason'], 'PullRequest'), in(variables['System.PullRequest.TargetBranch'], 'master', 'refs/heads/master')) }}:
+        testRunTitle: 'WebAssembly (Interpreter) ${{ parameters.renderer }} Runtime Tests'
+      ${{ else }}:
+        testRunTitle: 'WebAssembly (Interpreter) ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/skia-browserwasm${{ parameters.testResultLabel }}-runtime-tests-results.xml'
-      failTaskOnFailedTests: true
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
 
   - task: PublishBuildArtifacts@1

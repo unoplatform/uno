@@ -21,7 +21,7 @@ partial class Given_WasmAriaRelations
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
 	[DataRow(false)]
 	[DataRow(true)]
@@ -91,7 +91,7 @@ partial class Given_WasmAriaRelations
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
 	public async Task When_Detached_Relation_Subtree_Is_Only_Materialized_After_Attachment()
 	{

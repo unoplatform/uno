@@ -31,8 +31,13 @@ if [ -f "$UNO_TESTS_FAILED_LIST" ]; then
 		echo "Tests to run: $UNO_TESTS_FAILED_LIST"
 	fi
 else
-	# Set to non empty so adb does not complain
-	export UITEST_RUNTIME_TESTS_FILTER="fA=="
+	export UITEST_RUNTIME_TESTS_FILTER=`bash $BUILD_SOURCESDIRECTORY/build/test-scripts/pr-runtime-tests-scope.sh`
+	if [ -n "$UITEST_RUNTIME_TESTS_FILTER" ]; then
+		echo "Pull request: running only the tests that reach platform code"
+	else
+		# Set to non empty so adb does not complain
+		export UITEST_RUNTIME_TESTS_FILTER="fA=="
+	fi
 fi
 
 cd $BUILD_SOURCESDIRECTORY/build
@@ -85,7 +90,7 @@ then
 	echo "System image android-$ANDROID_SIMULATOR_APILEVEL revision: $IMAGE_REVISION"
 	# Before revision 7, the API 36 image's Vulkan driver crashes the app partway through the run (#25655).
 	if [[ "$ANDROID_SIMULATOR_APILEVEL" == "36" && "${IMAGE_REVISION:-0}" -lt 7 ]]; then
-		echo "##vso[task.logissue type=error]The android-36 system image is revision ${IMAGE_REVISION:-unknown}; revision 7 or later is required (#25655)."
+		(set +x; echo "##vso[task.logissue type=error]The android-36 system image is revision ${IMAGE_REVISION:-unknown}; revision 7 or later is required (#25655).")
 		exit 1
 	fi
 
@@ -145,6 +150,15 @@ $ANDROID_HOME/platform-tools/adb devices
 
 echo "Emulator started"
 
+# The default ring buffer keeps only the last ~20 minutes of a run's logs, so a crash late in the run lost
+# the tests that led up to it.
+$ANDROID_HOME/platform-tools/adb logcat -b main,system,crash -G 64M || echo "WARNING: could not enlarge the logcat buffers"
+
+# The Play Store updates itself and Google Play services a few minutes into the run. Replacing Play services kills
+# the keyboard process, and after it restarts the app's keyboard hide requests can be rejected for the rest of the
+# run, which leaves the keyboard up and the content scrolled above it for every later test.
+$ANDROID_HOME/platform-tools/adb shell pm disable-user --user 0 com.android.vending || (set +x; echo "##vso[task.logissue type=warning]Could not disable the Play Store; it may update packages during the run.")
+
 # Install the app
 $ANDROID_HOME/platform-tools/adb install $UNO_UITEST_ANDROIDAPK_PATH
 
@@ -162,7 +176,7 @@ $ANDROID_HOME/platform-tools/adb shell pm grant $UNO_UITEST_APP_ID android.permi
 # `am start`, relaunching the Activity in the middle of the test run. Let the queues drain first.
 sleep 5
 if ! timeout 180 $ANDROID_HOME/platform-tools/adb shell am wait-for-broadcast-idle; then
-	echo "##vso[task.logissue type=warning]The broadcast queues were not idle after 180s; starting the app anyway."
+	(set +x; echo "##vso[task.logissue type=warning]The broadcast queues were not idle after 180s; starting the app anyway.")
 fi
 
 # Resolve the launcher activity from the installed package instead of hardcoding it. The Java
@@ -179,6 +193,10 @@ if [[ "$UNO_UITEST_ACTIVITY" != */* ]]; then
 fi
 
 echo "Resolved launcher activity: $UNO_UITEST_ACTIVITY"
+
+# A dialog that took window focus since the launcher check would keep the keyboard from ever showing.
+$ANDROID_HOME/platform-tools/adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
+echo "Focused window before launch: $($ANDROID_HOME/platform-tools/adb shell dumpsys window | grep -m1 mCurrentFocus | tr -d '\r')"
 
 # start the android app using environment variables using adb
 $ANDROID_HOME/platform-tools/adb shell am start \
@@ -209,11 +227,22 @@ echo "Waiting for $UITEST_RUNTIME_AUTOSTART_RESULT_DEVICE_PATH to be available..
 DEVICE_SCREENSHOT_PATH="/data/local/tmp/screenshot.png"
 LOGS_SCREENSHOT_PATH="$LOGS_PATH/android-device-screenshot-$UNO_UITEST_BUCKET_ID-$UITEST_RUNTIME_TEST_GROUP-$UITEST_TEST_MODE_NAME.interim.png"
 
+# The crash buffer holds the reason the app died (FATAL EXCEPTION, native tombstone), which is otherwise
+# only in the device log artifact.
+report_app_death() {
+	(set +x; echo "##vso[task.logissue type=error]$1 The crash buffer follows; the device log artifact has the context.")
+	$ANDROID_HOME/platform-tools/adb logcat -d -b crash | tail -n 80 || true
+}
+
 while [[ $SECONDS -lt $END_TIME ]]; do
     sleep 15
 
 	## Dump the emulator's system log
-	$ANDROID_HOME/platform-tools/adb shell logcat -d > $LOGS_PATH/android-device-log-$UNO_UITEST_BUCKET_ID-$UITEST_RUNTIME_TEST_GROUP-$UITEST_TEST_MODE_NAME.interim.txt
+	if ! $ANDROID_HOME/platform-tools/adb shell logcat -d > $LOGS_PATH/android-device-log-$UNO_UITEST_BUCKET_ID-$UITEST_RUNTIME_TEST_GROUP-$UITEST_TEST_MODE_NAME.interim.txt; then
+		# adb exits 255 once the emulator process is gone. The interim log keeps the last dump that worked.
+		(set +x; echo "##vso[task.logissue type=error]adb lost the emulator (it crashed or stopped responding), see the emulator log artifact.")
+		break
+	fi
 
 	$ANDROID_HOME/platform-tools/adb shell screencap "$DEVICE_SCREENSHOT_PATH" || echo "ERROR: could not adb screencap $DEVICE_SCREENSHOT_PATH"
 	$ANDROID_HOME/platform-tools/adb pull "$DEVICE_SCREENSHOT_PATH" "$LOGS_SCREENSHOT_PATH" || echo "ERROR: could not adb pull $DEVICE_SCREENSHOT_PATH"
@@ -226,25 +255,29 @@ while [[ $SECONDS -lt $END_TIME ]]; do
 
     # exit loop if the APP_PID is not running anymore
     if ! $ANDROID_HOME/platform-tools/adb shell ps | grep "$UNO_UITEST_APP_ID" > /dev/null; then
-        echo "The app is not running anymore"
+        # The process can also exit after writing the results, so look for the file once more.
+        if ! $ANDROID_HOME/platform-tools/adb shell test -e "$UITEST_RUNTIME_AUTOSTART_RESULT_DEVICE_PATH"; then
+            report_app_death "The app is not running anymore and wrote no test results."
+        fi
         break
     fi
 
     # A NativeAOT app can outlive its own fatal exception, so the process check above never fires
     if $ANDROID_HOME/platform-tools/adb logcat -d -b crash | grep "Process: $UNO_UITEST_APP_ID," > /dev/null; then
-        echo "##vso[task.logissue type=error]The app crashed, see the FATAL EXCEPTION in the device log."
+        report_app_death "The app crashed."
         break
     fi
 done
 
 if [[ $SECONDS -ge $END_TIME ]]; then
-	echo "##vso[task.logissue type=error]The test run did not finish within ${TIMEOUT}s."
+	(set +x; echo "##vso[task.logissue type=error]The test run did not finish within ${TIMEOUT}s.")
 fi
 
 $ANDROID_HOME/platform-tools/adb pull $UITEST_RUNTIME_AUTOSTART_RESULT_DEVICE_PATH $UITEST_RUNTIME_AUTOSTART_RESULT_FILENAME || echo "ERROR: could not adb pull $UITEST_RUNTIME_AUTOSTART_RESULT_DEVICE_PATH"
 
 ## Dump the emulator's system log
-$ANDROID_HOME/platform-tools/adb shell logcat -d > $LOGS_PATH/android-device-log-$UNO_UITEST_BUCKET_ID-$UITEST_RUNTIME_TEST_GROUP-$UITEST_TEST_MODE_NAME.txt
+$ANDROID_HOME/platform-tools/adb shell logcat -d > $LOGS_PATH/android-device-log-$UNO_UITEST_BUCKET_ID-$UITEST_RUNTIME_TEST_GROUP-$UITEST_TEST_MODE_NAME.txt \
+	|| echo "ERROR: could not dump the device log, the interim one is the last that was captured"
 
 
 if [ ! -f "$UITEST_RUNTIME_AUTOSTART_RESULT_FILENAME" ]; then
@@ -261,7 +294,7 @@ echo "Running NUnitTransformTool"
 dotnet run fail-empty $UITEST_RUNTIME_AUTOSTART_RESULT_LOCAL_PATH
 
 if [ $? -eq 0 ]; then
-	dotnet run list-failed $UITEST_RUNTIME_AUTOSTART_RESULT_LOCAL_PATH $UNO_TESTS_FAILED_LIST
+	dotnet run list-failed $UITEST_RUNTIME_AUTOSTART_RESULT_LOCAL_PATH $UNO_TESTS_FAILED_LIST --report
 fi
 
 popd

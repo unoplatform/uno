@@ -470,6 +470,16 @@ partial class Application
 		// FrameworkElementHelper — remove CWT entries for ALC DependencyObjects
 		RunCleanupStep(nameof(FrameworkElementHelper.ClearNonDefaultAlcEntries), FrameworkElementHelper.ClearNonDefaultAlcEntries);
 
+		// AdaptiveTrigger — drop the dying app's scoped window-size override (backstop to the ALC's
+		// own Unloading subscription). DESTRUCTIVE: scoped to the dying ALC when known.
+		RunCleanupStep(nameof(AdaptiveTrigger.ClearScopedWindowSizeOverridesForNonDefaultAlc), () =>
+		{
+			if (dyingAlc is not null || allowUnscopedDestructive)
+			{
+				AdaptiveTrigger.ClearScopedWindowSizeOverridesForNonDefaultAlc(dyingAlc);
+			}
+		});
+
 		// ResourceResolver — remove Func delegates whose Target is from a non-default ALC
 		RunCleanupStep(nameof(ResourceResolver.ClearNonDefaultAlcRegistrations), ResourceResolver.ClearNonDefaultAlcRegistrations);
 
@@ -491,8 +501,8 @@ partial class Application
 		});
 
 		// Shared resources (theme brushes etc.) first consumed by a secondary-ALC element record
-		// it as their InheritanceContext parent (DependencyObject._associatedParent); nothing
-		// clears that association on unload, so host-lifetime resources pin the collectible ALC.
+		// it as their InheritanceContext parent (DependencyObject.AssociatedParent, held weakly) and can cache
+		// its DataContext; nothing clears that on unload, so host-lifetime resources can pin the collectible ALC.
 		// Sweep every dictionary reachable from the host application and the master theme set.
 		RunCleanupStep(nameof(ClearCollectibleResourceAssociations), ClearCollectibleResourceAssociations);
 

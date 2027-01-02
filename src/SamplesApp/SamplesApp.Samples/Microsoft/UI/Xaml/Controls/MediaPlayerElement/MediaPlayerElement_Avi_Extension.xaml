@@ -8,5 +8,5 @@
     <MediaPlayerElement
         AreTransportControlsEnabled="True"
         AutoPlay="True"
-        Source="http://mirrors.standaloneinstaller.com/video-sample/Panasonic_HDC_TM_700_P_50i.avi" />
+        Source="https://uno-assets.platform.uno/tests/videos/big-buck-bunny-clip.avi" />
 </UserControl>

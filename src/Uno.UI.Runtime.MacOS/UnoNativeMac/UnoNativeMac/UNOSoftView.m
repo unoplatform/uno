@@ -36,7 +36,7 @@
 
 // Match UNOMetalFlippedView: origin at top-left, so native subview frames placed by
 // managed code (uno_native_arrange) and CAShapeLayer clip masks applied by
-// uno_window_clip_svg use the same top-left coordinate system as the managed side.
+// uno_window_clip_view_svg use the same top-left coordinate system as the managed side.
 - (BOOL)isFlipped {
     return YES;
 }

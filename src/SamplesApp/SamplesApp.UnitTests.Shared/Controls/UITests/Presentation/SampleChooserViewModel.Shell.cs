@@ -80,7 +80,14 @@ public partial class SampleChooserViewModel
 	/// <summary>Win32 on Windows 11 22621+ and macOS on Uno; whatever the OS supports on WinAppSDK.</summary>
 	public static bool CanUseMica => MicaController.IsSupported();
 
-	public AppInfo AppInfo { get; } = new();
+	public AppInfo AppInfo { get; private set; } = new();
+
+	/// <summary>Refreshes what is shown about the renderer, which is not known at startup on every platform.</summary>
+	internal void OnRendererKnown()
+	{
+		AppInfo = new();
+		RaisePropertyChanged(nameof(AppInfo));
+	}
 
 	/// <summary>
 	/// True when the app runs under automation. Persisted shell settings are neither restored

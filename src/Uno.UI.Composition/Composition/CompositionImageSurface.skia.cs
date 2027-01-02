@@ -41,9 +41,11 @@ namespace Microsoft.UI.Composition
 		public IImage? Image => FrameProvider?.CurrentImage;
 
 		/// <summary>
-		/// The memory held by the decoded frames and the texture drawn from the current one, 4 bytes per pixel of each.
+		/// The memory held by the decoded frames, and by the texture drawn from the current one unless it shares that
+		/// frame's pixels, 4 bytes per pixel of each.
 		/// </summary>
-		internal long DecodedByteCount => _framesByteCount + (_texture is { } texture ? (long)texture.PixelWidth * texture.PixelHeight * 4 : 0);
+		internal long DecodedByteCount
+			=> _framesByteCount + (_texture is { SharesImagePixels: false } texture ? (long)texture.PixelWidth * texture.PixelHeight * 4 : 0);
 
 		private long _framesByteCount;
 
@@ -112,9 +114,15 @@ namespace Microsoft.UI.Composition
 			_textureFactory = null;
 		}
 
+		// Surfaces never animate, so they share the compositor: the parameterless CompositionObject constructor would
+		// create a Compositor, and report a not-implemented API, for every decoded image.
+		internal CompositionImageSurface() : base(Compositor.GetSharedCompositor())
+		{
+		}
+
 		/// <summary>Wraps a backend-produced image (e.g. a rendered SVG, an offscreen snapshot, or raw pixels
 		/// uploaded through the backend) as a surface.</summary>
-		internal CompositionImageSurface(IImage image)
+		internal CompositionImageSurface(IImage image) : this()
 		{
 			var frames = ImageEncoderDecoder.Current.CreateFrames(image);
 			FrameProvider = FrameProviderFactory.Create(frames, null);
@@ -123,7 +131,7 @@ namespace Microsoft.UI.Composition
 
 		/// <summary>Wraps a backend-resident texture (e.g. a rendered SVG) as a retained surface, with no CPU
 		/// IImage / decoder frame behind it. The surface owns the texture and disposes it deterministically.</summary>
-		internal CompositionImageSurface(ITexture texture)
+		internal CompositionImageSurface(ITexture texture) : this()
 		{
 			_texture = texture;
 			_retainedTexture = true;

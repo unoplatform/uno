@@ -41,6 +41,7 @@ namespace Uno.UI.RuntimeTests.Tests.AssemblyLoadContext;
 [TestClass]
 [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Types manipulated here have been marked earlier")]
 [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Types manipulated here have been marked earlier")]
+[NeedsDynamicCode]
 public class Given_ResourceResolver_AlcRegistration
 {
 	private TestAssemblyLoadContext? _testAlc;
@@ -61,7 +62,7 @@ public class Given_ResourceResolver_AlcRegistration
 	/// registry — not the global one — so the host's same-URI lookups remain insulated.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_SecondaryAlcAppLoaded_Then_AssemblyPrefixedUrisInAlcScopedRegistry()
 	{
 		await LoadAlcAppIntoSecondaryAlcAsync();
@@ -96,7 +97,7 @@ public class Given_ResourceResolver_AlcRegistration
 	/// overload services).
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_DelegateFromSecondaryAlcRegistered_Then_RoutedToAlcScopedRegistry()
 	{
 		var secondaryAlcFactory = await CreateSecondaryAlcFactoryAsync();
@@ -131,7 +132,7 @@ public class Given_ResourceResolver_AlcRegistration
 	/// the default-ALC entry in the global dict.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_DefaultAlcRegistersFirst_AndSecondaryAlcRegistersSame_Then_DefaultIsPreserved()
 	{
 		var secondaryAlcFactory = await CreateSecondaryAlcFactoryAsync();

@@ -2,21 +2,12 @@
 #pragma warning disable 108, 114 // new keyword hiding
 namespace Windows.Foundation.Diagnostics;
 
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
+#if false || false || false || false || false || false
 [global::Uno.NotImplemented]
 #endif
 public partial class LoggingChannel : global::Windows.Foundation.Diagnostics.ILoggingChannel, global::System.IDisposable, global::Windows.Foundation.Diagnostics.ILoggingTarget
 {
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public bool Enabled
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Foundation.Diagnostics.LoggingChannel", "Enabled");
-		}
-	}
-#endif
+	// Skipping already declared property Enabled
 #if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
 	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
 	public global::System.Guid Id
@@ -108,27 +99,9 @@ public partial class LoggingChannel : global::Windows.Foundation.Diagnostics.ILo
 		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Windows.Foundation.Diagnostics.LoggingChannel", "Dispose()");
 	}
 #endif
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public bool IsEnabled()
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Foundation.Diagnostics.LoggingChannel", "IsEnabled()");
-	}
-#endif
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public bool IsEnabled(global::Windows.Foundation.Diagnostics.LoggingLevel level)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Foundation.Diagnostics.LoggingChannel", "IsEnabled(LoggingLevel level)");
-	}
-#endif
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public bool IsEnabled(global::Windows.Foundation.Diagnostics.LoggingLevel level, long keywords)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Foundation.Diagnostics.LoggingChannel", "IsEnabled(LoggingLevel level, long keywords)");
-	}
-#endif
+	// Skipping already declared method Windows.Foundation.Diagnostics.LoggingChannel.IsEnabled()
+	// Skipping already declared method Windows.Foundation.Diagnostics.LoggingChannel.IsEnabled(Windows.Foundation.Diagnostics.LoggingLevel)
+	// Skipping already declared method Windows.Foundation.Diagnostics.LoggingChannel.IsEnabled(Windows.Foundation.Diagnostics.LoggingLevel, long)
 #if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
 	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
 	public void LogEvent(string eventName)

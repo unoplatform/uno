@@ -281,25 +281,16 @@ internal readonly partial struct UnicodeText
 			return (T)value;
 		}
 
-		public static unsafe DisposableStruct<IntPtr> CreateBiDiAndSetPara(string text, int start, int end, byte paraLevel, out IntPtr bidi, byte[]? embeddingLevels = null)
+		public static unsafe DisposableStruct<IntPtr> CreateBiDiAndSetPara(string text, int start, int end, byte paraLevel, out IntPtr bidi)
 		{
 			bidi = GetMethod<ubidi_open>()();
 			fixed (char* textPtr = &text.GetPinnableReference())
 			{
-				int setParaErrorCode;
-				if (embeddingLevels is not null)
-				{
-					fixed (byte* embeddingLevelsPtr = embeddingLevels)
-					{
-						GetMethod<ubidi_setPara>()(bidi, (IntPtr)(textPtr + start), end - start, paraLevel, (IntPtr)embeddingLevelsPtr, out setParaErrorCode);
-					}
-				}
-				else
-				{
-					GetMethod<ubidi_setPara>()(bidi, (IntPtr)(textPtr + start), end - start, paraLevel, IntPtr.Zero, out setParaErrorCode);
-				}
+				GetMethod<ubidi_setPara>()(bidi, (IntPtr)(textPtr + start), end - start, paraLevel, IntPtr.Zero, out var setParaErrorCode);
 				if (setParaErrorCode > 0)
 				{
+					GetMethod<ubidi_close>()(bidi);
+					bidi = IntPtr.Zero;
 					throw new InvalidOperationException($"{nameof(ubidi_setPara)} failed with error code {setParaErrorCode}");
 				}
 			}
@@ -322,8 +313,6 @@ internal readonly partial struct UnicodeText
 
 			public readonly IntPtr[] Iterators = new IntPtr[3];
 
-			public string? LocaleName;
-
 			~BreakIteratorCache() => Close();
 
 			public void Close()
@@ -345,7 +334,7 @@ internal readonly partial struct UnicodeText
 		/// text length, so where ubrk_setText is available this thread's iterator is re-pointed instead.
 		/// The caller must close the iterator only when <paramref name="isCached"/> is false.
 		/// </summary>
-		public static IntPtr GetBreakIterator(int boundaryType, string localeName, IntPtr locale, IntPtr text, int textLength, out bool isCached)
+		public static IntPtr GetBreakIterator(int boundaryType, IntPtr locale, IntPtr text, int textLength, out bool isCached)
 		{
 			if (!_setTextResolved)
 			{
@@ -361,12 +350,6 @@ internal readonly partial struct UnicodeText
 
 			isCached = true;
 			var cache = _breakIterators ??= new();
-			if (!string.Equals(cache.LocaleName, localeName, StringComparison.Ordinal))
-			{
-				cache.Close();
-				cache.LocaleName = localeName;
-			}
-
 			var iterator = cache.Iterators[boundaryType];
 			if (iterator == IntPtr.Zero)
 			{
@@ -402,8 +385,7 @@ internal readonly partial struct UnicodeText
 			}
 			else if (status < 0 && typeof(ICU).LogTrace() is { } log)
 			{
-				// ICU has a very low bar for what it considers a "warning" (ubrk_open warns on every call), so only
-				// marshal the name once something is listening.
+				// ICU has a very low bar for what it considers a "warning", so only marshal the name once something is listening.
 				var errorString = Marshal.PtrToStringUTF8(GetMethod<u_errorName>()(status));
 				log.Trace($"{typeof(T).Name} raised a warning code: {errorString}");
 			}

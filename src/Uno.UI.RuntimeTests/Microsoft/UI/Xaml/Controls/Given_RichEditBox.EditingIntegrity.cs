@@ -42,6 +42,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26842")]
 	public async Task When_TextChanging_Edits_During_Undo_History_Stays_Consistent()
 	{
 		var editor = new RichEditBox { Width = 200 };
@@ -66,15 +67,65 @@ public partial class Given_RichEditBox
 			};
 
 			editor.Document.Undo();
+			Assert.IsTrue(reentered);
+			Assert.AreEqual("xabc\r", GetTomText(editor.Document, TextGetOptions.None));
+			// The handler's edit is a new action, so it discards the undone typing.
+			Assert.IsFalse(editor.Document.CanRedo());
+
 			await WindowHelper.WaitForIdle();
 			editor.Document.Redo();
+			Assert.AreEqual("xabc\r", GetTomText(editor.Document, TextGetOptions.None));
+
 			editor.Document.Undo();
+			Assert.AreEqual("abc\r", GetTomText(editor.Document, TextGetOptions.None));
+
+			editor.Document.Undo();
+			Assert.AreEqual("abc\r", GetTomText(editor.Document, TextGetOptions.None));
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26842")]
+	public async Task When_TextChanging_Edits_During_Redo_History_Stays_Consistent()
+	{
+		var editor = new RichEditBox { Width = 200 };
+		var reentered = false;
+		try
+		{
+			WindowHelper.WindowContent = editor;
+			await WindowHelper.WaitForLoaded(editor);
+			editor.Document.SetText(TextSetOptions.None, "abc");
+			editor.Document.ClearUndoRedoHistory();
+			editor.Document.Selection.SetRange(3, 3);
+			editor.Document.Selection.TypeText("d");
 			editor.Document.Undo();
 			await WindowHelper.WaitForIdle();
 
-			editor.Document.GetText(TextGetOptions.None, out var text);
+			editor.TextChanging += (sender, args) =>
+			{
+				if (!reentered)
+				{
+					reentered = true;
+					sender.Document.GetRange(0, 0).Text = "x";
+				}
+			};
+
+			editor.Document.Redo();
 			Assert.IsTrue(reentered);
-			Assert.IsTrue(text.Length >= 3, $"History replay corrupted the document: '{text}'");
+			Assert.AreEqual("xabcd\r", GetTomText(editor.Document, TextGetOptions.None));
+			Assert.IsFalse(editor.Document.CanRedo());
+
+			editor.Document.Undo();
+			Assert.AreEqual("abcd\r", GetTomText(editor.Document, TextGetOptions.None));
+
+			editor.Document.Undo();
+			Assert.AreEqual("abc\r", GetTomText(editor.Document, TextGetOptions.None));
+			Assert.IsFalse(editor.Document.CanUndo());
 		}
 		finally
 		{

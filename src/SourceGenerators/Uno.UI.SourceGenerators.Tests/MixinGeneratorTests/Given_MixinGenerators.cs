@@ -24,7 +24,6 @@ public class Given_MixinGenerators
 	{
 		var output = DependencyPropertyMixinGenerator.Generate();
 
-		output.Should().Contain("BackgroundSizingProperty");
 		output.Should().Contain("HorizontalContentAlignmentProperty");
 		output.Should().Contain("VerticalContentAlignmentProperty");
 		output.Should().Contain("IsOpenProperty");
@@ -69,9 +68,9 @@ public class Given_MixinGenerators
 	{
 		var output = DependencyPropertyMixinGenerator.Generate();
 
-		output.Should().Contain("OnBackgroundSizingChanged");
-		output.Should().Contain("OnBackgroundSizingChangedPartial");
-		output.Should().Contain("OnBackgroundSizingChangedPartialNative");
+		output.Should().Contain("OnHorizontalContentAlignmentChanged");
+		output.Should().Contain("OnHorizontalContentAlignmentChangedPartial");
+		output.Should().Contain("OnHorizontalContentAlignmentChangedPartialNative");
 	}
 
 	[TestMethod]

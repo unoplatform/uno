@@ -74,8 +74,20 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 
 	public string Title
 	{
-		get => NativeWindowWrapper!.Title;
-		set => NativeWindowWrapper!.Title = value;
+		get => NativeWindowWrapper is { } wrapper ? wrapper.Title : Window.AppWindow.Title;
+		set
+		{
+			if (NativeWindowWrapper is { } wrapper)
+			{
+				wrapper.Title = value;
+			}
+			else
+			{
+				// No native window yet (or none at all for a hosted ALC window): AppWindow caches the
+				// title and applies it if a native window is attached later.
+				Window.AppWindow.Title = value;
+			}
+		}
 	}
 
 	public Rect Bounds => NativeWindowWrapper?.Bounds ?? default;
@@ -182,6 +194,9 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 		_lastSize = size;
 
 		OnSizeChanged(size);
+		// The wrapper stages the visible bounds with the size: apply them before any event, so that
+		// ApplicationView.VisibleBoundsChanged, Window.SizeChanged and XamlRoot.Changed all see both.
+		SetVisibleBoundsFromNative();
 #if __SKIA__
 		XamlRoot?.InvalidateMeasure(); //TODO:MZ: Should notify before or after?
 #endif
@@ -192,8 +207,6 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 		var coreWindowSizeChangedEventArgs = new Windows.UI.Core.WindowSizeChangedEventArgs(size);
 
 		RaiseSizeChanged(windowSizeChanged);
-
-		XamlRoot?.RaiseChangedEvent();
 	}
 
 	private void OnNativeVisibleBoundsChanged(object? sender, Rect args) => SetVisibleBoundsFromNative();
