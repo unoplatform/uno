@@ -100,6 +100,7 @@ public class Given_MobileMultiWindowAccessibility
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // A second window backgrounds the test runner.
 	public async Task When_Secondary_Window_Is_Created_Then_Roots_Are_Isolated_When_Supported()
 	{
 		var primaryButton = new Button { Content = "Primary" };
@@ -112,11 +113,6 @@ public class Given_MobileMultiWindowAccessibility
 				() => new Window(WindowType.DesktopXamlSource));
 			StringAssert.Contains(exception.Message, "secondary windows");
 			return;
-		}
-
-		if (OperatingSystem.IsAndroid())
-		{
-			Assert.Inconclusive("On Android a secondary window is a task of its own, which moves the test runner to the background.");
 		}
 
 		var secondary = new Window(WindowType.DesktopXamlSource);
