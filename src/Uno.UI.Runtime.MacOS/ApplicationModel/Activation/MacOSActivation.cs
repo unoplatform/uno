@@ -52,6 +52,12 @@ internal static class MacOSActivation
 			return false;
 		}
 
+		// Opened documents arrive here too; file activation is not supported, and they are not protocol activations.
+		if (uri.IsFile)
+		{
+			return false;
+		}
+
 		var previousExecutionState = instance.HasLaunched ? ApplicationExecutionState.Running : ApplicationExecutionState.NotRunning;
 
 		instance.SetOrRaiseActivation(AppActivationArguments.CreateProtocol(new ProtocolActivatedEventArgs(uri, previousExecutionState)));
