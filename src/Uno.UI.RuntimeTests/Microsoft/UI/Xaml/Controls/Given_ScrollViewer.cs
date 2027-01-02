@@ -1505,6 +1505,44 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[DataRow("ItemsStackPanel", true)]
+		[DataRow("StackPanel", false)]
+		public async Task When_Selector_ScrollInDirection_Then_Animated_For_Modern_Panels(string panel, bool expectAnimated)
+		{
+			var sut = new ScrollInDirectionListView
+			{
+				Width = 200,
+				Height = 200,
+				ItemsSource = Enumerable.Range(0, 100).ToList(),
+				ItemsPanel = (ItemsPanelTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load($"<ItemsPanelTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><{panel} /></ItemsPanelTemplate>"),
+			};
+
+			try
+			{
+				await UITestHelper.Load(sut);
+				var scrollViewer = sut.FindFirstDescendant<ScrollViewer>();
+				var viewChanges = new List<bool>();
+				scrollViewer.ViewChanged += (_, e) => viewChanges.Add(e.IsIntermediate);
+
+				sut.Scroll(Windows.System.VirtualKey.PageDown, animate: true);
+				await UITestHelper.WaitFor(() => viewChanges is [.., false], timeoutMS: 3000);
+
+				scrollViewer.VerticalOffset.Should().BeGreaterThan(0);
+				viewChanges.Contains(true).Should().Be(expectAnimated);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		private sealed partial class ScrollInDirectionListView : ListView
+		{
+			public void Scroll(Windows.System.VirtualKey key, bool animate) => ElementScrollViewerScrollInDirection(key, animate);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		[DataRow(false)]
 		[DataRow(true)]
 		public async Task When_ScrollInDirection_Animated_Reversed(bool inFlight)
@@ -1519,9 +1557,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 					sut.VerticalOffset.Should().BeLessThan(175);
 				}
 
+				var changesBeforeReversing = viewChanges.Count;
 				sut.ScrollInDirection(Windows.System.VirtualKey.PageUp, animate: true);
 
-				await UITestHelper.WaitFor(() => viewChanges is [.., (_, false)] || sut.VerticalOffset == 0, timeoutMS: 3000);
+				if (inFlight)
+				{
+					// Reversed before the first frame there may be no change to report, so only the animation can be waited for.
+					await UITestHelper.WaitFor(() => viewChanges.Skip(changesBeforeReversing).Any(c => !c.IsIntermediate), timeoutMS: 3000);
+				}
+
 				await UITestHelper.WaitForIdle(waitForCompositionAnimations: true);
 
 				sut.VerticalOffset.Should().BeApproximately(0, 1);
