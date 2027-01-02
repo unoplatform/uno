@@ -95,7 +95,7 @@ namespace Microsoft.UI.Xaml
 			}
 
 			_flags |= ownerType.Assembly.Equals(typeof(DependencyProperty).Assembly) ? Flags.IsUnoType : Flags.None;
-			_flags |= propertyType == typeof(TransitionCollection) && IsOnDemandTransitionsOwner(ownerType) ? Flags.IsOnDemandProperty : Flags.None;
+			_flags |= propertyType == typeof(TransitionCollection) && IsOnDemandTransitionsProperty(ownerType, name) ? Flags.IsOnDemandProperty : Flags.None;
 
 			if (ownerType == typeof(FrameworkElement))
 			{
@@ -116,16 +116,17 @@ namespace Microsoft.UI.Xaml
 
 		// MUX Reference: the TransitionCollection properties flagged IsOnDemandProperty in StaticMetadata.g.cpp,
 		// the same set as CDependencyProperty::ShouldBindingGetValueUseCheckOnDemandProperty in TypeTableStructs.h.
-		private static bool IsOnDemandTransitionsOwner(Type ownerType)
-			=> ownerType == typeof(UIElement)
-				|| ownerType == typeof(Panel)
-				|| ownerType == typeof(Border)
-				|| ownerType == typeof(ContentControl)
-				|| ownerType == typeof(ContentPresenter)
-				|| ownerType == typeof(ItemsControl)
-				|| ownerType == typeof(ItemsPresenter)
-				|| ownerType == typeof(ListViewBase)
-				|| ownerType == typeof(Popup);
+		private static bool IsOnDemandTransitionsProperty(Type ownerType, string name)
+			=> name switch
+			{
+				"Transitions" => ownerType == typeof(UIElement),
+				"ChildrenTransitions" => ownerType == typeof(Panel),
+				"ChildTransitions" => ownerType == typeof(Border) || ownerType == typeof(Popup),
+				"ContentTransitions" => ownerType == typeof(ContentControl) || ownerType == typeof(ContentPresenter),
+				"ItemContainerTransitions" => ownerType == typeof(ItemsControl),
+				"HeaderTransitions" or "FooterTransitions" => ownerType == typeof(ItemsPresenter) || ownerType == typeof(ListViewBase),
+				_ => false,
+			};
 
 		/// <summary>
 		/// Determines if the first read of the property creates its default collection, see <see cref="CreateOnDemandValue"/>.
