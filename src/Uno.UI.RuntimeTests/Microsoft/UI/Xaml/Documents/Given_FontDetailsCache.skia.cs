@@ -139,6 +139,37 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24079")]
+		public async Task When_Default_Font_Face_Loads_Then_Regular_Face_Stands_In()
+		{
+			var family = $"Uno Default {Guid.NewGuid():N}";
+			var original = FontProvider.Current;
+			var originalDefault = FeatureConfiguration.Font.DefaultTextFontFamily;
+			var regular = await LoadAssetFont();
+			var light = new TaskCompletionSource<IFont?>();
+			FontProvider.Current = new FamilyProvider(original, family, regular) { PendingWeight = FontWeights.Light.Weight, PendingFont = light.Task };
+			FeatureConfiguration.Font.DefaultTextFontFamily = family;
+			try
+			{
+				await FontDetailsCache.GetFont(null, 14f, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal).loadedTask;
+				// Another size than the one already loaded, as preloading only loads the default size.
+				var (details, loadedTask) = FontDetailsCache.GetFont(null, 23f, FontWeights.Light, FontStretch.Normal, FontStyle.Normal);
+
+				Assert.IsFalse(loadedTask.IsCompleted);
+				Assert.AreSame(regular, details.FontHandle);
+
+				var loaded = original.GetDefaultFont(FontWeights.Light, FontStretch.Normal, FontStyle.Normal, 23f);
+				light.SetResult(loaded);
+				Assert.AreSame(loaded, (await loadedTask).FontHandle);
+			}
+			finally
+			{
+				FeatureConfiguration.Font.DefaultTextFontFamily = originalDefault;
+				FontProvider.Current = original;
+			}
+		}
+
+		[TestMethod]
 		[DataRow(false)]
 		[DataRow(true)]
 		public async Task When_Fallback_Disabled_Then_Codepoint_Not_Resolved_From_Other_Fonts(bool managed)
@@ -263,6 +294,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 		private sealed class FamilyProvider(IFontProvider inner, string family, IFont font) : IFontProvider
 		{
 			public int MatchFamilyAsyncCalls { get; private set; }
+			public int PendingWeight { get; init; } = -1;
+			public Task<IFont?>? PendingFont { get; init; }
 
 			public IFont? CreateFont(byte[] data, string? familyNameHint, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
 				=> inner.CreateFont(data, familyNameHint, weight, stretch, style, fontSize);
@@ -278,7 +311,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 				}
 
 				MatchFamilyAsyncCalls++;
-				return new(font);
+				return PendingFont is not null && weight.Weight == PendingWeight ? new(PendingFont) : new(font);
 			}
 
 			public ValueTask<IFont?> MatchCharacterAsync(int codepoint, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
