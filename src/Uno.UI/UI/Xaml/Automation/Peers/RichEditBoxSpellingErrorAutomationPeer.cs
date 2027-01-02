@@ -30,29 +30,19 @@ internal sealed class RichEditBoxSpellingErrorAutomationPeer : AutomationPeer, I
 			&& _info.End == info.End
 			&& string.Equals(_info.Text, info.Text, StringComparison.Ordinal);
 
+	// The same word found again at the same place: its name (the word) and its suggestions don't change, so the
+	// suggestions already computed are kept.
 	internal void Update(RichEditSpellingAnnotationInfo info)
 	{
-		var oldName = GetNameCore();
-		var oldHelpText = GetHelpTextCore();
-		_info = info;
+		global::System.Diagnostics.Debug.Assert(string.Equals(_info.Text, info.Text, StringComparison.Ordinal));
+		_info = info with { Suggestions = _info.Suggestions };
 		_isValid = true;
-
-		var newName = GetNameCore();
-		if (!string.Equals(oldName, newName, StringComparison.Ordinal)
-			&& ListenerExistsHelper(AutomationEvents.PropertyChanged))
-		{
-			RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, oldName, newName);
-		}
-
-		var newHelpText = GetHelpTextCore();
-		if (!string.Equals(oldHelpText, newHelpText, StringComparison.Ordinal)
-			&& ListenerExistsHelper(AutomationEvents.PropertyChanged))
-		{
-			RaisePropertyChangedEvent(AutomationElementIdentifiers.HelpTextProperty, oldHelpText, newHelpText);
-		}
 	}
 
 	internal void Invalidate() => _isValid = false;
+
+	// The word moved by an edit before it.
+	internal void Move(int delta) => _info = _info with { Start = _info.Start + delta, End = _info.End + delta };
 
 	internal bool TryGetRange(out int start, out int end)
 	{
