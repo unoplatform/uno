@@ -89,6 +89,7 @@ jobs:
         env:
           PR_INTAKE_ENFORCE: ${{ vars.PR_INTAKE_ENFORCE }}
           PR_INTAKE_BOT_LOGIN: ${{ vars.PR_INTAKE_BOT_LOGIN }}
+          PR_INTAKE_CUSTOM_TOKEN: ${{ secrets.PR_INTAKE_TOKEN != '' }}
           PR_NUMBER: ${{ matrix.pr }}
         with:
           # Optional App/PAT token, needed if GITHUB_TOKEN can't convert PRs to draft.

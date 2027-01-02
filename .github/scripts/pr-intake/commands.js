@@ -1,7 +1,7 @@
 'use strict';
 
 const { findCheck } = require('./checks');
-const { code } = require('./markdown');
+const { code, fencedLines } = require('./markdown');
 
 /**
  * @typedef {object} CommandDefinition
@@ -80,18 +80,11 @@ function tokenize(text) {
  */
 function parseCommands(body, trigger) {
 	const commands = [];
-	let fence = null;
-	for (const raw of String(body ?? '').replace(/\r\n?/g, '\n').split('\n')) {
+	const lines = String(body ?? '').replace(/\r\n?/g, '\n').split('\n');
+	const fenced = fencedLines(lines);
+	for (const [i, raw] of lines.entries()) {
 		const line = raw.trim();
-		if (fence) {
-			// Only a run of the same character, at least as long and with nothing after it, closes the fence.
-			if (/^(`+|~+)$/.test(line) && line.startsWith(fence)) {
-				fence = null;
-			}
-			continue;
-		}
-		fence = /^(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1] ?? null;
-		if (fence || !line.toLowerCase().startsWith(`${trigger.toLowerCase()} `)) {
+		if (fenced[i] || !line.toLowerCase().startsWith(`${trigger.toLowerCase()} `)) {
 			continue;
 		}
 		const [name, ...args] = tokenize(line.slice(trigger.length));

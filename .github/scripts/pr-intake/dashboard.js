@@ -187,7 +187,7 @@ async function processPull({ github, context, core, number, options }) {
 	}
 
 	const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: number, per_page: 100 });
-	const existing = comments.find(c => isDashboardComment(c) || (botLogin && c.user?.login === botLogin && c.body?.includes('pr-intake:dashboard')));
+	const existing = comments.find(c => isDashboardComment(c, botLogin));
 	const state = parseState(existing?.body);
 
 	// The PR event creates the dashboard; a CI run only refreshes it.
@@ -258,10 +258,22 @@ async function processPull({ github, context, core, number, options }) {
 	return { results, decision, drafted, draftError, state };
 }
 
+/** The login that the dashboard comment is posted with. */
+function resolveBotLogin(env) {
+	if (env.PR_INTAKE_CUSTOM_TOKEN !== 'true') {
+		return 'github-actions[bot]';
+	}
+	if (!env.PR_INTAKE_BOT_LOGIN) {
+		throw new Error('PR_INTAKE_TOKEN is set, so PR_INTAKE_BOT_LOGIN must be the login it posts with.');
+	}
+	return env.PR_INTAKE_BOT_LOGIN;
+}
+
 /**
  * Entry point for actions/github-script; handles one PR. Two runs for the same PR must not overlap, since the
  * dashboard comment holds the state: the workflow serializes them.
- * Env: PR_NUMBER, PR_INTAKE_ENFORCE ('true' to convert PRs to draft), PR_INTAKE_BOT_LOGIN (optional, when the token is not a bot).
+ * Env: PR_NUMBER, PR_INTAKE_ENFORCE ('true' to convert PRs to draft), PR_INTAKE_CUSTOM_TOKEN ('true' when the token is not
+ * GITHUB_TOKEN), PR_INTAKE_BOT_LOGIN (the login of that token).
  */
 async function run({ github, context, core, env = process.env, overrides = {} }) {
 	const options = {
@@ -269,7 +281,7 @@ async function run({ github, context, core, env = process.env, overrides = {} })
 		checks: CHECKS,
 		commands: COMMANDS,
 		enforce: env.PR_INTAKE_ENFORCE === 'true',
-		botLogin: env.PR_INTAKE_BOT_LOGIN || null,
+		botLogin: resolveBotLogin(env),
 		sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
 		now: new Date().toISOString(),
 		...overrides,

@@ -9,6 +9,8 @@ const EXCLUDED = /(^|\/)Generated\/|(^|\/)SamplesApp|Tests?([./]|$)|(^|\/)Source
 
 const PUBLIC_TYPE = /^\+\s*public\s+(?:(?:static|sealed|abstract|partial|readonly|unsafe|ref)\s+)*(?:class|struct|interface|enum|record|delegate)\s+(\w+)/;
 const PUBLIC_MEMBER = /^\+\s*public\s+(?!override\b)(?:(?:static|readonly|virtual|abstract|sealed|new|extern|unsafe|async|const|event)\s+)*[\w.<>\[\],?\s]+?\s+(\w+)\s*(?:[({=;]|$)/;
+const PUBLIC_CONSTRUCTOR = /^\+\s*public\s+(?:(?:unsafe|extern)\s+)*(\w+)\s*\(/;
+const PUBLIC_OPERATOR = /^\+\s*public\s+static\s[^(=]*?\b(operator\s+(?:checked\s+)?[^\w\s(]+)\s*\(/;
 const NAMESPACE = /^\s*namespace\s+([\w.]+)/m;
 
 // WinUI/WinRT surface is documented by Microsoft; only Uno-specific namespaces need Uno docs.
@@ -18,7 +20,7 @@ const WINUI_NAMESPACE = /^(Microsoft|Windows)\./;
 function addedPublicApi(patch) {
 	const names = [];
 	for (const line of String(patch ?? '').split('\n')) {
-		const match = PUBLIC_TYPE.exec(line) ?? PUBLIC_MEMBER.exec(line);
+		const match = PUBLIC_TYPE.exec(line) ?? PUBLIC_OPERATOR.exec(line) ?? PUBLIC_MEMBER.exec(line) ?? PUBLIC_CONSTRUCTOR.exec(line);
 		if (match) {
 			names.push(match[1]);
 		}

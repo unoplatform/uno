@@ -14,4 +14,21 @@ function text(untrusted) {
 	return oneLine(untrusted).replace(/[\\`*_[\]|]/g, c => `&#${c.charCodeAt(0)};`);
 }
 
-module.exports = { code, text };
+/** For each line, whether it belongs to a code fence (its delimiters included). */
+function fencedLines(lines) {
+	let fence = null;
+	return lines.map(raw => {
+		const line = raw.trim();
+		if (fence) {
+			// Only a run of the same character, at least as long and with nothing after it, closes the fence.
+			if (/^(`+|~+)$/.test(line) && line.startsWith(fence)) {
+				fence = null;
+			}
+			return true;
+		}
+		fence = /^(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1] ?? null;
+		return fence !== null;
+	});
+}
+
+module.exports = { code, text, fencedLines };

@@ -30,8 +30,9 @@ function serializeState(state) {
 	return `<!-- pr-intake:state ${Buffer.from(JSON.stringify(state), 'utf8').toString('base64')} -->`;
 }
 
-function isDashboardComment(comment) {
-	return comment?.user?.type === 'Bot' && String(comment.body ?? '').includes(DASHBOARD_MARKER);
+/** Only the login that this workflow posts as is trusted: any other bot could forge the waivers. */
+function isDashboardComment(comment, botLogin) {
+	return Boolean(botLogin) && comment?.user?.login === botLogin && String(comment.body ?? '').includes(DASHBOARD_MARKER);
 }
 
 module.exports = { DASHBOARD_MARKER, emptyState, parseState, serializeState, isDashboardComment };

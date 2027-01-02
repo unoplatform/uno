@@ -54,7 +54,9 @@ To avoid flapping:
 - **Docs for new Uno API** is a heuristic and doesn't draft either.
 - A cancelled CI run counts as pending, not failed.
 
-`convertPullRequestToDraft` may be refused for the workflow's `GITHUB_TOKEN`. If the dashboard shows "converting it failed", add a GitHub App (or fine-grained PAT) token with *Pull requests: write* as the `PR_INTAKE_TOKEN` secret; the workflow uses it instead of `GITHUB_TOKEN`. If that token belongs to a user rather than a bot, also set the `PR_INTAKE_BOT_LOGIN` variable to its login so the bot finds its own comment.
+`convertPullRequestToDraft` may be refused for the workflow's `GITHUB_TOKEN`. If the dashboard shows "converting it failed", add a GitHub App (or fine-grained PAT) token with *Pull requests: write* as the `PR_INTAKE_TOKEN` secret; the workflow uses it instead of `GITHUB_TOKEN`. Then also set the `PR_INTAKE_BOT_LOGIN` variable to the login it posts with (`<app>[bot]` for an App); without it the run stops.
+
+The waivers are stored in the dashboard comment, so the bot only reads a comment of its own login: `github-actions[bot]`, or `PR_INTAKE_BOT_LOGIN` with a token of its own. Other workflows of this repository that use `GITHUB_TOKEN` post with the same login, so they must not post text that a PR controls without removing HTML comments.
 
 ### Checks
 
@@ -74,7 +76,7 @@ To avoid flapping:
 
 `screenshots` uses the same detector as the `has-screenshots` label (`.github/scripts/pr-labels/media-labels.js`): an image or a video in the description, outside comments and code.
 
-`public-api-docs` heuristic: looks at added lines in `src/**/*.cs` (not `Generated/`, tests, samples or source generators) for `public` types or members (not `override`). It reads the file's `namespace`; `Microsoft.*` and `Windows.*` are WinUI surface documented by Microsoft and are ignored. Anything else needs a change under `doc/`, or a waiver.
+`public-api-docs` heuristic: looks at added lines in `src/**/*.cs` (not `Generated/`, tests, samples or source generators) for `public` types, constructors, operators or other members (not `override`). It reads the file's `namespace`; `Microsoft.*` and `Windows.*` are WinUI surface documented by Microsoft and are ignored. Anything else needs a change under `doc/`, or a waiver.
 
 ### Commands
 
