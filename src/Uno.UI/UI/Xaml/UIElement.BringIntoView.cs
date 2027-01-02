@@ -1,4 +1,5 @@
 ﻿using System;
+using Uno.UI.Dispatching;
 using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml;
@@ -66,6 +67,8 @@ public partial class UIElement
 			TargetElement = this,
 		};
 
-		RaiseEvent(BringIntoViewRequestedEvent, args);
+		// WinUI routes this event asynchronously (CUIElement::RaiseRequestBringIntoViewEvent), and ported code
+		// such as ItemsView's navigation-key handling relies on it running after StartBringIntoView returns.
+		NativeDispatcher.Main.Enqueue(() => RaiseEvent(BringIntoViewRequestedEvent, args), NativeDispatcherPriority.High);
 	}
 }
