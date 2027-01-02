@@ -8,6 +8,8 @@ const HTML_MEDIA = new RegExp(String.raw`<(img|video|source)\b[^>]*\bsrc\s*=\s*[
 const ANY_URL = new RegExp(URL, 'gi');
 // GitHub uploads (drag and drop, `gh --attach`) have no file extension; a video is a bare URL.
 const UPLOAD_URL = /^https?:\/\/(github\.com\/user-attachments\/assets\/|(private-)?user-images\.githubusercontent\.com\/)/i;
+// A code span ends at a run of as many backticks as it started with.
+const CODE_SPAN = /(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g;
 const MEDIA_EXTENSION = /\.(png|jpe?g|gif|webp|svg|bmp|apng|avif|mp4|mov|webm|m4v)([?#]|$)/i;
 
 function stripCode(text) {
@@ -22,7 +24,7 @@ function stripCode(text) {
 		} else if (marker) {
 			fence = marker[1];
 		} else {
-			kept.push(line.replace(/`[^`\n]*`/g, ''));
+			kept.push(line.replace(CODE_SPAN, ''));
 		}
 	}
 	return kept.join('\n');

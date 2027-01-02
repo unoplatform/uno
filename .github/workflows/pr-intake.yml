@@ -14,7 +14,7 @@ on:
   issue_comment:
     types: [created]
   check_run:
-    types: [completed]
+    types: [created, completed]
   workflow_dispatch:
     inputs:
       pr:

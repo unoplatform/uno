@@ -33,7 +33,7 @@ If every box except the chosen ones was deleted instead of ticked, the remaining
 
 ## How the dashboard behaves
 
-- Runs on PR events (`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`, `converted_to_draft`), on `/intake` comments, when a `Uno.UI - CI` / `Uno.UI - docs` check run completes, and on manual `workflow_dispatch`.
+- Runs on PR events (`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`, `converted_to_draft`), on `/intake` comments, when a `Uno.UI - CI` / `Uno.UI - docs` check run is created (so a re-run turns an earlier success back to pending) or completes, and on manual `workflow_dispatch`.
 - Posts one comment per PR (found again via `<!-- pr-intake:dashboard -->`, and only if a bot wrote it) and updates it in place.
 - Sets the `pr-intake` commit status: `failure` if any non-waived check fails, `pending` if any is still pending, otherwise `success`.
 - Bot authors (`type: Bot`, plus `config.exemptAuthors`) get a `success` status and no comment.

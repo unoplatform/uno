@@ -74,7 +74,8 @@ async function latestCheckRuns({ github, owner, repo, sha }) {
 		// Per app, so a run with the same name from another app can't hide the real one.
 		const key = `${run.app?.slug}/${run.name}`;
 		const seen = byName.get(key);
-		if (!seen || new Date(run.started_at ?? 0) > new Date(seen.started_at ?? 0)) {
+		// Ids grow with every run; a queued re-run may not have a start time yet.
+		if (!seen || run.id > seen.id) {
 			byName.set(key, run);
 		}
 	}
@@ -189,7 +190,7 @@ async function processPull({ github, context, core, number, options }) {
 	const existing = comments.find(c => isDashboardComment(c) || (botLogin && c.user?.login === botLogin && c.body?.includes('pr-intake:dashboard')));
 	const state = parseState(existing?.body);
 
-	// The PR event creates the dashboard; a completed CI run only refreshes it.
+	// The PR event creates the dashboard; a CI run only refreshes it.
 	if (!existing && context.eventName === 'check_run') {
 		core.info(`#${number} has no dashboard yet, skipping.`);
 		return null;
@@ -229,6 +230,10 @@ async function processPull({ github, context, core, number, options }) {
 		await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
 	}
 
+	// Before the comments and reactions below, so that none of them can hold it back.
+	await setStatus(decision.state, decision.description, dashboardUrl);
+	core.info(`#${number}: ${decision.state} - ${decision.description}`);
+
 	if (drafted) {
 		await github.rest.issues.createComment({
 			owner, repo, issue_number: number,
@@ -237,16 +242,19 @@ async function processPull({ github, context, core, number, options }) {
 	}
 
 	for (const { comment, outcomes, known } of handled) {
-		if (outcomes.every(o => o.ok)) {
-			await github.rest.reactions.createForIssueComment({ owner, repo, comment_id: comment.id, content: '+1' });
-		} else if (known) {
-			// Anyone can comment, so others get no reply: the bot must not amplify spam.
-			await github.rest.issues.createComment({ owner, repo, issue_number: number, body: renderCommandReply(outcomes, config.commandTrigger) });
+		try {
+			if (outcomes.every(o => o.ok)) {
+				await github.rest.reactions.createForIssueComment({ owner, repo, comment_id: comment.id, content: '+1' });
+			} else if (known) {
+				// Anyone can comment, so others get no reply: the bot must not amplify spam.
+				await github.rest.issues.createComment({ owner, repo, issue_number: number, body: renderCommandReply(outcomes, config.commandTrigger) });
+			}
+		} catch (err) {
+			// The command is already applied; its comment may have been deleted since.
+			core.warning(`Could not answer comment ${comment.id} on #${number}: ${err.message}`);
 		}
 	}
 
-	await setStatus(decision.state, decision.description, dashboardUrl);
-	core.info(`#${number}: ${decision.state} - ${decision.description}`);
 	return { results, decision, drafted, draftError, state };
 }
 

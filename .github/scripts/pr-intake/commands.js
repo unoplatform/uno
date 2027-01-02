@@ -80,14 +80,18 @@ function tokenize(text) {
  */
 function parseCommands(body, trigger) {
 	const commands = [];
-	let inFence = false;
+	let fence = null;
 	for (const raw of String(body ?? '').replace(/\r\n?/g, '\n').split('\n')) {
 		const line = raw.trim();
-		if (/^(```|~~~)/.test(line)) {
-			inFence = !inFence;
+		if (fence) {
+			// Only a run of the same character, at least as long and with nothing after it, closes the fence.
+			if (/^(`+|~+)$/.test(line) && line.startsWith(fence)) {
+				fence = null;
+			}
 			continue;
 		}
-		if (inFence || !line.toLowerCase().startsWith(`${trigger.toLowerCase()} `)) {
+		fence = /^(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1] ?? null;
+		if (fence || !line.toLowerCase().startsWith(`${trigger.toLowerCase()} `)) {
 			continue;
 		}
 		const [name, ...args] = tokenize(line.slice(trigger.length));
