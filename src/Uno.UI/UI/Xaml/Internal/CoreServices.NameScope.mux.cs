@@ -25,6 +25,7 @@ internal partial class CoreServices
 
 		if (nameScopeType == NameScopeType.TemplateNameScope)
 		{
+			// TODO Uno: Port TemplateNamescope.cpp together with the follow-up that registers names on Enter.
 			throw new NotSupportedException("Template namescopes are not implemented yet.");
 		}
 		else
@@ -40,7 +41,7 @@ internal partial class CoreServices
 			// SetNamedObject on ourselves should only register a weakref to avoid a circular reference.
 			// TODO Uno: WinUI holds every other entry strongly. Until names are unregistered on Leave,
 			// a strong entry would keep a removed child alive for as long as its owner, so descendants
-			// stay weak too (spec 058, D7).
+			// stay weak too.
 			NameScopeRoot.GetTable(namescopeOwner, NameScopeType.StandardNameScope)!
 				.RegisterName(name, WeakReferencePool.RentWeakReference(this, obj));
 		}

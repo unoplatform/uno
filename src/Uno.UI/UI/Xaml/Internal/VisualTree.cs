@@ -212,6 +212,7 @@ namespace Uno.UI.Xaml.Core
 			{
 				// A visual set as the root of the tree implicitly becomes a permanent
 				// namescope owner, and will always have a name store.
+				// TODO Uno: Nothing reads these flags until Enter registers names.
 				publicRootVisual.IsStandardNameScopeOwner = true;
 				publicRootVisual.IsStandardNameScopeMember = false;
 			}
